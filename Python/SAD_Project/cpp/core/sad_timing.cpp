@@ -9,6 +9,8 @@ const char* timing_slot_name(int slot) {
         case TSun:            return "sun_step";
         case TSunPointQuat:   return "  sun_point_quat";
         case TStarTracker:    return "startracker_step";
+        case TAttUkf:         return "att_ukf_step";
+        case TQraUkf:         return "qraukf_step";
         case TMission:        return "mission_step";
         case TQuatPD:         return "quatpd_step";
         case TAlloc:          return "thruster_allocate";
@@ -17,6 +19,8 @@ const char* timing_slot_name(int slot) {
         case TAllocClamp:     return "  alloc_clamp_scale";
         case TAllocSolve:     return "  alloc_solve";
         case TAllocInit:      return "allocator_init";
+        case TAllocBlocks:    return "  alloc_blocks";
+        case TAllocL1:        return "  alloc_l1_blocks";
         case TThrusterStep:   return "thruster_step";
         case TThrNorm:        return "  thr_dir_normalize";
         case TDynamics:       return "dynamics_step";

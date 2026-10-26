@@ -15,6 +15,10 @@ using Mat3  = Eigen::Matrix3d;
 using Mat34 = Eigen::Matrix<double,3,4>;
 using Mat4  = Eigen::Matrix4d;
 
+// Upper bound for fixed-size interfaces (C ABI, Simulink port widths).
+// Must match SAD_SL_MAX_THRUSTERS in Matlab/contract/sad_simulink_api.h.
+inline constexpr int kMaxThrusters = 12;
+
 // Quaternion helpers (Hamiltonian, scalar-last: q = [qx,qy,qz,qw])
 inline Vec4 quat_mul(const Vec4& a, const Vec4& b) {
     // a * b

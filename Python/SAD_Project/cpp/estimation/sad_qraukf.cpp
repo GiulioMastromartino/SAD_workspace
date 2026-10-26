@@ -1,0 +1,469 @@
+#include "sad_qraukf.h"
+#include "sad_timing.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace sad {
+
+namespace {
+
+constexpr int kN = 6;             // 3 attitude tangent + 3 bias / rate error
+constexpr int kSP = 2 * kN + 1;   // 13 sigma points
+using Mat6 = Eigen::Matrix<double, 6, 6>;
+using Vec6 = Eigen::Matrix<double, 6, 1>;
+
+inline double clampd(double v, double lo, double hi) {
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+inline Vec3 clamp_vec(const Vec3& v, double lo, double hi) {
+    return Vec3(clampd(v[0], lo, hi), clampd(v[1], lo, hi), clampd(v[2], lo, hi));
+}
+
+inline Vec4 quat_from_rotvec(const Vec3& r) {
+    const double a = r.norm();
+    if (a < 1e-14) return Vec4(0, 0, 0, 1);
+    const double s = std::sin(0.5 * a) / a;
+    return Vec4(r[0] * s, r[1] * s, r[2] * s, std::cos(0.5 * a));
+}
+
+inline Vec3 quat_to_rotvec_impl(const Vec4& q) {
+    Vec3 v(q[0], q[1], q[2]);
+    const double n = v.norm();
+    if (n < 1e-14) return Vec3::Zero();
+    double w = q[3];
+    if (w < 0.0) { v = -v; w = -w; }        // shortest path
+    const double ang = 2.0 * std::atan2(n, w);
+    return v * (ang / n);
+}
+
+// Sigma points in the tangent space at (q, b): column 0 is the nominal, the
+// next kN columns are +sqrt(c) L_i, the last kN are -sqrt(c) L_i.  The
+// attitude part of every column is a local rotation vector; the quaternion of
+// each sigma point is returned alongside, so the measurement model never
+// re-converts a chart.
+inline Mat6 psd_clamp(const Mat6& P, double floor = 1e-18) {
+    Mat6 S = 0.5 * (P + P.transpose());
+    if (!S.allFinite()) return floor * Mat6::Identity();
+    Eigen::SelfAdjointEigenSolver<Mat6> es(S);
+    if (es.info() != Eigen::Success) return floor * Mat6::Identity();
+    Eigen::Matrix<double, 6, 1> ev = es.eigenvalues();
+    bool changed = false;
+    for (int i = 0; i < 6; ++i) {
+        if (!std::isfinite(ev[i]) || ev[i] < floor) {
+            ev[i] = floor;
+            changed = true;
+        }
+    }
+    if (!changed) return S;
+    return es.eigenvectors() * ev.asDiagonal() *
+           es.eigenvectors().transpose();
+}
+
+inline void build_sigma(const Vec4& q, const Vec3& b, const Mat6& P, double c,
+                        Vec6* xs, std::array<Vec4, kSP>& qs) {
+    Mat6 Ps = 0.5 * (P + P.transpose());
+    Eigen::LLT<Mat6> llt(Ps);
+    if (llt.info() != Eigen::Success) {
+        // A negative eigenvalue can appear when the scaled-UKF central weight
+        // is negative (alpha < 1).  Rebuild the factor from a clamped
+        // eigendecomposition rather than propagating a garbage L.
+        Ps = psd_clamp(Ps);
+        llt.compute(Ps);
+        if (llt.info() != Eigen::Success) {
+            Ps = 1e-12 * Mat6::Identity();
+            llt.compute(Ps);
+        }
+    }
+    const Mat6 L = llt.matrixL();
+    xs[0] << 0.0, 0.0, 0.0, b[0], b[1], b[2];
+    for (int i = 0; i < kN; ++i) {
+        const Vec6 d = std::sqrt(c) * L.col(i);
+        xs[1 + i] = xs[0] + d;
+        xs[1 + kN + i] = xs[0] - d;
+    }
+    for (int i = 0; i < kSP; ++i) {
+        const Vec3 dtheta(xs[i](0), xs[i](1), xs[i](2));
+        qs[i] = quat_normalize(quat_mul(q, quat_from_rotvec(dtheta)));
+    }
+}
+
+// Weighted quaternion increments: return the weighted mean of the tangent
+// deviations of qs[i] relative to q_ref, and store the deviations.
+inline Vec6 mean_tangent(const std::array<Vec4, kSP>& qs,
+                         const Vec6* xs, const double* wM, int n,
+                         Vec6* dout) {
+    Vec6 mean = Vec6::Zero();
+    for (int i = 0; i < n; ++i) {
+        const Vec3 d = quat_to_rotvec_impl(quat_mul(quat_conj(qs[0]), qs[i]));
+        dout[i] << d[0], d[1], d[2],
+                   xs[i](3), xs[i](4), xs[i](5);
+    }
+    // The bias part is already absolute, so its weighted mean is direct; the
+    // attitude part is a local increment relative to qs[0].  The reference
+    // column's own bias is xs[0].tail, which is the nominal bias.
+    for (int i = 0; i < n; ++i) mean += wM[i] * dout[i];
+    return mean;
+}
+
+} // namespace
+
+void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
+    s.params = p;
+    s.q = quat_normalize(p.q0);
+    s.bias.setZero();
+    s.P.setZero();
+    s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
+    const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
+                               ? p.p0_rate : p.p0_bias;
+    s.P.bottomRightCorner<3, 3>() = p0_slow * Eigen::Matrix3d::Identity();
+    s.initialized = false;
+    s.omega_prev.setZero();
+    s.have_prev = false;
+    s.omega_nom.setZero();
+    s.r_diag = Vec3::Constant(p.q_obs);
+    s.q_factor = 1.0;
+    s.coast_steps = 0;
+    s.last_nis = 0.0;
+    s.last_downweighted = false;
+    s.measurements_used = 0;
+    s.measurements_rejected = 0;
+    s.reject_streak = 0;
+}
+
+void qraukf_reset(QraUkfState& s) {
+    qraukf_init(s, s.params);
+}
+
+void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double dt) {
+    SAD_TIME(TQraUkf);
+    const QraUkfParams& p = s.params;
+
+    y.q_hat = s.q;
+    y.bias_hat = s.bias;
+    y.omega_hat = (p.rate_source == QraUkfParams::RateSource::Imu)
+                      ? Vec3(u.omega_meas - s.bias)
+                      : Vec3(s.omega_nom + s.bias);
+    y.updated = false;
+    y.rejected = false;
+    y.downweighted = false;
+    y.coasting = false;
+    y.coast_steps = s.coast_steps;
+
+    // --- Terma T1 complex failure modes: effective validity ---
+    bool q_valid_eff = u.q_valid;
+    if (u.sun_dir_b.norm() > 1e-9) {
+        Vec3 _sd = u.sun_dir_b.normalized();
+        double _ce = std::cos(u.sun_exclusion_deg * 3.14159265358979323846 / 180.0);
+        if (_sd[0] > _ce) q_valid_eff = false;
+    }
+    // --- Terma T1: rate-dependent measurement noise base (variance) ---
+    double r_base = p.q_obs;
+    if (u.meas_sigma > 0.0) {
+        r_base = u.meas_sigma * u.meas_sigma;
+    } else if (u.st_rate > 0.0) {
+        double _sig;
+        if (u.st_rate <= 0.00872665) _sig = 2.8e-6;
+        else if (u.st_rate <= 0.0261799) _sig = 8.1e-6;
+        else _sig = 2.9e-5;
+        if (_sig < 3.5e-6) _sig = 3.5e-6;
+        r_base = _sig * _sig;
+    }
+    y.jae_fault = false;
+    y.jae_beta = 0.0;
+    if (!p.enabled) return;
+
+    // ---------------- scaled-UKF weights (Basilisk convention) -------------
+    const double lambda = p.alpha * p.alpha * (kN + p.kappa) - kN;
+    const double c = kN + lambda;
+    if (!(c > 1e-12)) return;
+    double wM[kSP], wC[kSP];
+    wM[0] = lambda / c;
+    wC[0] = wM[0] + (1.0 - p.alpha * p.alpha + p.beta);
+    for (int i = 1; i < kSP; ++i) {
+        wM[i] = 1.0 / (2.0 * c);
+        wC[i] = wM[i];
+    }
+
+    // ---------------- first measurement: initialise the attitude -----------
+    if (!s.initialized) {
+        if (q_valid_eff) {
+            s.q = quat_normalize(u.q_meas);
+            s.bias.setZero();
+            s.P.setZero();
+            s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
+            const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
+                                       ? p.p0_rate : p.p0_bias;
+            s.P.bottomRightCorner<3, 3>() = p0_slow * Eigen::Matrix3d::Identity();
+            s.r_diag = Vec3::Constant(r_base);
+            s.q_factor = 1.0;
+            s.initialized = true;
+            s.measurements_used++;
+            y.updated = true;
+        }
+    } else if (q_valid_eff) {
+        // ---------------- measurement update (at the current time) ---------
+        Vec6 xs[kSP];
+        std::array<Vec4, kSP> qs;
+        build_sigma(s.q, s.bias, s.P, c, xs, qs);
+
+        Eigen::Matrix<double, 3, kSP> zs;
+        for (int i = 0; i < kSP; ++i) {
+            zs.col(i) = quat_to_rotvec_impl(quat_mul(u.q_meas, quat_conj(qs[i])));
+        }
+        Eigen::Vector3d zbar = Eigen::Vector3d::Zero();
+        for (int i = 0; i < kSP; ++i) zbar += wM[i] * zs.col(i);
+        Eigen::Matrix3d S = Eigen::Matrix3d::Zero();
+        Eigen::Matrix<double, 6, 3> Pxz = Eigen::Matrix<double, 6, 3>::Zero();
+        for (int i = 0; i < kSP; ++i) {
+            const Eigen::Vector3d dz = zs.col(i) - zbar;
+            S += wC[i] * dz * dz.transpose();
+            Pxz += wC[i] * (xs[i] - xs[0]) * dz.transpose();
+        }
+        const Eigen::Matrix3d S0 = S;                 // sigma-point spread only
+        Eigen::Matrix3d R0 = s.r_diag.asDiagonal();
+        S += R0;
+
+        // Hard gate first: a gross outlier is rejected before the Huber
+        // weight gets a chance to make it look acceptable.
+        const Eigen::Vector3d innov = zbar;           // residual of the mean
+        if (!S.allFinite() || !Pxz.allFinite() || !innov.allFinite()) {
+            s.measurements_rejected++;
+            s.reject_streak++;
+            y.rejected = true;
+            return;
+        }
+        const double nis_raw = innov.dot(S.inverse() * innov);
+        bool hard_reject = false;
+        if (p.gate_sigma > 0.0 && nis_raw > p.gate_sigma * p.gate_sigma) {
+            hard_reject = true;
+            s.measurements_rejected++;
+            s.reject_streak++;
+            y.rejected = true;
+            // JAE chi-square: a hard-rejected measurement is also a fault.
+            y.jae_beta = nis_raw;
+            y.jae_fault = p.jae_fault_detect && (nis_raw > p.jae_chi2_threshold);
+            if (s.reject_streak > s.reset_after) {
+                s.q = quat_normalize(u.q_meas);
+                s.P.setZero();
+                s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
+                const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
+                                           ? p.p0_rate : p.p0_bias;
+                s.P.bottomRightCorner<3, 3>() = p0_slow * Eigen::Matrix3d::Identity();
+                s.r_diag = Vec3::Constant(r_base);
+                s.q_factor = 1.0;
+                s.reject_streak = 0;
+            }
+        }
+
+        if (!hard_reject) {
+            s.reject_streak = 0;
+            // Huber weight: moderate outliers are down-weighted, not dropped.
+            double w = 1.0;
+            if (p.huber_delta > 0.0 && nis_raw > p.huber_delta * p.huber_delta) {
+                w = p.huber_delta / std::sqrt(nis_raw);
+                w = clampd(w, 1e-6, 1.0);
+                y.downweighted = true;
+                s.last_downweighted = true;
+            } else {
+                s.last_downweighted = false;
+            }
+            // The Huber weight is an *information* weight: scaling the
+            // information by w is the same as scaling R by 1/w^2.  Using
+            // 1/w here would under-state the down-weighting for a decisive
+            // outlier (w = 0.25 at 4 sigma with delta = 1).
+            Eigen::Matrix3d Reff = (s.r_diag / (w * w)).asDiagonal();
+            Eigen::Matrix3d Seff = S0 + Reff;
+            const double nis = innov.dot(Seff.inverse() * innov);
+            s.last_nis = nis;
+            // JAE chi-square fault detection (optional).  Computes the
+            // same beta_k statistic as Eq. (23) of Lee et al. (2017) and
+            // flags a fault when beta_k exceeds the chi-square threshold.
+            y.jae_beta = nis;
+            y.jae_fault = false;
+            if (p.jae_fault_detect && nis > p.jae_chi2_threshold) {
+                y.jae_fault = true;
+                s.measurements_rejected++;  // count as a detected fault
+            }
+
+            const Eigen::Matrix3d Si = Seff.inverse();
+            const Eigen::Matrix<double, 6, 3> K = Pxz * Si;
+            Vec6 dx = -K * innov;
+
+            // The slow state has its own gate: during a manoeuvre the model
+            // error must not be absorbed as a bias (EST-001 section 4.2).
+            bool bias_gated = false;
+            if (p.gate_bias_sigma > 0.0 &&
+                nis > p.gate_bias_sigma * p.gate_bias_sigma) {
+                dx.tail<3>().setZero();
+                bias_gated = true;
+                s.measurements_rejected++;
+                y.rejected = true;
+            }
+
+            const Vec3 dtheta(dx[0], dx[1], dx[2]);
+            s.q = quat_normalize(quat_mul(s.q, quat_from_rotvec(dtheta)));
+            s.bias += dx.tail<3>();
+            s.P = s.P - K * Seff * K.transpose();
+            s.P = 0.5 * (s.P + s.P.transpose());
+            s.measurements_used++;
+            y.updated = true;
+
+            // ---- on-line adaptation ---------------------------------------
+            // Only clean samples are allowed to teach the noise model: an
+            // outlier that was down-weighted is exactly the sample that must
+            // not end up in R.
+            if (p.adapt && !bias_gated && w > 0.999) {
+                const Eigen::Vector3d hp(S0(0, 0), S0(1, 1), S0(2, 2));
+                const Eigen::Vector3d target =
+                    innov.cwiseProduct(innov) + hp;
+                s.r_diag = (1.0 - p.rho) * s.r_diag + p.rho * target;
+                s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
+                // The scalar process-noise factor follows the same NIS: a
+                // consistently large innovation means the prediction is too
+                // confident.
+                const double target_q = nis / 3.0;
+                s.q_factor = (1.0 - p.rho) * s.q_factor + p.rho * target_q;
+                s.q_factor = clampd(s.q_factor, p.q_factor_min, p.q_factor_max);
+            }
+        }
+    }
+
+    // ---------------- the rate measurement (the IMU against the model) ------
+    if (p.rate_source == QraUkfParams::RateSource::ImuAndActuator &&
+        s.initialized) {
+        const Vec3 z = u.omega_meas - s.omega_nom;
+        Eigen::Matrix3d S = s.P.bottomRightCorner<3, 3>() +
+                            p.r_rate * Eigen::Matrix3d::Identity();
+        const Eigen::Matrix<double, 6, 3> Pbb = s.P.rightCols<3>();
+        const Eigen::RowVector3d innov = (z - s.bias).transpose();
+        bool accept = true;
+        if (p.gate_rate_sigma > 0.0) {
+            const double nis = innov.dot(S.inverse() * innov.transpose());
+            accept = (nis <= p.gate_rate_sigma * p.gate_rate_sigma);
+        }
+        if (accept) {
+            const Eigen::Matrix3d Si = S.inverse();
+            const Eigen::Matrix<double, 6, 3> K = Pbb * Si;
+            const Vec6 dx = K * innov.transpose();
+            s.bias += dx.tail<3>();
+            s.P = s.P - K * S * K.transpose();
+            s.P = 0.5 * (s.P + s.P.transpose());
+            s.measurements_used++;
+            y.updated = true;
+        } else {
+            s.measurements_rejected++;
+            y.rejected = true;
+        }
+    }
+
+    // ---------------- time update (predict forward by dt) -----------------
+    {
+        Vec6 xs[kSP];
+        std::array<Vec4, kSP> qs;
+        build_sigma(s.q, s.bias, s.P, c, xs, qs);
+
+        Vec6 xpred[kSP];
+        std::array<Vec4, kSP> qpred;
+        for (int i = 0; i < kSP; ++i) {
+            const Vec3 b_i(xs[i](3), xs[i](4), xs[i](5));
+            Vec3 w;
+            if (p.rate_source == QraUkfParams::RateSource::Imu) {
+                w = u.omega_meas - b_i;
+                if (p.ca_model && s.have_prev) {
+                    const Vec3 alpha = (u.omega_meas - s.omega_prev) / dt;
+                    w += 0.5 * alpha * dt;
+                }
+            } else {
+                w = s.omega_nom + b_i;
+            }
+            qpred[i] = quat_normalize(quat_mul(qs[i], quat_from_rotvec(w * dt)));
+            xpred[i] << 0.0, 0.0, 0.0, b_i[0], b_i[1], b_i[2];
+        }
+
+        // Tangent mean relative to the propagated central point.
+        Vec6 d[kSP];
+        const Vec6 dmean = mean_tangent(qpred, xpred, wM, kSP, d);
+        const Vec3 dbar(dmean[0], dmean[1], dmean[2]);
+        const Vec3 bbar(dmean[3], dmean[4], dmean[5]);
+
+        Mat6 Pbar = Mat6::Zero();
+        for (int i = 0; i < kSP; ++i) {
+            Vec6 dd = d[i] - dmean;
+            Pbar += wC[i] * dd * dd.transpose();
+        }
+
+        // Process noise, scaled by gamma and the adapted q factor.
+        const double var_att = p.gamma *
+            ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_gyro : p.q_att) *
+            dt * s.q_factor;
+        const double var_slow = p.gamma *
+            ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_bias : p.q_rate) *
+            dt * s.q_factor;
+        for (int i = 0; i < 3; ++i) Pbar(i, i) += var_att;
+        for (int i = 3; i < 6; ++i) Pbar(i, i) += var_slow;
+
+        s.q = quat_normalize(quat_mul(qpred[0], quat_from_rotvec(dbar)));
+        s.bias = bbar;
+        Mat6 Pnew = 0.5 * (Pbar + Pbar.transpose());
+        if (!Pnew.allFinite() || !s.q.allFinite() || !s.bias.allFinite()) {
+            Pnew = psd_clamp(Pnew);
+            if (!s.q.allFinite()) s.q = Vec4(0, 0, 0, 1);
+            if (!s.bias.allFinite()) s.bias.setZero();
+        }
+        s.P = Pnew;
+    }
+
+    // ---------------- dropout coast ----------------------------------------
+    if (!q_valid_eff && s.initialized) {
+        s.coast_steps = std::min(s.coast_steps + 1, std::max(p.coast_cap, 1));
+        if (s.coast_steps <= std::max(p.coast_cap, 1) && p.coast_inflate > 1.0) {
+            s.P.topLeftCorner<3, 3>() *= p.coast_inflate;
+            s.P.bottomRightCorner<3, 3>() *= p.coast_inflate;
+            s.P = 0.5 * (s.P + s.P.transpose());
+        }
+        y.coasting = true;
+    } else if (q_valid_eff) {
+        s.coast_steps = 0;
+    }
+
+    // ---------------- the nominal rate (the torque model) ------------------
+    if (p.rate_source != QraUkfParams::RateSource::Imu) {
+        const Vec3 I = p.inertia;
+        // The nominal rate is a *model*, and at the track step (dt = 1 s) an
+        // explicit Euler update of the gyroscopic term is unstable: over the
+        // two-orbit track phase a small torque-model error lets |omega_nom|
+        // grow, the quadratic term then runs away, and the state becomes NaN.
+        // Integrate it with sub-steps and bound it to a sane body rate; the
+        // rate-error state absorbs whatever the model cannot explain.
+        const int nsub = std::max(1, static_cast<int>(std::ceil(dt / 0.02)));
+        const double h = dt / static_cast<double>(nsub);
+        for (int k = 0; k < nsub; ++k) {
+            const Vec3 Iw(I[0] * s.omega_nom[0], I[1] * s.omega_nom[1],
+                          I[2] * s.omega_nom[2]);
+            const Vec3 tq = u.torque_cmd - s.omega_nom.cross(Iw);
+            const Vec3 wdot(tq[0] / I[0], tq[1] / I[1], tq[2] / I[2]);
+            s.omega_nom += wdot * h;
+            const double n = s.omega_nom.norm();
+            if (!std::isfinite(n)) {
+                s.omega_nom.setZero();
+                break;
+            }
+            if (n > 10.0) s.omega_nom *= 10.0 / n;
+        }
+    }
+
+    s.omega_prev = u.omega_meas;
+    s.have_prev = true;
+
+    y.q_hat = s.q;
+    y.bias_hat = s.bias;
+    y.omega_hat = (p.rate_source == QraUkfParams::RateSource::Imu)
+                      ? Vec3(u.omega_meas - s.bias)
+                      : Vec3(s.omega_nom + s.bias);
+    y.coast_steps = s.coast_steps;
+}
+
+} // namespace sad

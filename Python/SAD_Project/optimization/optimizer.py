@@ -6,19 +6,62 @@ Instrumentation added:
   * optional C++ timing registry aggregation (``timing=True``)
   * everything dumped to results_opt/opt_result.json for later analysis
 
-A single CMA-ES run is executed.  The MC evaluation seed is fixed by
-generation (``seed + gen``) so every candidate in a generation is compared on
-the same dispersion draws.
+Noise model (P3 of REQ-001):
+
+  The score of a candidate used to drift from generation to generation because
+  the Monte-Carlo seed was ``seed + gen``.  With the seed noise 17x larger
+  than the signal between candidates, that made the search chase noise and
+  made the reported "best" the luckiest of thousands of draws.
+
+  Three explicit pieces replace it:
+
+  1. **Common random numbers.**  One fixed dispersion field (``crn_seed``) is
+     used for the whole optimisation.  The objective becomes a deterministic
+     function of the parameters: there is no generation-to-generation drift,
+     the run is exactly reproducible, and candidate-to-candidate comparisons
+     are paired (the injection dispersion cancels).
+  2. **Explicit white Gaussian noise** (``sigma_e``).  Any residual
+     stochasticity of the mission is injected as a declared, zero-mean,
+     flat-spectrum Gaussian perturbation drawn from a stream that is
+     independent of the Monte-Carlo seed, so that E[score] is unbiased for
+     every candidate.  ``sigma_e = 0`` (default) means a fully deterministic
+     objective.
+  3. **Honest reporting.**  The reported number is not the minimum of the
+     noisy evaluations.  The selected point is re-scored on held-out seeds
+     that were never used during the search, and the report carries the mean,
+     its standard error and the failure rate.
 """
-import sys, os, json, time, math
+import sys, os, json, time, math, threading
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import cma
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from SAD_Project.optimization.params import BOUNDS, DEFAULTS, PARAM_NAMES
+from SAD_Project.optimization.params import (BOUNDS, DEFAULTS, OPTIMIZED,
+                                      REFERENCE, PARAM_NAMES)
 from SAD_Project.core import config as C
 from SAD_Project.optimization.objective import evaluate as _eval_single
+
+
+class WhiteGaussianNoise:
+    """Declared, zero-mean, flat-spectrum perturbation of the score.
+
+    Independent of the candidate and of the Monte-Carlo seed, so E[score] is
+    the same for every candidate and the CMA-ES ranking stays unbiased.  With
+    sigma = 0 the objective is deterministic (common random numbers only).
+    """
+
+    def __init__(self, seed, sigma=0.0):
+        self.sigma = float(sigma)
+        self.rng = np.random.Generator(np.random.PCG64(
+            np.random.SeedSequence([int(seed), 0xA17C])))
+        self.draws = 0
+
+    def perturb(self):
+        if self.sigma <= 0.0:
+            return 0.0
+        self.draws += 1
+        return self.sigma * float(self.rng.standard_normal())
 
 
 def _init_worker():
@@ -29,15 +72,18 @@ def _init_worker():
 
 
 def _eval_one(args):
-    """Worker task. Returns cost, run_data, wall_seconds, cpp_timing, pid."""
+    """Worker task. Returns cost, run_data, wall_seconds, cpp_timing, thread id."""
     theta, seed, N, want_timing = args
     t0 = time.perf_counter()
+    # The attitude estimator is a telemetry observer: it does not feed the
+    # controller, so it is switched off here (it would cost 2.5x the runtime).
     if want_timing:
-        cost, run_data, timing = _eval_single(theta, N=N, seed=seed, return_timing=True)
+        cost, run_data, timing = _eval_single(theta, N=N, seed=seed, return_timing=True,
+                                              estimator=False)
     else:
-        cost, run_data = _eval_single(theta, N=N, seed=seed)
+        cost, run_data = _eval_single(theta, N=N, seed=seed, estimator=False)
         timing = None
-    return cost, run_data, time.perf_counter() - t0, timing, os.getpid()
+    return cost, run_data, time.perf_counter() - t0, timing, threading.get_ident()
 
 
 def _accumulate_timing(acc, timing):
@@ -72,14 +118,80 @@ def _make_es(x0, sigma0, popsize, cma_seed, lb_log, ub_log):
     return cma.CMAEvolutionStrategy(list(x0), float(sigma0), inopts=inopts)
 
 
+def _validate(theta, N=50, reps=8, seed=100000, label='validation'):
+    """Re-score a point on held-out seeds that were never used in the search.
+
+    Returns the mean cost, its standard error and the failure/violation
+    counts.  This is the number that belongs in the report -- the minimum of
+    the search evaluations is biased low by selection on noise.
+    """
+    costs, fuels, cones, boxes, fails, viols = [], [], [], [], [], []
+    for k in range(reps):
+        c, rd = _eval_single(theta, N=N, seed=seed + k, estimator=False)
+        costs.append(float(c))
+        fuels.append(float(np.mean([r['fuel'] for r in rd])))
+        cones.append(float(np.mean([r['cone_deg'] for r in rd])))
+        boxes.append(float(np.max([r['box_km'] for r in rd])))
+        fails.append(int(sum(1 for r in rd if r['why'] == 'failed')))
+        viols.append(int(sum(1 for r in rd if r['why'] != '')))
+    costs = np.array(costs, dtype=float)
+    n = len(costs)
+    mean = float(np.mean(costs))
+    sem = float(np.std(costs, ddof=1) / math.sqrt(n)) if n > 1 else float('nan')
+    return {
+        'label': label, 'reps': n, 'N': N, 'seed_base': int(seed),
+        'cost_mean': mean, 'cost_sem': sem,
+        'cost_min': float(np.min(costs)), 'cost_max': float(np.max(costs)),
+        'fuel_g_mean': float(np.mean(fuels)), 'fuel_g_max': float(np.max(fuels)),
+        'cone_deg_mean': float(np.mean(cones)),
+        'box_km_max': float(np.max(boxes)),
+        'failed_runs': int(np.sum(fails)), 'violating_runs': int(np.sum(viols)),
+        'costs': costs.tolist(),
+    }
+
+
+def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000):
+    """Score two points on the SAME held-out seeds (paired).
+
+    The paired difference is far less noisy than the difference of the two
+    means, which is what makes it possible to state an improvement with a
+    confidence interval.
+    """
+    da, db = [], []
+    for k in range(reps):
+        ca, _ = _eval_single(theta_a, N=N, seed=seed + k, estimator=False)
+        cb, _ = _eval_single(theta_b, N=N, seed=seed + k, estimator=False)
+        da.append(float(ca)); db.append(float(cb))
+    da = np.array(da); db = np.array(db)
+    diff = da - db
+    return {
+        'reps': reps, 'N': N, 'seed_base': int(seed),
+        'a_mean': float(da.mean()),
+        'a_sem': float(da.std(ddof=1) / math.sqrt(len(da))) if len(da) > 1 else float('nan'),
+        'b_mean': float(db.mean()),
+        'b_sem': float(db.std(ddof=1) / math.sqrt(len(db))) if len(db) > 1 else float('nan'),
+        'diff_mean': float(diff.mean()),
+        'diff_sem': float(diff.std(ddof=1) / math.sqrt(len(diff))) if len(diff) > 1 else float('nan'),
+        'wins': int(np.sum(diff < 0)), 'losses': int(np.sum(diff > 0)),
+    }
+
+
 def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
-         timing=False):
+         timing=False, sigma_e=0.0, val_reps=8, val_N=50, crn_seed=None,
+         start='defaults'):
     t0 = time.perf_counter()
     lb = np.array([b[0] for b in BOUNDS])
     ub = np.array([b[1] for b in BOUNDS])
     lb_log = np.log(lb)
     ub_log = np.log(ub)
-    theta0_log = np.log(np.clip(np.array(DEFAULTS, float), lb, ub))
+    x0 = np.array(OPTIMIZED if start == 'optimized' else DEFAULTS, float)
+    theta0_log = np.log(np.clip(x0, lb, ub))
+
+    # Common random numbers: one fixed dispersion field for the whole run.
+    # (The old schedule used seed + gen, which made the score drift from
+    # generation to generation by far more than the candidates differ.)
+    crn = int(seed if crn_seed is None else crn_seed)
+    noise = WhiteGaussianNoise(seed, sigma_e)
 
     best_cost = 1e9
     best_theta = theta0_log.copy()
@@ -98,9 +210,9 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
             t_ask = time.perf_counter()
             xs = es.ask()
             thetas = [np.exp(np.clip(x, lb_log, ub_log)) for x in xs]
-            # MC seed schedule is fixed by generation, so every candidate in a
-            # generation is compared on the same dispersion draws.
-            args_list = [(th, seed + gen, N, timing) for th in thetas]
+            # Every candidate in the generation sees the SAME dispersion draws
+            # (common random numbers), and the same draws in every generation.
+            args_list = [(th, crn, N, timing) for th in thetas]
             ask_s = time.perf_counter() - t_ask
 
             t_map = time.perf_counter()
@@ -110,7 +222,7 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
                 for i, a in enumerate(args_list):
                     rr = _eval_one(a)
                     results.append(rr)
-                    completion.append({'task': i, 'pid': rr[4], 'eval_s': rr[2],
+                    completion.append({'task': i, 'worker': rr[4], 'eval_s': rr[2],
                                        'done_at_s': time.perf_counter() - t_map,
                                        'cost': float(rr[0])})
             else:
@@ -120,30 +232,37 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
                     i = futs[fut]
                     rr = fut.result()
                     results[i] = rr
-                    completion.append({'task': i, 'pid': rr[4], 'eval_s': rr[2],
+                    completion.append({'task': i, 'worker': rr[4], 'eval_s': rr[2],
                                        'done_at_s': time.perf_counter() - t_map,
                                        'cost': float(rr[0])})
             map_s = time.perf_counter() - t_map
 
-            # ---- per-worker (subprocess) accounting ----
+            # ---- per-worker accounting ----
+            # The old code keyed this on os.getpid(), which is the same for
+            # every thread of a ThreadPoolExecutor: the table always showed a
+            # single "process" and the utilisation exceeded 100%.
             worker_stats = {}
             for c in completion:
-                w = worker_stats.setdefault(c['pid'], {'tasks': 0, 'busy_s': 0.0,
-                                                       'first_done_s': None, 'last_done_s': 0.0})
+                w = worker_stats.setdefault(c['worker'], {'tasks': 0, 'busy_s': 0.0,
+                                                         'first_done_s': None,
+                                                         'last_done_s': 0.0})
                 w['tasks'] += 1
                 w['busy_s'] += c['eval_s']
                 if w['first_done_s'] is None:
                     w['first_done_s'] = c['done_at_s']
                 w['last_done_s'] = max(w['last_done_s'], c['done_at_s'])
-            for pid, w in worker_stats.items():
+            n_workers = max(1, len(worker_stats))
+            for wid, w in worker_stats.items():
                 w['idle_s'] = max(0.0, map_s - w['busy_s'])
-                w['util_pct'] = 100.0 * w['busy_s'] / map_s if map_s > 0 else 0.0
+                w['util_pct'] = 100.0 * w['busy_s'] / (map_s * n_workers) if map_s > 0 else 0.0
 
             vals = [rr[0] for rr in results]
             worker_eval_s = float(sum(rr[2] for rr in results))
             for rr in results:
                 all_run_data.extend(rr[1])
                 _accumulate_timing(timing_acc, rr[3])
+            # the explicit white-Gaussian perturbation of the score
+            vals = [v + noise.perturb() for v in vals]
             for x, cost in zip(xs, vals):
                 cost = float(cost)
                 if cost < best_cost:
@@ -157,21 +276,23 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
             gen += 1
             gen_s = time.perf_counter() - t_gen
             # parallel efficiency: useful work / (wall * workers)
-            parallel_eff = (worker_eval_s / (map_s * workers)) if (workers > 1 and map_s > 0) else 1.0
-            rate = (len(xs) * N) / gen_s if gen_s > 0 else 0.0
+            parallel_eff = (worker_eval_s / (map_s * n_workers)) if (n_workers > 1 and map_s > 0) else 1.0
+            # evaluations per second (NOT "runs/s": a candidate that fails
+            # early used to be counted as a full N-run evaluation)
+            eval_rate = len(xs) / gen_s if gen_s > 0 else 0.0
             print(
-                f"gen {gen}: best={min(vals):.4f} mean={np.mean(vals):.4f} "
+                f"gen {gen}: best={min(vals):.6f} mean={np.mean(vals):.6f} "
                 f"sigma={es.sigma:.4f} ({gen_s:.1f}s) "
                 f"[ask {ask_s*1e3:.0f}ms | map {map_s:.1f}s | tell {tell_s*1e3:.0f}ms | "
                 f"worker_sum {worker_eval_s:.1f}s | par_eff {parallel_eff*100:.0f}% | "
-                f"{rate:.1f} runs/s]",
+                f"{eval_rate:.2f} evals/s]",
                 flush=True,
             )
             if worker_stats:
-                print(f"    subprocesses ({len(worker_stats)}): "
-                      f"{'pid':>7s} {'tasks':>5s} {'busy s':>8s} {'idle s':>8s} {'util':>6s}")
-                for pid, w in sorted(worker_stats.items(), key=lambda kv: -kv[1]['busy_s']):
-                    print(f"    {'':>13s} {pid:>7d} {w['tasks']:>5d} {w['busy_s']:>8.2f} "
+                print(f"    workers ({len(worker_stats)}/{n_workers}): "
+                      f"{'thread':>18s} {'tasks':>5s} {'busy s':>8s} {'idle s':>8s} {'util':>6s}")
+                for wid, w in sorted(worker_stats.items(), key=lambda kv: -kv[1]['busy_s']):
+                    print(f"    {'':>16s} {wid:>18d} {w['tasks']:>5d} {w['busy_s']:>8.2f} "
                           f"{w['idle_s']:>8.2f} {w['util_pct']:>5.0f}%")
 
             gt = {
@@ -181,11 +302,12 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
                 "sigma": float(es.sigma), "gen_s": gen_s,
                 "ask_ms": ask_s * 1e3, "map_s": map_s, "tell_ms": tell_s * 1e3,
                 "worker_eval_sum_s": worker_eval_s, "parallel_efficiency": parallel_eff,
-                "runs_per_s": rate, "n_tasks": len(xs), "N": N,
-                "subprocesses": {str(pid): {"tasks": w["tasks"], "busy_s": w["busy_s"],
-                                            "idle_s": w["idle_s"], "util_pct": w["util_pct"],
-                                            "last_done_s": w["last_done_s"]}
-                                 for pid, w in sorted(worker_stats.items())},
+                "evals_per_s": eval_rate, "n_tasks": len(xs), "N": N,
+                "workers": {
+                    str(wid): {"tasks": w["tasks"], "busy_s": w["busy_s"],
+                               "idle_s": w["idle_s"], "util_pct": w["util_pct"],
+                               "last_done_s": w["last_done_s"]}
+                    for wid, w in sorted(worker_stats.items())},
                 "tasks": sorted(completion, key=lambda c: c["task"]),
             }
             all_history.append(gt)
@@ -225,33 +347,59 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
         print('cost map generation failed:', e)
 
     theta_opt = np.exp(np.clip(best_theta, lb_log, ub_log))
+    # ---- honest number: re-score on held-out seeds -----------------------
+    validation = _validate(theta_opt, N=val_N, reps=val_reps, seed=100000 + seed,
+                            label='held-out validation')
+    baseline = _validate(np.array(REFERENCE, float), N=val_N, reps=val_reps,
+                         seed=100000 + seed, label='pre-P3 reference baseline')
+    paired = _paired_comparison(theta_opt, np.array(REFERENCE, float), N=val_N,
+                                reps=val_reps, seed=100000 + seed)
+    print()
+    print('held-out validation (seeds never used in the search):')
+    print(f"   cost  {validation['cost_mean']:.6f} +/- {validation['cost_sem']:.6f} (sem, "
+          f"{validation['reps']} reps x N={validation['N']})")
+    print(f"   fuel  {validation['fuel_g_mean']*1000:.3f} g mean   "
+          f"cone {validation['cone_deg_mean']:.4f} deg   "
+          f"box {validation['box_km_max']:.3f} km max")
+    print(f"   violating runs {validation['violating_runs']}  failed runs {validation['failed_runs']}")
+    print(f"   pre-P3 reference baseline cost {baseline['cost_mean']:.6f} "
+          f"+/- {baseline['cost_sem']:.6f}")
+    print(f"   paired difference (optimized - reference) = {paired['diff_mean']:.6f} "
+          f"+/- {paired['diff_sem']:.6f}   wins {paired['wins']}/{paired['reps']}")
+
     out = {
         "params": dict(zip(PARAM_NAMES, [float(x) for x in theta_opt])),
-        "cost": float(best_cost),
+        "cost": validation['cost_mean'],
+        "cost_search_best": float(best_cost),
+        "validation": validation,
+        "validation_baseline": baseline,
+        "paired_vs_baseline": paired,
         "generations": total_generations,
         "time_s": time.perf_counter() - t0,
         "history": all_history,
         "timing": timing_acc if timing else None,
         "config": {"popsize": popsize, "sigma0": sigma0, "seed": seed,
+                   "crn_seed": crn, "sigma_e": float(sigma_e),
                    "N": N, "workers": workers, "timing": timing,
                    "n_thrusters": len(C.THRUSTER_POS),
                    "tau_max": float(getattr(C, 'ACS_TAU_MAX', 0.1)),
-                   "track_dt": float(C.TRACK_DT),
+                   "track_dt": float(getattr(C, 'TRACK_DT',)),
                    "implicit_pd": bool(getattr(C, 'IMPLICIT_PD', True)),
-                   "implicit_track_only": bool(getattr(C, 'IMPLICIT_TRACK_ONLY', True)),
+                   "implicit_track_only": bool(getattr(C, 'IMPLICIT_TRACK_ONLY', False)),
+                   "thruster_mode": 3,
+                   "track_embedded": False,
+                   "orbit_hold": bool(getattr(C, 'ORBIT_HOLD', True)),
                    "box_km": float(getattr(C, 'ORBIT_BOX_KM', 5.0)),
                    "cone_deg": float(getattr(C, 'SUN_KEEP_IN_CONE_DEG', 15.0)),
-                   "box_weight": float(getattr(C, 'COST_BOX_WEIGHT', 1.0)),
-                   "cone_weight": float(getattr(C, 'COST_CONE_WEIGHT', 1.0)),
-                   "cost_exp_rate": float(getattr(C, 'COST_EXP_RATE', 1.0)),
-                   "disp_r_m": float(getattr(C, 'DISP_R_KM', 1.0)) * 1000.0,
+                   "disp_r_km": float(getattr(C, 'DISP_R_KM', 1.0)),
                    "disp_v_mps": float(getattr(C, 'DISP_V_MPS', 0.5)),
-                   "cost_mode": "max"},
+                   "cost_mode": "control-cost + hard requirement penalties"},
     }
     os.makedirs(os.path.join(os.path.dirname(__file__), '..', 'results_opt'), exist_ok=True)
     with open(os.path.join(os.path.dirname(__file__), '..', 'results_opt', 'opt_result.json'), 'w') as f:
         json.dump(out, f, indent=2)
-    print(json.dumps({k: out[k] for k in ('params', 'cost', 'generations', 'time_s', 'config')}, indent=2))
+    print(json.dumps({k: out[k] for k in ('params', 'cost', 'cost_search_best',
+                                          'generations', 'time_s')}, indent=2))
 
 
 if __name__ == '__main__':
@@ -263,8 +411,18 @@ if __name__ == '__main__':
     ap.add_argument('--seed', type=int, default=42)
     ap.add_argument('--N', type=int, default=5, help='MC runs per candidate')
     ap.add_argument('--workers', type=int, default=1)
+    ap.add_argument('--sigma-e', type=float, default=0.0,
+                    help='declared white-Gaussian score perturbation sigma (0 = deterministic)')
+    ap.add_argument('--crn-seed', type=int, default=None,
+                    help='dispersion seed used for every candidate and generation')
+    ap.add_argument('--start', choices=('defaults', 'optimized'), default='defaults',
+                    help='starting point: the reference DEFAULTS or the P3 optimum')
+    ap.add_argument('--val-reps', type=int, default=8)
+    ap.add_argument('--val-N', type=int, default=50)
     ap.add_argument('--timing', action='store_true',
                     help='collect the C++ timing registry (slow; diagnostics only)')
     args = ap.parse_args()
     main(generations=args.generations, popsize=args.popsize, sigma0=args.sigma0,
-         seed=args.seed, N=args.N, workers=args.workers, timing=args.timing)
+         seed=args.seed, N=args.N, workers=args.workers, timing=args.timing,
+         sigma_e=args.sigma_e, val_reps=args.val_reps, val_N=args.val_N,
+         crn_seed=args.crn_seed, start=args.start)

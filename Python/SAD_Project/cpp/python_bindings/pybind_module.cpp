@@ -5,11 +5,17 @@
 #include "sad_actuator_thruster.h"
 #include "sad_actuator_rw.h"
 #include "sad_sensor_startracker.h"
+#include "sad_sensor_terma_startracker.h"
 #include "sad_sensor_imu.h"
+#include "sad_sensor_safran_imu.h"
 #include "sad_env_sun.h"
 #include "sad_controller_quat_pd.h"
 #include "sad_mission_sequencer.h"
 #include "sad_mission_batch.h"
+#include "sad_att_ukf.h"
+#include "sad_qraukf.h"
+#include "sad_dispersion.h"
+#include "sad_single_run.h"
 
 namespace py = pybind11;
 using namespace sad;
@@ -85,6 +91,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readonly("pinv", &ThrusterAllocator::pinv);
     m.def("thruster_allocator_init", &thruster_allocator_init);
     m.def("thruster_allocate_cached", &thruster_allocate_cached);
+    m.def("thruster_allocate_l1", &thruster_allocate_l1);
 
     // RW
     py::class_<RWParams>(m, "RWParams").def(py::init<>())
@@ -120,10 +127,40 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("sun_dir_b", &StarTrackerInput::sun_dir_b);
     py::class_<StarTrackerOutput>(m, "StarTrackerOutput").def(py::init<>())
         .def_readwrite("valid", &StarTrackerOutput::valid)
-        .def_readwrite("q_meas", &StarTrackerOutput::q_meas);
+        .def_readwrite("q_meas", &StarTrackerOutput::q_meas)
+        .def_readwrite("sigma", &StarTrackerOutput::sigma);
     m.def("startracker_init", &startracker_init);
     m.def("startracker_step", &startracker_step);
     m.def("startracker_reset", &startracker_reset);
+
+    // Terma T1 star tracker
+    py::class_<TermaStarTrackerParams>(m, "TermaStarTrackerParams").def(py::init<>())
+        .def_readwrite("sigma_static", &TermaStarTrackerParams::sigma_static)
+        .def_readwrite("sigma_low", &TermaStarTrackerParams::sigma_low)
+        .def_readwrite("sigma_mid", &TermaStarTrackerParams::sigma_mid)
+        .def_readwrite("sigma_high", &TermaStarTrackerParams::sigma_high)
+        .def_readwrite("rate_full", &TermaStarTrackerParams::rate_full)
+        .def_readwrite("rate_mid", &TermaStarTrackerParams::rate_mid)
+        .def_readwrite("rate_reduced", &TermaStarTrackerParams::rate_reduced)
+        .def_readwrite("sun_exclusion_deg", &TermaStarTrackerParams::sun_exclusion_deg)
+        .def_readwrite("dropout_prob", &TermaStarTrackerParams::dropout_prob)
+        .def_readwrite("acquisition_time", &TermaStarTrackerParams::acquisition_time)
+        .def_readwrite("seed", &TermaStarTrackerParams::seed);
+    py::class_<TermaStarTrackerState>(m, "TermaStarTrackerState").def(py::init<>())
+        .def_readwrite("params", &TermaStarTrackerState::params)
+        .def_readwrite("valid", &TermaStarTrackerState::valid)
+        .def_readwrite("t_since_init", &TermaStarTrackerState::t_since_init);
+    py::class_<TermaStarTrackerInput>(m, "TermaStarTrackerInput").def(py::init<>())
+        .def_readwrite("q_true", &TermaStarTrackerInput::q_true)
+        .def_readwrite("omega_body", &TermaStarTrackerInput::omega_body)
+        .def_readwrite("sun_dir_b", &TermaStarTrackerInput::sun_dir_b);
+    py::class_<TermaStarTrackerOutput>(m, "TermaStarTrackerOutput").def(py::init<>())
+        .def_readwrite("valid", &TermaStarTrackerOutput::valid)
+        .def_readwrite("q_meas", &TermaStarTrackerOutput::q_meas)
+        .def_readwrite("sigma", &TermaStarTrackerOutput::sigma);
+    m.def("terma_startracker_init", &terma_startracker_init);
+    m.def("terma_startracker_step", &terma_startracker_step);
+    m.def("terma_startracker_reset", &terma_startracker_reset);
 
     // IMU
     py::class_<IMUParams>(m, "IMUParams").def(py::init<>())
@@ -139,6 +176,25 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("imu_init", &imu_init);
     m.def("imu_step", &imu_step);
     m.def("imu_reset", &imu_reset);
+
+    // Safran STIM277H IMU
+    py::class_<SafranIMUParams>(m, "SafranIMUParams").def(py::init<>())
+        .def_readwrite("bias_tau", &SafranIMUParams::bias_tau)
+        .def_readwrite("seed", &SafranIMUParams::seed)
+        .def_readwrite("bias_instability", &SafranIMUParams::bias_instability)
+        .def_readwrite("misalignment", &SafranIMUParams::misalignment)
+        .def_readwrite("accel_sensitivity", &SafranIMUParams::accel_sensitivity)
+        .def_readwrite("full_scale", &SafranIMUParams::full_scale);
+    py::class_<SafranIMUState>(m, "SafranIMUState").def(py::init<>())
+        .def_readwrite("params", &SafranIMUState::params)
+        .def_readwrite("bias", &SafranIMUState::bias);
+    py::class_<SafranIMUInput>(m, "SafranIMUInput").def(py::init<>())
+        .def_readwrite("omega_true", &SafranIMUInput::omega_true);
+    py::class_<SafranIMUOutput>(m, "SafranIMUOutput").def(py::init<>())
+        .def_readwrite("omega_meas", &SafranIMUOutput::omega_meas);
+    m.def("safran_imu_init", &safran_imu_init);
+    m.def("safran_imu_step", &safran_imu_step);
+    m.def("safran_imu_reset", &safran_imu_reset);
 
     // Sun
     py::class_<SunParams>(m, "SunParams").def(py::init<>())
@@ -220,6 +276,113 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("mission_step", &mission_step);
     m.def("mission_reset", &mission_reset);
 
+    // ---- attitude estimator (scaled UKF) ----
+    py::class_<AttUkfParams>(m, "AttUkfParams").def(py::init<>())
+        .def_readwrite("alpha", &AttUkfParams::alpha)
+        .def_readwrite("beta", &AttUkfParams::beta)
+        .def_readwrite("kappa", &AttUkfParams::kappa)
+        .def_readwrite("gamma", &AttUkfParams::gamma)
+        .def_readwrite("q_obs", &AttUkfParams::q_obs)
+        .def_readwrite("q_gyro", &AttUkfParams::q_gyro)
+        .def_readwrite("q_bias", &AttUkfParams::q_bias)
+        .def_readwrite("p0_att", &AttUkfParams::p0_att)
+        .def_readwrite("p0_bias", &AttUkfParams::p0_bias)
+        .def_readwrite("gate_sigma", &AttUkfParams::gate_sigma)
+        .def_readwrite("gate_bias_sigma", &AttUkfParams::gate_bias_sigma)
+        .def_readwrite("ca_model", &AttUkfParams::ca_model)
+        .def_readwrite("q0", &AttUkfParams::q0)
+        .def_readwrite("enabled", &AttUkfParams::enabled);
+    py::class_<AttUkfState>(m, "AttUkfState").def(py::init<>());
+    py::class_<AttUkfInput>(m, "AttUkfInput").def(py::init<>())
+        .def_readwrite("omega_meas", &AttUkfInput::omega_meas)
+        .def_readwrite("q_meas", &AttUkfInput::q_meas)
+        .def_readwrite("q_valid", &AttUkfInput::q_valid)
+        .def_readwrite("dt", &AttUkfInput::dt);
+    py::class_<AttUkfOutput>(m, "AttUkfOutput").def(py::init<>())
+        .def_readwrite("q_hat", &AttUkfOutput::q_hat)
+        .def_readwrite("bias_hat", &AttUkfOutput::bias_hat)
+        .def_readwrite("omega_hat", &AttUkfOutput::omega_hat)
+        .def_readwrite("updated", &AttUkfOutput::updated)
+        .def_readwrite("rejected", &AttUkfOutput::rejected);
+    m.def("att_ukf_init", &att_ukf_init);
+    m.def("att_ukf_reset", &att_ukf_reset);
+    m.def("att_ukf_step", &att_ukf_step);
+    m.def("gibbs_to_quat", &gibbs_to_quat);
+    m.def("quat_to_gibbs", &quat_to_gibbs);
+    m.def("quat_to_rotvec", &quat_to_rotvec);
+
+    // ---- QRAUKF (QRAUKF-001) ----
+    py::enum_<QraUkfParams::RateSource>(m, "QraRateSource")
+        .value("Imu", QraUkfParams::RateSource::Imu)
+        .value("Actuator", QraUkfParams::RateSource::Actuator)
+        .value("ImuAndActuator", QraUkfParams::RateSource::ImuAndActuator)
+        .export_values();
+    py::class_<QraUkfParams>(m, "QraUkfParams").def(py::init<>())
+        .def_readwrite("alpha", &QraUkfParams::alpha)
+        .def_readwrite("beta", &QraUkfParams::beta)
+        .def_readwrite("kappa", &QraUkfParams::kappa)
+        .def_readwrite("gamma", &QraUkfParams::gamma)
+        .def_readwrite("q_obs", &QraUkfParams::q_obs)
+        .def_readwrite("q_gyro", &QraUkfParams::q_gyro)
+        .def_readwrite("q_bias", &QraUkfParams::q_bias)
+        .def_readwrite("q_rate", &QraUkfParams::q_rate)
+        .def_readwrite("q_att", &QraUkfParams::q_att)
+        .def_readwrite("p0_att", &QraUkfParams::p0_att)
+        .def_readwrite("p0_bias", &QraUkfParams::p0_bias)
+        .def_readwrite("p0_rate", &QraUkfParams::p0_rate)
+        .def_readwrite("q0", &QraUkfParams::q0)
+        .def_readwrite("inertia", &QraUkfParams::inertia)
+        .def_readwrite("r_rate", &QraUkfParams::r_rate)
+        .def_readwrite("gate_rate_sigma", &QraUkfParams::gate_rate_sigma)
+        .def_readwrite("rate_source", &QraUkfParams::rate_source)
+        .def_readwrite("gate_sigma", &QraUkfParams::gate_sigma)
+        .def_readwrite("gate_bias_sigma", &QraUkfParams::gate_bias_sigma)
+        .def_readwrite("huber_delta", &QraUkfParams::huber_delta)
+        .def_readwrite("adapt", &QraUkfParams::adapt)
+        .def_readwrite("rho", &QraUkfParams::rho)
+        .def_readwrite("r_min", &QraUkfParams::r_min)
+        .def_readwrite("r_max", &QraUkfParams::r_max)
+        .def_readwrite("q_factor_min", &QraUkfParams::q_factor_min)
+        .def_readwrite("q_factor_max", &QraUkfParams::q_factor_max)
+        .def_readwrite("coast_inflate", &QraUkfParams::coast_inflate)
+        .def_readwrite("coast_cap", &QraUkfParams::coast_cap)
+        .def_readwrite("ca_model", &QraUkfParams::ca_model)
+        .def_readwrite("enabled", &QraUkfParams::enabled);
+    py::class_<QraUkfState>(m, "QraUkfState").def(py::init<>())
+        .def_readwrite("q", &QraUkfState::q)
+        .def_readwrite("bias", &QraUkfState::bias)
+        .def_readwrite("P", &QraUkfState::P)
+        .def_readwrite("initialized", &QraUkfState::initialized)
+        .def_readwrite("r_diag", &QraUkfState::r_diag)
+        .def_readwrite("q_factor", &QraUkfState::q_factor)
+        .def_readwrite("coast_steps", &QraUkfState::coast_steps)
+        .def_readwrite("last_nis", &QraUkfState::last_nis)
+        .def_readwrite("last_downweighted", &QraUkfState::last_downweighted)
+        .def_readwrite("measurements_used", &QraUkfState::measurements_used)
+        .def_readwrite("measurements_rejected", &QraUkfState::measurements_rejected);
+    py::class_<QraUkfInput>(m, "QraUkfInput").def(py::init<>())
+        .def_readwrite("omega_meas", &QraUkfInput::omega_meas)
+        .def_readwrite("q_meas", &QraUkfInput::q_meas)
+        .def_readwrite("q_valid", &QraUkfInput::q_valid)
+        .def_readwrite("torque_cmd", &QraUkfInput::torque_cmd)
+        .def_readwrite("dt", &QraUkfInput::dt)
+        .def_readwrite("st_rate", &QraUkfInput::st_rate)
+        .def_readwrite("sun_dir_b", &QraUkfInput::sun_dir_b)
+        .def_readwrite("sun_exclusion_deg", &QraUkfInput::sun_exclusion_deg)
+        .def_readwrite("meas_sigma", &QraUkfInput::meas_sigma);
+    py::class_<QraUkfOutput>(m, "QraUkfOutput").def(py::init<>())
+        .def_readwrite("q_hat", &QraUkfOutput::q_hat)
+        .def_readwrite("bias_hat", &QraUkfOutput::bias_hat)
+        .def_readwrite("omega_hat", &QraUkfOutput::omega_hat)
+        .def_readwrite("updated", &QraUkfOutput::updated)
+        .def_readwrite("rejected", &QraUkfOutput::rejected)
+        .def_readwrite("downweighted", &QraUkfOutput::downweighted)
+        .def_readwrite("coasting", &QraUkfOutput::coasting)
+        .def_readwrite("coast_steps", &QraUkfOutput::coast_steps);
+    m.def("qraukf_init", &qraukf_init);
+    m.def("qraukf_reset", &qraukf_reset);
+    m.def("qraukf_step", &qraukf_step);
+
     // Batch mission runner (C++ kernel)
     py::class_<BatchParams>(m, "BatchParams")
         .def(py::init<>())
@@ -239,19 +402,155 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("disperse", &BatchParams::disperse)
         .def_readwrite("cached_alloc", &BatchParams::cached_alloc)
         .def_readwrite("track_dt", &BatchParams::track_dt)
+        .def_readwrite("settle_substeps", &BatchParams::settle_substeps)
+        .def_readwrite("settle_ctrl_decim", &BatchParams::settle_ctrl_decim)
         .def_readwrite("implicit_pd", &BatchParams::implicit_pd)
         .def_readwrite("implicit_track_only", &BatchParams::implicit_track_only)
         .def_readwrite("tau_max", &BatchParams::tau_max)
         .def_readwrite("disp_r_m", &BatchParams::disp_r_m)
         .def_readwrite("disp_v_mps", &BatchParams::disp_v_mps)
+        .def_readwrite("disp_flat", &BatchParams::disp_flat)
         .def_readwrite("use_heyoka", &BatchParams::use_heyoka)
         .def_readwrite("heyoka_tol", &BatchParams::heyoka_tol)
         .def_readwrite("heyoka_compact", &BatchParams::heyoka_compact)
+        .def_readwrite("star_tracker_model", &BatchParams::star_tracker_model)
+        .def_readwrite("imu_model", &BatchParams::imu_model)
         .def_readwrite("thruster_mode", &BatchParams::thruster_mode)
+        .def_readwrite("orbit_hold", &BatchParams::orbit_hold)
+        .def_readwrite("orbit_hold_deadband_m", &BatchParams::orbit_hold_deadband_m)
+        .def_readwrite("orbit_hold_a_deadband_m", &BatchParams::orbit_hold_a_deadband_m)
+        .def_readwrite("orbit_hold_k_a", &BatchParams::orbit_hold_k_a)
+        .def_readwrite("orbit_hold_k_x", &BatchParams::orbit_hold_k_x)
+        .def_readwrite("orbit_hold_k_xd", &BatchParams::orbit_hold_k_xd)
+        .def_readwrite("orbit_hold_max_accel", &BatchParams::orbit_hold_max_accel)
+        .def_readwrite("att_ukf", &BatchParams::att_ukf)
+        .def_readwrite("est_track_only", &BatchParams::est_track_only)
+        .def_readwrite("est_variant", &BatchParams::est_variant)
+        .def_readwrite("est_qraukf", &BatchParams::est_qraukf)
+        .def_readwrite("qraukf_alpha", &BatchParams::qraukf_alpha)
+        .def_readwrite("qraukf_beta", &BatchParams::qraukf_beta)
+        .def_readwrite("qraukf_kappa", &BatchParams::qraukf_kappa)
+        .def_readwrite("qraukf_gamma", &BatchParams::qraukf_gamma)
+        .def_readwrite("qraukf_q_obs", &BatchParams::qraukf_q_obs)
+        .def_readwrite("qraukf_q_gyro", &BatchParams::qraukf_q_gyro)
+        .def_readwrite("qraukf_q_bias", &BatchParams::qraukf_q_bias)
+        .def_readwrite("qraukf_p0_att", &BatchParams::qraukf_p0_att)
+        .def_readwrite("qraukf_p0_bias", &BatchParams::qraukf_p0_bias)
+        .def_readwrite("qraukf_gate_sigma", &BatchParams::qraukf_gate_sigma)
+        .def_readwrite("qraukf_gate_bias_sigma", &BatchParams::qraukf_gate_bias_sigma)
+        .def_readwrite("qraukf_huber_delta", &BatchParams::qraukf_huber_delta)
+        .def_readwrite("qraukf_rho", &BatchParams::qraukf_rho)
+        .def_readwrite("qraukf_adapt", &BatchParams::qraukf_adapt)
+        .def_readwrite("qraukf_jae_fault_detect", &BatchParams::qraukf_jae_fault_detect)
+        .def_readwrite("qraukf_jae_chi2_threshold", &BatchParams::qraukf_jae_chi2_threshold)
+        .def_readwrite("qraukf_p0_rate", &BatchParams::qraukf_p0_rate)
+        .def_readwrite("qraukf_q_rate", &BatchParams::qraukf_q_rate)
+        .def_readwrite("qraukf_q_att", &BatchParams::qraukf_q_att)
+        .def_readwrite("qraukf_r_rate", &BatchParams::qraukf_r_rate)
+        .def_readwrite("ukf_alpha", &BatchParams::ukf_alpha)
+        .def_readwrite("ukf_beta", &BatchParams::ukf_beta)
+        .def_readwrite("ukf_kappa", &BatchParams::ukf_kappa)
+        .def_readwrite("ukf_gamma", &BatchParams::ukf_gamma)
+        .def_readwrite("ukf_q_obs", &BatchParams::ukf_q_obs)
+        .def_readwrite("ukf_q_gyro", &BatchParams::ukf_q_gyro)
+        .def_readwrite("ukf_q_bias", &BatchParams::ukf_q_bias)
+        .def_readwrite("ukf_p0_att", &BatchParams::ukf_p0_att)
+        .def_readwrite("ukf_p0_bias", &BatchParams::ukf_p0_bias)
+        .def_readwrite("ukf_gate_sigma", &BatchParams::ukf_gate_sigma)
+        .def_readwrite("ukf_p0_rate", &BatchParams::ukf_p0_rate)
+        .def_readwrite("ukf_q_rate", &BatchParams::ukf_q_rate)
+        .def_readwrite("ukf_q_att", &BatchParams::ukf_q_att)
+        .def_readwrite("ukf_r_rate", &BatchParams::ukf_r_rate)
         .def_readwrite("track_embedded", &BatchParams::track_embedded)
         .def_readwrite("track_sample_dt", &BatchParams::track_sample_dt)
         .def_readwrite("timing", &BatchParams::timing);
     m.def("heyoka_available", &heyoka_available);
+
+    // The Monte-Carlo dispersion ensemble.  Exposed so that every Monte Carlo
+    // in the project (the batch, the diagnostics, the Simulink MC driver)
+    // draws the same ensemble from the same implementation.
+    py::class_<DispersionParams>(m, "DispersionParams")
+        .def(py::init<>())
+        .def_readwrite("disp_r_m", &DispersionParams::disp_r_m)
+        .def_readwrite("disp_v_mps", &DispersionParams::disp_v_mps)
+        .def_readwrite("mass_sigma", &DispersionParams::mass_sigma)
+        .def_readwrite("inertia_sigma", &DispersionParams::inertia_sigma)
+        .def_readwrite("tmax_sigma", &DispersionParams::tmax_sigma)
+        .def_readwrite("st_sigma", &DispersionParams::st_sigma)
+        .def_readwrite("att_sigma", &DispersionParams::att_sigma)
+        .def_readwrite("tip_sigma", &DispersionParams::tip_sigma)
+        .def_readwrite("flat", &DispersionParams::flat)
+        .def_readwrite("seed", &DispersionParams::seed);
+
+    m.def("dispersion_draw", [](const DispersionParams &p, int run,
+                                const Eigen::Vector3d &nominal_r0,
+                                const Eigen::Vector3d &nominal_v0,
+                                const Eigen::Vector4d &nominal_q0,
+                                const Eigen::Vector3d &nominal_w0,
+                                int n_thr) {
+        DispersionDraw d;
+        dispersion_draw(p, run, nominal_r0.data(), nominal_v0.data(),
+                        nominal_q0.data(), nominal_w0.data(), n_thr, d);
+        py::dict out;
+        out["mass"] = d.mass;
+        out["st_sigma_mult"] = d.st_sigma_mult;
+        out["inertia"] = std::vector<double>(d.inertia, d.inertia + 3);
+        out["tmax"] = std::vector<double>(d.tmax, d.tmax + 12);
+        out["att_err"] = std::vector<double>(d.att_err, d.att_err + 3);
+        out["tip"] = std::vector<double>(d.tip, d.tip + 3);
+        out["r0"] = std::vector<double>(d.r0, d.r0 + 3);
+        out["v0"] = std::vector<double>(d.v0, d.v0 + 3);
+        out["q0"] = std::vector<double>(d.q0, d.q0 + 4);
+        out["w0"] = std::vector<double>(d.w0, d.w0 + 3);
+        return out;
+    }, py::arg("params"), py::arg("run"), py::arg("nominal_r0"),
+       py::arg("nominal_v0"), py::arg("nominal_q0"), py::arg("nominal_w0"),
+       py::arg("n_thr") = 12);
+
+    // The production preset: the star-tracker + IMU filter as compiled into the
+    // kernel, the Simulink blocks and core/config.py.  Exposed so a test can
+    // pin all three to results_opt/est_result_imu.json (EST-001 section 8.1a).
+    m.def("default_ukf_params", []() {
+        const ScenarioSpec s = default_scenario();
+        py::dict d;
+        d["enabled"]  = s.att_ukf.enabled;
+        d["alpha"]    = s.att_ukf.alpha;
+        d["beta"]     = s.att_ukf.beta;
+        d["kappa"]    = s.att_ukf.kappa;
+        d["gamma"]    = s.att_ukf.gamma;
+        d["q_obs"]    = s.att_ukf.q_obs;
+        d["q_gyro"]   = s.att_ukf.q_gyro;
+        d["q_bias"]   = s.att_ukf.q_bias;
+        d["p0_att"]   = s.att_ukf.p0_att;
+        d["p0_bias"]  = s.att_ukf.p0_bias;
+        d["gate_sigma"]      = s.att_ukf.gate_sigma;
+        d["gate_bias_sigma"] = s.att_ukf.gate_bias_sigma;
+        d["rate_source"]     = static_cast<int>(s.att_ukf.rate_source);
+        return d;
+    });
+
+    m.def("default_qraukf_params", []() {
+        const ScenarioSpec s = default_scenario();
+        py::dict d;
+        d["enabled"]  = s.qraukf.enabled;
+        d["alpha"]    = s.qraukf.alpha;
+        d["beta"]     = s.qraukf.beta;
+        d["kappa"]    = s.qraukf.kappa;
+        d["gamma"]    = s.qraukf.gamma;
+        d["q_obs"]    = s.qraukf.q_obs;
+        d["q_gyro"]   = s.qraukf.q_gyro;
+        d["q_bias"]   = s.qraukf.q_bias;
+        d["p0_att"]   = s.qraukf.p0_att;
+        d["p0_bias"]  = s.qraukf.p0_bias;
+        d["gate_sigma"]      = s.qraukf.gate_sigma;
+        d["gate_bias_sigma"] = s.qraukf.gate_bias_sigma;
+        d["huber_delta"]     = s.qraukf.huber_delta;
+        d["rho"]             = s.qraukf.rho;
+        d["adapt"]           = s.qraukf.adapt;
+        d["rate_source"]     = static_cast<int>(s.qraukf.rate_source);
+        return d;
+    });
+
     m.def("run_mission_batch", [](int N, unsigned seed, const BatchParams &bp) {
         BatchResult out;
         {
@@ -267,9 +566,16 @@ PYBIND11_MODULE(sad_py, m) {
         d["box_max"] = out.box_max;
         d["track_ang_mean"] = out.track_ang_mean;
         d["track_ang_max"] = out.track_ang_max;
+        d["est_att_rms"] = out.est_att_rms;
+        d["est_att_max"] = out.est_att_max;
+        d["est_att_rms_track"] = out.est_att_rms_track;
+        d["est_att_rms_settle"] = out.est_att_rms_settle;
+        d["est_att_max_track"] = out.est_att_max_track;
+        d["est_bias_rms"] = out.est_bias_rms;
+        d["jae_faults"] = out.jae_faults;
         d["reached_track"] = out.reached_track;
         d["failed"] = out.failed;
-        // ---- timing payload ----
+            // ---- timing payload ----
         const BatchTiming &T = out.timing;
         py::dict t;
         t["enabled"] = T.enabled;

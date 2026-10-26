@@ -1,0 +1,211 @@
+// test_single_run — kernel invariants that must hold before any Simulink work.
+//
+// No framework, no MATLAB: build and run with run_cpp_tests.sh.  If this
+// program passes, the block's simulation kernel is sound; the MATLAB tests
+// (P3/P4) then only have to prove the wrapper plumbing.
+//
+// Checks
+//   1. determinism          two identical runs agree bit for bit
+//   2. reset                returns to t = 0 with the same initial telemetry
+//   3. save/restore         a restored run continues the identical trajectory
+//   4. config identity      a snapshot is rejected by a different scenario
+//   5. step accounting      revision against the golden manifest
+//   6. stop_at_track_start  stops exactly at the phase boundary
+//   7. max_steps            latches a fault instead of running forever
+//   8. config_hash          changes when a trajectory-affecting field changes
+//   9. no per-step growth   repeated stepping stays numerically identical
+
+#include "sad_single_run.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+namespace {
+
+int g_failures = 0;
+int g_checks = 0;
+
+void check(bool ok, const char* what, const char* detail = nullptr) {
+    ++g_checks;
+    if (ok) {
+        std::printf("  ok    %s\n", what);
+    } else {
+        ++g_failures;
+        std::printf("  FAIL  %s%s%s\n", what, detail ? " : " : "", detail ? detail : "");
+    }
+}
+
+void check_near(double a, double b, double tol, const char* what) {
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "%.17g vs %.17g", a, b);
+    check(std::fabs(a - b) <= tol, what, buf);
+}
+
+bool same(const sad::RunTelemetry& a, const sad::RunTelemetry& b) {
+    if (a.t != b.t || a.phase != b.phase) return false;
+    for (int i = 0; i < 3; ++i) if (a.r[i] != b.r[i] || a.v[i] != b.v[i] || a.w[i] != b.w[i]) return false;
+    for (int i = 0; i < 4; ++i) if (a.q[i] != b.q[i]) return false;
+    if (a.fuel_kg != b.fuel_kg) return false;
+    if (a.sun_ang_deg != b.sun_ang_deg || a.att_err_deg != b.att_err_deg) return false;
+    if (a.tau_mag != b.tau_mag) return false;
+    for (int i = 0; i < 12; ++i) if (a.thr[static_cast<std::size_t>(i)] != b.thr[static_cast<std::size_t>(i)]) return false;
+    return true;
+}
+
+void run(sad::SingleRun& r, int steps) {
+    for (int i = 0; i < steps && !r.done(); ++i) r.step();
+}
+
+} // namespace
+
+int main() {
+    const sad::ScenarioSpec base = sad::default_scenario();
+
+    std::printf("test_single_run\n");
+
+    // ---- 1. determinism ----------------------------------------------------
+    {
+        sad::SingleRun a, b;
+        a.init(base);
+        b.init(base);
+        run(a, 500);
+        run(b, 500);
+        check(same(a.telemetry(), b.telemetry()), "determinism: identical telemetry after 500 steps");
+        check(a.summary().fuel_used == b.summary().fuel_used, "determinism: identical fuel");
+    }
+
+    // ---- 2. reset ----------------------------------------------------------
+    {
+        sad::SingleRun fresh;
+        check(!fresh.configured(), "reset: a new handle is unconfigured");
+        fresh.reset();   // must be a no-op, not a crash and not a silent default run
+        check(!fresh.configured() && fresh.t() == 0.0, "reset: no-op before init");
+    }
+    {
+        sad::SingleRun r;
+        r.init(base);
+        const sad::RunTelemetry first = r.telemetry();
+        run(r, 300);
+        check(r.t() > 0.0, "reset: time advanced");
+        r.reset();
+        check(r.t() == 0.0, "reset: time back to zero");
+        check(same(r.telemetry(), first), "reset: initial telemetry restored bit for bit");
+        run(r, 300);
+        check_near(r.t(), 30.0, 1e-9, "reset: run reproducible after reset");
+    }
+
+    // ---- 3. save / restore -------------------------------------------------
+    {
+        sad::SingleRun a;
+        a.init(base);
+        run(a, 250);
+
+        sad::SingleRun b;
+        b.init(base);
+        std::size_t len = 0;
+        (void)len;
+        const std::string blob = a.save();
+        std::string err;
+        check(b.restore(blob, &err), "restore: snapshot accepted", err.c_str());
+
+        bool identical = true;
+        for (int i = 0; i < 400; ++i) {
+            a.step();
+            b.step();
+            if (!same(a.telemetry(), b.telemetry())) { identical = false; break; }
+        }
+        check(identical, "restore: continues the identical trajectory for 400 steps");
+        check(a.summary().fuel_used == b.summary().fuel_used, "restore: fuel identical");
+    }
+
+    // ---- 4. configuration identity ----------------------------------------
+    {
+        sad::ScenarioSpec other = base;
+        other.tau_max = 0.2;
+
+        sad::SingleRun a;
+        a.init(base);
+        run(a, 50);
+        const std::string blob = a.save();
+
+        sad::SingleRun b;
+        b.init(other);
+        std::string err;
+        const bool accepted = b.restore(blob, &err);
+        check(!accepted, "config identity: mismatched snapshot rejected");
+        check(err.find("different configuration") != std::string::npos,
+              "config identity: message names the reason");
+    }
+
+    // ---- 5. step accounting vs the golden manifest -------------------------
+    {
+        sad::SingleRun r;
+        r.init(base);
+        while (!r.done()) r.step();
+        const sad::RunSummary& s = r.summary();
+
+        // The expected values are the ones in tests/golden/manifest.txt: the
+        // production gains (the P3 optimum), the L1 allocator and the orbit
+        // hold.  Regenerate the manifest with tests/make_golden.sh when the
+        // plant changes.
+        check(s.steps == 116072, "mission: 116072 steps at dt = 0.1 s");
+        check(s.phase_steps[0] == 20 && s.phase_steps[1] == 27 && s.phase_steps[2] == 116025,
+              "mission: phase step counts (20 / 27 / 116025)");
+        check_near(s.fuel_used, 5.1340877178765291e-04, 1e-15, "mission: fuel used");
+        check_near(s.track_ang_max, 0.0079417150391634973, 1e-12, "mission: cone max [deg]");
+        check_near(s.detumble_settle, 2.0, 1e-12, "mission: detumble settle");
+        check_near(s.slew_settle, 4.7, 1e-12, "mission: slew settle");
+        check(s.reached_track == 1 && s.failed == 0, "mission: reached track without fault");
+    }
+
+    // ---- 6. stop_at_track_start -------------------------------------------
+    {
+        sad::ScenarioSpec spec = base;
+        spec.stop_at_track_start = true;
+        sad::SingleRun r;
+        r.init(spec);
+        while (!r.done()) r.step();
+        check(r.phase() == 2, "stop_at_track_start: stopped in Track");
+        check(r.summary().phase_steps[2] == 0, "stop_at_track_start: no track step executed");
+        check_near(r.t(), 4.7, 1e-12, "stop_at_track_start: stopped at the boundary");
+    }
+
+    // ---- 7. max_steps ------------------------------------------------------
+    {
+        sad::ScenarioSpec spec = base;
+        spec.max_steps = 100;
+        sad::SingleRun r;
+        r.init(spec);
+        while (!r.done()) r.step();
+        check(r.failed(), "max_steps: fault latched");
+        check(r.summary().steps == 100, "max_steps: exactly the allowed number of steps");
+        check(r.telemetry().phase == -1, "max_steps: phase reports the fault");
+        check(std::isnan(r.summary().final_rate), "max_steps: final rate is NaN on fault");
+    }
+
+    // ---- 8. config hash ----------------------------------------------------
+    {
+        sad::SingleRun a, b;
+        a.init(base);
+        sad::ScenarioSpec spec = base;
+        spec.dt_track = 0.05;
+        b.init(spec);
+        check(a.config_hash() != b.config_hash(), "config_hash: changes with dt");
+        check(sad::SingleRun().config_hash() == 0, "config_hash: zero before init");
+    }
+
+    // ---- 9. long-run stability --------------------------------------------
+    {
+        sad::SingleRun r;
+        r.init(base);
+        run(r, 20000);
+        const double qnorm = r.telemetry().q.norm();
+        check_near(qnorm, 1.0, 1e-12, "stability: quaternion stays normalised after 20k steps");
+        check_near(r.t(), 2000.0, 1e-9, "stability: time tracks n*dt over 20k steps");
+    }
+
+    std::printf("\n%d checks, %d failure(s)\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

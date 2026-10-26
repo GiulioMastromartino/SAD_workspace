@@ -1,0 +1,260 @@
+"""CMA-ES tuning of the QRAUKF attitude estimator (QRAUKF-001).
+
+The skeleton is deliberately the same as ``est_optimizer.py``:
+
+    * common random numbers for the whole optimisation,
+    * an optional, declared white-Gaussian perturbation of the score,
+    * a held-out validation on seeds never used by the search,
+    * the mission-wide score (track + settle) as the production criterion.
+
+The only difference is the parameter mapping: the vector is written into the
+``qraukf_*`` fields of ``BatchParams`` and the filter is selected with
+``bp.est_qraukf = True``.
+
+Usage:
+    env/bin/python3.11 -m SAD_Project.optimization.qraukf_optimizer \
+        --generations 40 --variant imu --score both
+"""
+import sys, os, json, time, math
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import cma
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from SAD_Project.optimization.qraukf_params import space, VARIANT_CODE
+from SAD_Project.optimization.objective import VIOLATION_COST, build_batch_params
+from SAD_Project.optimization.params import DEFAULTS as MISSION_DEFAULTS
+from SAD_Project.optimization.optimizer import WhiteGaussianNoise
+
+# Same fitness gate as EST-001: a filter that cannot hold the attitude is not
+# a filter, and must be rejected by the score.
+EST_MAX_ERR_DEG = 1.0
+
+
+def apply_theta(bp, theta, variant='imu'):
+    """Write a QRAUKF parameter vector into a BatchParams object."""
+    names, _, _ = space(variant)
+    p = dict(zip(names, [float(x) for x in theta]))
+    bp.att_ukf = True
+    bp.est_qraukf = True
+    bp.est_variant = VARIANT_CODE[variant]
+    bp.qraukf_alpha = p['alpha']
+    bp.qraukf_beta = 2.0
+    bp.qraukf_kappa = 0.0
+    bp.qraukf_gamma = p['gamma']
+    bp.qraukf_q_obs = p['q_obs']
+    bp.qraukf_rho = p['rho']
+    bp.qraukf_huber_delta = p['delta']
+    bp.qraukf_adapt = True
+    if variant == 'imu':
+        bp.qraukf_q_gyro = p['q_gyro']
+        bp.qraukf_q_bias = p['q_bias']
+    elif variant == 'actuator':
+        bp.qraukf_q_rate = p['q_rate']
+        bp.qraukf_q_att = p['q_att']
+    else:
+        bp.qraukf_q_rate = p['q_rate']
+        bp.qraukf_q_att = p['q_att']
+        bp.qraukf_r_rate = p['r_rate']
+    return bp
+
+
+def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
+                    score='both', return_runs=False):
+    """Score the QRAUKF tunables: the attitude RMS error [deg].
+
+    If ``return_runs`` is True, also return the per-run track and settle
+    error arrays (length N) so percentile statistics can be computed over a
+    large held-out Monte-Carlo batch.
+    """
+    bp, _ = build_batch_params(
+        np.array(MISSION_DEFAULTS if mission_theta is None else mission_theta,
+                 float),
+        disperse=True, timing=False, estimator=True)
+    apply_theta(bp, theta, variant)
+    res = sad_py_run(N, seed, bp)
+    err = np.array(res['est_att_rms_track'], float)
+    settle = np.array(res['est_att_rms_settle'], float)
+    bias = np.array(res['est_bias_rms'], float)
+    mean_err = float(np.mean(err))
+    if score == 'both':
+        mean_err = 0.5 * (mean_err + float(np.mean(settle)))
+    if not np.isfinite(mean_err):
+        if return_runs:
+            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), err, settle
+        return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias))
+    if mean_err > EST_MAX_ERR_DEG:
+        # Keep the ranking informative above the gate: a constant
+        # VIOLATION_COST would make every infeasible candidate identical and
+        # CMA-ES would stop after one generation (the actuator/hybrid start
+        # points are both above the gate on the mission-wide score).
+        if return_runs:
+            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), err, settle
+        return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
+    if return_runs:
+        return mean_err, mean_err, float(np.mean(bias)), err, settle
+    return mean_err, mean_err, float(np.mean(bias))
+
+
+def sad_py_run(N, seed, bp):
+    import sad_py
+    return sad_py.run_mission_batch(N, seed, bp)
+
+
+def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
+         sigma_e=0.0, val_reps=8, val_N=50, crn_seed=None, variant='imu',
+         score='both', tag=''):
+    t0 = time.perf_counter()
+    names, bounds, defaults = space(variant)
+    lb = np.array([b[0] for b in bounds])
+    ub = np.array([b[1] for b in bounds])
+    lb_log, ub_log = np.log(lb), np.log(ub)
+    theta0_log = np.log(np.clip(np.array(defaults, float), lb, ub))
+
+    crn = int(seed if crn_seed is None else crn_seed)
+    noise = WhiteGaussianNoise(seed, sigma_e)
+
+    def eval_one(theta):
+        t = time.perf_counter()
+        cost, err, bias = evaluate_qraukf(theta, N=N, seed=crn,
+                                          variant=variant, score=score)
+        return cost, err, bias, time.perf_counter() - t
+
+    best_cost, best_theta = 1e18, theta0_log.copy()
+    history = []
+    pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
+    try:
+        es = cma.CMAEvolutionStrategy(list(theta0_log), float(sigma0), inopts={
+            "bounds": [list(lb_log), list(ub_log)],
+            "popsize": int(popsize), "seed": int(seed), "verbose": -9,
+            "tolx": 1e-4, "tolfun": 1e-8,
+        })
+        gen = 0
+        while gen < generations and not es.stop():
+            xs = es.ask()
+            thetas = [np.exp(np.clip(x, lb_log, ub_log)) for x in xs]
+            if pool is None:
+                res = [eval_one(t) for t in thetas]
+            else:
+                futs = {pool.submit(eval_one, t): i for i, t in enumerate(thetas)}
+                res = [None] * len(thetas)
+                for fut in as_completed(futs):
+                    res[futs[fut]] = fut.result()
+            vals = [r[0] + noise.perturb() for r in res]
+            errs = [r[1] for r in res]
+            for x, v in zip(xs, vals):
+                if v < best_cost:
+                    best_cost, best_theta = float(v), x.copy()
+            es.tell(xs, vals)
+            gen += 1
+            print(f"gen {gen}: best_err={min(errs):.6f} deg  "
+                  f"mean_err={np.mean(errs):.6f} deg  sigma={es.sigma:.4f}",
+                  flush=True)
+            history.append({'gen': gen, 'best_err_deg': float(min(errs)),
+                            'mean_err_deg': float(np.mean(errs)),
+                            'sigma': float(es.sigma)})
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True)
+
+    theta_opt = np.exp(np.clip(best_theta, lb_log, ub_log))
+
+    # ---- held-out validation (seeds never used in the search) --------------
+    val_tracks = []
+    val_settles = []
+    val_biases = []
+    for k in range(val_reps):
+        _, err, bias, tr, se = evaluate_qraukf(theta_opt, N=val_N,
+                                               seed=100000 + seed + k,
+                                               variant=variant, score=score,
+                                               return_runs=True)
+        val_tracks.append(tr)
+        val_settles.append(se)
+        val_biases.append(bias)
+    val_tracks = np.concatenate(val_tracks)
+    val_settles = np.concatenate(val_settles)
+    errs = np.array([float(np.mean(tr)) for tr in np.array_split(val_tracks, val_reps)])
+    base = []
+    for k in range(val_reps):
+        _, err, bias = evaluate_qraukf(np.array(defaults, float), N=val_N,
+                                       seed=100000 + seed + k, variant=variant,
+                                       score=score)
+        base.append((err, bias))
+    berrs = np.array([v[0] for v in base])
+
+    def _percentiles(arr):
+        return {
+            'p50': float(np.percentile(arr, 50)),
+            'p90': float(np.percentile(arr, 90)),
+            'p99': float(np.percentile(arr, 99)),
+            'mean': float(np.mean(arr)),
+            'std': float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0,
+            'n': int(len(arr)),
+        }
+
+    track_percentiles = _percentiles(val_tracks)
+    settle_percentiles = _percentiles(val_settles)
+
+    print()
+    print('held-out validation (seeds never used in the search):')
+    print(f"   estimation RMS   {errs.mean():.6f} +/- "
+          f"{errs.std(ddof=1)/math.sqrt(len(errs)):.6f} deg")
+    print(f"   track   p50={track_percentiles['p50']:.6f}  p90={track_percentiles['p90']:.6f}  "
+          f"p99={track_percentiles['p99']:.6f}  n={track_percentiles['n']}")
+    print(f"   settle  p50={settle_percentiles['p50']:.6f}  p90={settle_percentiles['p90']:.6f}  "
+          f"p99={settle_percentiles['p99']:.6f}  n={settle_percentiles['n']}")
+    print(f"   start-point baseline {berrs.mean():.6f} deg")
+    print(f"   paired difference {np.mean(errs-berrs):+.6f} deg  "
+          f"(wins {int(np.sum(errs<berrs))}/{len(errs)})")
+    for n, v in zip(names, theta_opt):
+        print(f"   {n:10s} = {v:.6g}")
+
+    out = {
+        'filter': 'qraukf',
+        'variant': variant, 'score': score,
+        'params': dict(zip(names, [float(x) for x in theta_opt])),
+        'est_rms_deg': float(errs.mean()),
+        'est_rms_sem': float(errs.std(ddof=1) / math.sqrt(len(errs))),
+        'baseline_rms_deg': float(berrs.mean()),
+        'track_percentiles': track_percentiles,
+        'settle_percentiles': settle_percentiles,
+        'generations': len(history),
+        'history': history,
+        'config': {'filter': 'qraukf', 'variant': variant, 'score': score,
+                   'popsize': popsize, 'sigma0': sigma0, 'seed': seed,
+                   'crn_seed': crn, 'N': N, 'workers': workers,
+                   'sigma_e': float(sigma_e), 'val_reps': val_reps,
+                   'val_N': val_N, 'max_err_deg': EST_MAX_ERR_DEG},
+        'time_s': time.perf_counter() - t0,
+    }
+    path = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                        'qraukf_result_%s%s.json' % (variant, ('_' + tag) if tag else ''))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        json.dump(out, f, indent=2)
+    print('written:', path)
+    return out
+
+
+if __name__ == '__main__':
+    import argparse
+    ap = argparse.ArgumentParser(
+        description='CMA-ES tuning of the QRAUKF attitude estimator')
+    ap.add_argument('--generations', type=int, default=30)
+    ap.add_argument('--popsize', type=int, default=10)
+    ap.add_argument('--sigma0', type=float, default=0.4)
+    ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--N', type=int, default=5)
+    ap.add_argument('--workers', type=int, default=1)
+    ap.add_argument('--sigma-e', type=float, default=0.0)
+    ap.add_argument('--val-reps', type=int, default=8)
+    ap.add_argument('--val-N', type=int, default=50)
+    ap.add_argument('--variant', choices=('imu', 'actuator', 'hybrid'),
+                    default='imu')
+    ap.add_argument('--score', choices=('track', 'both'), default='both')
+    ap.add_argument('--tag', default='')
+    args = ap.parse_args()
+    main(generations=args.generations, popsize=args.popsize,
+         sigma0=args.sigma0, seed=args.seed, N=args.N, workers=args.workers,
+         sigma_e=args.sigma_e, val_reps=args.val_reps, val_N=args.val_N,
+         variant=args.variant, score=args.score, tag=args.tag)

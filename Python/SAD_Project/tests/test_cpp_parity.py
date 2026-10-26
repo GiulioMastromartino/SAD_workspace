@@ -55,6 +55,32 @@ def test_startracker_runs():
     assert out.valid
     assert abs(np.linalg.norm(out.q_meas)-1.0)<1e-9
 
+def test_terma_startracker_runs():
+    sp=sad_py.TermaStarTrackerParams(); sp.sigma_low=2.8e-6; sp.rate_full=0.0087; sp.rate_reduced=0.0524; sp.sun_exclusion_deg=26.0; sp.dropout_prob=0.0; sp.seed=1
+    st=sad_py.TermaStarTrackerState(); sad_py.terma_startracker_init(st,sp)
+    inp=sad_py.TermaStarTrackerInput(); inp.q_true=np.array([0,0,0,1.0]); inp.omega_body=np.array([0,0,0])
+    out=sad_py.TermaStarTrackerOutput()
+    sad_py.terma_startracker_step(inp,st,out,0.1)
+    assert out.valid
+    assert abs(np.linalg.norm(out.q_meas)-1.0)<1e-9
+
+def test_terma_startracker_sun_exclusion():
+    sp=sad_py.TermaStarTrackerParams(); sp.dropout_prob=0.0; sp.seed=1
+    st=sad_py.TermaStarTrackerState(); sad_py.terma_startracker_init(st,sp)
+    inp=sad_py.TermaStarTrackerInput(); inp.q_true=np.array([0,0,0,1.0]); inp.omega_body=np.array([0,0,0])
+    inp.sun_dir_b=np.array([1.0,0,0])  # sun on boresight -> within exclusion cone
+    out=sad_py.TermaStarTrackerOutput()
+    sad_py.terma_startracker_step(inp,st,out,0.1)
+    assert not out.valid
+
+def test_terma_startracker_rate_cap():
+    sp=sad_py.TermaStarTrackerParams(); sp.dropout_prob=0.0; sp.seed=1
+    st=sad_py.TermaStarTrackerState(); sad_py.terma_startracker_init(st,sp)
+    inp=sad_py.TermaStarTrackerInput(); inp.q_true=np.array([0,0,0,1.0]); inp.omega_body=np.array([1.0,0,0])  # > 3 deg/s
+    out=sad_py.TermaStarTrackerOutput()
+    sad_py.terma_startracker_step(inp,st,out,0.1)
+    assert not out.valid
+
 def test_mission_sequence():
     mp=sad_py.MissionParams()
     ms=sad_py.MissionState(); sad_py.mission_init(ms,mp)
@@ -67,3 +93,13 @@ def test_mission_sequence():
     for _ in range(60):
         sad_py.mission_step(mi,ms,mo,0.1)
     assert mo.phase in (sad_py.MissionPhase.Slew, sad_py.MissionPhase.Track)
+
+
+def test_safran_imu_runs():
+    sp=sad_py.SafranIMUParams(); sp.seed=1
+    st=sad_py.SafranIMUState(); sad_py.safran_imu_init(st,sp)
+    inp=sad_py.SafranIMUInput(); inp.omega_true=np.array([0.1,0.2,0.3])
+    out=sad_py.SafranIMUOutput()
+    sad_py.safran_imu_step(inp,st,out,0.1)
+    assert np.allclose(out.omega_meas, inp.omega_true, atol=1e-1)
+    sad_py.safran_imu_reset(st)

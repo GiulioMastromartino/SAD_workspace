@@ -1,0 +1,364 @@
+===== STARTING imu =====
+gen 1: best_err=0.093540 deg  mean_err=0.094780 deg  sigma=0.4111
+gen 2: best_err=0.092294 deg  mean_err=0.094138 deg  sigma=0.5649
+gen 3: best_err=0.092261 deg  mean_err=0.093964 deg  sigma=0.6482
+gen 4: best_err=0.092436 deg  mean_err=0.093812 deg  sigma=0.7301
+gen 5: best_err=0.092166 deg  mean_err=0.093829 deg  sigma=0.7585
+gen 6: best_err=0.092028 deg  mean_err=0.095763 deg  sigma=0.7295
+gen 7: best_err=0.091935 deg  mean_err=0.095981 deg  sigma=0.7505
+gen 8: best_err=0.092099 deg  mean_err=0.093845 deg  sigma=0.7749
+gen 9: best_err=0.091623 deg  mean_err=0.092869 deg  sigma=0.9972
+gen 10: best_err=0.090690 deg  mean_err=0.094919 deg  sigma=1.3528
+gen 11: best_err=0.089752 deg  mean_err=0.092348 deg  sigma=1.6677
+gen 12: best_err=0.089002 deg  mean_err=0.096480 deg  sigma=2.0709
+gen 13: best_err=0.086741 deg  mean_err=0.091313 deg  sigma=2.3090
+gen 14: best_err=0.089028 deg  mean_err=0.092739 deg  sigma=2.3219
+gen 15: best_err=0.087828 deg  mean_err=0.092879 deg  sigma=2.3788
+gen 16: best_err=0.087936 deg  mean_err=0.092812 deg  sigma=2.2810
+gen 17: best_err=0.087124 deg  mean_err=0.094295 deg  sigma=2.1177
+gen 18: best_err=0.086535 deg  mean_err=0.090985 deg  sigma=1.8340
+gen 19: best_err=0.085379 deg  mean_err=0.090592 deg  sigma=1.7678
+gen 20: best_err=0.085323 deg  mean_err=0.090007 deg  sigma=1.6881
+gen 21: best_err=0.084102 deg  mean_err=0.089471 deg  sigma=1.6767
+gen 22: best_err=0.087014 deg  mean_err=0.090923 deg  sigma=1.6535
+gen 23: best_err=0.087070 deg  mean_err=0.090282 deg  sigma=1.5094
+gen 24: best_err=0.084957 deg  mean_err=0.089483 deg  sigma=1.3660
+gen 25: best_err=0.085866 deg  mean_err=0.089961 deg  sigma=1.3782
+gen 26: best_err=0.084038 deg  mean_err=0.088849 deg  sigma=1.4226
+gen 27: best_err=0.083587 deg  mean_err=0.089929 deg  sigma=1.2955
+gen 28: best_err=0.084235 deg  mean_err=0.089286 deg  sigma=1.2919
+gen 29: best_err=0.084896 deg  mean_err=0.088840 deg  sigma=1.2012
+gen 30: best_err=0.084842 deg  mean_err=0.090061 deg  sigma=1.2322
+gen 31: best_err=0.084944 deg  mean_err=0.089729 deg  sigma=1.2313
+gen 32: best_err=0.086198 deg  mean_err=0.089094 deg  sigma=1.1080
+gen 33: best_err=0.084554 deg  mean_err=0.089497 deg  sigma=0.9812
+gen 34: best_err=0.084460 deg  mean_err=0.089128 deg  sigma=0.9359
+gen 35: best_err=0.084470 deg  mean_err=0.088911 deg  sigma=0.8714
+gen 36: best_err=0.083630 deg  mean_err=0.088105 deg  sigma=0.8838
+gen 37: best_err=0.084607 deg  mean_err=0.088384 deg  sigma=0.9076
+gen 38: best_err=0.085105 deg  mean_err=0.087069 deg  sigma=0.9470
+gen 39: best_err=0.084486 deg  mean_err=0.089148 deg  sigma=0.8411
+gen 40: best_err=0.085024 deg  mean_err=0.089128 deg  sigma=0.7329
+gen 41: best_err=0.083709 deg  mean_err=0.087722 deg  sigma=0.9272
+gen 42: best_err=0.083574 deg  mean_err=0.089411 deg  sigma=0.9565
+gen 43: best_err=0.084531 deg  mean_err=0.089274 deg  sigma=0.8485
+gen 44: best_err=0.083569 deg  mean_err=0.087869 deg  sigma=0.7534
+gen 45: best_err=0.085161 deg  mean_err=0.087963 deg  sigma=0.8118
+gen 46: best_err=0.083590 deg  mean_err=0.088138 deg  sigma=0.9191
+gen 47: best_err=0.083918 deg  mean_err=0.089319 deg  sigma=0.8523
+gen 48: best_err=0.084123 deg  mean_err=0.087109 deg  sigma=0.9398
+gen 49: best_err=0.083719 deg  mean_err=0.088170 deg  sigma=1.0615
+gen 50: best_err=0.084821 deg  mean_err=0.088619 deg  sigma=1.1284
+gen 51: best_err=0.083657 deg  mean_err=0.089198 deg  sigma=0.9716
+gen 52: best_err=0.083994 deg  mean_err=0.088361 deg  sigma=0.9569
+gen 53: best_err=0.084529 deg  mean_err=0.089619 deg  sigma=0.9008
+gen 54: best_err=0.084157 deg  mean_err=0.087820 deg  sigma=0.9336
+gen 55: best_err=0.084878 deg  mean_err=0.089371 deg  sigma=0.9689
+gen 56: best_err=0.084501 deg  mean_err=0.087906 deg  sigma=0.9045
+gen 57: best_err=0.084889 deg  mean_err=0.088400 deg  sigma=0.8745
+gen 58: best_err=0.083163 deg  mean_err=0.087543 deg  sigma=0.8531
+gen 59: best_err=0.083488 deg  mean_err=0.087088 deg  sigma=0.9156
+gen 60: best_err=0.084019 deg  mean_err=0.087782 deg  sigma=0.8123
+gen 61: best_err=0.084418 deg  mean_err=0.088621 deg  sigma=0.7635
+gen 62: best_err=0.083543 deg  mean_err=0.087629 deg  sigma=0.6626
+gen 63: best_err=0.084246 deg  mean_err=0.087476 deg  sigma=0.6256
+gen 64: best_err=0.083945 deg  mean_err=0.086330 deg  sigma=0.5778
+gen 65: best_err=0.083867 deg  mean_err=0.086390 deg  sigma=0.6224
+gen 66: best_err=0.083827 deg  mean_err=0.087129 deg  sigma=0.6287
+gen 67: best_err=0.084192 deg  mean_err=0.087367 deg  sigma=0.6249
+gen 68: best_err=0.083953 deg  mean_err=0.086377 deg  sigma=0.5309
+gen 69: best_err=0.083866 deg  mean_err=0.085666 deg  sigma=0.4973
+gen 70: best_err=0.083810 deg  mean_err=0.085277 deg  sigma=0.4688
+gen 71: best_err=0.083747 deg  mean_err=0.085520 deg  sigma=0.4587
+gen 72: best_err=0.083842 deg  mean_err=0.085836 deg  sigma=0.4686
+gen 73: best_err=0.083564 deg  mean_err=0.085257 deg  sigma=0.5095
+gen 74: best_err=0.084033 deg  mean_err=0.086666 deg  sigma=0.4599
+gen 75: best_err=0.083765 deg  mean_err=0.085218 deg  sigma=0.4596
+gen 76: best_err=0.083656 deg  mean_err=0.085364 deg  sigma=0.4025
+gen 77: best_err=0.083682 deg  mean_err=0.084942 deg  sigma=0.3939
+gen 78: best_err=0.083480 deg  mean_err=0.084879 deg  sigma=0.3362
+gen 79: best_err=0.083515 deg  mean_err=0.084437 deg  sigma=0.3172
+gen 80: best_err=0.083762 deg  mean_err=0.084762 deg  sigma=0.3169
+gen 81: best_err=0.083669 deg  mean_err=0.084642 deg  sigma=0.3341
+gen 82: best_err=0.083575 deg  mean_err=0.084355 deg  sigma=0.3237
+gen 83: best_err=0.083624 deg  mean_err=0.084525 deg  sigma=0.3146
+gen 84: best_err=0.083636 deg  mean_err=0.084533 deg  sigma=0.3385
+gen 85: best_err=0.083620 deg  mean_err=0.084491 deg  sigma=0.3055
+gen 86: best_err=0.083624 deg  mean_err=0.084224 deg  sigma=0.3035
+gen 87: best_err=0.083614 deg  mean_err=0.084051 deg  sigma=0.2575
+gen 88: best_err=0.083578 deg  mean_err=0.084076 deg  sigma=0.2378
+gen 89: best_err=0.083583 deg  mean_err=0.084176 deg  sigma=0.2430
+gen 90: best_err=0.083606 deg  mean_err=0.084531 deg  sigma=0.2276
+gen 91: best_err=0.083597 deg  mean_err=0.084171 deg  sigma=0.2256
+gen 92: best_err=0.083606 deg  mean_err=0.084940 deg  sigma=0.2204
+gen 93: best_err=0.083603 deg  mean_err=0.084453 deg  sigma=0.2047
+gen 94: best_err=0.083605 deg  mean_err=0.084350 deg  sigma=0.1822
+gen 95: best_err=0.083601 deg  mean_err=0.084461 deg  sigma=0.1883
+gen 96: best_err=0.083597 deg  mean_err=0.083848 deg  sigma=0.1941
+gen 97: best_err=0.083606 deg  mean_err=0.084143 deg  sigma=0.1835
+gen 98: best_err=0.083601 deg  mean_err=0.084192 deg  sigma=0.1712
+gen 99: best_err=0.083602 deg  mean_err=0.084127 deg  sigma=0.1479
+gen 100: best_err=0.083600 deg  mean_err=0.083863 deg  sigma=0.1452
+/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/lib/python3.11/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/lib/python3.11/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+
+held-out validation (seeds never used in the search):
+   estimation RMS   0.014824 +/- nan deg
+   track   p50=0.014827  p90=0.015175  p99=0.015515  n=1000
+   settle  p50=0.174832  p90=0.202494  p99=0.235207  n=1000
+   start-point baseline 0.094974 deg
+   paired difference -0.080151 deg  (wins 1/1)
+   gamma      = 331.019
+   alpha      = 0.0584265
+   q_obs      = 1.46652e-10
+   q_gyro     = 1.64535e-11
+   q_bias     = 6.27226e-09
+   rho        = 0.0112025
+   delta      = 1.14997
+written: /Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/optimization/../results_opt/qraukf_result_imu_run100g25p.json
+===== FINISHED imu =====
+===== STARTING actuator =====
+gen 1: best_err=0.718518 deg  mean_err=0.766633 deg  sigma=0.4501
+gen 2: best_err=0.685614 deg  mean_err=0.737943 deg  sigma=0.6756
+gen 3: best_err=0.649010 deg  mean_err=0.710571 deg  sigma=0.9171
+gen 4: best_err=0.664012 deg  mean_err=0.704395 deg  sigma=1.2870
+gen 5: best_err=0.657489 deg  mean_err=0.695865 deg  sigma=1.3636
+gen 6: best_err=0.669415 deg  mean_err=0.693096 deg  sigma=1.3888
+gen 7: best_err=0.653778 deg  mean_err=0.684154 deg  sigma=1.5489
+gen 8: best_err=0.654749 deg  mean_err=0.679316 deg  sigma=1.5445
+gen 9: best_err=0.649313 deg  mean_err=0.720443 deg  sigma=1.6898
+gen 10: best_err=0.649009 deg  mean_err=0.668460 deg  sigma=1.9312
+gen 11: best_err=0.644234 deg  mean_err=0.707363 deg  sigma=2.0422
+gen 12: best_err=0.643529 deg  mean_err=0.668756 deg  sigma=2.1583
+gen 13: best_err=0.644053 deg  mean_err=0.682962 deg  sigma=2.2846
+gen 14: best_err=0.645298 deg  mean_err=0.666796 deg  sigma=2.4239
+gen 15: best_err=0.643803 deg  mean_err=1.190768 deg  sigma=2.1175
+gen 16: best_err=0.647025 deg  mean_err=0.664260 deg  sigma=1.9380
+gen 17: best_err=0.644349 deg  mean_err=0.655777 deg  sigma=1.9328
+gen 18: best_err=0.643525 deg  mean_err=0.656141 deg  sigma=1.8392
+gen 19: best_err=0.644021 deg  mean_err=0.655345 deg  sigma=2.1244
+gen 20: best_err=0.643590 deg  mean_err=0.650884 deg  sigma=2.1826
+gen 21: best_err=0.644204 deg  mean_err=0.651291 deg  sigma=1.9699
+gen 22: best_err=0.643752 deg  mean_err=0.648497 deg  sigma=1.9473
+gen 23: best_err=0.643650 deg  mean_err=0.647414 deg  sigma=1.7455
+gen 24: best_err=0.643761 deg  mean_err=0.646137 deg  sigma=1.5478
+gen 25: best_err=0.643536 deg  mean_err=0.646227 deg  sigma=1.4204
+gen 26: best_err=0.643616 deg  mean_err=0.644292 deg  sigma=1.4411
+gen 27: best_err=0.643569 deg  mean_err=0.644181 deg  sigma=1.3615
+gen 28: best_err=0.643691 deg  mean_err=0.644748 deg  sigma=1.3185
+gen 29: best_err=0.643541 deg  mean_err=0.643957 deg  sigma=1.3605
+gen 30: best_err=0.643566 deg  mean_err=0.643946 deg  sigma=1.3166
+gen 31: best_err=0.643580 deg  mean_err=0.643878 deg  sigma=1.2853
+gen 32: best_err=0.643518 deg  mean_err=0.643843 deg  sigma=1.3553
+gen 33: best_err=0.643490 deg  mean_err=0.643858 deg  sigma=1.4202
+gen 34: best_err=0.643526 deg  mean_err=0.643885 deg  sigma=1.3783
+gen 35: best_err=0.643538 deg  mean_err=0.643755 deg  sigma=1.1513
+gen 36: best_err=0.643464 deg  mean_err=0.643616 deg  sigma=1.0859
+gen 37: best_err=0.643486 deg  mean_err=0.643618 deg  sigma=1.0880
+gen 38: best_err=0.643526 deg  mean_err=0.643595 deg  sigma=0.9913
+gen 39: best_err=0.643457 deg  mean_err=0.643575 deg  sigma=1.0040
+gen 40: best_err=0.643466 deg  mean_err=0.643581 deg  sigma=0.9073
+gen 41: best_err=0.643460 deg  mean_err=0.643540 deg  sigma=0.7505
+gen 42: best_err=0.643462 deg  mean_err=0.643498 deg  sigma=0.7025
+gen 43: best_err=0.643461 deg  mean_err=0.643497 deg  sigma=0.7159
+gen 44: best_err=0.643464 deg  mean_err=0.643491 deg  sigma=0.6430
+gen 45: best_err=0.643458 deg  mean_err=0.643475 deg  sigma=0.6088
+gen 46: best_err=0.643456 deg  mean_err=0.643471 deg  sigma=0.5451
+gen 47: best_err=0.643458 deg  mean_err=0.643467 deg  sigma=0.5225
+gen 48: best_err=0.643455 deg  mean_err=0.643467 deg  sigma=0.5290
+gen 49: best_err=0.643456 deg  mean_err=0.643462 deg  sigma=0.4941
+gen 50: best_err=0.643455 deg  mean_err=0.643461 deg  sigma=0.4666
+gen 51: best_err=0.643455 deg  mean_err=0.643458 deg  sigma=0.4765
+gen 52: best_err=0.643454 deg  mean_err=0.643460 deg  sigma=0.4726
+gen 53: best_err=0.643454 deg  mean_err=0.643459 deg  sigma=0.4927
+gen 54: best_err=0.643454 deg  mean_err=0.643458 deg  sigma=0.5552
+gen 55: best_err=0.643451 deg  mean_err=0.643457 deg  sigma=0.6323
+gen 56: best_err=0.643438 deg  mean_err=0.643492 deg  sigma=0.8352
+gen 57: best_err=0.643440 deg  mean_err=0.643983 deg  sigma=0.9556
+gen 58: best_err=0.643437 deg  mean_err=0.643977 deg  sigma=1.0851
+gen 59: best_err=0.643442 deg  mean_err=0.643669 deg  sigma=1.0431
+gen 60: best_err=0.643438 deg  mean_err=0.643459 deg  sigma=1.0549
+gen 61: best_err=0.643439 deg  mean_err=0.643462 deg  sigma=0.8688
+gen 62: best_err=0.643437 deg  mean_err=0.643445 deg  sigma=0.7440
+gen 63: best_err=0.643436 deg  mean_err=0.643545 deg  sigma=0.6916
+gen 64: best_err=0.643437 deg  mean_err=0.643467 deg  sigma=0.6691
+gen 65: best_err=0.643436 deg  mean_err=0.643447 deg  sigma=0.6063
+gen 66: best_err=0.643436 deg  mean_err=0.643440 deg  sigma=0.6282
+gen 67: best_err=0.643435 deg  mean_err=0.643440 deg  sigma=0.5573
+gen 68: best_err=0.643435 deg  mean_err=0.643437 deg  sigma=0.5379
+gen 69: best_err=0.643435 deg  mean_err=0.643437 deg  sigma=0.5498
+gen 70: best_err=0.643435 deg  mean_err=0.643437 deg  sigma=0.5644
+gen 71: best_err=0.643435 deg  mean_err=0.643437 deg  sigma=0.5749
+gen 72: best_err=0.643435 deg  mean_err=0.643436 deg  sigma=0.6298
+gen 73: best_err=0.643435 deg  mean_err=0.643436 deg  sigma=0.5142
+gen 74: best_err=0.643435 deg  mean_err=0.643436 deg  sigma=0.4755
+gen 75: best_err=0.643435 deg  mean_err=0.643436 deg  sigma=0.4205
+gen 76: best_err=0.643435 deg  mean_err=0.643436 deg  sigma=0.3693
+gen 77: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.3358
+gen 78: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.3165
+gen 79: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.2988
+gen 80: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.2627
+gen 81: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.2871
+gen 82: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.2939
+gen 83: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.3043
+gen 84: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.2626
+gen 85: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.2189
+gen 86: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1937
+gen 87: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1809
+gen 88: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1576
+gen 89: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1564
+gen 90: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1408
+gen 91: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1350
+gen 92: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1278
+gen 93: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1157
+gen 94: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1147
+gen 95: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1150
+gen 96: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.1002
+gen 97: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.0958
+gen 98: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.0893
+gen 99: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.0855
+gen 100: best_err=0.643435 deg  mean_err=0.643435 deg  sigma=0.0915
+/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/lib/python3.11/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/lib/python3.11/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+
+held-out validation (seeds never used in the search):
+   estimation RMS   0.070225 +/- nan deg
+   track   p50=0.056253  p90=0.135936  p99=0.223601  n=1000
+   settle  p50=1.137356  p90=2.364186  p99=3.473907  n=1000
+   start-point baseline 3.271234 deg
+   paired difference -3.201009 deg  (wins 1/1)
+   gamma      = 2043.9
+   alpha      = 0.0115648
+   q_obs      = 9.99972e-07
+   q_rate     = 2.27221e-07
+   q_att      = 3.25305e-08
+   rho        = 1
+   delta      = 2.67041
+written: /Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/optimization/../results_opt/qraukf_result_actuator_run100g25p.json
+===== FINISHED actuator =====
+===== STARTING hybrid =====
+gen 1: best_err=0.074083 deg  mean_err=0.091921 deg  sigma=0.4372
+gen 2: best_err=0.032582 deg  mean_err=0.077890 deg  sigma=0.5581
+gen 3: best_err=0.030444 deg  mean_err=0.087414 deg  sigma=0.6273
+gen 4: best_err=0.028861 deg  mean_err=0.072042 deg  sigma=0.6134
+gen 5: best_err=0.026627 deg  mean_err=0.053097 deg  sigma=0.5952
+gen 6: best_err=0.027609 deg  mean_err=0.064173 deg  sigma=0.5417
+gen 7: best_err=0.027695 deg  mean_err=0.056316 deg  sigma=0.5300
+gen 8: best_err=0.027493 deg  mean_err=0.062052 deg  sigma=0.5219
+gen 9: best_err=0.027817 deg  mean_err=0.045757 deg  sigma=0.5380
+gen 10: best_err=0.026185 deg  mean_err=0.040622 deg  sigma=0.5085
+gen 11: best_err=0.026443 deg  mean_err=0.050739 deg  sigma=0.4745
+gen 12: best_err=0.026543 deg  mean_err=0.039045 deg  sigma=0.4894
+gen 13: best_err=0.026235 deg  mean_err=0.035092 deg  sigma=0.5174
+gen 14: best_err=0.025762 deg  mean_err=0.037001 deg  sigma=0.5340
+gen 15: best_err=0.026153 deg  mean_err=0.035301 deg  sigma=0.5302
+gen 16: best_err=0.025650 deg  mean_err=0.036761 deg  sigma=0.5157
+gen 17: best_err=0.026007 deg  mean_err=0.032543 deg  sigma=0.5212
+gen 18: best_err=0.025798 deg  mean_err=0.036920 deg  sigma=0.5111
+gen 19: best_err=0.025555 deg  mean_err=0.034808 deg  sigma=0.5581
+gen 20: best_err=0.025779 deg  mean_err=0.035835 deg  sigma=0.5870
+gen 21: best_err=0.025769 deg  mean_err=0.030825 deg  sigma=0.6029
+gen 22: best_err=0.025621 deg  mean_err=0.030849 deg  sigma=0.6894
+gen 23: best_err=0.025983 deg  mean_err=0.029255 deg  sigma=0.6664
+gen 24: best_err=0.025971 deg  mean_err=0.031181 deg  sigma=0.6984
+gen 25: best_err=0.025790 deg  mean_err=0.030022 deg  sigma=0.7062
+gen 26: best_err=0.025942 deg  mean_err=0.029623 deg  sigma=0.7392
+gen 27: best_err=0.025713 deg  mean_err=0.029761 deg  sigma=0.7541
+gen 28: best_err=0.025641 deg  mean_err=0.029072 deg  sigma=0.7305
+gen 29: best_err=0.025308 deg  mean_err=0.028634 deg  sigma=0.7062
+gen 30: best_err=0.025522 deg  mean_err=0.029202 deg  sigma=0.6940
+gen 31: best_err=0.025421 deg  mean_err=0.028869 deg  sigma=0.7167
+gen 32: best_err=0.025394 deg  mean_err=0.028031 deg  sigma=0.7952
+gen 33: best_err=0.025467 deg  mean_err=0.029074 deg  sigma=0.7909
+gen 34: best_err=0.025311 deg  mean_err=0.029818 deg  sigma=0.7548
+gen 35: best_err=0.025310 deg  mean_err=0.028680 deg  sigma=0.7122
+gen 36: best_err=0.025251 deg  mean_err=0.027870 deg  sigma=0.7388
+gen 37: best_err=0.025486 deg  mean_err=0.028916 deg  sigma=0.6688
+gen 38: best_err=0.025315 deg  mean_err=0.026974 deg  sigma=0.6896
+gen 39: best_err=0.025257 deg  mean_err=0.026601 deg  sigma=0.6595
+gen 40: best_err=0.025342 deg  mean_err=0.026670 deg  sigma=0.6120
+gen 41: best_err=0.025226 deg  mean_err=0.026702 deg  sigma=0.5704
+gen 42: best_err=0.025249 deg  mean_err=0.026323 deg  sigma=0.6191
+gen 43: best_err=0.025208 deg  mean_err=0.025732 deg  sigma=0.6683
+gen 44: best_err=0.025337 deg  mean_err=0.026324 deg  sigma=0.7062
+gen 45: best_err=0.025216 deg  mean_err=0.026003 deg  sigma=0.6984
+gen 46: best_err=0.025022 deg  mean_err=0.025933 deg  sigma=0.7411
+gen 47: best_err=0.025019 deg  mean_err=0.026521 deg  sigma=0.7037
+gen 48: best_err=0.025044 deg  mean_err=0.025987 deg  sigma=0.6712
+gen 49: best_err=0.024817 deg  mean_err=0.026519 deg  sigma=0.7338
+gen 50: best_err=0.024905 deg  mean_err=0.026869 deg  sigma=0.6522
+gen 51: best_err=0.024787 deg  mean_err=0.027301 deg  sigma=0.6310
+gen 52: best_err=0.024811 deg  mean_err=0.025858 deg  sigma=0.6782
+gen 53: best_err=0.024756 deg  mean_err=0.026222 deg  sigma=0.6825
+gen 54: best_err=0.024765 deg  mean_err=0.025811 deg  sigma=0.7303
+gen 55: best_err=0.024767 deg  mean_err=0.026741 deg  sigma=0.6591
+gen 56: best_err=0.024807 deg  mean_err=0.026098 deg  sigma=0.5527
+gen 57: best_err=0.024775 deg  mean_err=0.026094 deg  sigma=0.5021
+gen 58: best_err=0.024787 deg  mean_err=0.025198 deg  sigma=0.5080
+gen 59: best_err=0.024749 deg  mean_err=0.025842 deg  sigma=0.5099
+gen 60: best_err=0.024630 deg  mean_err=0.025385 deg  sigma=0.4899
+gen 61: best_err=0.024769 deg  mean_err=0.024963 deg  sigma=0.4521
+gen 62: best_err=0.024712 deg  mean_err=0.024995 deg  sigma=0.4632
+gen 63: best_err=0.024654 deg  mean_err=0.024894 deg  sigma=0.4999
+gen 64: best_err=0.024671 deg  mean_err=0.024967 deg  sigma=0.5529
+gen 65: best_err=0.024601 deg  mean_err=0.025463 deg  sigma=0.6326
+gen 66: best_err=0.024579 deg  mean_err=0.025528 deg  sigma=0.7047
+gen 67: best_err=0.024614 deg  mean_err=0.025020 deg  sigma=0.7442
+gen 68: best_err=0.024586 deg  mean_err=0.024929 deg  sigma=0.8448
+gen 69: best_err=0.024664 deg  mean_err=0.025675 deg  sigma=0.9112
+gen 70: best_err=0.024569 deg  mean_err=0.025009 deg  sigma=0.9177
+gen 71: best_err=0.024657 deg  mean_err=0.025260 deg  sigma=0.8961
+gen 72: best_err=0.024632 deg  mean_err=0.025101 deg  sigma=0.9656
+gen 73: best_err=0.024557 deg  mean_err=0.025061 deg  sigma=0.9691
+gen 74: best_err=0.024580 deg  mean_err=0.025039 deg  sigma=0.8627
+gen 75: best_err=0.024533 deg  mean_err=0.024805 deg  sigma=0.7845
+gen 76: best_err=0.024536 deg  mean_err=0.024783 deg  sigma=0.6875
+gen 77: best_err=0.024517 deg  mean_err=0.024695 deg  sigma=0.6125
+gen 78: best_err=0.024534 deg  mean_err=0.024635 deg  sigma=0.5358
+gen 79: best_err=0.024535 deg  mean_err=0.024626 deg  sigma=0.4660
+gen 80: best_err=0.024525 deg  mean_err=0.024595 deg  sigma=0.4619
+gen 81: best_err=0.024516 deg  mean_err=0.024567 deg  sigma=0.4531
+gen 82: best_err=0.024521 deg  mean_err=0.024583 deg  sigma=0.4400
+gen 83: best_err=0.024514 deg  mean_err=0.024574 deg  sigma=0.4460
+gen 84: best_err=0.024514 deg  mean_err=0.024551 deg  sigma=0.4613
+gen 85: best_err=0.024506 deg  mean_err=0.024551 deg  sigma=0.5426
+gen 86: best_err=0.024512 deg  mean_err=0.024556 deg  sigma=0.5872
+gen 87: best_err=0.024508 deg  mean_err=0.024573 deg  sigma=0.5771
+gen 88: best_err=0.024510 deg  mean_err=0.024556 deg  sigma=0.5799
+gen 89: best_err=0.024512 deg  mean_err=0.024559 deg  sigma=0.5733
+gen 90: best_err=0.024510 deg  mean_err=0.026108 deg  sigma=0.5265
+gen 91: best_err=0.024507 deg  mean_err=0.024547 deg  sigma=0.4958
+gen 92: best_err=0.024508 deg  mean_err=0.026458 deg  sigma=0.4577
+gen 93: best_err=0.024510 deg  mean_err=0.025503 deg  sigma=0.4033
+gen 94: best_err=0.024507 deg  mean_err=0.024592 deg  sigma=0.3417
+gen 95: best_err=0.024505 deg  mean_err=0.024522 deg  sigma=0.3227
+gen 96: best_err=0.024505 deg  mean_err=0.024513 deg  sigma=0.3088
+gen 97: best_err=0.024506 deg  mean_err=0.024518 deg  sigma=0.2954
+gen 98: best_err=0.024505 deg  mean_err=0.024514 deg  sigma=0.2739
+gen 99: best_err=0.024504 deg  mean_err=0.024511 deg  sigma=0.2453
+gen 100: best_err=0.024504 deg  mean_err=0.024511 deg  sigma=0.2497
+/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/lib/python3.11/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/lib/python3.11/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+
+held-out validation (seeds never used in the search):
+   estimation RMS   0.028827 +/- nan deg
+   track   p50=0.028784  p90=0.030816  p99=0.032545  n=1000
+   settle  p50=0.021609  p90=0.024969  p99=0.036605  n=1000
+   start-point baseline 0.094790 deg
+   paired difference -0.065963 deg  (wins 1/1)
+   gamma      = 0.215316
+   alpha      = 0.769946
+   q_obs      = 9.99342e-07
+   q_rate     = 0.00703039
+   q_att      = 1.9766e-10
+   r_rate     = 2.67206e-06
+   rho        = 0.0100003
+   delta      = 1.5721
+written: /Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/optimization/../results_opt/qraukf_result_hybrid_run100g25p.json
+===== FINISHED hybrid =====

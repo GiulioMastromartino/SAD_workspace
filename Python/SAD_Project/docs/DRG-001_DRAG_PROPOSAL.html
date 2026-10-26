@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DRG-001 — Aerodynamic drag module for the SAD C++ kernel</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--background); color:var(--foreground);
+               font-family:var(--font-sans, -apple-system, "Segoe UI", Roboto, sans-serif);
+               font-size:15px; line-height:1.55; }
+  .wrap { max-width: 980px; margin:0 auto; }
+
+  /* ---------- header ---------- */
+  header { padding: 26px 0 18px; border-bottom:1px solid var(--border); }
+  .eyebrow { font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+             color:var(--muted-foreground); font-weight:600; }
+  h1 { font-size:27px; line-height:1.2; margin:8px 0 10px; letter-spacing:-.015em; }
+  h1 .mono { font-family:var(--font-mono, monospace); font-weight:600; }
+  .sub { color:var(--muted-foreground); font-size:14.5px; max-width:74ch; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+  .chip { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px;
+          border:1px solid var(--border); color:var(--muted-foreground); background:var(--card);
+          white-space:nowrap; }
+  .chip.on   { color:var(--warning-foreground); background:var(--warning-surface); border-color:transparent; }
+  .chip.good { color:var(--success-foreground); background:var(--success-surface); border-color:transparent; }
+  .chip.info { color:var(--info-foreground);    background:var(--info-surface);    border-color:transparent; }
+
+  /* ---------- sections ---------- */
+  section { padding: 26px 0 4px; border-bottom:1px solid var(--border); }
+  section:last-of-type { border-bottom:none; }
+  h2 { font-size:13px; letter-spacing:.1em; text-transform:uppercase; font-weight:700;
+       margin:0 0 14px; color:var(--foreground); display:flex; align-items:baseline; gap:10px; }
+  h2 .n { color:var(--muted-foreground); font-family:var(--font-mono, monospace); font-weight:500; }
+  h3 { font-size:14.5px; margin:20px 0 8px; font-weight:650; }
+  p  { margin:0 0 12px; max-width:82ch; }
+  .lead { color:var(--muted-foreground); max-width:82ch; }
+  ul { margin:0 0 12px; padding-left:20px; }
+  li { margin-bottom:5px; max-width:80ch; }
+  code, .mono { font-family:var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace); font-size:.88em; }
+  p code, li code, td code { background:var(--code-background); color:var(--code-foreground);
+                            padding:1px 5px; border-radius:4px; }
+  a { color:var(--primary); }
+
+  /* ---------- panels ---------- */
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
+           padding:18px 20px; margin:14px 0; }
+  .panel > :first-child { margin-top:0; }
+  .panel > :last-child { margin-bottom:0; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+  .grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:12px; }
+  .gap { background:var(--card); border:1px solid var(--border); border-left:3px solid var(--destructive);
+         border-radius:var(--radius); padding:14px 16px; }
+  .gap h4 { margin:0 0 6px; font-size:13px; font-weight:650; }
+  .gap p { margin:0; font-size:13px; color:var(--muted-foreground); }
+  .gap .path { display:block; margin-top:7px; font-size:11.5px; color:var(--muted-foreground);
+               font-family:var(--font-mono, monospace); word-break:break-all; }
+  .ok { border-left-color:var(--success); }
+
+  /* ---------- tables ---------- */
+  table { width:100%; border-collapse:collapse; margin:12px 0 14px; font-size:13.2px; }
+  th { text-align:left; font-size:10.5px; letter-spacing:.09em; text-transform:uppercase;
+       color:var(--muted-foreground); font-weight:700; padding:7px 10px 7px 0;
+       border-bottom:1px solid var(--border); white-space:nowrap; }
+  td { padding:8px 10px 8px 0; border-bottom:1px solid var(--border); vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  td.n { text-align:right; font-family:var(--font-mono, monospace); font-variant-numeric:tabular-nums;
+         white-space:nowrap; padding-right:14px; }
+  .tag { display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.04em;
+         padding:2px 7px; border-radius:4px; white-space:nowrap; }
+  .t-new { color:var(--success-foreground); background:var(--success-surface); }
+  .t-mod { color:var(--warning-foreground); background:var(--warning-surface); }
+  .t-opt { color:var(--muted-foreground); background:var(--secondary); }
+  .t-break { color:var(--destructive-foreground); background:var(--destructive-surface); }
+
+  /* ---------- code ---------- */
+  pre { background:var(--code-background); color:var(--code-foreground); border:1px solid var(--border);
+        border-radius:var(--radius); padding:14px 16px; overflow-x:auto; font-size:12.3px;
+        line-height:1.55; margin:12px 0 14px; }
+  pre code { background:none; padding:0; font-size:12.3px; }
+  .cmt { color:var(--muted-foreground); }
+  .kw  { color:var(--primary); font-weight:600; }
+  .num { color:var(--accent); }
+
+  /* ---------- equations ---------- */
+  .eq { background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
+        padding:14px 18px; margin:12px 0; font-family:var(--font-mono, monospace); font-size:13px;
+        overflow-x:auto; }
+  .eq div { padding:3px 0; }
+  .eq .lbl { color:var(--muted-foreground); font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+              font-family:var(--font-sans, sans-serif); margin-bottom:2px; }
+  i.v { font-style:italic; }
+
+  /* ---------- callouts ---------- */
+  .note { border-radius:var(--radius); padding:13px 16px; margin:14px 0; font-size:13.4px;
+          border:1px solid var(--border); background:var(--card); }
+  .note.warn { border-color:transparent; background:var(--warning-surface); color:var(--warning-foreground); }
+  .note.bad  { border-color:transparent; background:var(--destructive-surface); color:var(--destructive-foreground); }
+  .note.good { border-color:transparent; background:var(--success-surface); color:var(--success-foreground); }
+  .note.info { border-color:transparent; background:var(--info-surface); color:var(--info-foreground); }
+  .note b { font-weight:700; }
+  .note p { margin:0 0 8px; max-width:none; }
+  .note p:last-child { margin-bottom:0; }
+
+  /* ---------- steps ---------- */
+  .steps { counter-reset:s; list-style:none; padding:0; margin:12px 0; }
+  .steps > li { counter-increment:s; position:relative; padding:0 0 16px 42px; border-left:1px solid var(--border);
+                margin-left:9px; }
+  .steps > li:last-child { border-left-color:transparent; padding-bottom:0; }
+  .steps > li::before { content:counter(s); position:absolute; left:-12px; top:-2px; width:23px; height:23px;
+                        border-radius:50%; background:var(--card); border:1px solid var(--border);
+                        color:var(--muted-foreground); font-size:11.5px; font-weight:700;
+                        display:flex; align-items:center; justify-content:center; }
+  .steps h4 { margin:0 0 5px; font-size:13.5px; font-weight:650; }
+  .steps p { margin:0 0 6px; font-size:13.3px; color:var(--muted-foreground); }
+  .steps .meta { font-size:11.5px; color:var(--muted-foreground); font-family:var(--font-mono, monospace); }
+
+  /* ---------- chart ---------- */
+  .chart { background:var(--card); border:1px solid var(--border); border-radius:var(--radius);
+           padding:16px 18px 10px; margin:14px 0; }
+  .chart h4 { margin:0 0 2px; font-size:13px; font-weight:650; }
+  .chart .cap { font-size:11.8px; color:var(--muted-foreground); margin:0 0 8px; }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:11.8px; color:var(--muted-foreground);
+            padding:0 0 4px; }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .sw { width:15px; height:3px; border-radius:2px; display:inline-block; }
+  svg { display:block; max-width:100%; height:auto; }
+  .axis { stroke:var(--border); stroke-width:1; }
+  .grid { stroke:var(--border); stroke-width:1; stroke-dasharray:2 4; opacity:.55; }
+  .tick { fill:var(--muted-foreground); font-size:9.5px; font-family:var(--font-mono, monospace); }
+  .lbl { fill:var(--muted-foreground); font-size:10px; }
+  .mark { fill:var(--card); stroke-width:2; }
+
+  /* ---------- questions ---------- */
+  .q { display:grid; grid-template-columns:26px 1fr; gap:12px; align-items:start;
+       padding:14px 0; border-bottom:1px solid var(--border); }
+  .q:last-child { border-bottom:none; }
+  .q .qn { width:24px; height:24px; border-radius:50%; background:var(--primary); color:var(--primary-foreground);
+           font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .q h4 { margin:0 0 4px; font-size:13.5px; font-weight:650; }
+  .q p { margin:0; font-size:13.2px; color:var(--muted-foreground); }
+  .q .opts { margin-top:7px; font-size:12.6px; }
+  .q .opts b { color:var(--foreground); font-weight:600; }
+  footer { padding:22px 0 40px; color:var(--muted-foreground); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">SAD_Project · C++ kernel · module proposal</div>
+  <h1><span class="mono">DRG-001</span> — aerodynamic drag module for the kernel</h1>
+  <p class="sub">Proposal only. No code has been written. This document fixes the physics, the module
+  API, the integration surface, the acceptance gates and the open decisions, so that the
+  implementation is a mechanical transcription of an agreed design rather than a series of
+  judgement calls made mid-refactor.</p>
+  <div class="chips">
+    <span class="chip on">PROPOSAL — awaiting decisions</span>
+    <span class="chip">2 new modules</span>
+    <span class="chip">1 ABI bump (optional)</span>
+    <span class="chip good">drag OFF by default</span>
+    <span class="chip info">reference: repo's own pinned law</span>
+  </div>
+</header>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§1</span> Where the kernel stands today</h2>
+  <p class="lead">The drag <em>slots exist</em>; the drag <em>physics does not</em>. Every layer of the
+  project already has a placeholder waiting to be filled, which is why this is a contained change
+  rather than a new capability.</p>
+
+  <div class="grid2">
+    <div class="gap">
+      <h4>Drag module is a passthrough</h4>
+      <p><code>drag_step</code> copies its input to its output and advances a clock. No force law,
+         no atmosphere, no torque arm.</p>
+      <span class="path">cpp/dynamics/drag.{h,cpp} · cpp/dynamics/facet_drag.{h,cpp}</span>
+    </div>
+    <div class="gap">
+      <h4>No atmospheric model exists</h4>
+      <p>The environment module is also a passthrough, so there is no density to multiply by.
+         The drag law needs a density law first.</p>
+      <span class="path">cpp/environment/atmosphere.{h,cpp}</span>
+    </div>
+    <div class="gap ok">
+      <h4>The injection point already exists</h4>
+      <p><code>DynamicsInput</code> carries <code>force_b</code> and <code>torque_b</code> in the body
+         frame, and <code>SingleRun</code> already adds an external wrench to the plant. Drag is a
+         disturbance source that lands there.</p>
+      <span class="path">cpp/dynamics/sad_dynamics.h:25 · cpp/simulation/sad_single_run.cpp:666</span>
+    </div>
+    <div class="gap ok">
+      <h4>The reference law is already pinned in-tree</h4>
+      <p>The Basilisk-mirror project in this repo already froze the drag law, the arm rule and the
+         sign convention with host-measured evidence. This proposal reuses it verbatim rather
+         than re-deriving it.</p>
+      <span class="path">Python/native_omni_heyoka/include/omni/environment.hpp:209–240</span>
+    </div>
+  </div>
+
+  <h3>What the contract says today</h3>
+  <p>The Simulink ABI-5 contract deliberately excludes drag, and says so in two places. That
+  exclusion is a decision, not an omission, and this proposal has to either keep it or overturn it
+  deliberately:</p>
+  <div class="panel">
+    <p style="font-size:13.2px"><span class="tag t-opt">EXCLUDED</span>
+    &nbsp;<b>Matlab/contract/CONVENTIONS.md §7.4</b> — “<em>No drag, SRP, J2 or third-body</em> in the
+    ABI-3 plant: the mission is attitude-dominated and the validated plant is two-body + gravity
+    gradient.”</p>
+    <p style="font-size:13.2px; margin-bottom:0"><span class="tag t-opt">EXCLUDED</span>
+    &nbsp;<b>Matlab/contract/BLOCKS.md §11</b> — “What is deliberately <em>not</em> in ABI 5” lists the
+    excluded features; drag is not named there, but §7.4 and the plant description imply it.</p>
+  </div>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§2</span> The physics, pinned to this repo's own reference</h2>
+  <p class="lead">Everything below is transcribed from the in-tree Basilisk-mirror law
+  (<code>native_omni_heyoka/include/omni/environment.hpp</code>) and the stock-Basilisk LEO-drag
+  fixture (<code>cubesat_12u_sim/backends/basilisk/leo_drag_sim.py</code>). No new physics is
+  introduced, so the kernel can be held to a numeric target that already exists on disk.</p>
+
+  <div class="eq">
+    <div><span class="lbl">density — exponential atmosphere</span>
+      ρ(h) = ρ₀ · exp( −h / H ) &nbsp;&nbsp; ρ₀ = 1·10⁻⁹ kg/m³, H = 50 km</div>
+    <div><span class="lbl">air velocity — co-rotating atmosphere</span>
+      v<sub>air</sub> = ω<sub>E</sub> × r, &nbsp; ω<sub>E</sub> = 7.2921159·10⁻⁵ rad/s</div>
+    <div><span class="lbl">relative airspeed</span>
+      v<sub>rel</sub> = v<sub>sc</sub> − v<sub>air</sub> &nbsp;(inertial frame)</div>
+    <div><span class="lbl">drag force — body frame</span>
+      <i class="v">F</i><sub>B</sub> = −½ · ρ · C<sub>d</sub>A · |v<sub>rel,B</sub>| · v<sub>rel,B</sub></div>
+    <div><span class="lbl">drag torque — body frame</span>
+      <i class="v">T</i><sub>B</sub> = <i class="v">F</i><sub>B</sub> × dragArm<sub>B</sub>
+      &nbsp;&nbsp;(arm = r<sub>BcB</sub> − comOffset; the order is <b>F × arm</b>, not arm × F)</div>
+  </div>
+
+  <div class="note warn">
+    <p><b>Sign convention — read this twice.</b> The repo has already paid for this one. The
+    drag-arm order was inverted once and the correction was committed separately
+    (<code>d1d99246</code>: <em>“correct stale drag-convention module note to T=F x (rBcB-comOffset)”</em>).
+    The in-tree note is explicit: <em>“The old dragArm x F order is kept here as the
+    documented-rejected form; do NOT revert without a firing-proven host leg.”</em> This proposal
+    adopts <b>T = F × arm</b> and requires the sign to be proven by a test, not asserted.</p>
+  </div>
+
+  <h3>Golden numbers — already on disk, already verified</h3>
+  <p>The stock-Basilisk LEO fixture ran and landed a ledger
+  (<code>native_omni_heyoka/audit_bundle/results/leo_drag.json</code>). Re-deriving its numbers
+  from the law above reproduces the ledger to machine precision, which means the kernel has a
+  real acceptance target instead of a plausible-looking one:</p>
+
+  <table>
+    <thead><tr><th>Quantity</th><th>Ledger (stock Basilisk)</th><th>Re-derived from the law</th><th>Agreement</th></tr></thead>
+    <tbody>
+      <tr><td>Co-rotation airspeed @ 400 km</td><td class="n">494.269605900783 m/s</td><td class="n">494.269605900783 m/s</td><td>exact</td></tr>
+      <tr><td>Peak density @ 400 km</td><td class="n">3.357756772e-13 kg/m³</td><td class="n">3.354626279e-13 kg/m³</td><td>9.3·10⁻⁴ <span class="cmt">(model ρ, not a mismatch)</span></td></tr>
+      <tr><td>Δv over one orbit (drag)</td><td class="n">−0.026385038 m/s</td><td class="n">−0.026370054 m/s</td><td>5.7·10⁻⁴ <span class="cmt">(= the density gap above)</span></td></tr>
+      <tr><td>Relative airspeed used</td><td class="n">—</td><td class="n">7174.288570 m/s</td><td><span class="cmt">v<sub>sc</sub> − v<sub>air</sub>, not v<sub>sc</sub></span></td></tr>
+      <tr><td>Drag force magnitude</td><td class="n">—</td><td class="n">9.496521e-05 N</td><td><span class="cmt">C<sub>d</sub>A = 11, m = 20 kg</span></td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:12.6px; color:var(--muted-foreground)">Re-derivation note: the ledger's
+  Δv uses the <em>relative</em> speed (7174.29 m/s) — not the inertial orbital speed
+  (7668.56 m/s) and not the co-rotation airspeed alone. Using the inertial speed would give
+  −0.030128 m/s, a 14 % error; using the airspeed alone would give −1.25·10⁻⁴ m/s, a 99.5 %
+  error. The relative-speed definition is the one that matters, and it is the one the kernel
+  must implement.</p>
+
+  <h3>Why this matters for the 6U mission orbit</h3>
+  <div class="chart">
+    <h4>Drag force vs. altitude</h4>
+    <p class="cap">Exponential atmosphere, ρ₀ = 10⁻⁹ kg/m³, H = 50 km, co-rotating air, 8 kg bus.
+       Log scale. The mission orbit (600 km) sits in the “physically irrelevant” band; the stock
+       LEO fixture (400 km) is the regime where the effect is measurable and testable.</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--chart-1)"></i> C<sub>d</sub>A = 11 (stock fixture, exaggerated paddle)</span>
+      <span><i class="sw" style="background:var(--chart-2)"></i> C<sub>d</sub>A = 0.66 (6U realistic: C<sub>d</sub> 2.2 × A 0.3 m²)</span>
+    </div>
+    <svg viewBox="0 0 660 200" width="660" height="200" role="img" aria-label="Drag force versus altitude, log scale">
+      <g>
+        <line class="grid" x1="58" y1="164" x2="612" y2="164"></line>
+        <line class="grid" x1="58" y1="145.5" x2="612" y2="145.5"></line>
+        <line class="grid" x1="58" y1="127" x2="612" y2="127"></line>
+        <line class="grid" x1="58" y1="108.5" x2="612" y2="108.5"></line>
+        <line class="grid" x1="58" y1="90" x2="612" y2="90"></line>
+        <line class="grid" x1="58" y1="71.5" x2="612" y2="71.5"></line>
+        <line class="grid" x1="58" y1="53" x2="612" y2="53"></line>
+        <line class="grid" x1="58" y1="34.5" x2="612" y2="34.5"></line>
+        <line class="grid" x1="58" y1="16" x2="612" y2="16"></line>
+        <text class="tick" x="52" y="167" text-anchor="end">1e-11</text>
+        <text class="tick" x="52" y="148.5" text-anchor="end">1e-10</text>
+        <text class="tick" x="52" y="130" text-anchor="end">1e-9</text>
+        <text class="tick" x="52" y="111.5" text-anchor="end">1e-8</text>
+        <text class="tick" x="52" y="93" text-anchor="end">1e-7</text>
+        <text class="tick" x="52" y="74.5" text-anchor="end">1e-6</text>
+        <text class="tick" x="52" y="56" text-anchor="end">1e-5</text>
+        <text class="tick" x="52" y="37.5" text-anchor="end">1e-4</text>
+        <text class="tick" x="52" y="19" text-anchor="end">1e-3</text>
+        <line class="axis" x1="58" y1="16" x2="58" y2="164"></line>
+        <line class="axis" x1="58" y1="164" x2="612" y2="164"></line>
+        <text class="lbl" x="335" y="186" text-anchor="middle">altitude [km]</text>
+        <text class="lbl" x="14" y="90" text-anchor="middle" transform="rotate(-90 14 90)">|F| [N]</text>
+        <text class="tick" x="58" y="178" text-anchor="middle">300</text>
+        <text class="tick" x="137.1" y="178" text-anchor="middle">400</text>
+        <text class="tick" x="216.3" y="178" text-anchor="middle">500</text>
+        <text class="tick" x="295.4" y="178" text-anchor="middle">600</text>
+        <text class="tick" x="374.6" y="178" text-anchor="middle">700</text>
+        <text class="tick" x="453.7" y="178" text-anchor="middle">800</text>
+        <text class="tick" x="532.9" y="178" text-anchor="middle">900</text>
+        <text class="tick" x="612" y="178" text-anchor="middle">1000</text>
+        <path d="M 58.0 18.7 L 77.8 22.8 L 97.6 26.8 L 117.4 30.9 L 137.1 34.9 L 156.9 39.0 L 176.7 43.0 L 196.5 47.1 L 216.3 51.1 L 236.1 55.2 L 255.9 59.2 L 275.6 63.3 L 295.4 67.3 L 315.2 71.4 L 335.0 75.4 L 354.8 79.5 L 374.6 83.5 L 394.4 87.6 L 414.1 91.6 L 433.9 95.7 L 453.7 99.8 L 473.5 103.8 L 493.3 107.9 L 513.1 111.9 L 532.9 116.0 L 552.6 120.0 L 572.4 124.1 L 592.1 128.1 L 612.0 132.2" fill="none" stroke="var(--chart-1)" stroke-width="2"></path>
+        <path d="M 58.0 41.3 L 77.8 45.4 L 97.6 49.4 L 117.4 53.5 L 137.1 57.5 L 156.9 61.6 L 176.7 65.6 L 196.5 69.7 L 216.3 73.7 L 236.1 77.8 L 255.9 81.8 L 275.6 85.9 L 295.4 89.9 L 315.2 94.0 L 335.0 98.0 L 354.8 102.1 L 374.6 106.1 L 394.4 110.2 L 414.1 114.3 L 433.9 118.3 L 453.7 122.4 L 473.5 126.4 L 493.3 130.5 L 513.1 134.5 L 532.9 138.6 L 552.6 142.6 L 572.4 146.7 L 592.1 150.7 L 612.0 154.8" fill="none" stroke="var(--chart-2)" stroke-width="2"></path>
+        <circle class="mark" cx="137.1" cy="34.9" r="4" stroke="var(--chart-1)"></circle>
+        <circle class="mark" cx="295.4" cy="67.3" r="4" stroke="var(--chart-1)"></circle>
+        <text class="lbl" x="137.1" y="27" text-anchor="middle">400 km · 9.50e-5 N</text>
+        <text class="lbl" x="295.4" y="59.5" text-anchor="middle">600 km · 1.68e-6 N</text>
+      </g>
+    </svg>
+  </div>
+  <div class="note good">
+    <p><b>The load-bearing prediction.</b> At the 600 km mission orbit, with a realistic 6U
+    C<sub>d</sub>A, drag is 1.0·10⁻⁷ N — about 10⁻⁸ m/s² of deceleration. Over a 5800 s orbit that
+    is 8.4·10⁻⁵ m/s of Δv, four orders of magnitude below the mission budget. <b>Enabling drag must
+    not move any validated mission number by more than integrator noise.</b> That is a falsifiable
+    claim, it is the cheapest possible acceptance gate, and it is what makes the “drag off by
+    default” default safe.</p>
+  </div>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§3</span> Module design</h2>
+  <p class="lead">Two new modules, following the repo's <code>FULL</code> conventions
+  (typed structs, <code>_init</code> / <code>_step</code> / <code>_reset</code>, no allocation on the
+  hot path). Both are <em>pure functions</em> of their input — no internal state, no clock — exactly
+  like <code>sad_orbit_hold</code>, which is the closest existing precedent.</p>
+
+  <div class="grid2">
+    <div class="panel">
+      <h3 style="margin-top:0">3.1 <code>sad_atmosphere</code> <span class="tag t-new">NEW</span></h3>
+      <p style="font-size:13.3px; color:var(--muted-foreground)">Environment. Exponential density
+      plus the co-rotating air velocity. Owns the planet constants.</p>
+      <ul style="font-size:13px">
+        <li><code>cpp/environment/sad_atmosphere.{h,cpp}</code></li>
+        <li>params: <code>rho0</code>, <code>scale_height</code>, <code>planet_radius</code>,
+            <code>planet_omega</code>, <code>enabled</code></li>
+        <li>in: ECI <code>r</code>, <code>v</code> → out: <code>rho</code>,
+            <code>v_air_n</code> (co-rotating), <code>altitude</code></li>
+        <li>no state: it is a function of the orbital state</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">3.2 <code>sad_drag</code> <span class="tag t-new">NEW</span></h3>
+      <p style="font-size:13.3px; color:var(--muted-foreground)">Dynamics. The force and torque
+      law. Takes the density as an input so it can be tested against a hand-computed case and
+      swapped for a different atmosphere later.</p>
+      <ul style="font-size:13px">
+        <li><code>cpp/dynamics/sad_drag.{h,cpp}</code></li>
+        <li>params: <code>cd_a</code>, <code>drag_arm_b</code> (or <code>com_offset</code>),
+            <code>enabled</code>, <code>rho_floor</code></li>
+        <li>in: <code>v_rel_b</code>, <code>rho</code> → out: <code>force_b</code>,
+            <code>torque_b</code>, <code>v_rel_n</code></li>
+        <li>no state</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>3.3 Why the old <code>drag.{h,cpp}</code> is replaced, not patched</h3>
+  <p>The current skeleton uses <code>std::vector&lt;double&gt;</code> for params, state and I/O.
+  Every <code>FULL</code> module in the repo uses typed structs with named fields
+  (<code>ThrusterParams</code>, <code>OrbitHoldParams</code>, <code>AttUkfParams</code>). Leaving a
+  <code>vector&lt;double&gt;</code> interface in place would mean the drag law has no
+  self-documenting signature, cannot be bound to Python without a positional-array convention, and
+  cannot be exposed to Simulink with named ports. The proposal is to replace
+  <code>drag.{h,cpp}</code> → <code>sad_drag.{h,cpp}</code> and
+  <code>atmosphere.{h,cpp}</code> → <code>sad_atmosphere.{h,cpp}</code>, matching the naming of every
+  promoted module (<code>sad_dynamics</code>, <code>sad_actuator_thruster</code>,
+  <code>sad_env_sun</code>, <code>sad_controller_quat_pd</code>, <code>sad_mission_sequencer</code>,
+  <code>sad_att_ukf</code>, <code>sad_orbit_hold</code>).</p>
+
+  <h3>3.4 The hot-path rule: one evaluation per step, not per RK4 stage</h3>
+  <p><code>dynamics_step</code> runs RK4 with four <code>rhs()</code> evaluations per step and is
+  called 100k+ times per scenario; the file header states the step must not allocate
+  (<code>sad_dynamics.cpp:13-15</code>). The drag wrench must therefore be computed <b>once per
+  step</b>, outside the integrator, and injected as a constant into <code>DynamicsInput</code> —
+  the same way <code>sad_orbit_hold</code> is handled in <code>sad_single_run.cpp:595-604</code>.
+  Evaluating it inside <code>rhs()</code> would quadruple the cost and, worse, couple the drag law
+  to the integrator's internal sub-steps, which makes the "drag off ⇒ bit-identical" property much
+  harder to hold.</p>
+
+  <div class="panel">
+    <p style="font-size:12.3px; color:var(--muted-foreground); margin-bottom:10px">Sketch — the shape
+    of the two modules, written in the repo's idiom:</p>
+<pre><code><span class="cmt">// cpp/dynamics/sad_drag.h</span>
+<span class="kw">namespace</span> sad {
+
+<span class="kw">struct</span> DragParams {
+    <span class="kw">bool</span>   enabled     = <span class="kw">false</span>;   <span class="cmt">// off by default</span>
+    <span class="kw">double</span> cd_a        = 0.0;     <span class="cmt">// [m^2]  Cd * A</span>
+    Vec3   drag_arm_b  = Vec3::Zero(); <span class="cmt">// [m]  r_BcB - comOffset</span>
+    <span class="kw">double</span> rho_floor   = 0.0;     <span class="cmt">// [kg/m^3] below this: no drag</span>
+};
+
+<span class="kw">struct</span> DragInput {
+    Vec3   v_rel_n;   <span class="cmt">// [m/s] inertial relative airspeed (v_sc - v_air)</span>
+    Vec3   q;         <span class="cmt">// body-from-inertial, scalar-last</span>
+    <span class="kw">double</span> rho;        <span class="cmt">// [kg/m^3]</span>
+};
+
+<span class="kw">struct</span> DragOutput {
+    Vec3   force_b  = Vec3::Zero();   <span class="cmt">// [N]</span>
+    Vec3   torque_b = Vec3::Zero();   <span class="cmt">// [N m]</span>
+    <span class="kw">double</span> v_rel = 0.0;       <span class="cmt">// [m/s] |v_rel|</span>
+    <span class="kw">bool</span>  active = <span class="kw">false</span>;     <span class="cmt">// false when the effect is vacuous</span>
+};
+
+<span class="kw">void</span> drag_step(<span class="kw">const</span> DragParams& p,
+                    <span class="kw">const</span> DragInput&  in, DragOutput& out);
+} <span class="cmt">// namespace sad</span></code></pre>
+  </div>
+
+  <h3>3.5 The law, in code</h3>
+<pre><code><span class="kw">void</span> drag_step(<span class="kw">const</span> DragParams& p, <span class="kw">const</span> DragInput& in, DragOutput& out) {
+    out = DragOutput{};
+    <span class="kw">if</span> (!p.enabled) <span class="kw">return</span>;
+    <span class="kw">if</span> (!(in.rho > p.rho_floor)) <span class="kw">return</span>;   <span class="cmt">// density gate</span>
+
+    <span class="cmt">// v_rel into the body frame:  v_rel_B = R_bi * v_rel_N</span>
+    <span class="kw">const</span> Mat3 Rbi = quat_to_dcm(in.q);
+    <span class="kw">const</span> Vec3 vrel_b = Rbi * in.v_rel_n;
+    <span class="kw">const</span> <span class="kw">double</span> sp = vrel_b.norm();
+    <span class="kw">if</span> (!(sp > 1e-12)) <span class="kw">return</span>;              <span class="cmt">// vacuous guard</span>
+
+    <span class="cmt">// F_B = -0.5 rho CdA |v|^2 v_hat  ==  -0.5 rho CdA |v| v   (no division)</span>
+    out.force_b = vrel_b * (-0.5 * in.rho * p.cd_a * sp);
+    <span class="cmt">// T_B = F x arm   (NOT arm x F -- see the convention note)</span>
+    out.torque_b = out.force_b.cross(p.drag_arm_b);
+    out.v_rel = sp;
+    out.active = <span class="kw">true</span>;
+}</code></pre>
+
+  <div class="note info">
+    <p><b>Why <code>rho_floor</code> and <code>active</code> exist.</b> The repo's audit culture
+    is blunt about vacuous passes: <em>“The exact vacuous class the docstring warns about”</em>
+    (<code>Audit_0-1.md:104-109</code>). A drag module that is enabled but sits at 10⁻¹⁵ kg/m³
+    would return a force of 10⁻⁷ N and any test asserting “drag is non-zero” would pass
+    vacuously. The density floor and the explicit <code>active</code> flag make the vacuous case
+    <em>visible</em> instead of silently green.</p>
+  </div>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§4</span> Integration surface</h2>
+  <p class="lead">Every file that has to change, and what changes in it. Phase 1 is the library and
+  the Python path; Phase 3 is the Simulink path and is the only one that breaks an external
+  contract.</p>
+
+  <table>
+    <thead><tr><th>File</th><th>Change</th><th>Tag</th></tr></thead>
+    <tbody>
+      <tr><td><code>cpp/dynamics/sad_drag.{h,cpp}</code></td><td>New module; replaces the <code>drag.*</code> skeleton</td><td><span class="tag t-new">NEW</span></td></tr>
+      <tr><td><code>cpp/environment/sad_atmosphere.{h,cpp}</code></td><td>New module; replaces the <code>atmosphere.*</code> skeleton</td><td><span class="tag t-new">NEW</span></td></tr>
+      <tr><td><code>cpp/dynamics/CMakeLists.txt</code></td><td><code>drag.cpp</code> → <code>sad_drag.cpp</code></td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>cpp/environment/CMakeLists.txt</code></td><td><code>atmosphere.cpp</code> → <code>sad_atmosphere.cpp</code></td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>cpp/simulation/sad_single_run.{h,cpp}</code></td><td><code>ScenarioSpec</code> gains <code>drag</code> + <code>atmosphere</code>; the step loop evaluates both once per plant sub-step and adds the wrench to <code>ui_.force_b</code> / <code>ui_.torque_b</code></td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>cpp/mission_batch/sad_mission_batch.{h,cpp}</code></td><td><code>BatchParams</code> gains the same fields; the batch maps them into the spec</td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>cpp/python_bindings/pybind_module.cpp</code></td><td>Bind the new param/input/output structs and the two <code>_step</code> functions, following the existing <code>py::class_&lt;&gt;</code> pattern</td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>core/config.py</code></td><td>Add the drag/atmosphere constants in the same style as the rest of the file (so the Python reference and the C++ kernel share one source of truth)</td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>core/drag.py</code></td><td>New Python reference implementation, mirroring the C++ law, for parity testing</td><td><span class="tag t-new">NEW</span></td></tr>
+      <tr><td><code>cpp/core/sad_timing.{h,cpp}</code></td><td>Two new timing slots (<code>TDrag</code>, <code>TAtmo</code>) so the cost of the disturbance path is visible in the existing registry</td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>MODULES.md</code></td><td>Flip <code>drag</code> and <code>atmosphere</code> from SKEL to FULL, with the one-line description used for the other FULL modules</td><td><span class="tag t-mod">MOD</span></td></tr>
+      <tr><td><code>tests/test_drag.py</code></td><td>New test file: analytic, parity and sign gates (see §5)</td><td><span class="tag t-new">NEW</span></td></tr>
+      <tr><td><code>docs/DRG-001_DRAG_MODULE.md</code></td><td>Design record, in the style of <code>REQ-001</code> and <code>EST-001</code></td><td><span class="tag t-new">NEW</span></td></tr>
+      <tr><td><code>Matlab/contract/sad_simulink_api.h</code></td><td>New block kind 9 <code>SAD_SL_BLOCK_DRAG</code>, new <code>sad_sl_config</code> fields, <code>SAD_SL_ABI_VERSION</code> 5 → 6</td><td><span class="tag t-break">BREAK</span></td></tr>
+      <tr><td><code>Matlab/simulink/blocks/sfun_sad_block.c</code></td><td><code>PortSpec</code> row, <code>init_kind</code> / <code>step_kind</code> branch, <code>read_config</code> fields</td><td><span class="tag t-break">BREAK</span></td></tr>
+      <tr><td><code>Matlab/lib/sad_block_kinds.m</code>, <code>sad_mask_spec.m</code></td><td>New block row and mask parameters, then <code>make_library</code></td><td><span class="tag t-break">BREAK</span></td></tr>
+      <tr><td><code>Matlab/contract/BLOCKS.md</code></td><td>New §4.8 port table; update §11 (drag moves out of “not in ABI”) and §10 (config mapping)</td><td><span class="tag t-mod">MOD</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.1 The ABI bump, stated honestly</h3>
+  <p>Adding a block kind to the Simulink ABI is a <b>breaking change</b> for anyone with a stale
+  MEX binary: the handshake fails loudly (status 2, “rebuild with sad_build”), which is the
+  intended behaviour, and the library has to be regenerated with <code>make_library</code>. The
+  change procedure in <code>BLOCKS.md §12</code> lists the six steps and the four places a config
+  field can drift. The alternative — no new block, drag only inside the <code>PLANT_ACS</code>
+  mission block — is a legitimate option and is called out in §8.</p>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§5</span> Acceptance gates</h2>
+  <p class="lead">The repo's standard is a <em>firing proof</em>, not a plausible-looking number.
+  Every gate below is a number that can fail.</p>
+
+  <table>
+    <thead><tr><th>#</th><th>Gate</th><th>Assertion</th><th>Kind</th></tr></thead>
+    <tbody>
+      <tr><td class="n">G1</td><td>Analytic force</td><td>At the LEO fixture ICs, <code>|F| = 9.496521e-05 N</code> and the direction is <code>−v̂_rel</code> to 1 part in 10⁹</td><td>analytic</td></tr>
+      <tr><td class="n">G2</td><td>Relative speed</td><td>The force uses <code>v_sc − v_air</code> (7174.288570 m/s), not <code>v_sc</code>; using the inertial speed is a 7 % error and must fail the test</td><td>convention</td></tr>
+      <tr><td class="n">G3</td><td>Arm sign</td><td><code>T = F × arm</code>. A regression test with a known arm and a known force pins the sign; the rejected form <code>arm × F</code> must fail it</td><td>convention</td></tr>
+      <tr><td class="n">G4</td><td>Vacuity guard</td><td>With <code>rho_floor = 1e-12</code> and <code>rho = 3e-13</code> the module reports <code>active = false</code> and a zero wrench — it must not report a tiny non-zero force as “working”</td><td>vacuity</td></tr>
+      <tr><td class="n">G5</td><td>Stock parity</td><td>One LEO orbit reproduces the ledger <code>Δv = −0.026385038 m/s</code> and <code>v_air = 494.269605900783 m/s</code> to 10⁻⁹ relative</td><td>cross-model</td></tr>
+      <tr><td class="n">G6</td><td>Drag-off identity</td><td>With drag disabled, the batch trajectory is <b>bit-identical</b> to the current baseline. This is the gate that protects every validated number in the project</td><td>regression</td></tr>
+      <tr><td class="n">G7</td><td>Mission-orbit inertness</td><td>At 600 km with a realistic C<sub>d</sub>A, the radius change over the track phase is below 10⁻³ m, i.e. the requirement margin is untouched</td><td>requirement</td></tr>
+      <tr><td class="n">G8</td><td>Cost</td><td>The disturbance path costs &lt; 2 % of the batch wall time, measured through the timing registry</td><td>performance</td></tr>
+      <tr><td class="n">G9</td><td>C++/Python parity</td><td><code>core/drag.py</code> and <code>sad_drag</code> agree to 1e-12 on a randomised sweep of (ρ, v, q) — the same pattern as <code>test_cpp_parity.py</code></td><td>parity</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note good">
+    <p><b>G6 is the important one.</b> Every validated number in this project — the CMA-ES gains,
+    the REQ-001 box margins, the Monte-Carlo convergence — was produced by a plant without drag.
+    A disturbance source that is off by default and provably bit-identical when off is the only
+    way to add it without invalidating the whole results corpus. G7 then says what happens when
+    it <em>is</em> on: at the mission orbit, nothing.</p>
+  </div>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§6</span> Phasing</h2>
+  <ol class="steps">
+    <li>
+      <h4>Phase 1 — the law, in isolation</h4>
+      <p>Write <code>sad_atmosphere</code> and <code>sad_drag</code> as pure functions, with the
+      Python reference <code>core/drag.py</code> alongside. Bind both to Python. Land the test file
+      with G1–G4 and G9. <b>Nothing is wired into the plant yet</b> — this phase cannot change a
+      trajectory, by construction.</p>
+      <span class="meta">files: sad_drag.{h,cpp}, sad_atmosphere.{h,cpp}, core/drag.py, tests/test_drag.py</span>
+    </li>
+    <li>
+      <h4>Phase 2 — into the kernel</h4>
+      <p>Add the params to <code>ScenarioSpec</code> and <code>BatchParams</code>, evaluate the
+      wrench once per plant sub-step in <code>sad_single_run.cpp</code>, and add it to
+      <code>ui_.force_b</code> / <code>ui_.torque_b</code> alongside the existing external-wrench
+      injection point. Land G5, G6, G7, G8. Flip <code>MODULES.md</code> to FULL. Write the
+      <code>DRG-001</code> design record.</p>
+      <span class="meta">files: sad_single_run.*, sad_mission_batch.*, pybind_module.cpp, config.py, sad_timing.*, MODULES.md</span>
+    </li>
+    <li>
+      <h4>Phase 3 — Simulink (optional)</h4>
+      <p>Add block kind 9 <code>SAD_SL_BLOCK_DRAG</code> with named ports, bump the ABI to 6, and
+      follow the six-step change procedure in <code>BLOCKS.md §12</code> (edit the header and the
+      prose in the same commit, bump the version, rebuild the MEX, regenerate the library, refresh
+      the golden files, run <code>tests/run_everything.sh</code>).</p>
+      <span class="meta">files: sad_simulink_api.h, sfun_sad_block.c, lib/*, contract/BLOCKS.md</span>
+    </li>
+    <li>
+      <h4>Phase 4 — the second body (optional)</h4>
+      <p>Replace the cannonball with the faceted model already sketched as
+      <code>facet_drag.{h,cpp}</code>: per-facet area, normal and C<sub>d</sub>, with the
+      projected area and the torque arm recomputed from the current attitude. This is a
+      genuinely different module, not a parameter change, and it is where the faceted Basilisk
+      effector becomes reachable.</p>
+      <span class="meta">files: sad_drag.{h,cpp} (model enum), tests/test_drag_facet.py</span>
+    </li>
+  </ol>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§7</span> Risks and things I want to be honest about</h2>
+
+  <div class="note bad">
+    <p><b>The drag-arm rule is not ledger-proven.</b> The repo's own audit says so in as many
+    words: <em>“H9. Drag-arm rule has no checked-in discriminating stock row — UNPROVEN in
+    ledger”</em> (<code>Audit_0-3.md:146-154</code>). The law is pinned in the mirror project and
+    is consistent with the host measurement, but no ledger row distinguishes
+    <code>T = F × arm</code> from <code>T = arm × F</code>. This proposal adopts the pinned form and
+    requires G3 to prove it against the stock host — but if that test cannot be run, the honest
+    statement is “adopted from the reference, not independently proven”, and it should be recorded
+    that way in <code>DRG-001</code> rather than quietly upgraded to “verified”.</p>
+  </div>
+
+  <table>
+    <thead><tr><th>Risk</th><th>Assessment</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>Sign / arm convention regression</td><td>High impact, already bitten once (<code>d1d99246</code>)</td><td>G3 as a hard gate; the convention stated in the header, not only in a comment</td></tr>
+      <tr><td>Vacuous test passes</td><td>Medium — a 10⁻⁷ N force is easy to mistake for “working”</td><td><code>rho_floor</code> + <code>active</code> flag; G4</td></tr>
+      <tr><td>Contamination of validated numbers</td><td>High if drag is ever on by default</td><td>Default off; G6 bit-identity; G7 inertness at 600 km</td></tr>
+      <tr><td>ABI break for Simulink users</td><td>Medium — loud, not silent, but a rebuild</td><td>Phase 3 is separate and optional; the handshake already fails safely</td></tr>
+      <tr><td>The density model is crude</td><td>Low for this project — it is not a fidelity model</td><td>It is the repo's own pinned reference, which is what makes the parity test meaningful. A real atmosphere (NRLMSISE) is a later, separate module</td></tr>
+      <tr><td>Hot-path cost</td><td>Low — two norms and a cross per step</td><td>Evaluate once per step, never inside <code>rhs()</code>; G8</td></tr>
+      <tr><td>Fuel–drag interaction is out of envelope</td><td>Known and labelled elsewhere</td><td>Not in scope: the drag arm is a static parameter here, and the live-C<sub>om</sub> drift is a <code>DRG-002</code> question, not a <code>DRG-001</code> one</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================================================================== -->
+<section>
+  <h2><span class="n">§8</span> Decisions needed before any code is written</h2>
+
+  <div class="q">
+    <div class="qn">1</div>
+    <div>
+      <h4>How far down the stack should drag go?</h4>
+      <p>Three options with very different footprints. The proposal above takes the middle one.</p>
+      <div class="opts">
+        <p><b>(a) Library only</b> — the two modules exist, are tested, are bound to Python, but are
+        not wired into the mission. Cheapest, zero risk to the results corpus, but nothing consumes
+        the module and it will rot.<br>
+        <b>(b) Library + kernel</b> — <em>recommended</em>. Drag becomes a first-class
+        <code>ScenarioSpec</code> / <code>BatchParams</code> field, off by default, exercised by the
+        batch and the diagnostics. No ABI break.<br>
+        <b>(c) Library + kernel + Simulink</b> — adds block kind 9 and an ABI bump to 6. Most
+        complete; the most work; the only option that breaks an external contract.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qn">2</div>
+    <div>
+      <h4>Cannonball now, or faceted from the start?</h4>
+      <p>The cannonball (<code>F ∝ v_rel²</code> along <code>−v̂_rel</code>) is what the reference
+      implements and what the LEO ledger measures. The faceted model gives attitude-dependent
+      force and a far richer torque arm — and <code>facet_drag.{h,cpp}</code> is already sitting
+      there as an empty skeleton.</p>
+      <div class="opts">
+        <p><b>(a) Cannonball only</b> — <em>recommended</em>. One law, one parity target, one set of
+        golden numbers. The faceted model is Phase 4, after the cannonball is proven.<br>
+        <b>(b) Both in one module</b>, selected by a model enum. More code up front, two parity
+        targets, and the faceted one has no ledger to be held to.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qn">3</div>
+    <div>
+      <h4>What is the drag arm, physically?</h4>
+      <p>Two candidates, and the repo is explicitly undecided: a static <code>r_BcB − comOffset</code>
+      (a geometric offset of the drag centre from the centre of mass), or a live arm that follows
+      the shifting aggregate centre of mass as fuel burns. The live arm is the more correct one and
+      the one the thruster and SRP arms already use — but it makes the drag law depend on the fuel
+      state, which drags the fuel–drag interaction that is currently out of envelope into scope.</p>
+      <div class="opts">
+        <p><b>(a) Static arm</b> — <em>recommended for DRG-001</em>. Matches the reference, keeps the
+        module a pure function, leaves the live arm as <code>DRG-002</code>.<br>
+        <b>(b) Live arm</b> — pull the fuel–drag question forward and accept the extra coupling.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="qn">4</div>
+    <div>
+      <h4>Which atmosphere?</h4>
+      <p>The exponential model with ρ₀ = 10⁻⁹ kg/m³ and H = 50 km is the repo's pinned reference
+      and is what makes the stock-ledger parity possible. A more realistic model (exponential with a
+      piecewise fit, or NRLMSISE-00) would be a better physical model and would break the parity
+      target.</p>
+      <div class="opts">
+        <p><b>(a) Exponential, pinned</b> — <em>recommended</em>. It has a ledger to be held to, and
+        the density lives in its own module, so it can be replaced later without touching the drag
+        law.<br>
+        <b>(b) Realistic atmosphere now</b>, accepting that the stock-Basilisk parity gate is
+        replaced by a self-consistency gate.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>DRG-001 · proposal for the SAD_Project C++ kernel · generated from the working tree at
+  <code>ffaf44d8</code> with uncommitted work in <code>Python/SAD_Project</code>.<br>
+  All numbers in this document were re-derived from the in-tree law and checked against the
+  stock-Basilisk ledger <code>native_omni_heyoka/audit_bundle/results/leo_drag.json</code>.</p>
+</footer>
+
+</div>
+</body>
+</html>

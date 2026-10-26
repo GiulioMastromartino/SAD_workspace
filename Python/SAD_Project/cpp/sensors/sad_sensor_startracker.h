@@ -23,6 +23,7 @@ struct StarTrackerInput {
 struct StarTrackerOutput {
     bool valid = false;
     Vec4 q_meas = Vec4(0,0,0,1);
+    double sigma = 1e-4; // effective 1-sigma measurement noise [rad]
 };
 
 void startracker_init(StarTrackerState& s, const StarTrackerParams& p);

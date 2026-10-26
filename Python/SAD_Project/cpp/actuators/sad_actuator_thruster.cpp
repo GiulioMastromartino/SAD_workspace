@@ -3,8 +3,14 @@
 #include <Eigen/SVD>
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <limits>
+#include <vector>
 
 namespace sad {
+
+// Defined below; splits the influence matrix into independent L1 blocks.
+void build_l1_blocks(ThrusterAllocator& a, const Eigen::MatrixXd& A, const ThrusterParams& p);
 
 void thruster_init(ThrusterState& s, const ThrusterParams& p) {
     s.params = p;
@@ -38,6 +44,138 @@ inline void clamp_scale_copy(double* u, int n, const ThrusterParams& p, double* 
 }
 
 constexpr int kStackThrusters = 64;  // stack fast path; heap fallback above this
+
+// ---------------------------------------------------------------------------
+// L1 block allocator (production path)
+// ---------------------------------------------------------------------------
+
+// Enumerate the extreme points of a 2-command block's reachable set and keep
+// the feasible one with the smallest total thrust (the L1-optimal solution).
+// `free_mask` selects the jets that may still be used.
+bool l1_solve_block(const ThrusterBlock& b, const bool* free_mask,
+                    double b0, double b1, double* u_out, double* sum_out) {
+    const int nj = b.njet;
+    double best[32] = {0.0};
+    double best_sum = std::numeric_limits<double>::infinity();
+
+    // single jet (one command served, the other must already match)
+    for (int i = 0; i < nj; ++i) {
+        if (!free_mask[i]) continue;
+        if (std::fabs(b.a[i][0]) > 1e-12) {
+            const double u = b0 / b.a[i][0];
+            if (u >= 0.0 && std::fabs(b.a[i][1] * u - b1) <= 1e-9 && u < best_sum) {
+                best_sum = u;
+                for (int k = 0; k < nj; ++k) best[k] = 0.0;
+                best[i] = u;
+            }
+        }
+        if (std::fabs(b.a[i][1]) > 1e-12) {
+            const double u = b1 / b.a[i][1];
+            if (u >= 0.0 && std::fabs(b.a[i][0] * u - b0) <= 1e-9 && u < best_sum) {
+                best_sum = u;
+                for (int k = 0; k < nj; ++k) best[k] = 0.0;
+                best[i] = u;
+            }
+        }
+    }
+    // two jets (both commands served)
+    for (int i = 0; i < nj; ++i) {
+        if (!free_mask[i]) continue;
+        for (int k = i + 1; k < nj; ++k) {
+            if (!free_mask[k]) continue;
+            const double det = b.a[i][0] * b.a[k][1] - b.a[k][0] * b.a[i][1];
+            if (std::fabs(det) < 1e-12) continue;
+            const double ui = ( b0 * b.a[k][1] - b.a[k][0] * b1) / det;
+            const double uk = ( b.a[i][0] * b1 - b0 * b.a[i][1]) / det;
+            if (ui < 0.0 || uk < 0.0) continue;
+            const double s = ui + uk;
+            if (s < best_sum) {
+                best_sum = s;
+                for (int m = 0; m < nj; ++m) best[m] = 0.0;
+                best[i] = ui; best[k] = uk;
+            }
+        }
+    }
+    if (!std::isfinite(best_sum)) return false;
+    for (int i = 0; i < nj; ++i) u_out[i] = best[i];
+    if (sum_out) *sum_out = best_sum;
+    return true;
+}
+
+// Solve one block honouring the per-jet thrust limits.  When the L1 solution
+// exceeds tmax on some jet, that jet is pinned at tmax and the remainder is
+// re-solved -- the usual active-set fix-up.
+bool l1_solve_block_bounded(const ThrusterBlock& b, const ThrusterParams& p,
+                            double b0, double b1, double* u_out) {
+    const int nj = b.njet;
+    bool mask[32];
+    for (int i = 0; i < nj; ++i) mask[i] = true;
+    double fixed0 = 0.0, fixed1 = 0.0;
+
+    for (int iter = 0; iter < 8; ++iter) {
+        double u[32] = {0.0};
+        if (!l1_solve_block(b, mask, b0 - fixed0, b1 - fixed1, u, nullptr)) return false;
+
+        int worst = -1;
+        double excess = 0.0;
+        for (int i = 0; i < nj; ++i) {
+            if (!mask[i]) continue;
+            const double tmax = p.tmax[b.jet[i]];
+            if (u[i] > tmax + 1e-12 && (u[i] - tmax) > excess) {
+                excess = u[i] - tmax;
+                worst = i;
+            }
+        }
+        if (worst < 0) {
+            // keep the pinned jets at their bound: only the free jets come
+            // from this solve (copying all of u would zero the pinned ones).
+            for (int i = 0; i < nj; ++i) if (mask[i]) u_out[i] = u[i];
+            return true;
+        }
+        const double tmax = p.tmax[b.jet[worst]];
+        mask[worst] = false;
+        fixed0 += tmax * b.a[worst][0];
+        fixed1 += tmax * b.a[worst][1];
+        u_out[worst] = tmax;
+    }
+    return false;
+}
+
+// Allocate the whole wrench at the given command scale.  Returns false when
+// some block cannot reach its share of the command.
+bool l1_allocate_at(const ThrusterAllocator& a, const ThrusterParams& p,
+                    const double* b, double scale, double* out) {
+    for (int i = 0; i < a.n; ++i) out[i] = 0.0;
+    for (int ib = 0; ib < a.nblocks; ++ib) {
+        const ThrusterBlock& blk = a.blocks[ib];
+        double u[32] = {0.0};
+        if (blk.ncmd == 2) {
+            const double b0 = scale * b[blk.cmd[0]];
+            const double b1 = scale * b[blk.cmd[1]];
+            if (!l1_solve_block_bounded(blk, p, b0, b1, u)) return false;
+        } else {
+            const int c = blk.cmd[0];
+            const double bc = scale * b[c];
+            // pick the most efficient jet whose sign can satisfy the command
+            int pick = -1;
+            double best_gain = 0.0;
+            for (int i = 0; i < blk.njet; ++i) {
+                const double aij = blk.a[i][0];
+                if (std::fabs(aij) < 1e-12) continue;
+                if (aij * bc < 0.0) continue;          // would need negative thrust
+                if (std::fabs(aij) > best_gain) { best_gain = std::fabs(aij); pick = i; }
+            }
+            if (pick < 0) {
+                if (std::fabs(bc) <= 1e-15) continue;   // nothing to do
+                return false;
+            }
+            u[pick] = bc / blk.a[pick][0];
+            if (u[pick] > p.tmax[blk.jet[pick]]) return false;
+        }
+        for (int i = 0; i < blk.njet; ++i) out[blk.jet[i]] = u[i];
+    }
+    return true;
+}
 
 } // namespace
 
@@ -95,6 +233,59 @@ void thruster_allocator_init(ThrusterAllocator& a, const ThrusterParams& p) {
         for (int i=0;i<r;++i)
             a.pinv.noalias() += (1.0/sv(i)) * svd.matrixV().col(i) * svd.matrixU().col(i).transpose();
     }
+    build_l1_blocks(a, A, p);
+}
+
+// Split the influence matrix into independent command/jet groups and store
+// the ones the L1 solver can handle (at most two commands per group).
+void build_l1_blocks(ThrusterAllocator& a, const Eigen::MatrixXd& A, const ThrusterParams& p) {
+    SAD_TIME(TAllocBlocks);
+    const int n = a.n;
+    const int ncmd = 6;
+    // union-find over (commands 0..5, jets 6..6+n-1)
+    std::vector<int> parent(ncmd + n);
+    for (int i = 0; i < ncmd + n; ++i) parent[i] = i;
+    std::function<int(int)> find = [&](int x) {
+        while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+        return x;
+    };
+    for (int c = 0; c < ncmd; ++c) {
+        for (int j = 0; j < n; ++j) {
+            if (std::fabs(A(c, j)) > 1e-12) {
+                const int ra = find(c), rb = find(ncmd + j);
+                if (ra != rb) parent[ra] = rb;
+            }
+        }
+    }
+    // group by root
+    std::vector<int> cmds[64], jets[64];
+    int ngroups = 0;
+    std::vector<int> root_index(ncmd + n, -1);
+    for (int c = 0; c < ncmd; ++c) {
+        const int r = find(c);
+        if (root_index[r] < 0) root_index[r] = ngroups++;
+        cmds[root_index[r]].push_back(c);
+    }
+    for (int j = 0; j < n; ++j) {
+        const int r = find(ncmd + j);
+        if (root_index[r] < 0) root_index[r] = ngroups++;
+        jets[root_index[r]].push_back(j);
+    }
+    a.nblocks = 0;
+    a.l1_usable = true;
+    for (int g = 0; g < ngroups; ++g) {
+        if (cmds[g].empty() || jets[g].empty()) continue;
+        if (cmds[g].size() > 2) { a.l1_usable = false; continue; }
+        if (a.nblocks >= static_cast<int>(a.blocks.size())) { a.l1_usable = false; break; }
+        ThrusterBlock& blk = a.blocks[a.nblocks++];
+        blk.ncmd = static_cast<int>(cmds[g].size());
+        for (int i = 0; i < blk.ncmd; ++i) blk.cmd[i] = cmds[g][i];
+        blk.njet = static_cast<int>(jets[g].size());
+        for (int i = 0; i < blk.njet; ++i) {
+            blk.jet[i] = jets[g][i];
+            for (int k = 0; k < blk.ncmd; ++k) blk.a[i][k] = A(blk.cmd[k], blk.jet[i]);
+        }
+    }
 }
 
 void thruster_allocate_cached_into(const ThrusterAllocator& a, const ThrusterParams& p,
@@ -129,6 +320,41 @@ std::vector<double> thruster_allocate_cached(const ThrusterAllocator& a, const T
                                              const Vec3& Fdes, const Vec3& Tdes) {
     std::vector<double> thr(a.n);
     thruster_allocate_cached_into(a, p, Fdes, Tdes, thr.data());
+    return thr;
+}
+
+void thruster_allocate_l1_into(const ThrusterAllocator& a, const ThrusterParams& p,
+                               const Vec3& Fdes, const Vec3& Tdes, double* out) {
+    SAD_TIME(TAllocL1);
+    const int n = a.n;
+    for (int i = 0; i < n; ++i) out[i] = 0.0;
+    if (!a.l1_usable || a.nblocks == 0) {
+        // No usable block structure: fall back to the legacy path.
+        thruster_allocate_cached_into(a, p, Fdes, Tdes, out);
+        return;
+    }
+    double b[6] = {Fdes[0], Fdes[1], Fdes[2], Tdes[0], Tdes[1], Tdes[2]};
+    double scratch[64];
+    if (l1_allocate_at(a, p, b, 1.0, scratch)) {
+        for (int i = 0; i < n; ++i) out[i] = scratch[i];
+        return;
+    }
+    // The hardware cannot deliver the command: scale the whole wrench down,
+    // preserving its direction, until every block can be served.  Feasibility
+    // is monotone in the scale (a smaller command is easier), so bisect for
+    // the LARGEST feasible scale.
+    double lo = 0.0, hi = 1.0;   // lo feasible, hi infeasible
+    for (int it = 0; it < 30; ++it) {
+        const double s = 0.5 * (lo + hi);
+        if (l1_allocate_at(a, p, b, s, scratch)) lo = s; else hi = s;
+    }
+    l1_allocate_at(a, p, b, lo, out);
+}
+
+std::vector<double> thruster_allocate_l1(const ThrusterAllocator& a, const ThrusterParams& p,
+                                         const Vec3& Fdes, const Vec3& Tdes) {
+    std::vector<double> thr(a.n);
+    thruster_allocate_l1_into(a, p, Fdes, Tdes, thr.data());
     return thr;
 }
 

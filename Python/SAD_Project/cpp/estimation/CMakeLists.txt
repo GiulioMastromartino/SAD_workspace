@@ -1,4 +1,6 @@
 add_library(sad_estimation STATIC
+    sad_att_ukf.cpp
+    sad_qraukf.cpp
     nav_aggregate.cpp
     sensor_comm.cpp
     sunline_est.cpp

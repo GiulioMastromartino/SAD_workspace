@@ -22,6 +22,8 @@ enum TimingSlot : int {
     TSun = 0,        // sun_step (whole)
     TSunPointQuat,   // sun_pointing_quaternion only
     TStarTracker,    // startracker_step (whole)
+    TAttUkf,         // att_ukf_step (star-tracker + IMU attitude estimator)
+    TQraUkf,         // qraukf_step (quaternion robust adaptive attitude estimator)
     TMission,        // mission_step (whole)
     TQuatPD,         // quatpd_step (whole)
     TAlloc,          // thruster_allocate (whole)
@@ -30,10 +32,12 @@ enum TimingSlot : int {
     TAllocClamp,     //   negative clamp + saturation scaling
     TAllocSolve,     //   cached-pinv mat-vec (hot path)
     TAllocInit,      // one-time cached allocator construction (SVD + pinv)
+    TAllocBlocks,    // one-time L1 block decomposition
+    TAllocL1,        //   L1 block solve (hot path)
     TThrusterStep,   // thruster_step (whole)
     TThrNorm,        //   per-thruster dir.normalized()
     TDynamics,       // dynamics_step (whole, includes RK4)
-    TDynamicsAlloc,  //   std::vector allocations in dynamics_step
+    TDynamicsAlloc,  //   reserved: dynamics_step no longer allocates (always 0)
     TRhsTotal,       // rhs() (all 4 RK4 stages)
     TRhsDcm,         //   quat_to_dcm inside rhs
     TRhsGravityGrad, //   gravity-gradient torque inside rhs
@@ -103,6 +107,15 @@ struct ScopedTimer {
 
 } // namespace sad
 
-#define SAD_CONCAT_(a, b) a##b
-#define SAD_CONCAT(a, b) SAD_CONCAT_(a, b)
-#define SAD_TIME(slot) ::sad::ScopedTimer SAD_CONCAT(_sad_timer_, __LINE__)(slot)
+// Compile-out switch.  The Simulink block builds with -DSAD_TIMING_DISABLE:
+// no clock reads, no thread_local access, no references to g_timing (so
+// sad_timing.cpp does not even need to be linked).
+#if defined(SAD_TIMING_DISABLE)
+#  define SAD_TIME(slot) ((void)0)
+#  define SAD_TIMING_AVAILABLE 0
+#else
+#  define SAD_CONCAT_(a, b) a##b
+#  define SAD_CONCAT(a, b) SAD_CONCAT_(a, b)
+#  define SAD_TIME(slot) ::sad::ScopedTimer SAD_CONCAT(_sad_timer_, __LINE__)(slot)
+#  define SAD_TIMING_AVAILABLE 1
+#endif

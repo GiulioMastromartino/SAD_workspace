@@ -1,0 +1,373 @@
+#pragma once
+// sad::SingleRun — the one-simulation kernel.
+//
+// This is the loop that the batch driver, the pytest suite and the Simulink
+// S-function all execute.  It exists so that "one mission, one clock" has a
+// single implementation: anything that calls it gets the same numbers.
+//
+// Contract (see Matlab/contract/BLOCKS.md):
+//   * no I/O, no globals, no wall-clock timing, no dispersion
+//   * deterministic: the same spec always produces the same trajectory
+//   * one instance owns all of its state, including its RNG stream
+//   * the plant integrator is pluggable (RK4 by default, Heyoka offline)
+//
+// Step order, which must not be reordered:
+//   sun -> star tracker -> sequencer -> quat-PD -> torque clip
+//       -> allocation -> thruster -> plant advance -> telemetry
+
+#include "sad_types.h"
+#include "sad_dynamics.h"
+#include "sad_actuator_thruster.h"
+#include "sad_sensor_startracker.h"
+#include "sad_sensor_terma_startracker.h"
+#include "sad_sensor_safran_imu.h"
+#include "sad_env_sun.h"
+#include "sad_controller_quat_pd.h"
+#include "sad_mission_sequencer.h"
+#include "sad_orbit_hold.h"
+#include "sad_sensor_imu.h"
+#include "sad_att_ukf.h"
+#include "sad_qraukf.h"
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <string>
+
+namespace sad {
+
+// ---------------------------------------------------------------------------
+// Pluggable plant integrator.  The default RK4 path is what Simulink uses;
+// the offline batch may substitute Heyoka without changing the loop.
+// ---------------------------------------------------------------------------
+struct PlantIntegrator {
+    virtual ~PlantIntegrator() = default;
+    virtual void reset(const DynamicsState& s) = 0;
+    virtual void step(const DynamicsInput& u, DynamicsState& s,
+                      DynamicsOutput& y, double dt) = 0;
+};
+
+struct Rk4Integrator final : PlantIntegrator {
+    void reset(const DynamicsState&) override {}
+    void step(const DynamicsInput& u, DynamicsState& s,
+              DynamicsOutput& y, double dt) override {
+        dynamics_step(u, s, y, dt);
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Scenario.  Everything a single run needs, and nothing else.
+// ---------------------------------------------------------------------------
+struct ScenarioSpec {
+    // orbit
+    double R_orbit = 6978137.0;
+    double mu      = 3.986004418e14;
+
+    // spacecraft
+    double mass          = 8.0;
+    Mat3   inertia       = Mat3::Identity();
+    Vec4   q0            = Vec4(0, 0, 0, 1);
+    Vec3   w0            = Vec3::Zero();
+    // Initial orbital state.  A zero vector means "nominal circular orbit at
+    // R_orbit", which is what the Simulink block uses; the batch sets them
+    // explicitly when it disperses the injection state.
+    Vec3   r0            = Vec3::Zero();
+    Vec3   v0            = Vec3::Zero();
+    bool   gravity_gradient = true;
+
+    // control
+    QuatPDParams pd;
+    double tau_max = 0.1;
+
+    // actuators
+    ThrusterParams thrusters;
+    // 0 pseudo-inverse (legacy, half authority), 1 direct torque,
+    // 2 smooth pair allocator, 3 L1 block allocator (production)
+    int  thruster_mode = 3;
+    bool cached_alloc  = true;
+
+    // orbit radius hold (REQ-001 option b): gives the thrusters a translation
+    // duty so the radius requirement can be enforced in flight
+    OrbitHoldParams orbit_hold;
+
+    // sensors
+    StarTrackerParams star;
+    int star_tracker_model = 0; // 0 = Basilisk, 1 = Terma T1
+    IMUParams imu;
+    int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
+    // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
+    // parameterisation).  Disabled by default: it is a sensor chain, not part
+    // of the control loop.
+    AttUkfParams att_ukf;
+    // The QRAUKF alternative (QRAUKF-001).  It is a separate filter, selected
+    // by setting `enabled` here; when enabled it replaces att_ukf in the
+    // sensor chain.  The two share the same input/output contract, so the
+    // batch and the telemetry do not care which one is running.
+    QraUkfParams qraukf;
+    // The estimator's rate source.  With RateSource::Actuator there is *no
+    // IMU* in the loop: the star tracker is the only sensor and the rate
+    // comes from the control output (the commanded body torque) propagated
+    // through the rigid-body model.  The filter is told the *commanded*
+    // torque, not the applied one, so the difference between them is a model
+    // error the filter has to absorb.
+    // (The flag lives in AttUkfParams::rate_source; this comment is here so
+    // the scenario carries the reference.)
+    // Run the estimator only in the track phase.  During detumble/slew the
+    // closed loop runs at ~9 rad/s with dt=0.1 s, so the rate-only process
+    // model is the dominant error (3-12 mrad against the tracker's 0.17 mrad)
+    // and the star tracker is invalid anyway (its rate cap is 0.1 rad/s).
+    // Running the filter there corrupts the state and it does not recover.
+    bool   est_track_only = true;
+    unsigned seed = 12345;
+
+    // environment
+    SunParams sun;
+
+    // mission
+    MissionParams mission;
+    Vec4 q_slew = Vec4(0, 0, std::sin(3.141592653589793 / 4.0),
+                             std::cos(3.141592653589793 / 4.0));
+
+    // timing
+    double dt_settle     = 0.1;   // detumble + slew *control* interval [s]
+    double dt_track      = 1.0;   // track step [s]
+    // The settle phase is integrated (and sensed) faster than the control
+    // loop.  The attitude loop runs at 8-13 rad/s, which at dt=0.1 s is
+    // 0.8-1.3 rad of phase advance per sample: RK4 barely resolves it and
+    // the star tracker cannot be sampled fast enough for the attitude filter
+    // to be sensor-limited.  The plant (and the sensor chain) therefore run
+    // at dt_settle / settle_substeps while the controller keeps the control
+    // interval dt_settle.
+    //
+    //   settle_substeps    plant sub-steps per control interval (10 -> 100 Hz)
+    //   settle_ctrl_decim  plant sub-steps between control updates
+    //                      (10 -> the control stays at 10 Hz;
+    //                       1 -> the control runs at the plant rate)
+    int    settle_substeps   = 10;
+    int    settle_ctrl_decim = 10;
+    double t_settle_budget = 300.0;
+    double t_track       = 0.0;   // 0 => two orbital periods
+    double t_timeout_extra = 60.0;
+    int    max_steps     = 0;     // 0 => unlimited
+
+    // Stop as soon as the Track phase begins, without stepping it.  Used by the
+    // offline embedded propagator, which replaces the whole track phase.
+    bool   stop_at_track_start = false;
+};
+
+// ---------------------------------------------------------------------------
+// Runtime inputs from the outside world (Simulink ports, a test, a controller
+// in the loop).  Zero/disabled is the default, so a run with no inputs is
+// bit-identical to the offline batch.
+// ---------------------------------------------------------------------------
+struct ExternalInput {
+    Vec3 force_b        = Vec3::Zero();   // added to the plant, body frame [N]
+    Vec3 torque_b       = Vec3::Zero();   // added to the plant, body frame [N m]
+    Vec4 q_cmd          = Vec4(0, 0, 0, 1);
+    bool q_cmd_enable   = false;          // replace the sequencer reference
+};
+
+// ---------------------------------------------------------------------------
+// Per-step telemetry: exactly the information the ABI exposes.
+// ---------------------------------------------------------------------------
+struct RunTelemetry {
+    double t = 0.0;
+    Vec3   r = Vec3::Zero();
+    Vec3   v = Vec3::Zero();
+    Vec4   q = Vec4(0, 0, 0, 1);
+    Vec3   w = Vec3::Zero();
+    double fuel_kg      = 0.0;
+    // attitude estimate of the star-tracker + IMU filter (EST-001)
+    Vec4   est_q_hat    = Vec4(0, 0, 0, 1);
+    double est_att_err_deg = 0.0;   // |q_true - q_hat| [deg]
+    bool   est_valid    = false;    // the filter has an estimate
+    int    phase        = 0;
+    double sun_ang_deg  = 0.0;
+    double att_err_deg  = 0.0;
+    Vec3   tau_cmd_b    = Vec3::Zero();
+    double tau_mag      = 0.0;
+    std::array<double, kMaxThrusters> thr{};
+};
+
+// ---------------------------------------------------------------------------
+// End-of-run aggregates, computed incrementally (no trajectory storage).
+// ---------------------------------------------------------------------------
+struct RunSummary {
+    double final_rate      = 0.0;
+    double fuel_used       = 0.0;
+    double detumble_settle = 0.0;
+    double slew_settle     = 0.0;
+    double track_ang_mean  = 0.0;
+    double track_ang_max   = 0.0;
+    double orbit_err_mean  = 0.0;
+    double orbit_box_max   = 0.0;
+    // attitude estimation error (the UKF estimate against the truth)
+    double est_att_rms_deg = 0.0;   // RMS over the run
+    double est_att_max_deg = 0.0;   // worst over the run
+    double est_bias_rms    = 0.0;   // RMS gyro-bias error [rad/s]
+    long long jae_faults   = 0;     // JAE chi-square fault detections
+    // The track phase is where the estimator is actually useful: during
+    // detumble/slew the closed loop runs at 9 rad/s with dt=0.1, so the
+    // process model (a rate-only gyro) cannot track the rate change and the
+    // estimate is model-limited, not sensor-limited.
+    double est_att_rms_track_deg = 0.0;   // RMS over the track phase
+    double est_att_max_track_deg = 0.0;   // worst over the track phase
+    double est_att_rms_settle_deg = 0.0;  // RMS over detumble + slew
+    int    reached_track   = 0;
+    int    failed          = 0;
+    long long steps        = 0;
+    std::array<long long, 3> phase_steps{};
+};
+
+// ---------------------------------------------------------------------------
+// Validated 6U mission preset.  Single source of truth for the default block
+// configuration, the golden trace and the C ABI's sad_sl_config_default().
+// Values mirror Python/SAD_Project/core/config.py (ACS_* and the 6U box).
+// ---------------------------------------------------------------------------
+ThrusterParams default_thruster_params();
+ScenarioSpec   default_scenario();
+
+// ---------------------------------------------------------------------------
+class SingleRun {
+public:
+    SingleRun() = default;
+
+    // Optional: substitute the plant integrator (e.g. a Heyoka adapter).
+    // Passing nullptr restores the built-in RK4.
+    void set_integrator(PlantIntegrator* integ);
+
+    // Throws std::invalid_argument on an inconsistent spec (e.g. non-SPD
+    // inertia, n_thr out of range).  Throws nothing else.
+    void init(const ScenarioSpec& spec);
+
+    // Re-derive every state from the stored spec, as if init() was called
+    // again.  t returns to 0, the RNG returns to the start of its stream.
+    // No-op when the run has never been configured (check configured()).
+    void reset();
+
+    // Advance exactly one step (dt_settle or dt_track, chosen by phase).
+    // No-op once done().  Telemetry is valid after the first call.
+    void step();
+
+    // Runtime inputs applied by the next step().  Normalised and stored.
+    void set_external(const ExternalInput& ext);
+    const ExternalInput& external() const { return ext_; }
+
+    const RunTelemetry& telemetry() const { return tel_; }
+    const RunSummary&   summary()   const { return sum_; }
+    const ScenarioSpec& spec()      const { return spec_; }
+
+    double t()          const { return t_; }
+    double last_dt()    const { return last_dt_; }
+    int    phase()      const { return static_cast<int>(ms_.phase); }
+    bool   failed()     const { return failed_; }
+    bool   finished()   const { return finished_; }
+    bool   done()       const { return failed_ || finished_; }
+    bool   started()    const { return stepped_; }
+    bool   configured() const { return cfg_hash_ != 0; }
+
+    // Read-only access to the live subsystem states.  Exposed for the offline
+    // embedded propagator, which hands the state at the track boundary to a
+    // different integrator; the S-function never needs these.
+    const DynamicsState&    state()      const { return dyn_; }
+    const ThrusterState&    thruster()   const { return thr_; }
+    const QuatPDState&      controller() const { return pd_; }
+    const MissionState&     mission()    const { return ms_; }
+    // Diagnostics: the live estimator state (whichever filter is enabled).
+    const AttUkfState&      att_ukf_state() const { return ukf_; }
+    const QraUkfState&      qraukf_state() const { return qraukf_; }
+
+    // Deterministic text snapshot (Simulink SimState).  restore() requires the
+    // same configuration and reports a mismatch rather than accepting it.
+    std::string save() const;
+    bool restore(const std::string& blob, std::string* err = nullptr);
+
+    // FNV-1a over every configuration field that affects the trajectory.
+    std::uint64_t config_hash() const { return cfg_hash_; }
+
+    // Orbital period implied by the spec; useful for t_track defaults.
+    double orbital_period() const;
+
+private:
+    void preview_telemetry();
+    void fill_telemetry();
+    void finish_summary();
+    void latch_fault();
+    void validate(const ScenarioSpec& s) const;
+
+    ScenarioSpec spec_;
+    std::uint64_t cfg_hash_ = 0;
+    double track_dur_ = 0.0;
+
+    Rk4Integrator rk4_;
+    PlantIntegrator* integ_ = &rk4_;
+
+    DynamicsState     dyn_;
+    ThrusterState     thr_;
+    ThrusterAllocator alloc_;
+    SunState          sun_;
+    StarTrackerState  star_;
+    TermaStarTrackerState terma_star_;
+    IMUState          imu_;
+    SafranIMUState    safran_imu_;
+    AttUkfState       ukf_;
+    QraUkfState       qraukf_;
+    QuatPDState       pd_;
+    MissionState      ms_;
+
+    // hoisted scratch: the step must not allocate
+    ThrusterInput  ti_;
+    ThrusterOutput to_;
+    DynamicsInput  ui_;
+    DynamicsOutput uo_;
+    SunInput       si_;
+    SunOutput      so_;
+    StarTrackerInput  sti_;
+    StarTrackerOutput sto_;
+    TermaStarTrackerInput  termai_;
+    TermaStarTrackerOutput termao_;
+    IMUInput          imui_;
+    IMUOutput         imuo_;
+    SafranIMUInput    safrani_;
+    SafranIMUOutput   safrano_;
+    MissionInput   mi_;
+    MissionOutput  mo_;
+    QuatPDInput    qi_;
+    QuatPDOutput   qo_;
+    AttUkfInput    ukfi_;
+    AttUkfOutput   ukfo_;
+    QraUkfInput    qraukfi_;
+    QraUkfOutput   qraukfo_;
+    std::array<double, kMaxThrusters> thr_buf_{};
+
+    ExternalInput ext_;
+
+    RunTelemetry tel_;
+    RunSummary   sum_;
+    Vec3         last_tau_ = Vec3::Zero();
+
+    // estimator error accumulators (private; folded into the summary)
+    double est_att_sq_ = 0.0;
+    double est_att_max_ = 0.0;
+    double est_att_sq_track_ = 0.0;
+    double est_att_max_track_ = 0.0;
+    long long est_n_track_ = 0;
+    double est_att_sq_settle_ = 0.0;
+    long long est_n_settle_ = 0;
+    double est_bias_sq_ = 0.0;
+    long long est_n_ = 0;
+    long long est_bias_n_ = 0;
+
+    double t_ = 0.0;
+    double last_dt_ = 0.0;
+    double track_start_ = -1.0;
+    long long track_count_ = 0;
+    double track_ang_sum_ = 0.0;
+    double orbit_sum_ = 0.0;
+    long long orbit_n_ = 0;
+    bool stepped_ = false;
+    bool failed_ = false;
+    bool finished_ = false;
+};
+
+} // namespace sad

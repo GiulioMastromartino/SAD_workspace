@@ -1,0 +1,33 @@
+{
+  "runs": 4000,
+  "seed": 7,
+  "limit_km": 5.0,
+  "disp_r_km": 0.7,
+  "disp_v_mps": 0.35,
+  "cases": {
+    "energy only, k_a=1e-4, a_db=200 m": {
+      "violations": 0,
+      "max_km": 1.1221903157839552,
+      "fuel_g_mean": 0.992017281800984,
+      "fuel_g_max": 3.679738489885551
+    },
+    "energy only, k_a=3e-4, a_db=200 m": {
+      "violations": 0,
+      "max_km": 1.1221903157839552,
+      "fuel_g_mean": 1.0236986934612462,
+      "fuel_g_max": 3.835269366637336
+    },
+    "energy only, k_a=1e-4, a_db=1000 m": {
+      "violations": 0,
+      "max_km": 1.9192547932108863,
+      "fuel_g_mean": 0.5785876194829471,
+      "fuel_g_max": 2.0195268244702786
+    },
+    "energy+radial, k_a=1e-4, db=1000 m": {
+      "violations": 0,
+      "max_km": 1.0473687798418105,
+      "fuel_g_mean": 0.9937051448327232,
+      "fuel_g_max": 4.863705378703132
+    }
+  }
+}

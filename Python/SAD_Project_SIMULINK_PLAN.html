@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAD_Project — Simulink Block Packaging Plan</title>
+<style>
+  :root{
+    --ink:#16181d; --muted:#5b6472; --line:#dfe3ea; --bg:#ffffff;
+    --accent:#0b5cad; --accent-soft:#eaf1fb;
+    --ok:#1a7f4b; --ok-soft:#e7f5ee;
+    --warn:#a45a00; --warn-soft:#fff4e2;
+    --bad:#a32020; --bad-soft:#fdecec;
+    --code:#f5f6f8;
+  }
+  *{box-sizing:border-box}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    max-width:1020px;margin:0 auto;padding:0 1.25rem 5rem;color:var(--ink);background:var(--bg);
+    line-height:1.58;font-size:15.5px;-webkit-font-smoothing:antialiased;
+  }
+  h1{font-size:2.05rem;line-height:1.18;margin:2.2rem 0 .5rem;letter-spacing:-.02em}
+  h2{font-size:1.32rem;margin:2.6rem 0 .7rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);letter-spacing:-.01em}
+  h3{font-size:1.05rem;margin:1.7rem 0 .45rem}
+  h4{font-size:.95rem;margin:1.2rem 0 .3rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  p{margin:.6rem 0}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  ul,ol{margin:.5rem 0 .8rem;padding-left:1.35rem}
+  li{margin:.28rem 0}
+  code{background:var(--code);padding:.1rem .3rem;border-radius:4px;font-size:.875em;
+       font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:.9rem 1rem;overflow-x:auto;
+      font-size:.83rem;line-height:1.45}
+  pre code{background:none;padding:0;font-size:1em}
+  table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:.9rem}
+  th,td{border:1px solid var(--line);padding:.5rem .65rem;text-align:left;vertical-align:top}
+  th{background:#f4f6f9;font-weight:600}
+  tbody tr:nth-child(even){background:#fafbfc}
+  .lede{font-size:1.06rem;color:#2b3240}
+  .subtitle{color:var(--muted);margin:.2rem 0 1rem;font-size:.95rem}
+  .tag{display:inline-block;background:var(--accent-soft);color:var(--accent);
+       padding:.12rem .5rem;border-radius:4px;font-size:.78rem;font-weight:600;letter-spacing:.02em}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)}
+  .tag.warn{background:var(--warn-soft);color:var(--warn)}
+  .tag.bad{background:var(--bad-soft);color:var(--bad)}
+  .box{border-left:4px solid var(--accent);background:var(--accent-soft);padding:.7rem 1rem;margin:1rem 0;border-radius:0 6px 6px 0}
+  .box.warn{border-color:#e08a00;background:var(--warn-soft)}
+  .box.ok{border-color:var(--ok);background:var(--ok-soft)}
+  .box.bad{border-color:var(--bad);background:var(--bad-soft)}
+  .box p:first-child{margin-top:0}.box p:last-child{margin-bottom:0}
+  .toc{background:#f8f9fb;border:1px solid var(--line);border-radius:10px;padding:1rem 1.25rem;margin:1.8rem 0}
+  .toc h4{margin:0 0 .5rem}
+  .toc ol{columns:2;column-gap:2rem;margin:0;padding-left:1.2rem}
+  .toc li{margin:.15rem 0;font-size:.9rem}
+  .kpi{display:flex;gap:.8rem;flex-wrap:wrap;margin:1rem 0}
+  .kpi div{flex:1 1 150px;background:#f8f9fb;border:1px solid var(--line);border-radius:8px;padding:.7rem .85rem}
+  .kpi b{display:block;font-size:1.3rem;letter-spacing:-.02em}
+  .kpi span{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin:1rem 0;font-size:.82rem}
+  .flow .step{background:var(--accent-soft);border:1px solid #cfe0f5;color:#12395f;border-radius:6px;padding:.35rem .55rem;font-weight:600}
+  .flow .arw{color:var(--muted)}
+  .fig{border:1px solid var(--line);border-radius:10px;padding:.8rem;margin:1.2rem 0;background:#fcfcfd}
+  .fig svg{width:100%;height:auto;display:block}
+  .cap{font-size:.8rem;color:var(--muted);margin:.5rem .2rem 0}
+  .muted{color:var(--muted)}
+  .small{font-size:.86rem}
+  .check li{list-style:none;position:relative;padding-left:1.4rem}
+  .check li:before{content:"▸";position:absolute;left:.2rem;color:var(--accent)}
+  .phase{font-weight:600;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem}
+  .phase.done{color:#1e7f4f}
+  .nowrap{white-space:nowrap}
+  .footer{margin-top:3.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.84rem}
+  @media print{
+    body{max-width:none;font-size:10.5pt}
+    h2{page-break-after:avoid}
+    table,.fig,pre{page-break-inside:avoid}
+    .toc{display:none}
+  }
+</style>
+</head>
+<body>
+
+<h1>SAD_Project — Move the C++ Modules into Simulink Blocks</h1>
+<p class="subtitle">Packaging plan for a single-simulation, multi-user Simulink product. Companion to
+<code>SAD_Project_PLAN.html</code> (architecture) — this document is only about the <strong>wrapper, build and hand-off</strong>.</p>
+
+<p>
+<span class="tag">6U CubeSat ACS</span>
+<span class="tag">Level-2 MEX S-functions</span>
+<span class="tag">C ABI boundary</span>
+<span class="tag">Single simulation</span>
+<span class="tag">No Monte Carlo / no optimisation</span>
+</p>
+
+<div class="box">
+<p><strong>What this document answers.</strong> The C++ library already exists and works (11 static libs, ~6.6k LOC,
+full detumble→slew→track mission validated against Basilisk). It has <em>one</em> consumer today: a pybind module driven by
+Python. The goal now is that <em>other people</em> can drop these modules into a Simulink model and run <em>one</em>
+simulation. This plan says exactly what to build, in what order, how it is verified, and how it is handed over.</p>
+</div>
+
+<div class="toc">
+<h4>Contents</h4>
+<ol>
+  <li><a href="#tldr">Recommendation in one page</a></li>
+  <li><a href="#audit">Audit: what exists, what breaks</a></li>
+  <li><a href="#options">Delivery options and the choice</a></li>
+  <li><a href="#arch">Target architecture</a></li>
+  <li><a href="#abi">The C ABI boundary</a></li>
+  <li><a href="#sfun">S-function specification</a></li>
+  <li><a href="#blocks">Block catalogue and ports</a></li>
+  <li><a href="#params">Mask parameters (validated defaults)</a></li>
+  <li><a href="#conv">Conventions, units, timing</a></li>
+  <li><a href="#build">Build and repo changes</a></li>
+  <li><a href="#dist">Distribution to other people</a></li>
+  <li><a href="#verify">Verification and acceptance</a></li>
+  <li><a href="#roadmap">Roadmap and effort</a></li>
+  <li><a href="#risks">Risks</a></li>
+  <li><a href="#decisions">Decisions needed from you</a></li>
+  <li><a href="#next">Immediate next actions</a></li>
+  <li><a href="#appendix">Appendix A: measurements</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="tldr">1. Recommendation in one page</h2>
+
+<div class="kpi">
+  <div><span>full mission compute</span><b>0.19 s</b><small class="muted">116k steps @ dt=0.1 s</small></div>
+  <div><span>model start-up</span><b>&lt; 1 min</b><small class="muted">target for a new user</small></div>
+  <div><span>blocks to ship</span><b>7</b><small class="muted">validated, not 40</small></div>
+  <div><span>effort to v1</span><b>~12 dev-days left</b><small class="muted">P0–P1 done</small></div>
+</div>
+
+<ol>
+  <li><strong>One kernel, two adapters.</strong> Extract the mission loop that currently lives inside
+  <code>run_mission_batch()</code> into a single-run C++ class (<code>sad::SingleRun</code>). The pybind module and the
+  Simulink S-function both call <em>that</em> class. Parity between Python and Simulink then becomes structural, not a
+  test you have to maintain. This is the single most important decision in the plan.</li>
+
+  <li><strong>Do not expose the C++ types across the boundary.</strong> S-function wrappers must not see Eigen,
+  <code>std::vector</code>, <code>std::mt19937</code> or exceptions. Put a narrow C ABI in front
+  (<code>sad_simulink_api.h</code>): opaque handle, flat <code>double</code> arrays, error strings, integer return codes.
+  Everything else — allocation, RNG state, parameter objects — stays behind the handle.</li>
+
+  <li><strong>Ship a "batteries-included" block first, per-module blocks second.</strong> Tier A is one masked block
+  that runs the whole validated detumble→slew→track scenario and logs 34 signals. That is what 90% of other people
+  actually want, and it cannot have algebraic loops or wrong block ordering. Tier B (plant-only, sensors, actuators,
+  controller, sequencer) is for people who want to build their own loop; it needs documented unit-delay rules.</li>
+
+  <li><strong>Use the canonical discrete Level-2 pattern.</strong> Outputs in <code>mdlOutputs</code>, state advance in
+  <code>mdlUpdate</code>, state in PWork, fixed sample time. The existing example
+  <code>cpp/simulink/sad_dynamics_sfun.c</code> does the opposite (integrates inside <code>mdlOutputs</code>, declares a
+  continuous sample time, derives <code>dt</code> from <code>ssGetT</code>) and is <strong>not usable</strong> — see §2.</li>
+
+  <li><strong>Compile the MEX from source with the MATLAB toolchain.</strong> One toolchain per MEX: no prebuilt
+  <code>.a</code> files, no CMake objects linked into MEX. This kills the classic "invalid MEX-file" class of failure.
+  CMake stays the build system for Python and CI.</li>
+
+  <li><strong>Fixed 0.1 s sample time, not the phase-dependent 0.1 / 1.0 s of the batch kernel.</strong> Measured: at
+  dt = 0.1 s everywhere the mission still converges (final rate 1.4e-6 rad/s, 0.435 g fuel, 0.88° max cone angle) and
+  the whole run costs 0.19 s. Uniform stepping removes an entire category of user confusion and makes the block
+  independent of internal phase logic.</li>
+
+  <li><strong>Heyoka, Boost and the Python env must not leak into the MEX.</strong> The current
+  <code>sad_py</code> binary links <code>libheyoka.44</code>, <code>libmp++.16</code>, <code>libfmt.12</code>,
+  <code>boost_serialization</code>, <code>libmpc/libmpfr/libgmp</code> and <code>/opt/homebrew</code> paths. Build the
+  Simulink target with <code>-DSAD_WITH_HEYOKA=OFF</code> and verify with <code>otool -L</code> / <code>dumpbin /dependents</code>.</li>
+</ol>
+
+<div class="box ok">
+<p><strong>P0 and P1 are done.</strong> The contract is frozen and machine-checked, and the kernel extraction is
+verified against a numerical baseline: 14 scenarios, 261k simulated steps, all bit-identical, existing pytest suite
+green (21 tests). The Simulink source set already compiles and links with <em>only</em> <code>libc++</code> and
+<code>libSystem</code> — the dependency problem is solved before MATLAB is even installed.</p>
+<p class="small muted">Deliverables: <code>Matlab/contract/</code> (ABI 1), <code>Matlab/build/sad_build.m</code>,
+<code>Matlab/tests/</code> (baseline, golden trace, 31 kernel checks), <code>cpp/simulation/sad_single_run.*</code>.
+See <code>Matlab/P0_P1_REPORT.md</code>.</p>
+</div>
+
+<div class="box ok">
+<p><strong>P2, P3 and P4 are done on R2026b.</strong> The block runs the full 11 600 s mission in 0.3 s of solver
+time and matches the kernel golden trace to 8e-12 relative; it ships as the masked library block
+<code>SAD Plant + ACS</code> with the validated preset behind its dialog, and a demo model that runs on
+double-click in a session where neither <code>Matlab/bin</code> nor <code>Matlab/lib</code> is on the path.
+Six model gates pass in about 27 s, including failure modes, a SimState round trip and Fast Restart.
+See <code>Matlab/P3_P4_REPORT.md</code>.</p>
+<p class="small muted">Known limits, both documented: Accelerator/Rapid Accelerator refuse the struct block
+parameter (use Normal or Fast Restart), and only R2026b has been executed — a second release is a one-command
+procedure, not a claim.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="audit">2. Audit: what exists, what breaks</h2>
+
+<h3>2.1 Assets that are worth keeping</h3>
+<table>
+<thead><tr><th>Asset</th><th>State</th><th>Relevance to Simulink</th></tr></thead>
+<tbody>
+<tr><td><code>sad_dynamics</code> (RK4, 13 states, GG torque)</td><td><span class="tag ok">FULL</span></td><td>Plant block. Fixed-step, self-contained, no hidden state.</td></tr>
+<tr><td><code>sad_actuator_thruster</code> + cached pseudo-inverse allocator</td><td><span class="tag ok">FULL</span></td><td>Actuator block + allocator block. Hot path already allocation-free.</td></tr>
+<tr><td><code>sad_controller_quat_pd</code></td><td><span class="tag ok">FULL</span></td><td>Controller block; <code>implicit_dt</code> scaling makes it stable at dt = 1 s.</td></tr>
+<tr><td><code>sad_mission_sequencer</code></td><td><span class="tag ok">FULL</span></td><td>Mode/phase state machine, 3 phases.</td></tr>
+<tr><td><code>sad_sensor_startracker</code>, <code>sad_sensor_imu</code></td><td><span class="tag ok">FULL</span></td><td>Sensor blocks, seeded RNG (reproducibility requirement).</td></tr>
+<tr><td><code>sad_env_sun</code></td><td><span class="tag ok">FULL</span></td><td>Sun ephemeris + sun-pointing quaternion.</td></tr>
+<tr><td><code>sad_actuator_rw</code></td><td><span class="tag warn">partial</span></td><td>Simplified first-order model; fine for a block, must be labelled as such.</td></tr>
+<tr><td>40+ SKEL modules</td><td><span class="tag warn">SKEL</span></td><td><strong>Do not wrap.</strong> A skeleton block invites bug reports you cannot fix. Keep them out of the library.</td></tr>
+</tbody>
+</table>
+
+<h3>2.2 The existing S-function is a non-buildable stub</h3>
+<p><code>cpp/simulink/sad_dynamics_sfun.c</code> (61 lines) cannot serve as the pattern. Concrete defects, in severity order:</p>
+
+<table>
+<thead><tr><th>#</th><th>Defect</th><th>Consequence</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>It is a <code>.c</code> file that includes <code>sad_dynamics.h</code> → <code>sad_types.h</code> →
+<code>&lt;Eigen/Dense&gt;</code>, namespaces and default member initialisers.</td>
+<td><strong>It does not compile at all</strong> as a C translation unit. Must be a <code>.cpp</code> with
+<code>extern "C"</code> around <code>simstruc.h</code> / <code>simulink.c</code>.</td></tr>
+<tr><td>2</td><td><code>ssSetNumContStates(S,0)</code> + <code>CONTINUOUS_SAMPLE_TIME</code>, but the state is integrated
+inside <code>mdlOutputs</code> with <code>dt = ssGetT(S) - st-&gt;t</code>.</td>
+<td>Simulated time decouples from Simulink time; with zero continuous states the solver has no error control over the
+integration. Results depend on solver evaluation order.</td></tr>
+<tr><td>3</td><td><code>dt</code> fallback <code>if (dt &lt;= 0) dt = 0.1;</code></td>
+<td>At <code>t = 0</code> it integrates a full 0.1 s. Any repeated output evaluation at equal <code>t</code> integrates
+another 0.1 s. Silent, large error.</td></tr>
+<tr><td>4</td><td>State mutates in <code>mdlOutputs</code> (not idempotent).</td>
+<td>Breaks minor-step evaluation, zero-crossing search and algebraic-loop iteration; outputs change when merely
+re-read.</td></tr>
+<tr><td>5</td><td>Parameters hard-coded (<code>mass = 8</code>, <code>inertia = I</code> "placeholder",
+<code>mu</code>, <code>gravity_gradient</code>).</td>
+<td>The block cannot be configured by the user; inertia identity is physically wrong.</td></tr>
+<tr><td>6</td><td>No mask, no validation, no error reporting, no <code>ssSetSimStateCompliance</code>.</td>
+<td>No dialogs; failures crash instead of telling the user what is wrong; no Fast Restart / save-state.</td></tr>
+</tbody>
+</table>
+
+<p class="small muted">Net effect: treat the file as a placeholder and replace it. Do not "fix" it incrementally —
+the interface contract itself changes (§5, §6).</p>
+
+<h3>2.3 Structural blockers for a second user</h3>
+<table>
+<thead><tr><th>Blocker</th><th>Evidence</th><th>Fix (phase)</th></tr></thead>
+<tbody>
+<tr><td>Build is not relocatable</td><td><code>CMakeLists.txt</code> hard-codes
+<code>/Users/giuliomastromartino/.../bsk_sdk</code>, <code>.../env/lib/python3.11/site-packages/pybind11</code>,
+<code>/.../env/bin/python</code></td><td>P1: <code>find_package</code> + cache variables + vendored Eigen headers.</td></tr>
+<tr><td>No single-run API</td><td>Only <code>run_mission_batch(N, seed, bp, out)</code> is exported; the loop body is
+inlined in a 400-line function with batch-only concepts (dispersion, timing registry, per-run KPIs).</td>
+<td>P1: extract <code>sad::SingleRun</code>; batch becomes a thin <code>for</code> loop over it.</td></tr>
+<tr><td>Global instrumentation</td><td><code>thread_local TimingAccum g_timing</code> touched inside
+<code>dynamics_step</code> and <code>thruster_allocator_*</code>.</td><td>P1: compile-time <code>SAD_TIMING_DISABLE</code>
+for the Simulink target.</td></tr>
+<tr><td>Heap traffic in the hot path</td><td><code>dynamics_step()</code> allocates 7 <code>std::vector&lt;double&gt;</code>
+per call (x, uu, k1..k4, xt).</td><td>P1: <code>std::array&lt;double,13&gt;</code> scratch. Removes ~800k
+allocations per mission.</td></tr>
+<tr><td>Defaults do not converge</td><td>With stock <code>BatchParams</code> gains the reference mission times out in
+Detumble (measured: 3,001 steps, 300 s, <code>final_rate = NaN</code>, <code>reached_track = 0</code>).</td>
+<td>P3: mask defaults come from <code>core/config.py</code> (<code>ACS_*</code>), plus a smoke test that asserts
+<code>reached_track</code>.</td></tr>
+<tr><td>No MATLAB-side root</td><td>Repo has an empty <code>Matlab/</code> directory.</td>
+<td>P6: give it a purpose — build scripts, library, tests, docs (see §10).</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="options">3. Delivery options and the choice</h2>
+
+<p>"Other people interact with the compiled modules" can mean five quite different products. They differ in what the
+recipient must install, and in how the block behaves in a model.</p>
+
+<table>
+<thead><tr><th>Option</th><th>Recipient needs</th><th>Pros</th><th>Cons</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr>
+<td><strong>A. Source-build MEX</strong><br><span class="small muted">.cpp + headers + <code>setup_sad.m</code></span></td>
+<td>MATLAB, Simulink, a supported C++ compiler</td>
+<td>One toolchain (no ABI mismatch), works on any OS/release, debuggable, no binary artefacts in git, source is
+reviewable</td>
+<td>First build takes 1–3 min; recipient needs a compiler</td>
+<td><span class="tag ok">Primary</span></td>
+</tr>
+<tr>
+<td><strong>B. Prebuilt <code>.mex*</code></strong></td>
+<td>MATLAB + Simulink, exact release</td>
+<td>Zero build for the recipient; fastest hand-off</td>
+<td>Binary per (release × OS × arch); breaks on the next MATLAB release; opaque</td>
+<td><span class="tag">Ship as convenience</span> alongside A, never alone</td>
+</tr>
+<tr>
+<td><strong>C. FMU (FMI 2.0 CS)</strong></td>
+<td>Simulink (FMU Import block) and any FMI tool</td>
+<td>Version- and vendor-independent; also usable in Python/OMSimulator/other tools; a real "product" boundary</td>
+<td>Extra layer (FMU SDK), co-simulation step overhead, package/version management, state handling</td>
+<td><span class="tag warn">Optional P7</span> — good second interface, poor first one</td>
+</tr>
+<tr>
+<td><strong>D. Simulink Coder / ERT with <code>.tlc</code></strong></td>
+<td>Simulink Coder licence</td>
+<td>Generates C for HIL/flight builds</td>
+<td>Needs inlined or non-inlined TLC per block; significant extra work; out of scope for "single simulation"</td>
+<td><span class="tag warn">Defer</span> to a later phase with a concrete HIL target</td>
+</tr>
+<tr>
+<td><strong>E. Python co-simulation</strong><br><span class="small muted">MATLAB Engine or socket to pybind</span></td>
+<td>Python + matching env</td>
+<td>Zero C++ work</td>
+<td>Not a block, not deployable, GIL/step-sync overhead, hardest to support</td>
+<td><span class="tag bad">Reject</span></td>
+</tr>
+</tbody>
+</table>
+
+<div class="box ok">
+<p><strong>Choice: A + B, with C as an explicit later option.</strong> Source-build MEX is the contract; prebuilt MEX is
+a convenience for the specific lab configuration; FMU is the escape hatch if a recipient does not have a compiler or
+wants another tool. This ordering also means the FMU layer can wrap the same C ABI in §5 later without rework.</p>
+</div>
+
+<h3>3.1 Why not one MEX per module from day one</h3>
+<p>There are 47 module directories and 41 are skeletons. Wrapping all of them produces a library where half the blocks
+are wrong, and every wrong block becomes your support ticket. The validated flight loop is seven modules. Ship those,
+mark everything else "not released", and let demand pull the rest.</p>
+
+<!-- ============================================================ -->
+<h2 id="arch">4. Target architecture</h2>
+
+<div class="fig">
+<svg viewBox="0 0 960 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture: one C++ kernel with two adapters">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#5b6472"/>
+    </marker>
+    <marker id="ar2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#0b5cad"/>
+    </marker>
+  </defs>
+
+  <!-- core -->
+  <rect x="290" y="24" width="380" height="150" rx="10" fill="#eaf1fb" stroke="#9dbfe4"/>
+  <text x="480" y="48" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="14" font-weight="700" fill="#12395f">sad::SingleRun — one mission, one clock</text>
+  <text x="480" y="68" text-anchor="middle" font-size="12" fill="#2b3240">sun → star tracker → sequencer → quat-PD →</text>
+  <text x="480" y="85" text-anchor="middle" font-size="12" fill="#2b3240">torque clip → allocator → thruster → RK4 plant</text>
+  <rect x="310" y="100" width="340" height="56" rx="6" fill="#ffffff" stroke="#c7d7ea"/>
+  <text x="480" y="121" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11.5" fill="#16181d">init(params) / step(dt) / reset() / snapshot()</text>
+  <text x="480" y="141" text-anchor="middle" font-size="11" fill="#5b6472">no I/O · no globals · no timing · no dispersion</text>
+
+  <!-- left adapter -->
+  <rect x="20" y="230" width="235" height="120" rx="10" fill="#ffffff" stroke="#9dbfe4"/>
+  <text x="137" y="253" text-anchor="middle" font-size="12.5" font-weight="700" fill="#12395f">pybind11 adapter</text>
+  <text x="137" y="273" text-anchor="middle" font-size="11.5" font-family="ui-monospace,Menlo,monospace" fill="#16181d">sad_py*.so</text>
+  <text x="137" y="296" text-anchor="middle" font-size="11" fill="#2b3240">pytest parity · MC · optimisation</text>
+  <text x="137" y="313" text-anchor="middle" font-size="11" fill="#2b3240">golden-trace generator</text>
+  <text x="137" y="333" text-anchor="middle" font-size="11" fill="#5b6472">existing consumer, unchanged</text>
+
+  <!-- right adapter -->
+  <rect x="705" y="230" width="235" height="120" rx="10" fill="#ffffff" stroke="#9dbfe4"/>
+  <text x="822" y="253" text-anchor="middle" font-size="12.5" font-weight="700" fill="#12395f">C ABI + S-function</text>
+  <text x="822" y="273" text-anchor="middle" font-size="11.5" font-family="ui-monospace,Menlo,monospace" fill="#16181d">sad_sl_plant.mex*</text>
+  <text x="822" y="296" text-anchor="middle" font-size="11" fill="#2b3240">masked block · <tspan font-family="ui-monospace,Menlo,monospace">.slx</tspan> library</text>
+  <text x="822" y="313" text-anchor="middle" font-size="11" fill="#2b3240">step 0.1 s · 34 signals out</text>
+  <text x="822" y="333" text-anchor="middle" font-size="11" fill="#5b6472">new consumer — this plan</text>
+
+  <!-- arrows -->
+  <path d="M330 174 L150 228" stroke="#0b5cad" stroke-width="1.8" fill="none" marker-end="url(#ar2)"/>
+  <path d="M630 174 L810 228" stroke="#0b5cad" stroke-width="1.8" fill="none" marker-end="url(#ar2)"/>
+  <text x="196" y="196" font-size="10.5" fill="#5b6472">direct C++ call</text>
+  <text x="700" y="196" font-size="10.5" fill="#5b6472">opaque handle, flat doubles</text>
+
+  <!-- shared artefacts -->
+  <rect x="235" y="374" width="490" height="50" rx="8" fill="#f4f6f9" stroke="#dfe3ea"/>
+  <text x="480" y="394" text-anchor="middle" font-size="11" fill="#2b3240">shared ground truth, consumed by both sides:</text>
+  <text x="480" y="412" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace" fill="#12395f">tests/golden/mission_dt0p1.csv</text>
+  <path d="M137 350 L320 373" stroke="#5b6472" stroke-width="1.2" stroke-dasharray="4 3" fill="none" marker-end="url(#ar)"/>
+  <path d="M822 350 L640 373" stroke="#5b6472" stroke-width="1.2" stroke-dasharray="4 3" fill="none" marker-end="url(#ar)"/>
+
+  <!-- notes -->
+  <text x="480" y="16" text-anchor="middle" font-size="11" fill="#5b6472">C++ core — single source of truth, no I/O and no knowledge of its callers</text>
+</svg>
+<p class="cap">One simulation kernel; Python and Simulink are adapters. Nothing in the kernel knows which one is calling.</p>
+</div>
+
+<h3>4.1 Why the kernel must be extracted first</h3>
+<p>The current mission loop is <em>inside</em> <code>run_mission_batch()</code>, entangled with Monte Carlo concerns:
+dispersion draws, per-run KPI vectors, the timing registry, a Heyoka branch, an embedded-track branch. If the S-function
+calls that function, you inherit all of it — and you get a second, divergent implementation the moment someone fixes a
+bug on one side.</p>
+
+<p>Extract this (behaviour-preserving):</p>
+
+<pre><code>// cpp/simulation/sad_single_run.h   (new — no Eigen in the public surface)
+namespace sad {
+
+struct ScenarioSpec {          // everything a single run needs
+    // orbit
+    double R_orbit = 6978137.0, mu = 3.986004418e14;
+    // spacecraft
+    double mass = 8.0;
+    Mat3   inertia;            // 6U: 200x200x300 mm
+    Vec4   q0; Vec3 w0;        // initial attitude / rate
+    // control
+    QuatPDParams pd;           // includes per-phase gains and inertia
+    double tau_max = 0.1;
+    // actuators
+    ThrusterParams thrusters;
+    bool   use_rw = false;  RWParams rw;
+    // sensors
+    StarTrackerParams star;  bool use_imu = false;  IMUParams imu;
+    // mission
+    MissionParams mission;
+    double t_settle_budget = 300.0;   // detumble+slew timeout
+    double t_track        = 0.0;      // 0 = 2 orbits
+    double dt = 0.1;
+    unsigned seed = 12345;
+};
+
+struct RunTelemetry {
+    Vec3 r, v; Vec4 q; Vec3 w;
+    double fuel_kg, t, sun_ang_deg, tau_cmd_mag, att_err_deg;
+    Vec3 tau_cmd_b;
+    double thr[12];
+    MissionPhase phase;
+    bool failed, reached_track;
+};
+
+class SingleRun {
+public:
+    void init(const ScenarioSpec&amp;);
+    void step(RunTelemetry&amp; out);  // advances exactly one dt
+    void reset();
+    const ScenarioSpec&amp; spec() const;
+    // explicit save/restore for Simulink Fast Restart and golden tests
+    std::string save() const;
+    bool        restore(const std::string&amp;);
+private:
+    ScenarioSpec spec_;           // owns RNG seeds, so two instances are independent
+    DynamicsState dyn_; ThrusterState thr_; ThrusterAllocator alloc_;
+    SunState sun_; StarTrackerState star_; QuatPDState pd_; MissionState ms_;
+    IMUState imu_; double t_ = 0.0;
+};
+} // namespace sad
+</code></pre>
+
+<p>Then <code>run_mission_batch</code> becomes: for each of N runs, draw dispersion → build <code>ScenarioSpec</code> →
+<code>SingleRun::init</code> → loop <code>step()</code> → collect KPIs. Identical numerics, one implementation.
+Existing pytest suite (<code>tests/test_cpp_parity.py</code>, <code>test_implicit_pd.py</code>, …) is the regression gate.</p>
+
+<h3>4.2 Step order inside <code>SingleRun::step()</code></h3>
+<div class="flow">
+  <span class="step">sun(t)</span><span class="arw">→</span>
+  <span class="step">star tracker</span><span class="arw">→</span>
+  <span class="step">sequencer</span><span class="arw">→</span>
+  <span class="step">quat PD</span><span class="arw">→</span>
+  <span class="step">τ clip (±0.1 N·m)</span><span class="arw">→</span>
+  <span class="step">allocator</span><span class="arw">→</span>
+  <span class="step">thruster</span><span class="arw">→</span>
+  <span class="step">RK4 plant → t+dt</span>
+</div>
+<p class="small muted">This exact order is already in the batch kernel. Preserve it. In Simulink it means one block, one
+sample time, one causal chain — hence no algebraic loops and no unit delays to explain.</p>
+
+<!-- ============================================================ -->
+<h2 id="abi">5. The C ABI boundary</h2>
+
+<p>Simulink is a C API. The module headers are C++ with Eigen and STL members. The boundary must therefore be a thin,
+boring, versioned C header that owns nothing but integers and doubles.</p>
+
+<p class="small muted">The normative header is <code>Matlab/contract/sad_simulink_api.h</code> (frozen at P0,
+1168 bytes, C99-checked by <code>contract/abi_check.c</code>). It is not reproduced here — a copy in a document is a copy
+that drifts. Its shape:</p>
+
+<pre><code>/* Matlab/contract/sad_simulink_api.h — C99, no Eigen, no STL, no exceptions */
+#define SAD_SL_ABI_VERSION 1
+#define SAD_SL_MAX_THRUSTERS 12
+
+typedef struct sad_sl_handle sad_sl_handle;          /* opaque: owns SingleRun */
+
+typedef struct sad_sl_config {                        /* POD, pointer-free */
+    int    abi_version, block_kind;                   /* PLANT_ACS | PLANT  */
+    double dt; int max_steps;
+    double R_orbit, mu;
+    double mass, inertia[9], q0[4], w0[3]; int gravity_gradient;
+    double K_det, P_det, Ki_det, K_slew, P_slew, Ki_slew, K_track, P_track, Ki_track;
+    double nominal_inertia[3]; int implicit_pd, implicit_track_only; double tau_max;
+    double detumble_rate_tol, detumble_time_min, slew_angle_tol, slew_rate_tol;
+    double q_slew[4], t_settle_budget, t_track, t_timeout_extra;
+    int    n_thr;
+    double thr_pos[36], thr_dir[36], thr_tmax[12];
+    double isp, g0; int thruster_mode, cached_alloc;
+    double st_sigma, st_rate_cap, st_dropout; unsigned int seed;
+    double sun_distance, sun_year, sun_phase0, sun_roll_ref[3];
+} sad_sl_config;
+
+int  sad_sl_abi_version(void);
+const char* sad_sl_build_info(void);
+
+void sad_sl_config_default(sad_sl_config*);            /* the validated preset  */
+int  sad_sl_config_validate(const sad_sl_config*, char* err, size_t n);  /* pure */
+int  sad_sl_input_width (const sad_sl_config*);        /* port geometry, pure   */
+int  sad_sl_output_width(const sad_sl_config*);
+
+sad_sl_handle* sad_sl_create(void);
+void sad_sl_destroy(sad_sl_handle*);
+int  sad_sl_init  (sad_sl_handle*, const sad_sl_config*, char* err, size_t n);
+int  sad_sl_reset (sad_sl_handle*, char* err, size_t n);
+int  sad_sl_step  (sad_sl_handle*, const double* u, double* y, char* err, size_t n);
+int  sad_sl_last_output(const sad_sl_handle*, double* y);   /* what mdlOutputs calls */
+
+int  sad_sl_save   (const sad_sl_handle*, char* buf, size_t* len);
+int  sad_sl_restore(sad_sl_handle*, const char* buf, char* err, size_t n);</code></pre>
+
+<p class="small"><strong>Changes made at P0</strong> relative to the first draft in this section: the reaction-wheel
+fields are gone (they are not in the validated flight loop, so exposing them would promise behaviour nobody has verified);
+<code>n_thr</code> was added so the 12-jet geometry is explicit rather than implied; <code>block_kind</code> is retained so
+one binary serves both tiers; <code>config_default</code> and <code>config_validate</code> were added because the mask,
+the tests and the C++ preset must share one definition of "valid"; and the width queries became
+<code>*_width</code> to match the implemented header.</p>
+
+<h4>Rules that make this boundary survive contact with users</h4>
+<ul class="check">
+  <li><strong>No exceptions</strong> cross the boundary: wrap every body in <code>try { } catch (std::exception&amp;)</code>,
+  catch <code>...</code>, write into <code>err</code>, return non-zero. An escaping exception in a MEX is undefined
+  behaviour and usually takes MATLAB down.</li>
+  <li><strong>No stdout/stderr writes.</strong> They corrupt MATLAB's command window and, in some configurations, the
+  profiler. Log nothing; report through <code>err</code>.</li>
+  <li><strong>No global mutable state.</strong> Two block instances in one model must be fully independent — including
+  RNG streams. Today's <code>g_timing</code> is <code>thread_local</code> (survivable) but must be compiled out.</li>
+  <li><strong>ABI version handshake at <code>mdlStart</code>.</strong> A stale MEX next to a new <code>.slx</code> must
+  produce "MEX ABI 1, library expects 2 — rebuild with <code>sad_build</code>", never a segfault.</li>
+  <li><strong>All arrays fixed-size and documented.</strong> Port widths come from <code>sad_sl_output_width()</code>, so a
+  future signal can be appended without breaking existing models (new width ⇒ Simulink flags the port mismatch loudly).</li>
+  <li><strong>The header is the API contract.</strong> If a change requires editing it, it is a version bump, a rebuild
+  and a note in <code>CHANGELOG</code>.</li>
+</ul>
+
+<div class="box warn">
+<p><strong>Do not put Eigen in the C ABI.</strong> It would force every recipient to install a matching Eigen, define
+the same alignment macros, and compile with compatible flags. Keep Eigen strictly inside the <code>.cpp</code> side;
+the mask dialog only ever sees plain arrays.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="sfun">6. S-function specification</h2>
+
+<h3>6.1 Two discrete patterns in one gateway</h3>
+<p><strong>State blocks</strong> (<code>SAD Plant</code>, <code>SAD Plant + ACS</code>): outputs are a pure function of
+stored state, which advances only in <code>mdlUpdate</code>. This makes the outputs idempotent, keeps solver retries
+harmless, and breaks any loop closed through the plant.</p>
+<p><strong>Component blocks</strong> (Sun, Star Tracker, Sequencer, Controller, Thruster): outputs are a function of the
+current input and the stored state, so the port is declared direct feedthrough. <code>mdlOutputs</code> calls
+<code>sad_sl_eval</code> (evaluate without advancing) and <code>mdlUpdate</code> calls <code>sad_sl_commit</code> (adopt the
+advanced state). This gives the same <code>u(k)</code>-in / <code>y(k)</code>-out timing as the kernel's procedural step,
+with no sample of loop latency. The plant is the only state block, so a loop wired from the components has no algebraic
+loop.</p>
+
+<pre><code>/* Matlab/simulink/blocks/sfun_sad_block.c
+ *
+ * Plain C.  The ABI in contract/sad_simulink_api.h is C99 (enforced by
+ * abi_check.c), so this file never includes a C++ header and never needs
+ * extern "C" around simulink.c — the classic source of "invalid MEX-file". */
+#define S_FUNCTION_NAME  sfun_sad_block
+#define S_FUNCTION_LEVEL 2
+#include "simstruc.h"
+#include "sad_simulink_api.h"
+#include &lt;string.h&gt;
+
+enum { P_CONFIG = 0, P_NPARAMS };
+
+static void mdlInitializeSizes(SimStruct *S)
+{
+    sad_sl_config cfg;
+    int nu, ny;
+
+    ssSetNumSFcnParams(S, P_NPARAMS);
+    if (ssGetNumSFcnParams(S) != ssGetSFcnParamsCount(S)) return;   /* dialog error */
+
+    ssSetNumContStates(S, 0);
+    ssSetNumDiscStates(S, 0);              /* state lives in the opaque handle */
+    ssSetNumSampleTimes(S, 1);
+    ssSetNumPWork(S, 1);
+    ssSetNumModes(S, 0);
+    ssSetNumNonsampledZCs(S, 0);
+
+    sad_sl_config_default(&amp;cfg);
+    read_config(S, &amp;cfg);                  /* quiet here; validated in mdlStart */
+
+    nu = sad_sl_input_width(&amp;cfg);
+    ny = sad_sl_output_width(&amp;cfg);
+
+    if (!ssSetNumInputPorts(S, 1)) return;
+    ssSetInputPortWidth(S, 0, nu);
+    ssSetInputPortDataType(S, 0, SS_DOUBLE);
+    ssSetInputPortDirectFeedThrough(S, 0, 0);      /* key line: no algebraic loop */
+
+    if (!ssSetNumOutputPorts(S, 1)) return;
+    ssSetOutputPortWidth(S, 0, ny);
+    ssSetOutputPortDataType(S, 0, SS_DOUBLE);
+}
+
+static void mdlInitializeSampleTimes(SimStruct *S)
+{
+    ssSetSampleTime(S, 0, read_dt(S));     /* discrete, from the mask */
+    ssSetOffsetTime(S, 0, 0.0);
+}
+
+#define MDL_START
+static void mdlStart(SimStruct *S)
+{
+    sad_sl_config cfg;
+    char err[SAD_SL_ERR_LEN] = {0};
+    sad_sl_handle *h;
+
+    if (sad_sl_abi_version() != SAD_SL_ABI_VERSION) {
+        ssSetErrorStatus(S, "SAD block: MEX ABI mismatch - rerun sad_build");
+        return;
+    }
+    sad_sl_config_default(&amp;cfg);
+    if (!read_config(S, &amp;cfg)) {
+        ssSetErrorStatus(S, "SAD block: the mask parameter is not a valid SAD config");
+        return;
+    }
+    if (sad_sl_config_validate(&amp;cfg, err, sizeof err) != SAD_SL_OK) {
+        ssSetErrorStatus(S, err);
+        return;
+    }
+
+    h = sad_sl_create();
+    if (!h) { ssSetErrorStatus(S, "SAD block: allocation failed"); return; }
+    if (sad_sl_init(h, &amp;cfg, err, sizeof err) != SAD_SL_OK) {
+        sad_sl_destroy(h);
+        ssSetErrorStatus(S, err);
+        return;
+    }
+    ssSetPWorkValue(S, 0, h);
+    ssSetSimStateCompliance(S, USE_CUSTOM_SIM_STATE);
+}
+
+static void mdlOutputs(SimStruct *S, int_T tid)
+{
+    sad_sl_handle *h = (sad_sl_handle *)ssGetPWorkValue(S, 0);
+    real_T *y = ssGetOutputPortRealSignal(S, 0);
+
+    (void)tid;
+    /* Pure copy of the state after the last update: idempotent, retry-safe. */
+    if (sad_sl_last_output(h, y) != SAD_SL_OK)
+        ssSetErrorStatus(S, "SAD block: outputs requested before initialisation");
+}
+
+static void mdlUpdate(SimStruct *S, int_T tid)
+{
+    sad_sl_handle *h = (sad_sl_handle *)ssGetPWorkValue(S, 0);
+    const real_T *u = ssGetInputPortRealSignal(S, 0);
+    char err[SAD_SL_ERR_LEN] = {0};
+    int rc;
+
+    (void)tid;
+    rc = sad_sl_step(h, u, NULL, err, sizeof err);
+    if (rc != SAD_SL_OK) {
+        /* SAD_SL_ERR_NUMERIC is a physics fault and never reaches here: the
+         * block latches phase = -1 and keeps running.  Anything else is a
+         * programming or configuration error and must stop the simulation. */
+        ssSetErrorStatus(S, err[0] ? err : "SAD block: step failed");
+    }
+}
+
+static void mdlTerminate(SimStruct *S)
+{
+    sad_sl_destroy((sad_sl_handle *)ssGetPWorkValue(S, 0));
+    ssSetPWorkValue(S, 0, NULL);
+}
+
+#ifdef MATLAB_MEX_FILE
+#include "simulink.c"
+#else
+#include "cg_sfun.h"
+#endif</code></pre>
+
+<h3>6.2 Rule table</h3>
+<table>
+<thead><tr><th>Concern</th><th>Rule</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Translation unit</td><td><strong>Plain C</strong> (<code>.c</code>); the ABI is C99 and <code>contract/abi_check.c</code> keeps it that way</td><td>C++/Eigen never reach <code>simstruc.h</code>; no <code>extern "C"</code> around <code>simulink.c</code></td></tr>
+<tr><td>Sample time</td><td>Discrete, from mask (<code>dt</code>, default 0.1 s)</td><td>Matches <code>SingleRun</code> exactly; no solver-dependence</td></tr>
+<tr><td>Continuous states</td><td>Zero</td><td>The plant is a fixed-step RK4 map, not a derivative function</td></tr>
+<tr><td>Outputs</td><td><code>mdlOutputs</code> = memcpy from cache</td><td>Idempotent; no algebraic loops; solver retries harmless</td></tr>
+<tr><td>State advance</td><td><code>mdlUpdate</code> only</td><td>One integration per sample, never per output evaluation</td></tr>
+<tr><td>Direct feedthrough</td><td><strong>0</strong> for PLANT and PLANT_ACS, <strong>1</strong> for the five components</td>
+<td>Components keep the kernel's timing; the plant breaks the loop, so a closed loop has no algebraic loop</td></tr>
+<tr><td>State storage</td><td>PWork = one opaque C handle; no DWork for C++ objects</td><td><code>std::mt19937</code>/<code>std::vector</code> cannot live in Simulink work vectors</td></tr>
+<tr><td>Boundary types</td><td>Only <code>double</code>, <code>int</code> and fixed POD structs cross the boundary</td><td>No exceptions, no STL, no Eigen ABI to match across MATLAB releases</td></tr>
+<tr><td>Start/terminate</td><td>Create in <code>mdlStart</code>, destroy in <code>mdlTerminate</code>, idempotent</td><td>Model close/open, Fast Restart, rebuild</td></tr>
+<tr><td>Errors</td><td><code>ssSetErrorStatus</code> with an actionable sentence</td><td>Users fix problems instead of filing issues</td></tr>
+<tr><td>Parameters</td><td>One struct parameter + field validation; read again in <code>mdlStart</code></td><td>Mask stays tidy; bad values caught with a message</td></tr>
+<tr><td>Save/restore</td><td><code>USE_CUSTOM_SIM_STATE</code> → <code>sad_sl_save/restore</code></td><td>Fast Restart and "save operating point" work</td></tr>
+<tr><td>Instrumentation</td><td>Compile with <code>SAD_TIMING_DISABLE</code></td><td>No <code>steady_clock</code> calls in a real-time block</td></tr>
+<tr><td>Error state</td><td>No <code>assert</code> on user input; NaN check per step, latch a readable error</td><td>A blown-up integrator must say so, not produce NaNs silently</td></tr>
+<tr><td>Multi-instance</td><td>All state in the handle; RNG seeded from config</td><td>Two blocks in one model must not share anything</td></tr>
+<tr><td>Threading</td><td>Assume single-threaded; document it</td><td>Simulink calls blocks in a defined order</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="blocks">7. Block catalogue and ports</h2>
+
+<h3>7.1 Tier A — <code>SAD Plant + ACS</code> <span class="tag ok">ship in v1</span></h3>
+<p>The whole validated mission in one block. Inputs are perturbations only; a library wrapper supplies <code>Constant 0</code>
+when the user does not care, so the block can be dropped in with no wiring.</p>
+
+<table>
+<thead><tr><th>Direction</th><th>Width</th><th>Signal</th><th>Units / convention</th></tr></thead>
+<tbody>
+<tr><td rowspan="4">in <code>u</code></td><td>3</td><td><code>F_ext_b</code> — external body force</td><td>N</td></tr>
+<tr><td>3</td><td><code>T_ext_b</code> — external body torque (disturbance)</td><td>N·m</td></tr>
+<tr><td>4</td><td><code>q_cmd</code> — attitude reference override</td><td>–, scalar-last</td></tr>
+<tr><td>1</td><td><code>q_cmd_en</code> — 1 uses <code>q_cmd</code> instead of the mission reference</td><td>–</td></tr>
+<tr><td rowspan="8">out <code>y</code></td><td>1</td><td><code>t</code></td><td>s</td></tr>
+<tr><td>3 + 3</td><td><code>r</code>, <code>v</code> (ECI)</td><td>m, m/s</td></tr>
+<tr><td>4</td><td><code>q</code> — body-from-inertial, scalar-last</td><td>–</td></tr>
+<tr><td>3</td><td><code>w</code> — body rate</td><td>rad/s</td></tr>
+<tr><td>1 + 1</td><td><code>fuel_kg</code>, <code>phase</code> (0/1/2)</td><td>kg, –</td></tr>
+<tr><td>1 + 1 + 1</td><td><code>sun_ang_deg</code>, <code>att_err_deg</code>, <code>tau_cmd_mag</code></td><td>deg, deg, N·m</td></tr>
+<tr><td>3</td><td><code>tau_cmd_b</code> — commanded body torque</td><td>N·m</td></tr>
+<tr><td>12</td><td><code>thr</code> — per-thruster throttle</td><td>0…1</td></tr>
+</tbody>
+</table>
+<p class="small muted">Total 11 inputs, 34 outputs. Logging at 0.1 s for 11,600 s produces 116k × 34 doubles ≈ 32 MB —
+fine, but the example model ships with <code>Decimation = 10</code> on the logged signals.</p>
+<p class="small">The <code>enable</code> port sketched in earlier drafts was replaced by the <code>q_cmd</code> override
+during P0: freezing the plant is what a <em>solver pause</em> already does, whereas “the mission sequence is not the
+reference I want” is a capability a user cannot get otherwise. Dropping <code>enable</code> also keeps the update
+function free of a hidden state machine.</p>
+
+<h3>7.2 Tier B — per-module blocks <span class="tag ok">shipped in P5, looped in P6</span></h3>
+<table>
+<thead><tr><th>Block</th><th>Inputs</th><th>Outputs</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>SAD Plant</code></td><td>F_b(3), T_b(3)</td><td>r(3), v(3), q(4), w(3)</td><td>Wrench in, state out — the block people need for their own controller</td></tr>
+<tr><td><code>SAD Thruster Set</code></td><td>F_des(3), T_des(3)</td><td>F_b(3), T_b(3), thr(12), fuel(1)</td><td><code>thruster_mode</code> dialog: 0 pseudo-inverse, 1 direct torque (no fuel), 2 paired allocator (torque-only)</td></tr>
+<tr><td><code>SAD Star Tracker</code></td><td>q(4), w(3)</td><td>q_meas(4), valid(1)</td><td>Shipped without <code>w_meas</code>: ABI 2 has no IMU model, and a passthrough rate would look like a measurement. Seeded, so runs repeat</td></tr>
+<tr><td><code>SAD Controller (quat PD)</code></td><td>q(4), w(3), q_des(4), mode(1)</td><td>τ(3)</td><td>Exposes <code>implicit_dt</code> as a checkbox with a tooltip</td></tr>
+<tr><td><code>SAD Sequencer</code></td><td>q(4), w(3), q_sun(4), t(1)</td><td>q_des(4), mode(1), phase(1)</td><td>Detumble → Slew → Track</td></tr>
+<tr><td><code>SAD Sun</code></td><td>t(1), roll_ref(3)</td><td>sun_n(3), q_sun(4)</td><td>Ephemeris + pointing quaternion. <code>roll_ref</code> is a signal in ABI 3 because the kernel pins the roll with the current body +Y</td></tr>
+</tbody>
+</table>
+<p class="small muted">Six blocks plus Tier A, all in <code>lib/sad_lib.slx</code>. Each Tier B block validates and displays only the parameters its module reads, and every component is pinned to a reference trace generated by calling the module directly (<code>tests/test_tierb.m</code>). Anything else stays internal until someone asks.</p>
+
+<h3>7.3 Library layout</h3>
+<p class="small muted">As built (P0–P4). The proposal below this paragraph in earlier drafts has been replaced by what
+actually shipped; the folder tree matches <code>Matlab/README.md</code>.</p>
+<pre><code>Matlab/
+  sad_setup.m                  % addpath bin/ + lib/, once per session
+  contract/                    % ABI 3: sad_simulink_api.h, BLOCKS.md, CONVENTIONS.md
+  build/sad_build.m            % mex-from-source build of the S-function MEX
+  simulink/abi/                % sad_simulink_core.cpp, sad_config_default.cpp
+  simulink/blocks/             % sfun_sad_block.c (plain C99 gateway, all kinds)
+  lib/
+    sad_block_kinds.m          % the published blocks: key, name, kind, port tables
+    sad_mask_spec.m            % the dialogs as data: 43 fields, 8 sections, per-block subsets
+    sad_block_ports.m          % port names/widths, read from the gateway's tables
+    make_library.m             % builds lib/sad_lib.slx: seven blocks (generated)
+  examples/
+    make_demo.m                % builds examples/sad_demo.slx  (generated)
+    make_loop.m                % builds examples/sad_loop.slx: the six blocks, looped
+    make_binary_loop.m         % builds examples/sad_binary_loop.slx: the same loop, binary codec
+  tests/
+    run_everything.sh          % native gates + both builds + every model gate
+    run_all.m                  % the nine MATLAB gates, with a summary
+    test_library.m  test_tierb.m  test_demo.m  test_negative.m
+    test_simstate.m test_sim_modes.m  test_loop.m  test_binary_loop.m
+    smoke_simulink.m
+    golden/                    % kernel goldens + one tierb_*.csv per component
+  P0_P1_REPORT.md  P2_REPORT.md  P3_P4_REPORT.md  P5_REPORT.md  P6_REPORT.md</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="params">8. Mask parameters (validated defaults)</h2>
+
+<p>Defaults must be the <em>validated</em> set from <code>core/config.py</code>, not the untuned <code>BatchParams</code>
+defaults. Every field carries a unit in its prompt and a tooltip with the physical meaning. <strong>As built:</strong>
+the dialog is flat with eight <code>text</code> headers (ORBIT, SPACECRAFT, …), not tabbed — R2026b refuses to attach a
+parameter to a tab through the API, and one attempt to force it segfaults MATLAB. The field set, units and tooltips below
+all shipped; the grouping is cosmetic and is recorded as a deviation in <code>P3_P4_REPORT.md</code>.</p>
+
+<table>
+<thead><tr><th>Group</th><th>Parameter</th><th>Default</th><th>Unit</th></tr></thead>
+<tbody>
+<tr><td rowspan="4">Orbit</td><td><code>R_orbit</code></td><td>6,978,137</td><td>m (600 km)</td></tr>
+<tr><td><code>mu</code></td><td>3.986004418e14</td><td>m³/s²</td></tr>
+<tr><td><code>t_track</code></td><td>2 orbits (11,603 s)</td><td>s</td></tr>
+<tr><td><code>dt</code></td><td><strong>0.1</strong></td><td>s</td></tr>
+<tr><td rowspan="4">Spacecraft</td><td><code>mass</code></td><td>8.0</td><td>kg</td></tr>
+<tr><td><code>inertia</code></td><td>[0.08667, 0.06667, 0.03333]</td><td>kg·m² (6U 100×200×300)</td></tr>
+<tr><td><code>q0</code>, <code>w0</code></td><td>EULER0 = [10°,5°,0°], ω = [1.0,0.5,−0.5] °/s</td><td>–, rad/s</td></tr>
+<tr><td><code>tau_max</code></td><td>0.1</td><td>N·m</td></tr>
+<tr><td rowspan="3">Actuators</td><td><code>n_thr</code>, geometry</td><td>12 jets, ±X/±Y/±Z faces</td><td>–</td></tr>
+<tr><td><code>thr_tmax</code>, <code>isp</code></td><td>0.5 N each, 220 s</td><td>N, s</td></tr>
+<tr><td>RW set</td><td>off (3 wheels optional)</td><td>–</td></tr>
+<tr><td rowspan="3">Sensors</td><td><code>st_sigma</code>, <code>rate_cap</code>, <code>dropout</code></td><td>1e-4 rad, 0.1 rad/s, 0.05</td><td>–</td></tr>
+<tr><td><code>st_seed</code></td><td>12345</td><td>–</td></tr>
+<tr><td>IMU</td><td>off (bias 0.05, ARW 1e-5)</td><td>–</td></tr>
+<tr><td rowspan="4">Control</td><td>K / P / Ki — detumble</td><td>5.3392 / 0.88281 / 0.027322</td><td>–</td></tr>
+<tr><td>K / P / Ki — slew</td><td>1.2867 / 0.44578 / 0.0031478</td><td>–</td></tr>
+<tr><td>K / P / Ki — track</td><td>4.4093 / 49.859 / 1.0265e-4</td><td>–</td></tr>
+<tr><td><code>implicit_pd</code>, <code>implicit_track_only</code></td><td>on, on</td><td>–</td></tr>
+<tr><td>Mission</td><td><code>rate_tol</code>, <code>slew_tol</code>, cone</td><td>0.05 rad/s, 0.1 rad, 15°</td><td>–</td></tr>
+</tbody>
+</table>
+
+<div class="box warn">
+<p><strong>Observed, not hypothetical:</strong> running the reference mission with the stock <code>BatchParams</code>
+gains fails to leave Detumble within the 300 s budget (3001 steps, <code>final_rate = NaN</code>,
+<code>reached_track = 0</code>). If the mask ships those defaults, every new user's first run fails and the block looks
+broken. Ship <code>ACS_*</code> values and gate the release on a smoke test that asserts
+<code>reached_track == true</code> and <code>fuel &lt; 1 g</code>.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="conv">9. Conventions, units, timing</h2>
+
+<table>
+<thead><tr><th>Topic</th><th>Decision</th><th>Rationale</th></tr></thead>
+<tbody>
+<tr><td>Quaternion order</td><td><strong>Scalar-last</strong> <code>[qx qy qz qw]</code>, Hamilton, body-from-inertial</td>
+<td>Matches the C++ library and <code>sad_types.h</code>. Aerospace Blockset uses scalar-first
+<code>[qw qx qy qz]</code>; a port-order conversion dropdown was considered and <strong>not shipped in ABI 2</strong> — it
+would need a second conversion path through the gateway, and every port's order is now visible on the block. Revisit with
+Tier B if a user needs to drop the block into an Aerospace Blockset loop.</td></tr>
+<tr><td>Frames</td><td>ECI in, body out; DCM is passive, <code>q_to_dcm(q)</code> maps inertial→body</td>
+<td>Already the library convention; document it on the block icon (<code>q: b←i</code>).</td></tr>
+<tr><td>Angles</td><td>rad internally; the few diagnostic outputs are explicitly suffixed <code>_deg</code></td>
+<td>Removes the most common silent bug.</td></tr>
+<tr><td>Sample time</td><td><strong>0.1 s, uniform</strong>, user-editable</td>
+<td>Validated (see Appendix): converges with identical cone compliance. The batch kernel's 0.1/1.0 phase switch is an
+optimisation for Monte Carlo; a single simulation does not need it and users should not inherit it.</td></tr>
+<tr><td>Units of inertia</td><td>kg·m², full 3×3 (off-diagonals allowed)</td><td>Users will want products of inertia eventually</td></tr>
+<tr><td>Simulated mission length</td><td>t_settle + 2 orbits ≈ 12,200 s → 122k samples</td><td>0.19 s of compute; scopes are the bottleneck</td></tr>
+<tr><td>Solver mode</td><td>Fixed-step, discrete; <em>not</em> variable-step</td>
+<td>A variable-step solver cannot wrap a fixed-step RK4 map without lying about the model. Document it in the dialog.</td></tr>
+<tr><td>Component loop</td><td><strong>Direct feedthrough</strong> on the five component blocks: <code>y(k) = f(u(k), state)</code>.
+<code>SAD Plant</code> and <code>SAD Plant + ACS</code> publish their state and break the loop</td>
+<td>ABI 2's one-sample latency made the 0.1 s detumble loop diverge (time constant ≈ I/P ≈ 0.1 s). Shrinking <code>dt</code>
+to 0.02 s was stable but 12 % high; removing the latency is the fix. <code>tests/test_loop.m</code> is the proof.</td></tr>
+</tbody>
+</table>
+
+<div class="box">
+<p><strong>Why not expose a continuous-time plant?</strong> Because the module is a fixed-step RK4 map, not a derivative
+function. Wrapping it as continuous would hand error control to a solver that does not know the internal step, producing
+results that differ from the Python reference — the exact failure mode of the current stub. If continuous behaviour is
+later required, add a separate <code>SAD Plant (continuous)</code> block that calls an explicit RHS function, and label it
+"not parity-checked".</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="build">10. Build and repo changes</h2>
+
+<h3>10.1 Single-toolchain rule</h3>
+<p>The MEX is compiled from <strong>source</strong> by MATLAB's own toolchain. No CMake objects, no static libraries, no
+mixed runtimes, no <code>-arch</code> guessing. CMake keeps building the Python module and the pytest target.</p>
+
+<pre><code>% Matlab/build/sad_build.m  (essentials, as implemented)
+root   = fileparts(fileparts(here));                       % repo root
+cpp    = fullfile(root,'Python','SAD_Project','cpp');
+eigen  = sad_find_eigen(root);                             % third_party/ or the env
+srcs   = { ...
+  fullfile(root,'Matlab','simulink','abi','sad_simulink_core.cpp'), ...
+  fullfile(root,'Matlab','simulink','blocks','sfun_sad_block.c'), ...
+  fullfile(cpp,'simulation','sad_single_run.cpp'), ...
+  fullfile(cpp,'dynamics','sad_dynamics.cpp'), ...
+  fullfile(cpp,'actuators','sad_actuator_thruster.cpp'), ...
+  fullfile(cpp,'sensors','sad_sensor_startracker.cpp'), ...
+  fullfile(cpp,'environment','sad_env_sun.cpp'), ...
+  fullfile(cpp,'control','sad_controller_quat_pd.cpp'), ...
+  fullfile(cpp,'mission','sad_mission_sequencer.cpp') };
+
+mex('-O', '-outdir', fullfile(root,'Matlab','bin'), ...
+    ['-I' fullfile(root,'Matlab','contract')], ['-I' cpp], ...
+    ['-I' fullfile(cpp,'core')], ['-I' eigen], ...
+    '-DSAD_TIMING_DISABLE=1', '-DSAD_SIMULINK=1', ...
+    'CXXFLAGS=$CXXFLAGS -std=c++17 -O3 -DNDEBUG', ...
+    srcs{:});</code></pre>
+
+<p class="small muted">Only the sources the block needs are compiled — no Heyoka, no Boost, no pybind11, no Basilisk SDK.
+Expected MEX size: a few hundred kB, dependencies limited to <code>libc++</code>/MSVC runtime and system libraries.</p>
+
+<h3>10.2 Repo changes</h3>
+<pre><code>SAD/Project/
+  third_party/eigen/                 NEW  vendored Eigen 3.4.0 headers (MPL2) + LICENSE
+  Python/SAD_Project/
+    cpp/simulation/                  DONE sad_single_run.{h,cpp}  (extracted kernel)
+    cpp/core/sad_types.h             DONE kMaxThrusters
+    cpp/dynamics/sad_dynamics.cpp    DONE std::array scratch (no per-step heap)
+    cpp/core/sad_timing.h            DONE SAD_TIMING_DISABLE
+    cpp/mission_batch/               DONE thin driver over sad::SingleRun
+    CMakeLists.txt                   DONE relocatable Eigen/Python/pybind discovery
+    cpp/simulink/sad_dynamics_sfun.c DEL  replaced (do not keep a broken example)
+  Matlab/                            DONE the product (see Matlab/README.md)
+    contract/                           ABI header, BLOCKS.md, CONVENTIONS.md, abi_check.c
+    build/sad_build.m                   mex-from-source build
+    simulink/abi/                    P2   sad_simulink_core.cpp
+    simulink/blocks/                 P2   sfun_sad_block.c
+    tests/                              baseline, golden trace, C++ kernel tests
+    lib/, demo/, docs/               P3   library, demo model, user guide
+  dist/                              NEW  release bundles (git-ignored, built by CI)</code></pre>
+
+<h4>CMake hygiene (required for anyone else to build)</h4>
+<ul class="check">
+  <li>Replace the three hard-coded absolute paths with <code>find_package(Eigen3)</code> / cache variables and a
+  clear <code>FATAL_ERROR</code> when missing.</li>
+  <li>Make <code>SAD_WITH_HEYOKA</code> default <code>OFF</code> for the Simulink/CI configuration; add an option
+  <code>SAD_BUILD_SIMULINK</code> that builds the C ABI static library (for tools that want it) but never the MEX.</li>
+  <li>Pin <code>CMAKE_OSX_DEPLOYMENT_TARGET</code> to the MATLAB-supported minimum, and document the Windows
+  equivalent (MSVC toolset version).</li>
+  <li>Add <code>-Wall -Wextra</code> to the Simulink target; MEX builds are the one place where warnings are free.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="dist">11. Distribution to other people</h2>
+
+<div class="fig">
+<svg viewBox="0 0 940 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Distribution flow">
+  <rect x="16" y="30" width="200" height="86" rx="8" fill="#eaf1fb" stroke="#9dbfe4"/>
+  <text x="116" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="#12395f">source bundle</text>
+  <text x="116" y="74" text-anchor="middle" font-size="10.5" fill="#2b3240">.cpp + headers + Eigen</text>
+  <text x="116" y="90" text-anchor="middle" font-size="10.5" fill="#2b3240">sad_build.m</text>
+  <text x="116" y="106" text-anchor="middle" font-size="10.5" fill="#5b6472">works on any OS/release</text>
+
+  <rect x="272" y="30" width="200" height="86" rx="8" fill="#ffffff" stroke="#c7d7ea"/>
+  <text x="372" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="#12395f">build matrix (CI)</text>
+  <text x="372" y="74" text-anchor="middle" font-size="10.5" fill="#2b3240">R2023b / R2024b / R2025a</text>
+  <text x="372" y="90" text-anchor="middle" font-size="10.5" fill="#2b3240">maca64 · win64 · glnxa64</text>
+  <text x="372" y="106" text-anchor="middle" font-size="10.5" fill="#5b6472">matrix build, not a promise</text>
+
+  <rect x="528" y="30" width="200" height="86" rx="8" fill="#ffffff" stroke="#c7d7ea"/>
+  <text x="628" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="#12395f">release ZIP</text>
+  <text x="628" y="74" text-anchor="middle" font-size="10.5" fill="#2b3240">sad_blocks_&lt;rel&gt;_&lt;plat&gt;.zip</text>
+  <text x="628" y="90" text-anchor="middle" font-size="10.5" fill="#2b3240">lib + demo + docs + mexs</text>
+  <text x="628" y="106" text-anchor="middle" font-size="10.5" fill="#5b6472">checksums + CHANGELOG</text>
+
+  <rect x="784" y="30" width="140" height="86" rx="8" fill="#e7f5ee" stroke="#9dd3b6"/>
+  <text x="854" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="#1a7f4b">user</text>
+  <text x="854" y="74" text-anchor="middle" font-size="10.5" fill="#2b3240">unzip</text>
+  <text x="854" y="90" text-anchor="middle" font-size="10.5" fill="#2b3240">sad_setup</text>
+  <text x="854" y="106" text-anchor="middle" font-size="10.5" fill="#2b3240">run demo</text>
+
+  <path d="M216 73 L268 73" stroke="#5b6472" stroke-width="1.4" marker-end="url(#ar)"/>
+  <path d="M472 73 L524 73" stroke="#5b6472" stroke-width="1.4" marker-end="url(#ar)"/>
+  <path d="M728 73 L780 73" stroke="#5b6472" stroke-width="1.4" marker-end="url(#ar)"/>
+
+  <rect x="16" y="160" width="908" height="64" rx="8" fill="#f8f9fb" stroke="#dfe3ea"/>
+  <text x="32" y="183" font-size="11.5" font-weight="700" fill="#16181d">First-run checklist inside the ZIP</text>
+  <text x="32" y="202" font-size="11" fill="#2b3240">① sad_setup detects an existing MEX and skips the build ② ABI + version handshake ③ smoke run (12,200 s, asserts reached_track)</text>
+  <text x="32" y="217" font-size="11" fill="#5b6472">④ prints "ready: open sad_demo" or a concrete error naming the missing compiler / mismatched release</text>
+</svg>
+<p class="cap">Two artefacts, one source of truth: the source bundle is the contract, the ZIP per platform is the convenience.</p>
+</div>
+
+<h3>11.1 Support policy (write it down, put it in the README)</h3>
+<table>
+<thead><tr><th>Item</th><th>Policy</th></tr></thead>
+<tbody>
+<tr><td>MATLAB releases</td><td>Built and tested on the newest supported release + the one before it. Anything older is
+"source-only, untested" and says so when it fails.</td></tr>
+<tr><td>Platforms</td><td>macOS arm64 (this machine), Windows x64 (most likely recipients), Linux x86_64 only if
+someone asks. Each is a CI row; no row, no claim.</td></tr>
+<tr><td>Compiler</td><td>Whatever <code>mex -setup C++</code> selects on a supported release. No manual compiler
+installation instructions beyond that.</td></tr>
+<tr><td>Python parity</td><td>Not required for recipients. The golden trace is shipped so they can verify their build
+without installing Python.</td></tr>
+<tr><td>Version stamp</td><td><code>sad_version()</code> returns <code>lib / ABI / MATLAB release / compiler</code>.
+The block prints it in <code>mdlStart</code> at verbosity ≥ 1, and <code>sad_setup</code> checks it.</td></tr>
+</tbody>
+</table>
+
+<h3>11.2 The failure modes you will actually be asked about</h3>
+<table>
+<thead><tr><th>Symptom</th><th>Cause</th><th>Message the user gets</th></tr></thead>
+<tbody>
+<tr><td><em>Invalid MEX-file … cannot be loaded</em></td><td>Release or arch mismatch (e.g. MEX built under Rosetta, or
+R2023b MEX opened in R2025a)</td><td>"MEX built for R2024b/maca64; you are running R2025a/glnxa64 — run sad_build"</td></tr>
+<tr><td><em>Undefined symbols … Eigen</em></td><td>Missing <code>-I</code> for the vendored Eigen</td>
+<td>"Eigen headers not found at third_party/eigen — re-extract the release ZIP"</td></tr>
+<tr><td>Model runs but nothing moves</td><td><code>enable</code> port wired to 0, or sample time inherited (<code>-1</code>)
+from a continuous parent</td><td>Dialog warning on <code>mdlStart</code>: "sample time inherited, expected 0.1"</td></tr>
+<tr><td>Results differ from Python</td><td>dt ≠ 0.1, or a mask parameter edited after init</td><td>Block logs
+<code>dt</code> and a config hash into <code>logsout</code> for one-line comparison</td></tr>
+<tr><td>Model is slow to open</td><td>116k-sample logging with scopes</td><td>Example ships decimated logging; docs
+explain the trade-off</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="verify">12. Verification and acceptance</h2>
+
+<h3>12.1 The golden trace is the contract</h3>
+<ol>
+  <li>Generate <code>tests/golden/mission_dt0p1.csv</code> from <code>sad::SingleRun</code> (C++), not from Python and not
+  from Simulink.</li>
+  <li>Python test: <code>SingleRun</code> vs the pre-refactor batch kernel, 1 run, bitwise or 1e-15.</li>
+  <li>MATLAB test: run <code>sad_demo.slx</code>, log, <code>compare_golden.m</code> → assert tolerances.</li>
+  <li>Any future change to the kernel must regenerate the golden file <em>and</em> justify the delta in the commit
+  message; the file is versioned and reviewed.</li>
+</ol>
+
+<table>
+<thead><tr><th>Signal</th><th>Tolerance</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>r</code>, <code>v</code></td><td>1e-6 m, 1e-6 m/s</td><td>Different compilers reorder FP ops; RK4 error dominates anyway</td></tr>
+<tr><td><code>q</code></td><td>1e-9 per component</td><td>Normalised each step; tight and achievable</td></tr>
+<tr><td><code>w</code></td><td>1e-9 rad/s</td><td>Same</td></tr>
+<tr><td><code>fuel_kg</code></td><td>1e-12 kg (≈ 1e-9 relative)</td><td>Accumulated sum of identical terms</td></tr>
+<tr><td><code>phase</code> transitions</td><td>exact step index</td><td>Sequencer thresholds must not flip differently</td></tr>
+<tr><td><code>sun_ang_deg</code></td><td>1e-9 deg</td><td>Diagnostic of the cone requirement</td></tr>
+</tbody>
+</table>
+
+<h3>12.2 Test matrix</h3>
+<table>
+<thead><tr><th>Level</th><th>Test</th><th>Pass criterion</th></tr></thead>
+<tbody>
+<tr><td>Unit</td><td><code>test_single_run.cpp</code>: one step, fixed input, vs a hand-computed RK4 step</td><td>1e-14</td></tr>
+<tr><td>Unit</td><td>Two <code>SingleRun</code> instances with different seeds, interleaved steps</td><td>Streams independent; each matches its own solo run exactly</td></tr>
+<tr><td>Unit</td><td>Two instances in one Simulink model, different seeds</td><td>No shared state, no timing interference</td></tr>
+<tr><td>Integration</td><td>Full mission in Simulink vs golden</td><td>§12.1 tolerances</td></tr>
+<tr><td>Integration</td><td>Save/restore mid-run at t = 600 s, continue</td><td>Trace identical to an uninterrupted run (1e-12)</td></tr>
+<tr><td>Integration</td><td><code>test_loop</code>: the generated six-block loop vs <code>SAD Plant + ACS</code>, 1201 samples</td>
+<td>States at the same row, commands one row late; 1e-9 gate, measured 2.4e-15</td></tr>
+<tr><td>Unit</td><td><code>test_abi.c</code>: <code>eval + commit</code> vs <code>step</code> for every component kind</td>
+<td>Bit-identical output and state; a rejected eval leaves the state untouched</td></tr>
+<tr><td>Negative</td><td>Set <code>dt = 0</code>, negative mass, singular inertia, wrong inertia size</td>
+<td>Clear <code>ssSetErrorStatus</code> message; no crash</td></tr>
+<tr><td>Negative</td><td>Deliberately stale MEX (ABI bump)</td><td>Handshake error, no crash</td></tr>
+<tr><td>Negative</td><td>Model with an unconnected required input</td><td>Simulink reports it before <code>mdlStart</code></td></tr>
+<tr><td>Performance</td><td>2-orbit mission, no logging</td><td>&lt; 1.0 s wall for the block's own compute</td></tr>
+<tr><td>Hand-off</td><td>Clean machine (no repo, no Python): unzip → <code>sad_setup</code> → <code>sad_demo</code></td>
+<td>Under 15 minutes, zero manual edits</td></tr>
+</tbody>
+</table>
+
+<h3>12.3 Definition of done for v1</h3>
+<ul class="check">
+  <li><code>SAD Plant + ACS</code> runs the validated mission in Simulink, inside tolerance, in Accelerator mode too.</li>
+  <li>Mask dialog exposes all §8 parameters with units; changing one triggers a clean re-init.</li>
+  <li>Two instances in one model behave independently.</li>
+  <li>Fast Restart and save-state work (or the block explicitly refuses them with a message — no silent corruption).</li>
+  <li>A second person, on a second machine, goes from ZIP to a running demo without asking a question.</li>
+  <li>No dependency outside <code>libc++</code>/MSVC runtime and MATLAB itself.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="roadmap">13. Roadmap and effort</h2>
+
+<table>
+<thead><tr><th>Phase</th><th>Work</th><th>Effort</th><th>Depends on</th><th>Gate</th></tr></thead>
+<tbody>
+<tr><td class="phase done">P0</td><td><strong>Done.</strong> ABI 1 frozen (<code>sad_simulink_api.h</code>), port map and
+lifecycle in <code>BLOCKS.md</code>, conventions in <code>CONVENTIONS.md</code>, C99 guard in <code>abi_check.c</code></td>
+<td>0.5 d</td><td>—</td><td>✔ compiles as C99 and C++17 with <code>-Werror -pedantic</code></td></tr>
+<tr><td class="phase done">P1</td><td><strong>Done.</strong> <code>sad::SingleRun</code> extracted; batch is a driver over it;
+per-step heap removed; CMake relocatable; <code>SAD_TIMING_DISABLE</code>; golden trace generated</td>
+<td>2 d</td><td>—</td><td>✔ 14/14 baseline scenarios bit-identical; 21 pytest + 31 kernel checks green</td></tr>
+<tr><td class="phase done">P2</td><td><strong>Done.</strong> <code>sad_simulink_core.cpp</code> (config mapping,
+validation, lifecycle, save/restore), <code>sfun_sad_block.c</code> (plain-C gateway), <code>sad_build.m</code>
+(two-language build), <code>sad_config_default</code> MEX, dependency audit</td>
+<td>1.5 d</td><td>MATLAB</td>
+<td>✔ block runs the <strong>full 11 600 s mission</strong> (0.3 s of solver time) and matches the kernel to 8e-12 relative;
+<code>libc++</code> + <code>libSystem</code> only; 112 ABI checks green</td></tr>
+<tr><td class="phase done">P3</td><td><strong>Done.</strong> Masked library block <code>SAD Plant + ACS</code>
+(43 parameters generated from <code>sad_config_default()</code>), named ports read from the gateway's
+<code>PortSpec</code> table, <code>sad_setup</code>, and a demo model that repairs its own path on load</td>
+<td>2 d</td><td>P2</td><td>✔ mask equals the preset field by field; 20 s parity vs the golden trace at 1.2e-15;
+the demo runs 0..120 s in a fresh session and ends in Track</td></tr>
+<tr><td class="phase done">P4</td><td><strong>Done.</strong> Six-gate suite: parity, mask, demo, failure modes
+(bad config, bad <code>dt</code>, NaN input, two instances), SimState round trip, simulation modes; one command
+runs the native gates, both builds and every model gate</td>
+<td>1.5 d</td><td>P3</td><td>✔ 6/6 gates in 27 s; resumed half bit-identical to an uninterrupted run; Accelerator
+refused with a clear message; <strong>one release executed (R2026b)</strong> — the second is a documented procedure</td></tr>
+<tr><td class="phase done">P5</td><td><strong>Done.</strong> ABI 2: five component kinds plus plant-only,
+one gateway for all kinds, per-block masks generated from a filtered spec, per-kind validation</td>
+<td>2 d</td><td>P4</td><td>✔ 7 blocks in <code>sad_lib.slx</code>; each component reproduces a reference generated by
+calling the module directly to 1.1e-16 relative; 350 ABI checks; 7/7 model gates</td></tr>
+<tr><td class="phase done">P6</td><td><strong>Done.</strong> ABI 3: direct-feedthrough components, <code>eval</code>/<code>commit</code>,
+the Sun's <code>roll_ref</code> as a signal, and <code>examples/sad_loop.slx</code>, the six blocks wired into the mission loop</td>
+<td>1 d</td><td>P5</td><td>✔ the loop reproduces <code>SAD Plant + ACS</code> to 2.4e-15 relative over 1201 samples;
+630 ABI checks; 9/9 model gates</td></tr>
+<tr><td class="phase done">P6b</td><td><strong>Done.</strong> The binary state codec: the <code>eval</code>/<code>commit</code>
+rollback copies a fixed-size snapshot instead of formatting the SimState blob, and <code>examples/sad_binary_loop.slx</code>
+runs the same loop 2.8&times; faster with the same numbers</td>
+<td>0.5 d</td><td>P6</td><td>✔ the star tracker's 6 760-character RNG blob was 59 % of the step; the binary codec
+cuts the copy from 184 &micro;s to 12.7 &micro;s per step; 630 ABI checks, 9/9 model gates</td></tr>
+<tr><td class="phase">P7</td><td>Packaging: <code>sad_setup</code>, version handshake, docs, CI matrix, release ZIP</td><td>2 d</td>
+<td>P6</td><td>Clean-machine hand-off &lt; 15 min</td></tr>
+<tr><td class="phase">P8</td><td>Optional: FMU export, Fast Restart polish, <code>.tlc</code> + codegen for HIL</td><td>3–5 d each</td>
+<td>P7 + a concrete request</td><td>Only if asked for</td></tr>
+</tbody>
+</table>
+
+<div class="fig">
+<svg viewBox="0 0 940 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Timeline Gantt chart">
+  <text x="20" y="18" font-size="10.5" fill="#5b6472">dev-days, sequential, one developer with MATLAB access · day 0 = now</text>
+
+  <!-- grid: 1 day = 45px, x = 84 + 45*d -->
+  <g stroke="#e6e9ee">
+    <line x1="84"  y1="30" x2="84"  y2="212"/>
+    <line x1="219" y1="30" x2="219" y2="212"/>
+    <line x1="354" y1="30" x2="354" y2="212"/>
+    <line x1="489" y1="30" x2="489" y2="212"/>
+    <line x1="624" y1="30" x2="624" y2="212"/>
+    <line x1="759" y1="30" x2="759" y2="212"/>
+  </g>
+  <line x1="84" y1="212" x2="894" y2="212" stroke="#c9cfd8"/>
+  <g font-size="9.5" fill="#5b6472">
+    <text x="84" y="226">0</text><text x="219" y="226" text-anchor="middle">3</text>
+    <text x="354" y="226" text-anchor="middle">6</text><text x="489" y="226" text-anchor="middle">9</text>
+    <text x="624" y="226" text-anchor="middle">12</text><text x="759" y="226" text-anchor="middle">15</text>
+    <text x="894" y="226" text-anchor="middle">18</text>
+  </g>
+
+  <g font-size="10" font-family="ui-monospace,Menlo,monospace" fill="#2b3240">
+    <text x="20" y="44">P0</text>  <rect x="84"    y="34"  width="23"  height="13" rx="2" fill="#9dbfe4"/><text x="113" y="44" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">contract</text>
+    <text x="20" y="66">P1</text>  <rect x="107"   y="56"  width="90"  height="13" rx="2" fill="#0b5cad"/><text x="203" y="66" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">kernel extraction</text>
+    <text x="20" y="88">P2</text>  <rect x="197"   y="78"  width="90"  height="13" rx="2" fill="#0b5cad"/><text x="293" y="88" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">C ABI + MEX · needs MATLAB</text>
+    <text x="20" y="110">P3</text> <rect x="287"   y="100" width="90"  height="13" rx="2" fill="#0b5cad"/><text x="383" y="110" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">Tier A block + demo</text>
+    <text x="20" y="132">P4</text> <rect x="377"   y="122" width="67"  height="13" rx="2" fill="#4a8fd4"/><text x="450" y="132" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">golden trace + tests</text>
+    <text x="20" y="154">P5</text> <rect x="444"   y="144" width="180" height="13" rx="2" fill="#4a8fd4"/><text x="630" y="154" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">Tier B blocks (6)</text>
+    <text x="20" y="176">P6</text> <rect x="624"   y="166" width="90"  height="13" rx="2" fill="#1a7f4b"/><text x="720" y="176" font-family="-apple-system,sans-serif" font-size="9.5" fill="#5b6472">P6 loop, then P7 packaging</text>
+    <text x="20" y="198">P7</text> <rect x="714"   y="188" width="135" height="13" rx="2" fill="#e7f5ee" stroke="#9dd3b6"/><text x="855" y="198" font-family="-apple-system,sans-serif" font-size="9.5" fill="#1a7f4b">optional</text>
+  </g>
+
+  <!-- milestone marker: day 14 -->
+  <line x1="714" y1="26" x2="714" y2="212" stroke="#1a7f4b" stroke-width="1" stroke-dasharray="3 3"/>
+  <text x="718" y="40" font-size="9" fill="#1a7f4b" font-weight="600">v1 hand-off</text>
+</svg>
+<p class="cap">Same numbers as the table. P0–P4 are serial and land the verified Tier A block at day 8; P5 (per-module
+blocks) then P6 (the closed loop) lead to the v1 hand-off. <strong>P0–P6 have landed</strong>; the bars remain the plan's
+estimates, and the actual evidence is in the phase reports.</p>
+</div>
+
+<div class="box warn">
+<p><strong>The critical path moved.</strong> MATLAB availability, the original risk for P2–P4, is settled: R2026b is
+installed and every gate runs. What remains is packaging, not feasibility — <strong>P7</strong> (a hand-off that does not need a compiler: packaged
+<code>bin/</code> + <code>sad_lib.slx</code> + <code>sad_loop.slx</code>, a project entry point, and a smoke test on a
+machine without this repository). A second MATLAB
+release and Windows x64 are one build-and-run each, and should be executed before the hand-off is announced, not claimed.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="risks">14. Risks</h2>
+
+<table>
+<thead><tr><th>Risk</th><th>Impact</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>MEX/toolchain mismatch produces "invalid MEX-file" for recipients</td><td>High — looks like a broken product</td>
+<td>High</td><td>Single-toolchain rule; build matrix; ABI + release handshake; ship source too</td></tr>
+<tr><td>Kernel copied instead of extracted → Simulink drifts from Python</td><td>High — two truths</td><td>Medium</td>
+<td>P1 is non-negotiable; golden trace generated from the C++ kernel and consumed by both</td></tr>
+<tr><td>Numerics differ because someone uses a variable-step solver or different dt</td><td>Medium — silent</td>
+<td>High</td><td>Discrete sample time enforced in the dialog; <code>dt</code> logged; tolerances in tests</td></tr>
+<tr><td>Scope creep into 40 skeleton modules</td><td>Medium — never ships</td><td>High</td>
+<td>Publish the 7-block catalogue; "not released" tag in the docs; demand-driven additions</td></tr>
+<tr><td>Algebraic loops when users rewire Tier B blocks</td><td>Medium — model will not compile</td>
+<td>Low</td><td>Only the plant is a state block; <code>examples/sad_loop.slx</code> is the known-good wiring and
+<code>test_loop.m</code> runs it every gate</td></tr>
+<tr><td>Hidden dependency leaks (Heyoka/Boost/Homebrew)</td><td>High — fails on a clean machine</td><td>Medium</td>
+<td><code>SAD_WITH_HEYOKA=OFF</code>; dependency audit as a release gate</td></tr>
+<tr><td>Eigen licensing/version drift</td><td>Low</td><td>Low</td><td>Vendor 3.4.0 with its MPL2 notice; single copy used by both builds</td></tr>
+<tr><td>No MATLAB licence for the audience</td><td>High — wrong product</td><td>Unknown</td>
+<td>Ask (§15). If recipients lack MATLAB, FMU + Python/other tools becomes the primary interface</td></tr>
+<tr><td>Windows-only recipients on first try</td><td>Medium</td><td>Medium</td><td>Add a win64 CI row early; do not discover MSVC issues in week 3</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="decisions">15. Decisions needed from you</h2>
+
+<table>
+<thead><tr><th>#</th><th>Question</th><th>Why it changes the plan</th><th>Default if you do not answer</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>Who are "other people", and what do they have?</strong> MATLAB release(s), OS, and a C++
+compiler?</td><td>Determines whether source-build is acceptable or prebuilt/FMU must lead</td>
+<td>Assume macOS arm64 + Windows x64, R2024b, compiler available</td></tr>
+<tr><td>2</td><td><strong>Do you have a MATLAB licence / a machine with Simulink?</strong> (Not present here.)</td>
+<td>P2–P4 cannot start without it</td><td><strong>Resolved:</strong> R2026b is installed here; P2–P4 have run and
+passed. A second release is still open.</td></tr>
+<tr><td>3</td><td><strong>Do they need to <em>modify</em> the scenario (parameters) or also <em>build</em> their own loops
+from blocks?</strong></td><td>Parameter-only ⇒ Tier A is enough; own loops ⇒ Tier B is the product</td>
+<td>Ship Tier A first, Tier B next</td></tr>
+<tr><td>4</td><td><strong>Is 2 orbits / ~12,200 s the reference scenario</strong>, or do they need longer
+(3-year mission, station-keeping)?</td><td>Longer runs make logging decimation and RK4 accuracy (vs Heyoka) matter</td>
+<td>2 orbits, RK4, dt 0.1</td></tr>
+<tr><td>5</td><td><strong>Code generation / HIL on the roadmap?</strong></td><td>If yes, the <code>.tlc</code> work
+moves from P7 into v1</td><td>No; revisit after v1</td></tr>
+<tr><td>6</td><td><strong>Must Simulink and Python produce identical numbers, or is "same physics" enough?</strong></td>
+<td>Identical ⇒ golden-trace gate and single kernel; similar ⇒ more freedom, less work</td>
+<td>Identical (it is cheaper than debugging differences later)</td></tr>
+</tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="next">16. Immediate next actions</h2>
+
+<div class="box ok">
+<p><strong>Done: P0 through P4.</strong> The contract is frozen; the kernel is extracted and bit-identical across 14
+scenarios; the masked library block <code>SAD Plant + ACS</code> runs the full 11 600 s mission and matches the golden
+trace to 1.2e-15 relative on a 20 s window; the demo model opens and runs on double-click; and six model gates cover
+the failure modes, a SimState round trip and Fast Restart. One command, <code>Matlab/tests/run_everything.sh</code>,
+runs the native gates, both builds and every model gate.</p>
+</div>
+
+<ol>
+  <li><strong>P5/P6/P6b — done.</strong> Seven blocks in <code>sad_lib.slx</code>, ABI 3 with direct-feedthrough components,
+  <code>examples/sad_loop.slx</code>, the six blocks wired into the mission loop, and
+  <code>examples/sad_binary_loop.slx</code>, the same loop with the binary state codec (2.8&times; faster, same numbers).
+  The loop reproduces the ACS block to 2.4e-15; <code>run_everything.sh</code> regenerates them and gates them.</li>
+  <li><strong>P7 — hand-off without a compiler.</strong> Package <code>bin/</code>, <code>sad_lib.slx</code> and
+  <code>sad_loop.slx</code>, add a project entry point in place of <code>sad_setup</code>, and write the smoke test a
+  recipient runs first. The models' <code>PreLoadFcn</code> holds absolute paths, so a copied folder must be regenerated
+  or the callback rewritten.</li>
+  <li><strong>Execute the release matrix before claiming it.</strong> R2026b is proven; R2024b and Windows x64 are one
+  build-and-run each, with the command in <code>Matlab/README.md</code>. The suite checks itself, so this is cheap.</li>
+  <li><strong>Decide the port names before P5 multiplies them.</strong> §6.1 and §6.2 are user-visible now; renaming
+  after six more blocks ship is a breaking change.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="appendix">Appendix A — measurements taken for this plan</h2>
+
+<p class="small muted">Machine: Apple arm64, macOS 27.2, Apple clang 21. Execution: <code>sad_py</code> pybind module,
+validated gains from <code>core/config.py</code>, dispersion off, N = 1 run, 2-orbit track phase.</p>
+
+<table>
+<thead><tr><th>dt (s)</th><th>Steps</th><th>Wall time</th><th>Final rate (rad/s)</th><th>Fuel (g)</th><th>Cone mean / max (deg)</th></tr></thead>
+<tbody>
+<tr><td>1.0</td><td>11,652</td><td>18.8 ms</td><td>7.5e-7</td><td>0.43557</td><td>0.0050 / 0.883</td></tr>
+<tr><td>0.5</td><td>23,254</td><td>36.7 ms</td><td>1.18e-6</td><td>0.43539</td><td>0.0024 / 0.883</td></tr>
+<tr><td><strong>0.1</strong></td><td>116,074</td><td>187.1 ms</td><td>1.38e-6</td><td>0.43537</td><td>0.0032 / 0.883</td></tr>
+<tr><td>0.05</td><td>232,099</td><td>379.0 ms</td><td>1.39e-6</td><td>0.43537</td><td>0.0033 / 0.883</td></tr>
+</tbody>
+</table>
+<p class="small">Conclusion: the mission converges at every dt in the range, cone compliance is identical, and the cost is
+negligible at 0.1 s. Uniform 0.1 s is therefore a free simplification — not a performance compromise.</p>
+
+<p><strong>With stock <code>BatchParams</code> defaults (untuned gains):</strong> 3,001 steps, 5.7 ms, stuck in Detumble,
+<code>final_rate = NaN</code>, <code>reached_track = 0</code>. Hence §8's warning about mask defaults.</p>
+
+<h3>Dependency audit of the current Python module</h3>
+<pre><code>$ otool -L Python/SAD_Project/python/sad_py.cpython-311-darwin.so
+  @rpath/libheyoka.44.dylib
+  @rpath/libmp++.16.dylib
+  @rpath/libfmt.12.dylib
+  /opt/homebrew/opt/boost/lib/libboost_serialization.dylib
+  @rpath/libmpc.3.dylib  @rpath/libmpfr.6.dylib  @rpath/libgmp.10.dylib
+  /usr/lib/libc++.1.dylib  /usr/lib/libSystem.B.dylib</code></pre>
+<p class="small">None of the first seven may appear in a shipped MEX. They come from the optional Heyoka backend and the
+Homebrew prefix — two things a recipient will not have.</p>
+
+<h3>Library footprint (for the record)</h3>
+<p class="small">11 static libraries, ~730 kB total (<code>sad_actuators</code> 203 kB, <code>sad_dynamics_heyoka</code>
+168 kB, <code>sad_guidance</code> 83 kB, others &lt; 70 kB). A MEX containing only the seven flight-loop modules plus
+Eigen-inlined maths will be a few hundred kB. There is no size constraint problem here.</p>
+
+<h3>A.6 — Measurements after P0 and P1 (measured, not estimated)</h3>
+<table>
+<thead><tr><th>Quantity</th><th>Value</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>Baseline scenarios replayed after the refactor</td><td><strong>14 / 14 bit-identical</strong></td>
+<td><code>Matlab/tests/baseline/kernel_baseline.json</code>, rel. tol 1e-13</td></tr>
+<tr><td>Simulated steps covered by that baseline</td><td>261 000</td><td>stock, 4 sample times, dispersion, 3 actuator modes, Heyoka, embedded</td></tr>
+<tr><td>Existing pytest suite</td><td>21 passed</td><td><code>pytest SAD_Project/tests</code></td></tr>
+<tr><td>Kernel checks (no MATLAB)</td><td>31 passed</td><td><code>Matlab/tests/run_cpp_tests.sh</code></td></tr>
+<tr><td>Golden run, dt = 0.1 s</td><td>116 074 steps<br>20 / 29 / 116 025 by phase</td><td><code>Matlab/tests/golden/manifest.txt</code></td></tr>
+<tr><td>Golden run fuel</td><td>0.435594 g</td><td>same</td></tr>
+<tr><td>Golden run cone max</td><td>0.88305°</td><td>same (limit 15°)</td></tr>
+<tr><td>Golden run settle times</td><td>detumble 2.0 s, slew 4.9 s</td><td>same</td></tr>
+<tr><td>Simulink source set, linked</td><td><strong>libc++.1 + libSystem only</strong></td><td><code>otool -L</code> on <code>tests/build/make_golden</code></td></tr>
+<tr><td>Public ABI struct</td><td>1168 bytes, POD, pointer-free</td><td><code>abi_check.c</code> (C99 and C++17, <code>-Werror</code>)</td></tr>
+<tr><td>Per-step heap allocations in the plant</td><td>0 (was 6 vectors + scratch per step)</td><td><code>std::array&lt;double,13&gt;</code> scratch</td></tr>
+<tr><td>MEX build (7 library sources + ABI + gateway)</td><td>34 files, <strong>249 kB</strong> of MEX</td><td><code>sad_build</code>, Apple clang 21</td></tr>
+<tr><td>MEX linkage</td><td><strong>libc++ + libSystem</strong>, plus MATLAB's own <code>libmx/libmex/libmat</code></td><td><code>otool -L</code> on <code>Matlab/bin/sfun_sad_block.mexmaca64</code></td></tr>
+<tr><td>Full mission <em>in Simulink</em></td><td><strong>116 000 steps in 0.3 s</strong> of solver time (2.6 µs/step; ~2 s including model compilation)</td><td><code>tests/run_mission.m</code></td></tr>
+<tr><td>Block vs kernel, full mission</td><td>8e-12 relative (worst signal: sun angle)</td><td>same, vs <code>golden/mission_dt0p1.csv</code></td></tr>
+<tr><td>Block vs kernel, first 20 s</td><td>1 ULP; 1e-16 relative on r</td><td><code>tests/smoke_simulink.m</code></td></tr>
+<tr><td>C ABI checks, no MATLAB</td><td>112 passed</td><td><code>tests/run_abi_tests.sh</code></td></tr>
+<tr><td>Bugs the tests caught</td><td>4 (see <code>P2_REPORT.md</code> §5)</td><td>two silent ones in the gateway, one in the kernel</td></tr>
+</tbody>
+</table>
+<p class="small">The dependency result is the important one: the exact source list the MEX will compile already produces a
+binary with no Heyoka, no Boost, no MPFR/GMP and no Homebrew paths. The risk that dominated §12 is retired before MATLAB
+is installed.</p>
+
+<h3>Files inspected</h3>
+<p class="small muted">
+<code>Python/SAD_Project/CMakeLists.txt</code> ·
+<code>cpp/simulink/sad_dynamics_sfun.c</code> ·
+<code>cpp/core/sad_types.h</code>, <code>sad_module.h</code>, <code>sad_timing.h</code> ·
+<code>cpp/dynamics/sad_dynamics.{h,cpp}</code> ·
+<code>cpp/actuators/sad_actuator_thruster.{h,cpp}</code>, <code>sad_actuator_rw.{h,cpp}</code> ·
+<code>cpp/sensors/sad_sensor_startracker.h</code>, <code>sad_sensor_imu.h</code> ·
+<code>cpp/environment/sad_env_sun.h</code> ·
+<code>cpp/control/sad_controller_quat_pd.h</code> ·
+<code>cpp/mission/sad_mission_sequencer.h</code> ·
+<code>cpp/mission_batch/sad_mission_batch.{h,cpp}</code> ·
+<code>cpp/python_bindings/pybind_module.cpp</code> ·
+<code>MODULES.md</code>, <code>README.md</code> ·
+<code>Python/SAD_Project_PLAN.html</code> ·
+<code>Python/SAD_Project/core/config.py</code> ·
+<code>Python/SAD_Project/tests/*</code>
+</p>
+
+<div class="footer">
+SAD_Project · Simulink block packaging plan · Politecnico di Milano · generated 20 Oct 2026.<br>
+Companion documents: <code>SAD_Project_PLAN.html</code> (architecture), <code>SAD_Project_PROPOSAL.html</code> (origins).
+</div>
+
+</body>
+</html>

@@ -26,6 +26,7 @@ void startracker_step(const StarTrackerInput& u, StarTrackerState& s, StarTracke
 
     if (!y.valid) {
         y.q_meas = u.q_true;
+        y.sigma = p.sigma;
         return;
     }
     // add small rotation noise: convert quat to angle-axis perturbation
@@ -40,6 +41,7 @@ void startracker_step(const StarTrackerInput& u, StarTrackerState& s, StarTracke
         qerr = Vec4(err[0]*s_, err[1]*s_, err[2]*s_, std::cos(a/2));
     }
     y.q_meas = quat_normalize(quat_mul(qerr, u.q_true));
+    y.sigma = p.sigma;
 }
 void startracker_reset(StarTrackerState& s) {
     s.rng.seed(s.params.seed);

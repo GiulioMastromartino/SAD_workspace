@@ -1,0 +1,606 @@
+% =====================================================================
+%  Spacecraft Attitude Dynamics (SAD) project
+%  Control and Attitude Design Specification -- CONDENSED EDITION
+%  (5 pages: the physics, the symbolic formulation and the derivations
+%   that the design rests on; the full edition carries the requirement
+%   allocation, the complete parameter tables and the source map)
+%
+%  Companion of: Control_and_Attitude_Design_Spec.tex (full edition)
+%
+%  Compile with:  tectonic Control_and_Attitude_Design_Spec_Short.tex
+% =====================================================================
+\documentclass[a4paper,10pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{amsthm}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\urlstyle{tt}
+\DeclareUrlCommand\file{\urlstyle{tt}}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+\newcommand{\dd}{\frac{\mathrm{d}}{\mathrm{d}t}}
+\newcommand{\half}{\tfrac{1}{2}}
+\newcommand{\skw}[1]{\left[\,#1\,\right]_{\times}}
+\newcommand{\Rv}[1]{\bm{#1}}
+\newcommand{\q}{\bm{q}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\abs}[1]{\left\lvert #1\right\rvert}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\I}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\SO}[1]{\operatorname{SO}(#1)}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\acos}{\arccos}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\setlength{\headheight}{13pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{SAD --- Control and Attitude Design Specification (condensed)}
+\fancyhead[R]{Rev.\ A}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus .5ex}{0.8ex}
+\titlespacing*{\subsection}{0pt}{1.2ex plus .4ex}{0.6ex}
+\setlist{nosep,leftmargin=*}
+
+\begin{document}
+
+% =====================================================================
+\section{Scope, conventions, plant}
+
+\subsection{Mission profile}
+
+Three phases share one control law and one sequencer.  \emph{Detumble}
+(phase~0) captures the launcher's tip-off rates: the phase is declared
+complete when the body rate is below $0.05\ \mathrm{rad\,s^{-1}}$ \emph{and}
+at least $2.0$~s have elapsed.  \emph{Slew} (phase~1) commands a $90\,^\circ$
+rotation about the body $z$ axis and is complete when the residual angle is
+below $0.1$~rad and the rate below $0.05\ \mathrm{rad\,s^{-1}}$.  \emph{Track}
+(phase~2) then holds the moving Sun-pointing reference for two orbital
+periods.  The time budget of the two settle phases is a design variable
+that the gain optimiser treats as free; the sequencer is driven by the
+measured rate and error, not by a wall-clock schedule.
+
+\subsection{Scope and conventions}
+
+This is the condensed form of the full Control and Attitude Design
+Specification (CADS) of the SAD baseline spacecraft: a 6U CubeSat
+($m=8.0$~kg, $0.10\times0.20\times0.30$~m) in a 600~km Sun-synchronous orbit
+($R=6\,978\,137$~m, $n=1.0831\times10^{-3}\ \mathrm{rad\,s^{-1}}$) whose
+mission is to detumble from the launcher's tip-off, slew $90\,^\circ$ onto
+the Sun, hold the Sun inside a $15\,^\circ$ keep-in cone and keep the
+orbital radius inside a 5~km box.  The body axes are the structural axes, so
+the inertia tensor is diagonal:
+\[
+    I_x=0.0866667,\quad I_y=0.0666667,\quad I_z=0.0333333\ \mathrm{kg\,m^2}.
+\]
+
+The conventions are frozen by the ABI contract and are used throughout:
+$A_{B/N}$ is the \emph{body-from-inertial} direction cosine matrix
+($\Rv v_B=A_{B/N}\Rv v_N$); $\Rv\omega$ is the body rate in body
+coordinates; the quaternion is scalar-last $[q_x\,q_y\,q_z\,q_w]$ with the
+Hamilton product; the error quaternion is $q_e=q_c\otimes q_d^{\!*}$ on the
+shortest arc.
+
+\subsection{Rigid-body dynamics}
+
+The transport theorem gives the attitude kinematic equation
+\begin{equation}
+    \dot A_{B/N}=-\skw{\Rv\omega}A_{B/N},
+    \label{eq:attkin}
+\end{equation}
+and Newton's second law for the system of particles, with the angular
+momentum $\Rv h=I\Rv\omega$ taken in the body frame, gives Euler's
+equations
+\begin{equation}
+    I\dot{\Rv\omega}+\Rv\omega\times(I\Rv\omega)=\Rv M_B .
+    \label{eq:euler}
+\end{equation}
+In principal axes these are
+$I_x\dot\omega_x+(I_z-I_y)\omega_y\omega_z=M_x$ and cyclically.  The
+gyroscopic terms are $O(\norm\omega^2)$ and vanish to first order at a spin
+equilibrium; linearising about $\bar{\Rv\omega}=[0,0,\bar\omega_z]^{\T}$
+gives the transverse equation
+$\ddot{\delta\omega}_x+\lambda^2\delta\omega_x=0$ with
+$\lambda^2=\frac{(I_z-I_y)(I_z-I_x)}{I_xI_y}\bar\omega_z^{\,2}$:
+spin about the major or the minor axis is stable, spin about the
+intermediate axis (\emph{every} axis of a rectangular bus) is not.  The SAD
+bus therefore never spins about $y$, and the track phase holds the Sun
+pointing with a $z$-axis (minor-axis) spin.
+
+\subsection{Gravity-gradient torque}
+
+The potential of the extended body in a point-mass field is
+$U=-\mu\int_B\frac{\dd m}{\norm{\Rv r-\Rv r'}}$; expanding the integrand
+to $O(R^{-2})$ and using $\int\Rv r'\dd m=\Rv0$ and
+$\int\norm{\Rv r'}^2\dd m=\tr I$ gives
+\begin{equation}
+    U=-\frac{\mu m}{R}+\frac{\mu}{2R^3}\left(3\hat{\Rv n}^{\T}I\hat{\Rv n}-\tr I\right)
+    +O(R^{-4}) ,
+\end{equation}
+with $\hat{\Rv n}$ the zenith unit vector.  A virtual body rotation
+$\delta$ changes $\hat{\Rv n}$ by $-\delta\times\hat{\Rv n}$, so
+$\dd U=-\frac{3\mu}{R^3}\delta^{\T}(\hat{\Rv n}\times I\hat{\Rv n})$ and
+the virtual work $\delta W=\Rv\tau\cdot\delta=-\dd U$ yields the torque
+\begin{equation}
+    \Rv\tau_{gg}=\frac{3\mu}{R^3}\big(\hat{\Rv n}\times I\hat{\Rv n}\big)
+    =\frac{3\mu}{R^5}\big(\Rv r_B\times I\Rv r_B\big).
+    \label{eq:gg}
+\end{equation}
+Maximising $\norm{\hat{\Rv n}\times I\hat{\Rv n}}$ over the unit sphere
+(the extremum is at $45\,^\circ$ between the major and minor axes, value
+$(I_{\max}-I_{\min})/2$) gives the bound
+\begin{equation}
+    \norm{\Rv\tau_{gg}}\le\frac{3\mu}{R^3}\frac{I_{\max}-I_{\min}}{2}
+    =9.4\times10^{-8}\ \mathrm{N\,m},
+    \label{eq:ggmag}
+\end{equation}
+three orders of magnitude below the jet authority: the gravity gradient is a
+modelling requirement, not a driver of the design.
+
+% =====================================================================
+\section{Attitude representation and the error}
+
+\subsection{Quaternion and MRP kinematics}
+
+Differentiating the quaternion-to-matrix map and inserting
+\eqref{eq:attkin} gives the quaternion kinematic equation
+\begin{equation}
+    \dot q=\half\,q\otimes[\Rv\omega,0],
+    \qquad
+    \dot q=\half\begin{bmatrix}
+      \omega_xq_w+q_y\omega_z-q_z\omega_y\\
+      \omega_yq_w+q_z\omega_x-q_x\omega_z\\
+      \omega_zq_w+q_x\omega_y-q_y\omega_x\\
+     -(\omega_xq_x+\omega_yq_y+\omega_zq_z)
+    \end{bmatrix} ,
+    \label{eq:quatkin}
+\end{equation}
+whose norm is preserved identically ($\frac{\dd}{\dd t}(q^{\T}q)=0$).
+Only this product form is consistent with the body-from-invential
+convention: the alternative $\dot q=\half[\Rv\omega,0]\otimes q$ leaves a
+residual of $0.81$ in $\dot A=-\skw{\Rv\omega}A$, against $1.3\times10^{-7}$
+for \eqref{eq:quatkin}.  The MRP pair used by the project is
+\begin{equation}
+    A(\sigma)=\I+\frac{8\skw{\sigma}^{\,2}-4(1-\sigma^{\T}\sigma)\skw{\sigma}}
+                       {(1+\sigma^{\T}\sigma)^{2}},
+    \qquad
+    \dot\sigma=\tfrac14 B(\sigma)\Rv\omega,\quad
+    B(\sigma)=(1-\sigma^{\T}\sigma)\I+2\sigma\sigma^{\T}+2\skw{\sigma},
+    \label{eq:mrp}
+\end{equation}
+verified to $1.3\times10^{-10}$; its Euler-angle alternative gimbal-locks at
+$\cos\theta=0$ (crossed $16$ times in $8$~s in the laboratory), which is
+why the flight attitude path is quaternion-only.
+
+\subsection{The reference attitude and the keep-in cone}
+
+The Sun-pointing constraint fixes two degrees of freedom (the boresight on
+the Sun line); the third, the roll about the boresight, is fixed by a
+convention, because the array is a body-fixed surface and the physics does
+not care.  The Sun is modelled as a circular apparent orbit with a
+tropical-year period ($\Omega_s=2\times10^{-7}\ \mathrm{rad\,s^{-1}}$, four
+orders of magnitude below the loop bandwidth), and the reference attitude
+is built from the unit Sun vector $\hat{\Rv s}_N$ and a roll reference
+$\Rv n_{\text{roll}}$:
+\begin{equation}
+    \Rv b_1=\hat{\Rv s}_N,\qquad
+    \Rv b_2=\frac{\Rv n_{\text{roll}}-(\Rv n_{\text{roll}}\cdot\Rv b_1)\Rv b_1}
+                   {\norm{\Rv n_{\text{roll}}-(\Rv n_{\text{roll}}\cdot\Rv b_1)\Rv b_1}},
+    \qquad
+    \Rv b_3=\Rv b_1\times\Rv b_2 ,
+\end{equation}
+the body $+Y$ axis (the array normal) being pointed as close as possible to
+the roll reference projected on the plane orthogonal to the Sun line.  The
+requirement is the angle between the body $+X$ boresight and the Sun line,
+$\theta_{\text{sun}}=\acos\big([\hat{\Rv s}_B]_1\big)\le15\,^\circ$.
+
+The roll reference is a \emph{live} quantity: the flight kernel sets it
+before every step from the current attitude,
+$\Rv n_{\text{roll}}=A_{B/N}^{\T}\Rv e_Y$ (the body $+Y$ axis in inertial
+coordinates), because that is the vector the Sun model actually consumes
+and it moves as the spacecraft slews --- it goes from $\approx[-0.9998,0.0201,0]$
+at the start of the track phase to $\approx[-1,7.6\times10^{-5},1.5\times10^{-4}]$
+at $t=120$~s, and a frozen constant cannot stand in for it.  The
+Monte-Carlo batch, which must be cheap, instead freezes it at the entry of
+the track phase.
+
+\subsection{The relative attitude and the error vector}
+
+With $A_{B/D}=A_{B/N}A_{D/N}^{\T}$ the relative attitude, differentiating
+both matrices and using \eqref{eq:attkin} gives
+\begin{equation}
+    \dot A_{B/D}=-\skw{\Rv\omega_{B/D}}A_{B/D},
+    \qquad
+    \Rv\omega_{B/D}=\Rv\omega_B-A_{B/D}\Rv\omega_D .
+    \label{eq:errkin}
+\end{equation}
+Let $\Rv\delta$ be the rotation vector of the active rotation that carries
+the desired frame onto the body frame, expressed in the body frame, so that
+$A_{B/D}\simeq\I-\skw{\Rv\delta}$.  Linearising the quaternion-to-matrix
+map about the identity, $A(q)\simeq\I-2\skw{\Rv e}$, gives the sign-fixed
+relation
+\begin{equation}
+    \Rv e=\tfrac12\Rv\delta+O(\norm\delta^2),
+    \label{eq:ehalf}
+\end{equation}
+and the rate of the error rotation is the relative rate,
+$\dot{\Rv\delta}=\Rv\omega_{B/D}\simeq\Rv\omega$ for a fixed reference.
+The sign of \eqref{eq:ehalf} is not cosmetic: $\Rv e$ multiplies a
+\emph{negative} gain, so $\Rv e=+\tfrac12\Rv\delta$ makes the correction
+torque act against the error, while the opposite convention produces an
+anti-damping loop.  The error angle is $2\norm{\Rv e}$; the
+rotation-vector metric must be used, since $\acos((\tr A_{B/D}-1)/2)$ loses
+all its digits for small angles.
+
+\subsection{Disturbance budget}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Source} & \textbf{Magnitude} & \textbf{Comment} \\
+\midrule
+Gravity gradient & $\le9.4\times10^{-8}\ \mathrm{N\,m}$ & \eqref{eq:ggmag}; three
+  orders below the jet authority \\
+Thruster quantisation & $\{0,\tfrac16,\tfrac56,1\}$ duty staircase &
+  dominant limit-cycle mechanism \\
+Jet misalignment & $O(10^{-3})$ of the torque & folded into the allocator model \\
+Wheel gyroscopic coupling & $O(\omega_{rw}I_{rw})$ & wheels outside the
+  validated loop \\
+Solar radiation pressure & $<10^{-7}\ \mathrm{N\,m}$ & negligible at
+  600~km for a 6U bus \\
+Aerodynamic drag & $0$ & free fall at 600~km \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Attitude determination}
+
+The ADCS carries a rate gyro and a star tracker.  The IMU measures
+$\Rv\omega_m=\Rv\omega+\Rv b+\Rv n_w$ with a slowly drifting bias
+$\dot{\Rv b}=\Rv n_{brw}$, a turn-on bias of
+$(0.05,-0.03,0.02)\ \mathrm{mrad\,s^{-1}}$ and an angle random walk of
+$10^{-5}\ \mathrm{rad\,s^{-1}/\sqrt{Hz}}$ (i.e.\ $3.2\times10^{-5}\ \mathrm{rad\,s^{-1}}$
+per sample at $\Delta t=0.1$~s).  The tracker returns an attitude
+quaternion with a per-axis noise of $\sigma_{st}=10^{-4}$~rad
+($0.0057\,^\circ$), subject to three modelled failure modes: a keep-out
+cone ($25.8\,^\circ$ around the boresight), a rate cap
+($0.1\ \mathrm{rad\,s^{-1}}$, the tracker cannot integrate during a fast
+slew) and a $5\,\%$ dropout.  The combination is what makes the estimator
+non-trivial: during the settle phase the tracker is blind for $43\,\%$ of
+the time, so the filter must coast on the gyro for long stretches.
+
+The estimator is a scaled unscented Kalman filter on the state
+$\Rv x=[\Rv q;\ \Rv b]^{\T}$ (seven states), with the sigma points
+$\Rv\chi_i=\bar{\Rv x}\pm\big(\sqrt{n+\lambda}\big[(S-\lambda P-\alpha^2\I)^{1/2}\Rv\xi_i\big]^{\T}$
+and the weights $w_0^m=\frac{\lambda}{n+\lambda}$, $w_0^c=\frac{\lambda}{n+\lambda}+1-\alpha^2+\beta$,
+$w_i^{m,c}=\frac{1}{2(n+\lambda)}$.  With the production values
+$\alpha=0.04175$, $\beta=2$, $\kappa=0$ one obtains $\lambda=3.4839\times10^{-3}$,
+$c=1.73306$, $2n+1=15$ sigma points, $w_0^m=1.1600\times10^{-3}$,
+$w_0^c=2.99942$, $w_i=0.166473$; two Basilisk-specific features are
+retained, a process-noise scale $\gamma=7.8901$ and innovation gates of
+$5\sigma$ (attitude) and $3\sigma$ (bias).
+
+The estimator is a \emph{telemetry observer}, not a loop component: the
+filter costs $2.5\times$ the plant runtime, while the closed loop needs
+the attitude at the control rate and the tracking requirement is already
+met by the reference kernel.  It is nevertheless specified, implemented and
+verified (held-out $0.0139\,^\circ$ RMS in the track phase and
+$0.170\,^\circ$ in the settle phase) and the interface publishes
+\code{est\_q\_hat} and \code{est\_err\_deg}.
+
+% =====================================================================
+\section{Control law, the sampled loop and the step-aware scaling}
+
+\subsection{The law and its linearisation}
+
+The control law is the quaternion PD with integral action,
+\begin{equation}
+    \Rv\tau=-K\,\Rv e-P\,\Rv\omega-K_i\int\Rv e\,\dd t ,
+    \label{eq:pd}
+\end{equation}
+with the three gain sets of Table~\ref{tab:gains}.  Linearising
+\eqref{eq:euler} about $\Rv\omega=\Rv0$ and substituting
+\eqref{eq:ehalf} and $\dot{\Rv\delta}=\Rv\omega$ into
+\eqref{eq:pd} gives the closed-loop error dynamics
+\begin{equation}
+    I\,\ddot{\Rv\delta}+P\,\dot{\Rv\delta}+\tfrac12K\,\Rv\delta=\Rv0,
+    \qquad
+    \omega_n=\sqrt{\frac{K}{2I}},\quad
+    \zeta=\frac{P}{2\sqrt{KI/2}} .
+    \label{eq:closedloop}
+\end{equation}
+The factor $\tfrac12$ comes from the quaternion error convention: a gain
+$K$ on $\Rv e$ is a gain $K/2$ on the angle.  With
+$K_{\text{track}}=5.3079$ and $I_x=0.08667$ this gives
+$\omega_n=5.53\ \mathrm{rad\,s^{-1}}$, $\zeta=48.8$ and poles at $-0.057$
+and $-540\ \mathrm{rad\,s^{-1}}$: a very stiff loop, with one mode the
+mission can afford and one the sampler cannot.
+
+\subsection{Why the explicit law cannot be used}
+
+What enters the stability analysis is the \emph{control interval} --- the
+interval over which the commanded torque is held constant --- and not the
+step at which the plant integrates.  Three configurations coexist: the
+batch kernel (the optimiser's plant), with a 100~Hz plant and a 10~Hz
+controller in the settle phases and a 1~Hz control interval in track; the
+Simulink block, which uses $0.1$~s everywhere by design; and the optional
+\emph{embedded} Heyoka track model, which is the one place where the plant
+step can far exceed $1$~s, because there the torque is a continuous
+function of the state inside the Taylor system, the step is adaptive and
+the telemetry is decimated to $10$~s.  In that last model there is no
+zero-order hold and hence no explicit-Euler instability, and the $1$~s
+survives only as the parameter that pre-scales the gains inside the
+continuous law; it is off by default and is explicitly not the production
+plant (100\,\% wrench authority, $\tanh$ saturation, no per-jet thrust
+limit, half the fuel accounting, and it ignores the \code{implicit\_pd} and
+\code{thruster\_mode} switches), which is why the optimiser scores the
+real closed loop.  A Heyoka Taylor backend may also replace the RK4 in the
+real loop, but it still receives the wrench as a constant over the step,
+so the control interval is unchanged.
+
+With the torque held constant over the control interval, the rate row of
+the discrete map is $\dot\theta_{k+1}=(1-\Delta t\,P/I)\dot\theta_k$,
+whose Schur condition $\abs{1-\Delta t P/I}<1$ requires
+\begin{equation}
+    \Delta t<\frac{2I}{P}=1.42\times10^{-3}\ \mathrm{s}
+    \quad (z\ \text{axis, track gains}),
+    \label{eq:dtlimit}
+\end{equation}
+against a control interval of $1$~s: the explicit map amplifies the rate by
+$1.4\times10^3$ per step.  The fast pole at $-540\ \mathrm{rad\,s^{-1}}$
+lies far outside the Nyquist band $\pi/\Delta t=3.14\ \mathrm{rad\,s^{-1}}$
+of a 1~Hz control interval, so the loop must be integrated implicitly.
+
+\subsection{Step-aware (backward-Euler equivalent) gain scaling}
+
+\paragraph{Requirement.} The sampled attitude loop must be stable for any
+positive step and any positive gains, because the step is a mission
+variable and the gains are re-tuned against a closed loop re-simulated at
+100~Hz.
+
+\paragraph{The implicit update.} Backward Euler on the state
+$\Rv x=(\theta,\dot\theta)^{\T}$ with
+$A_{cl}=\begin{bmatrix}0&1\\-K/I&-P/I\end{bmatrix}$ gives
+\begin{equation}
+    M_{BE}=\frac{1}{D_{BE}}\begin{bmatrix}1+\Delta t P/I&\Delta t\\
+    -\Delta t K/I&1\end{bmatrix},
+    \qquad D_{BE}=1+\Delta t\frac{P}{I}+\Delta t^2\frac{K}{I},
+    \label{eq:mbe}
+\end{equation}
+with $\det M_{BE}=1/D_{BE}<1$ and $\tr M_{BE}=(2+\Delta t P/I)/D_{BE}$;
+the Jury condition $|\tr M|<1+\det M$ reduces to $\Delta t^2K/I>0$, so
+$M_{BE}$ is stable for every $\Delta t$.
+
+\paragraph{The algebraic equivalence.} The \emph{explicit} law with scaled
+gains, applied to the symplectic plant update
+$\dot\theta_{k+1}=\dot\theta_k+\Delta t\,\tau_k/I$,
+$\theta_{k+1}=\theta_k+\Delta t\,\dot\theta_{k+1}$, generates
+\begin{equation}
+    M=\begin{bmatrix}1-\Delta t^2K_e/I&\Delta t-\Delta t^2P_e/I\\
+    -\Delta t K_e/I&1-\Delta t P_e/I\end{bmatrix} .
+\end{equation}
+Equating this with \eqref{eq:mbe} entry by entry gives the \emph{exact}
+backward-Euler-equivalent gains
+\begin{equation}
+    K_e=\frac{K}{D_{BE}},
+    \qquad
+    P_e=\frac{P+\Delta t K}{D_{BE}} .
+    \label{eq:exactbe}
+\end{equation}
+\begin{proof}
+The rate row gives $-\Delta t K_e/I=-\Delta t K/(I D_{BE})$, hence
+$K_e=K/D_{BE}$; and $1-\Delta t P_e/I=1/D_{BE}$ gives
+$P_e=\frac{I}{\Delta t}\frac{D_{BE}-1}{D_{BE}}=\frac{P+\Delta t K}{D_{BE}}$.
+The two remaining entries then match identically.
+\end{proof}
+
+\paragraph{The implemented scaling.} The flight software uses the
+first-order-accurate truncation of \eqref{eq:exactbe},
+\begin{equation}
+    D=1+\Delta t\frac{P}{I}+\frac12\Delta t^2\frac{K}{I},
+    \qquad
+    K_e=\frac{K}{D},\quad
+    P_e=\frac{P+\tfrac12\Delta t K}{D},\quad
+    K_{i,e}=\frac{K_i}{D},
+    \label{eq:impl}
+\end{equation}
+(\file{cpp/control/sad\_controller\_quat\_pd.h},
+\code{quatpd\_implicit\_scale}).  Its reference amplification matrix is
+\begin{equation}
+    M=\frac{1}{D}\begin{bmatrix}D-\tfrac12\Delta t^2K/I&\tfrac12\Delta t\\
+    -\Delta t K/I&1\end{bmatrix},
+    \qquad
+    \det M=\frac1D,\quad \tr M=\frac{2+\Delta t P/I}{D}.
+    \label{eq:mimpl}
+\end{equation}
+The Schur conditions then read
+$1-\tr M+\det M=\frac{\tfrac12\Delta t^2K/I}{D}>0$,
+$1+\tr M+\det M=\frac{D+3+\Delta t P/I}{D}>0$ and $\det M=1/D<1$: the
+discrete loop is \emph{unconditionally stable}, which the project
+verifies exhaustively over $\Delta t\in\{0.05,\dots,5\}$~s, the three
+inertias and $K,P$ over nine decades each.
+
+\paragraph{Why it works: isochronism.} Re-writing the effective loop in
+continuous form gives
+\begin{equation}
+    \omega_{n,\text{eff}}=\sqrt{\frac{K}{2\big(I+\Delta t P+\tfrac12\Delta t^2K\big)}},
+    \qquad
+    \zeta_{\text{eff}}=\frac{P+\tfrac12\Delta t K}{2\sqrt{K(I+\Delta t P+\tfrac12\Delta t^2K)/2}} .
+    \label{eq:iso}
+\end{equation}
+The effective inertia of the sampled loop is $I+\Delta t P+\tfrac12\Delta t^2K$:
+when $\Delta t P\gg I$ the \emph{rate feedback, weighted by the step,
+dominates the true inertia} and the loop becomes isochronous, with
+$\omega_{n,\text{eff}}\simeq\sqrt{K/(2\Delta t P)}$ independent of the
+axis.  Measured on the track loop, whose inertia ratio is $2.6:1$:
+
+\begin{center}
+\small
+\begin{tabular}{@{}l l l l l l@{}}
+\toprule
+\textbf{Axis} & \textbf{$I$} & \textbf{$D$} & \textbf{$K_e$} &
+\textbf{$\omega_{n,\text{eff}}$} & \textbf{$\zeta_{\text{eff}}$} \\
+\midrule
+$x$ & 0.086667 & 572.18 & 0.00928 & 0.2313 & 2.1575 \\
+$y$ & 0.066667 & 743.54 & 0.00714 & 0.2314 & 2.1580 \\
+$z$ & 0.033333 & 1486.07 & 0.00357 & 0.2315 & 2.1587 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+so the three axes converge at the same rate despite their inertia
+difference (without the scaling the $x$ axis would be $\sqrt{2.6}=1.6$
+times slower).  The same mechanism turns the $-540\ \mathrm{rad\,s^{-1}}$
+pole into a discrete pole of $0.9464$ per 1~s step, i.e.\ a time constant
+of $18$~s: the sampling has re-scaled the stiff mode into the pass band of
+the 1~Hz loop, and the achievable settling time is now set by the mission
+requirement rather than by the sample rate.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Production gains and the resulting discrete behaviour.  The gains are
+the CMA-ES optimum of the P3 re-tune on the 100~Hz settle plant
+(held-out validation $9.9\times10^{-5}\pm2.2\times10^{-5}$ against
+$7.8\times10^{-3}$ for the pre-P3 reference, 16/16 paired wins).}
+\label{tab:gains}
+\begin{tabularx}{\textwidth}{@{}l l l l X@{}}
+\toprule
+\textbf{Mode} & \textbf{$K$ [N\,m]} & \textbf{$P$ [N\,m\,s]} &
+\textbf{$K_i$} & \textbf{discrete poles / $\rho(M)$} \\
+\midrule
+Detumble & 2.1217162 & 0.5141029 & 0.0073269 &
+  $0.7558\pm0.1082i,\ 0.4354$ \quad $\rho=0.76$--$0.80$ \\
+Slew     & 2.8043225 & 0.8331093 & 0.0567329 &
+  $0.8213,\ 0.5735$ \quad $\rho=0.82$--$0.85$ \\
+Track    & 5.3078584 & 46.8484268 & $1.34\times10^{-6}$ &
+  $0.9464,\ 0.0019$ \quad $\rho=0.946$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Steady state}
+
+With the integral action, the residual pointing error is set by the
+disturbance divided by the effective stiffness:
+$\norm{\Rv\delta_{ss}}\le\norm{\Rv\tau_{gg}}/(K_e/2)=2.0\times10^{-5}$~rad
+$=0.0012\,^\circ$, three orders of magnitude below the $15\,^\circ$
+requirement and consistent with the measured $0.033\,^\circ$.
+
+% =====================================================================
+\section{Actuation, verification, limitations}
+
+\subsection{Authority, allocation and propellant}
+
+With 12 jets of $0.5$~N mounted at the face edges, the effectivity matrix
+$A\in\R^{6\times12}$ has full row rank and singular values
+$(1,1,1,0.15,0.10,0.05)$: the three smallest are the moment arms, which
+give a pure-torque authority of
+$\tau_{x,\max}=0.15$, $\tau_{y,\max}=0.05$,
+$\tau_{z,\max}=0.10$~N\,m --- \emph{anisotropic by a factor 3}, so a
+controller that ignores it saturates the $y$ axis first.  The net force of
+a pure-torque command is machine zero ($1.7\times10^{-16}$~N over 2000
+random commands), which is why the attitude loop does not perturb the
+orbit.  The commanded torque is limited to $0.1$~N\,m before allocation.
+
+The production allocator is the $L_1$ (propellant-optimal) block allocator:
+the geometry splits into three independent blocks (jets 0--3 serve
+$(F_x,T_z)$, 4--7 $(F_z,T_y)$, 8--11 $(F_y,T_x)$), each with two equality
+constraints, so the $L_1$-minimal solution has at most two non-zero
+components and is obtained by enumerating the extreme points of the
+reachable set; the blocks are coupled only through the global thrust
+limit, handled by a bisection on a scale factor that preserves the
+direction of the wrench.  The legacy least-squares path clipped the
+negative half of the min-norm solution and delivered only $\sim50\,\%$ of a
+pure-torque command --- invisible in the attitude error, but fatal for the
+orbit hold, which needs the whole wrench.  The thruster is binary: the
+commanded duty is quantised onto the staircase
+$\{0,\tfrac16,\tfrac56,1\}$, so small commands are over-actuated by a
+factor $\sim8$; this quantiser is the dominant limit-cycle mechanism and
+the reason for the torque limit.  Propellant is
+$\dot m_p=\sum u_iF_{\max,i}/(I_{sp}g_0)$ with $I_{sp}=220$~s, i.e.\ an
+exhaust velocity of $2157.5$~m\,s$^{-1}$: the nominal mission consumes
+$0.59$~g ($\Delta v=0.159$~m\,s$^{-1}$, tank $0.59\ \mathrm{cm^3}$),
+$2.02$~g in the worst case with the orbit keeper armed.
+
+\subsection{Verification}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+\textbf{Requirement} & \textbf{Criterion} & \textbf{Result} \\
+\midrule
+Sun keep-in cone & $\le15\,^\circ$ during track & $0.033\,^\circ$ \\
+Radius box (5~km) & $0$ violations in $\ge30\,000$ runs & $1.95$~km max, $0$ violations \\
+Mission completion & track reached, no failure & detumble $2.0$~s, slew $4.7$~s, $0/16$ failures \\
+Propellant & within the tank budget & $0.59$~g nominal, $2.02$~g worst \\
+Observer accuracy & attitude error & $0.0139\,^\circ$ (track), $0.170\,^\circ$ (settle) \\
+Loop stability & $\rho(M)<1$ for all $\Delta t,I,K,P$ & proved, and tested over the range \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The Monte-Carlo campaign propagates the \emph{real} closed loop over a
+dispersed ensemble whose law is an explicit $3\sigma$ envelope (white
+Gaussian with $\sigma=E/3$, truncated at $3\sigma$, in one shared
+implementation for the batch, the diagnostics and the Simulink model), and
+the optimiser scores it with common random numbers: the seed-to-seed noise
+falls from $0.0342$ to $1.26\times10^{-4}$, raising the signal-to-noise
+ratio from $0.06$ to $12$.  Hard requirement violations cost $50$ and
+cannot be traded against the control cost.
+
+\subsection{Stated limitations}
+
+The closed loop uses the true attitude, not the star-tracker measurement
+(the tracker is stepped and its output is telemetry); the estimator is an
+observer, not a loop component; there is no drag, SRP, $J_2$ or third-body
+term in the plant (two-body plus gravity gradient); the reaction-wheel
+model is a first-order surrogate outside the validated loop; and the
+allocator is specialised to the three-block geometry.
+
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+\bibitem{bernelli} F.~Bernelli Zazzera, \emph{Spacecraft Attitude Dynamics ---
+Course Notes}, Politecnico di Milano, 2025--2026.
+\bibitem{siciliano} B.~Siciliano et al., \emph{Robotics: Modelling, Planning
+and Control}, Springer, 2009.
+\bibitem{markley} F.~L.~Markley and D.~Mortari, \emph{``Quaternion Attitude
+Estimation Using Vector Measurements''}, \emph{J. Astronautical Sciences}
+48(2), 2000.
+\bibitem{labbe} J.~Labbe, M.~Kamel, R.~Girard, \emph{``Kalman filtering for
+attitude estimation with an accelerometer and a magnetometer''}, \emph{ASMC},
+2014.
+\bibitem{howett} R.~Howett, K.~Spaik, F.~Bernelli Zazzera, \emph{``Parameter
+models for attitude determination and control''}, ESA, 2014.
+\bibitem{sad} SAD project, \emph{REQ-001 --- orbit radius box},
+\file{Python/SAD_Project/Docs/REQ-001_ORBIT_BOX.md}; \emph{EST-001 --- attitude
+estimator}, \file{Python/SAD_Project/Docs/EST-001_ATTITUDE_ESTIMATOR.md};
+\file{Matlab/contract/CONVENTIONS.md}; \file{Labs/README.md}.
+\end{thebibliography}
+
+\end{document}

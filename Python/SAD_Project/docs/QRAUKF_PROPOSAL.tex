@@ -1,0 +1,532 @@
+% =====================================================================
+%  Spacecraft Attitude Dynamics (SAD) project
+%  QRAUKF_PROPOSAL.tex -- proposal for a new attitude determination
+%  algorithm: the Quaternion Robust Adaptive Unscented Kalman Filter
+%  (QRAUKF), with its parameters optimized inside the CMA-ES pipeline.
+%
+%  Compile with:  tectonic QRAUKF_PROPOSAL.tex
+% =====================================================================
+\documentclass[a4paper,10pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{amsthm}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\urlstyle{tt}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+\newcommand{\dd}{\frac{\mathrm{d}}{\mathrm{d}t}}
+\newcommand{\half}{\tfrac{1}{2}}
+\newcommand{\skw}[1]{\left[\,#1\,\right]_{\times}}
+\newcommand{\Rv}[1]{\bm{#1}}
+\newcommand{\q}{\bm{q}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\abs}[1]{\left\lvert #1\right\rvert}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\I}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\SO}[1]{\operatorname{SO}(#1)}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\setlength{\headheight}{13pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{SAD --- QRAUKF proposal}
+\fancyhead[R]{Rev.\ A}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus .5ex}{0.8ex}
+\titlespacing*{\subsection}{0pt}{1.2ex plus .4ex}{0.6ex}
+\setlist{nosep,leftmargin=*}
+
+\begin{document}
+
+% =====================================================================
+\title{QRAUKF --- a quaternion robust adaptive unscented Kalman filter
+       for spacecraft attitude determination, with parameters optimized
+       in the CMA-ES pipeline}
+\author{SAD project --- attitude determination}
+\date{2026}
+\maketitle
+
+% ---------------------------------------------------------------------
+\section{Status and scope}
+
+\begin{tabular}{@{}ll@{}}
+\toprule
+field & value \\
+\midrule
+ID & QRAUKF-001 \\
+Status & \textbf{Implemented} (steps 1--5; step 6 not started) \\
+Module (target) & \code{cpp/estimation/sad\_qraukf.\{h,cpp\}} (\code{sad::QraUkf}) \\
+Tuning (target) & \code{optimization/qraukf\_params.py}, \code{optimization/qraukf\_optimizer.py} \\
+Reference & Basilisk 2.12.0 \code{sunlineUKF}, \code{sad::AttUkf} (EST-001) \\
+Companion & \code{docs/EST-001\_ATTITUDE\_ESTIMATOR.md} \\
+Results & \code{docs/QRAUKF\_RESULTS.md}, \code{results\_opt/qraukf\_validation.json} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+This document proposes a \emph{new} attitude determination algorithm, the
+\textbf{Quaternion Robust Adaptive Unscented Kalman Filter (QRAUKF)}, to be
+added alongside the existing scaled-UKF estimator of EST-001.  The new
+filter keeps the Basilisk \code{sunlineUKF} parameterisation that makes the
+tuning transferable, but changes three things that the measurements of
+EST-001 showed to be the binding limitations of the current design:
+
+\begin{enumerate}
+  \item the state is a \emph{unit quaternion} instead of modified-Rodrigues
+        parameters, with the rank deficiency handled by a constrained
+        covariance update;
+  \item the process and measurement noise are \emph{adaptive} (they are
+        re-estimated on line from the innovation sequence, not frozen at
+        the tuned value);
+  \item the filter is \emph{robust} to the star-tracker outliers and to the
+        tracker dropouts that dominate the settle phase, through a
+        heavy-tailed (Huber) innovation weighting and a deliberate
+        prediction-only coast.
+\end{enumerate}
+
+The parameters that the adaptation cannot set on line (the adaptation gains,
+the robustness thresholds, the sigma-point parameters) are the ones that
+\emph{are} optimized, and they are optimized with the same CMA-ES machinery
+that tunes \code{sad::AttUkf} (common random numbers, an explicit
+white-Gaussian perturbation, a held-out validation).  The result is a filter
+whose on-line behaviour is adaptive but whose \emph{design} point is the
+output of the optimisation pipeline, not a hand guess.
+
+% ---------------------------------------------------------------------
+\section{Why a new filter}
+
+The estimator of EST-001 (\code{sad::AttUkf}) is a scaled UKF in the
+Basilisk \code{sunlineUKF} parameterisation.  It is good --- 0.0145 deg in
+the track phase, 0.170 deg in the settle phase --- but three structural
+properties limit it, and the measurements of EST-001 (sections 4 and 7) name
+them explicitly:
+
+\begin{itemize}
+  \item \textbf{The MRP state is a compromise.}  Modified-Rodrigues
+        parameters were chosen to keep the covariance full rank, but the
+        attitude is naturally a quaternion, and the conversion
+        \code{gibbs\_to\_quat} / \code{quat\_to\_gibbs} is a singular
+        chart (the shadow set).  Every propagation step pays for a chart
+        switch, and the sigma points live in a space that is not the
+        group.
+  \item \textbf{The noise is frozen.}  \code{q\_obs}, \code{q\_gyro},
+        \code{q\_bias} are tuned once, off line, and held constant.  During
+        the detumble the tracker is invalid 43\% of the time and the rate
+        peaks at 1.6 rad/s; a frozen noise covariance cannot follow that,
+        which is exactly why the mission-wide score had to be introduced
+        (EST-001, section 8.1).
+  \item \textbf{The robustness is bolted on.}  The innovation gate
+        (\code{gate\_sigma}), the separate bias gate (\code{gate\_bias\_sigma})
+        and the ten-rejection re-anchor are thresholds that were set by hand
+        and then, in practice, left at their defaults.  They are not part of
+        the tuned parameter vector.
+\end{itemize}
+
+The QRAUKF attacks all three while keeping the parts that work: the scaled
+UKF machinery (2n+1 sigma points, the Basilisk weight recursion), the
+update-then-predict ordering forced by the plant's sampling (EST-001,
+section 4.1), and the three rate sources (IMU, actuator, hybrid) that the
+comparison of EST-001 section 7 is built on.
+
+% ---------------------------------------------------------------------
+\section{State, process and measurement models}
+
+\subsection{State}
+
+The state is the attitude as a unit quaternion plus the gyro bias (and,
+in the actuator and hybrid variants, the rate error / torque disturbance of
+EST-001 section 8.2--8.3):
+
+\[
+x = \begin{bmatrix} \q \\ \bm{b} \end{bmatrix},\qquad
+\q \in \mathbb{S}^3 \subset \R^4,\quad \bm{b}\in\R^3,
+\qquad n = 7\ \text{(quaternion + bias)}.
+\]
+
+The quaternion is constrained to the unit sphere, \(\norm{\q}=1\).  The
+covariance is therefore defined on the \emph{tangent space} at \(\q\): a
+6-dimensional error vector \(\delta\bm{\theta}\in\R^3\) for the attitude
+and \(\delta\bm{b}\in\R^3\) for the bias.  This removes the rank
+deficiency that a naive 7-state covariance would carry and keeps the state
+dimension compatible with the scaled-UKF machinery (2n+1 becomes 13 points
+once the attitude is represented by its 3-dimensional tangent error; see
+section 4).
+
+\subsection{Process model}
+
+The attitude is propagated with the bias-corrected gyro, exactly as in
+EST-001, but in quaternion form:
+
+\[
+\q_{k+1} = \q_k \otimes \exp\!\left(\tfrac12\,
+           \begin{bmatrix}\bm{\omega}_{\rm meas}-\bm{b}\end{bmatrix}_{\times}
+           \Delta t\right),\qquad
+\bm{b}_{k+1} = \bm{b}_k .
+\]
+
+The constant-acceleration option (\code{ca\_model}) of EST-001 is retained:
+the mid-step rate is extrapolated from the two most recent gyro samples,
+which is what removes the 3 mrad-per-step model error during the detumble.
+
+The three rate sources of EST-001 carry over unchanged:
+\code{Imu}, \code{Actuator}, \code{ImuAndActuator}.  The state dimension
+stays \(n=6\) in tangent space, so the sigma-point count (13) and the
+Basilisk weight recursion are untouched.
+
+\subsection{Measurement model}
+
+The star tracker delivers an attitude measurement \(\q_{\rm meas}\).  The
+innovation is the rotation vector of the relative quaternion, in the body
+frame:
+
+\[
+\bm{z}_k = \log\!\left(\q_{\rm meas} \otimes \q_k^{-1}\right)
+         \in \R^3,
+\qquad
+\bm{z}_k = h(x_k) + \bm{v}_k,\quad \bm{v}_k\sim\mathcal N(0,R_k).
+\]
+
+A measurement is usable only when \code{q\_valid} is set; otherwise the
+filter predicts only (the dropout coast of section 5.3).
+
+% ---------------------------------------------------------------------
+\section{The scaled UKF machinery (unchanged)}
+
+The QRAUKF keeps the Basilisk \code{sunlineUKF} parameterisation, so the
+tuning transfers one-for-one with EST-001:
+
+\[
+\lambda = \alpha^2(n+\kappa)-n,\qquad
+\gamma = \sqrt{n+\lambda},\qquad
+W^{(m)}_0 = \frac{\lambda}{n+\lambda},\quad
+W^{(c)}_0 = \frac{\lambda}{n+\lambda}+(1-\alpha^2+\beta).
+\]
+
+The time update is
+
+\[
+\bar P = \sum_i W^{(c)}_i\,
+        (\bm{f}(\chi_i)-\bar{\bm{x}})(\bm{f}(\chi_i)-\bar{\bm{x}})^{\T}
+        + \gamma\, Q\,\Delta t .
+\]
+
+\(\alpha,\beta,\kappa,\gamma,q_{\rm obs}\) keep the same meaning and the
+same ranges as in EST-001, and the update-then-predict ordering (EST-001,
+section 4.1) is mandatory: the plant samples the sensors at time \(t\) and
+advances afterwards, so the measurement is fused at the time it is taken.
+
+% ---------------------------------------------------------------------
+\section{Robustness}
+
+\subsection{Heavy-tailed innovation weighting (Huber)}
+
+Star-tracker outliers (wild measurements, sun-in-FOV, blooming) are not
+Gaussian.  Instead of the hard 5\(\sigma\) gate of EST-001, the QRAUKF
+weights the innovation with a Huber function:
+
+\[
+w(r) = \begin{cases}
+1, & \abs{r}\le \delta,\\[2pt]
+\delta/\abs{r}, & \abs{r} > \delta,
+\end{cases}
+\qquad
+R_k \leftarrow R_k / w(r),
+\]
+
+so a large innovation down-weights the measurement instead of discarding
+it.  The threshold \(\delta\) (in sigma) is a tuned parameter.  The hard
+gate is retained as a safety net for truly corrupted measurements (NaN,
+out-of-range quaternion), and the ten-rejection re-anchor of EST-001 is
+retained as the starvation guard.
+
+\subsection{Separate gates}
+
+The two gates of EST-001 are kept and generalised:
+
+\begin{itemize}
+  \item \code{gate\_sigma}: attitude innovation gate (safety net).
+  \item \code{gate\_bias\_sigma}: bias (or rate-error) update gate, so the
+        slow state cannot absorb a model error during a manoeuvre
+        (EST-001, section 4.2).
+  \item \code{gate\_rate\_sigma}: rate-measurement gate for the hybrid
+        variant, off by default (EST-001, section 7.3).
+\end{itemize}
+
+\subsection{Dropout coast}
+
+A tracker dropout is handled by prediction only, as in EST-001 section 6.2:
+the filter coasts on the (measured or modelled) rate and the covariance
+grows.  The QRAUKF adds an explicit \emph{coast flag} in the output so the
+controller and the telemetry can distinguish a propagated estimate from a
+fused one, and a bounded covariance inflation during the coast so that the
+first measurement after the dropout is not over-trusted.
+
+% ---------------------------------------------------------------------
+\section{Adaptation (on line)}
+
+The noise covariances are not frozen.  They are re-estimated from the
+innovation sequence with a forgetting factor \(\rho\in(0,1]\):
+
+\[
+\hat R_k = (1-\rho)\,\hat R_{k-1}
+         + \rho\,\left(\bm{z}_k\bm{z}_k^{\T} + H_k P_k^- H_k^{\T}\right),
+\qquad
+\hat Q_k = (1-\rho)\,\hat Q_{k-1}
+         + \rho\,\left(\Delta\bm{x}\Delta\bm{x}^{\T} + P_k^- - F_k P_{k-1}F_k^{\T}\right).
+\]
+
+The adaptation is bounded: \(\hat R_k\) is clamped to
+\([\underline R,\overline R]\) and \(\hat Q_k\) to
+\([\underline Q,\overline Q]\), so a single bad measurement cannot drive the
+filter unstable.  The adaptation is also \emph{gated}: it is suspended
+while the innovation is being down-weighted by the Huber function, so an
+outlier does not get written into the noise estimate.
+
+The forgetting factor \(\rho\) and the clamp bounds are the parameters that
+the adaptation cannot set on line and that are therefore optimized off line.
+
+% ---------------------------------------------------------------------
+\section{Parameter vector for the CMA-ES pipeline}
+
+The QRAUKF exposes a parameter vector of the same width as the variants of
+EST-001, so the same optimiser drives it.  The names, bounds and defaults
+below are the proposed contents of \code{optimization/qraukf\_params.py};
+they mirror \code{est\_params.py} so the two filters are comparable.
+
+\begin{table}[h]
+\centering
+\caption{QRAUKF tuning parameters (IMU rate source).}
+\label{tab:qraukf-params}
+\begin{tabular}{@{}llll@{}}
+\toprule
+name & meaning & bounds & default \\
+\midrule
+\code{gamma}   & process-noise scale of the time update & $[0.1,\,10^{4}]$ & 30.0 \\
+\code{alpha}   & sigma-point spread & $[0.005,\,1.0]$ & 0.02 \\
+\code{beta}    & prior-knowledge parameter (Gaussian = 2) & $[0,\,4]$ & 2.0 \\
+\code{kappa}   & secondary scaling & $[-1,\,1]$ & 0.0 \\
+\code{q\_obs}  & measurement-noise variance [rad$^2$] & $[10^{-10},\,10^{-6}]$ & $10^{-8}$ \\
+\code{q\_gyro} & attitude random walk [(rad/s)$^2$s] & $[10^{-11},\,10^{-6}]$ & $10^{-8}$ \\
+\code{q\_bias} & gyro-bias random walk [(rad/s)$^2$/s] & $[10^{-13},\,10^{-8}]$ & $10^{-10}$ \\
+\code{rho}     & adaptation forgetting factor & $[0.01,\,1.0]$ & 0.1 \\
+\code{delta}   & Huber threshold [sigma] & $[1.0,\,8.0]$ & 3.0 \\
+\code{gate\_sigma} & attitude innovation gate [sigma] & $[2.0,\,8.0]$ & 5.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The actuator and hybrid variants of EST-001 keep their own parameter sets
+(\code{q\_rate}, \code{q\_att}, \code{r\_rate}) and the same adaptation and
+robustness knobs are appended to them, so all three variants stay comparable
+under the same CMA-ES budget.
+
+% ---------------------------------------------------------------------
+\section{Integration with the CMA-ES pipeline}
+
+The QRAUKF is tuned with the \emph{same} pipeline as \code{sad::AttUkf},
+documented in \code{optimization/optimizer.py}:
+
+\begin{enumerate}
+  \item \textbf{Common random numbers.}  One fixed dispersion field
+        (\code{crn\_seed}) is used for the whole optimisation, so the
+        objective is a deterministic function of the parameters and
+        candidate-to-candidate comparisons are paired.
+  \item \textbf{Explicit white Gaussian noise} (\code{sigma\_e}).  Any
+        residual stochasticity is injected as a declared, zero-mean,
+        flat-spectrum Gaussian perturbation drawn from a stream independent
+        of the Monte-Carlo seed, so that \(\mathbb E[\text{score}]\) is
+        unbiased for every candidate.
+  \item \textbf{Honest reporting.}  The selected point is re-scored on
+        held-out seeds that were never used during the search, and the report
+        carries the mean, its standard error and the failure rate.
+\end{enumerate}
+
+The objective is the \emph{mission-wide} score of EST-001 section 8.1 (the
+mean of the track-phase and the settle-phase RMS attitude error), not the
+track-only score: the track-only score is blind to the regime in which the
+robustness and the adaptation actually matter, and the mission gate
+(\code{EST\_MAX\_ERR\_DEG = 1.0}) rejects anything that diverges in the
+settle phase.  The same held-out seeds and the same population / generation
+budget as the production tuning of EST-001 (60 generations, population 10,
+\(N=50\)) are used, so the comparison between the two filters is fair.
+
+The optimiser writes
+\code{results\_opt/qraukf\_result\_\{imu,actuator,hybrid\}.json}, with the
+same schema as \code{est\_result\_\*.json}, plus a \code{\_track.json}
+variant for the historical track-only baseline.  The production preset is
+the mission-wide one.
+
+% ---------------------------------------------------------------------
+\section{Expected effect and acceptance criteria}
+
+The QRAUKF is expected to improve on \code{sad::AttUkf} in three
+measurable ways, and the acceptance criteria are stated in terms of the
+same campaign as EST-001 section 7.1 (1000-run Monte Carlo, paired, common
+random numbers):
+
+\begin{enumerate}
+  \item \textbf{Settle phase.}  The robust weighting and the adaptation are
+        meant to keep the estimate alive through the 43\% tracker dropout
+        window.  Acceptance: settle-phase RMS below the production
+        \code{AttUkf} (0.170 deg) on the same seeds, with no divergence
+        (max error below 1.0 deg).
+  \item \textbf{Track phase.}  The quaternion state removes the chart
+        switch and should not cost accuracy.  Acceptance: track-phase RMS
+        within 10\% of the production \code{AttUkf} (0.0145 deg).
+  \item \textbf{Outlier rejection.}  The Huber weighting should dominate the
+        hard gate on wild measurements.  Acceptance: on the EST-001 Tier-B
+        golden trace (a two-sample outage, one wild measurement, a gate
+        rejection and a re-anchor) the QRAUKF matches or beats the
+        \code{AttUkf} replay tolerance of \(1.3\times10^{-13}\) relative.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Measured results}
+
+The campaign of section 8 was run as described in
+\code{docs/QRAUKF\_RESULTS.md}: 60 generations, population 10, $N=20$,
+common random numbers, scored on the mission-wide criterion, validated on
+250 held-out runs per variant (5 seeds $\times$ $N=50$, seeds 200000--200004,
+none used in the search).  The three filters in each row see the same
+initial condition and the same tracker/IMU realisation.  RMS attitude
+error in degrees; \texttt{max} is the worst single run.
+
+\begin{table}[h]
+\centering
+\caption{Held-out results (250 runs per filter and variant).}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+variant & filter & track & settle & mission-wide & max \\
+\midrule
+imu & AttUkf (production) & 0.014541 & 0.169930 & 0.092236 & 0.473 \\
+    & QRAUKF (start)      & 0.014881 & 0.174686 & 0.094784 & 0.480 \\
+    & \textbf{QRAUKF (tuned)} & 0.014689 & 0.169681 & 0.092185 & 0.475 \\
+\addlinespace
+actuator & AttUkf (production) & 0.079687 & 43.199144 & 21.639416 & 84.427 \\
+         & QRAUKF (start)      & 3.248642 & 2.033377  & 2.641010  & 180.000 \\
+         & \textbf{QRAUKF (tuned)} & 0.065347 & 1.276582 & 0.670965 & 10.241 \\
+\addlinespace
+hybrid & AttUkf (production) & 0.020130 & 0.017543 & 0.018837 & 0.269 \\
+       & QRAUKF (start)      & 0.029941 & 0.159206 & 0.094574 & 0.444 \\
+       & \textbf{QRAUKF (tuned)} & 0.019389 & 0.021527 & 0.020458 & 0.252 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Paired difference, QRAUKF (tuned) $-$ AttUkf:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+variant & track (deg) & settle (deg) & track wins & settle wins \\
+\midrule
+imu      & $+0.000147 \pm 0.000002$ & $-0.000249 \pm 0.000115$ & 0/250  & 141/250 \\
+actuator & $-0.014340 \pm 0.003046$ & $-41.922562 \pm 0.049910$ & 173/250 & 250/250 \\
+hybrid   & $-0.000740 \pm 0.000009$ & $+0.003983 \pm 0.000142$ & 250/250 & 9/250 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Acceptance verdict.}
+\begin{enumerate}
+  \item \textbf{Settle phase.}  \code{imu}: passes (0.169681 vs 0.169930,
+        max 0.475$^\circ$).  \code{actuator}: passes on RMS by 34$\times$
+        (1.277 vs 43.199) and the max drops from 84.4$^\circ$ to
+        10.2$^\circ$, but \emph{fails} the strict max $< 1^\circ$ clause.
+        \code{hybrid}: the absolute RMS is far below 0.170$^\circ$ and the
+        max is 0.252$^\circ$, but it is 8.6\% worse than the hybrid AttUkf
+        (0.0205 vs 0.0188).
+  \item \textbf{Track phase.}  All three pass: \code{imu} +1.0\%,
+        \code{actuator} $-18\%$, \code{hybrid} $-3.7\%$.
+  \item \textbf{Tier-B golden trace.}  Not run (it is a Simulink/MATLAB test
+        and step 6 is out of scope); the mechanism it exercises (Huber
+        weighting, the two gates, dropout coast, NaN rejection) is covered
+        by \code{tests/test\_qraukf.py}.
+\end{enumerate}
+
+Decision: the QRAUKF is \emph{not} adopted as the production filter.  It
+ties the AttUkf on the IMU variant and loses slightly on the hybrid.  Its
+clear win is the \code{actuator} variant, where it removes a 43$^\circ$
+settle-phase divergence; that is a useful fallback for a star-tracker-only
+mission, not a reason to replace the IMU production path.  The filter stays
+opt-in (\code{QRAUKF\_ENABLED = False}) and the tuned parameters ship in
+\code{core/config.py} and \code{optimization/qraukf\_params.py} (\code{TUNED}).
+
+\paragraph{Implementation notes.}
+\begin{itemize}
+  \item The nominal-rate propagation is sub-stepped ($\Delta t \le 0.02$ s)
+        with a 10 rad/s bound; an explicit Euler step at the 1 s track
+        step ran away and reset the state to the identity quaternion, which
+        was the late-track 35--61$^\circ$ RMS in the first campaign.
+  \item The \code{actuator} variant uses the nominal inertia (no rate
+        measurement: the model has to be accurate); the \code{hybrid} variant
+        uses the unit-inertia reference of the AttUkf, selected in
+        \code{sad\_mission\_batch.cpp} from \code{est\_variant}.
+  \item The Huber covariance is applied as $R/w^2$ (information form), not
+        the literal $R/w$ of the proposal.
+  \item QRAUKF state is serialised only when the filter is enabled, so
+        AttUkf snapshots and hashes stay backward-compatible.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Implementation plan}
+
+\begin{enumerate}
+  \item Port the scaled-UKF machinery to the quaternion state with the
+        tangent-space covariance (new module
+        \code{cpp/estimation/sad\_qraukf.h}).
+  \item Add the Huber weighting, the on-line adaptation and the coast flag.
+  \item Implement \code{optimization/qraukf\_params.py} and
+        \code{optimization/qraukf\_optimizer.py} following the
+        \code{est\_*} templates.
+  \item Add \code{tests/test\_qraukf.py} (parity with the C++ module) and a
+        Tier-B golden trace.
+  \item Run the 1000-run paired campaign and the held-out validation; write
+        the report to \code{results\_opt/qraukf\_result\_\*.json}.
+  \item If accepted, publish as a Simulink block
+        (\code{SAD\_SL\_BLOCK\_QRAUKF}) and update the mask defaults.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Open items}
+
+\begin{enumerate}
+  \item The quaternion state increases the sigma-point cost from 13 to
+        13 points in tangent space but adds a normalisation step at every
+        sigma point; the runtime impact must be measured before adoption.
+  \item The adaptation's forgetting factor and clamp bounds are new
+        parameters that have never been tuned in this project; the CMA-ES
+        budget may need to grow (more generations) to cover them.
+  \item The on-line adaptation assumes the star tracker's noise is
+        stationary over a single orbit; non-stationarity (eclipse
+        transitions) is not modelled.
+  \item Whether the robustness buys enough in the track phase (where the
+        tracker is valid 95\% of the time) to justify the added complexity
+        is an open question and is part of the acceptance decision.
+\end{enumerate}
+
+\end{document}

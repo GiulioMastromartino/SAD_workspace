@@ -1,4 +1,22 @@
-"""Control parameter space for SAD_Project optimization."""
+"""Control parameter space for SAD_Project optimization.
+
+The bounds were re-derived in P3 of REQ-001, after the plant changed
+(L1 allocator with full authority, step-aware PD in every phase, in-flight
+orbit hold).  The old box was measured to be essentially infeasible: 60/60
+log-uniform random samples failed, and detumble_P and slew_P had razor-thin
+feasible windows.  The bounds below are the measured feasible ranges on the
+new plant, widened by 10% of the feasible span on the open sides, so that
+CMA-ES can explore without leaving the region where the mission closes.
+
+Measured feasibility (cost < 1.0, i.e. every requirement met) with the other
+parameters at DEFAULTS:
+
+    detumble_K   82%-100%        slew_K        38%-92%
+    detumble_P   38%-62%         slew_P        28%-100%
+    detumble_Ki   0%-100%        slew_Ki        0%-78%
+    track_K       0%-100%        track_P       80%-100%
+    track_Ki      0%-45%         TS             0%-100%
+"""
 import numpy as np
 
 PARAM_NAMES = [
@@ -8,21 +26,47 @@ PARAM_NAMES = [
     'TS',  # time budget for detumble+slew (seconds)
 ]
 BOUNDS = [
-    (0.001, 10.0),  # detumble_K
-    (0.01, 50.0),   # detumble_P
-    (1e-6, 5.0),    # detumble_Ki
-    (0.001, 10.0),  # slew_K
-    (0.01, 50.0),   # slew_P
-    (1e-6, 5.0),    # slew_Ki
-    (0.01, 20.0),   # track_K
-    (0.05, 50.0),   # track_P
-    (1e-6, 10.0),   # track_Ki
-    (60.0, 600.0),  # TS: detumble+slew time budget (1-10 min)
+    (1.6982, 10.0),    # detumble_K   feasible above ~1.7
+    (0.19708, 2.5371), # detumble_P   feasible ~0.2 .. ~2.5
+    (1e-6, 5.0),       # detumble_Ki  always feasible
+    (0.019055, 8.3176),# slew_K       feasible ~0.02 .. ~8
+    (0.05611, 50.0),   # slew_P       feasible above ~0.06
+    (1e-6, 0.51389),   # slew_Ki      feasible below ~0.5
+    (0.01, 20.0),      # track_K      always feasible
+    (10.939, 50.0),    # track_P      feasible above ~11
+    (1e-6, 0.0029174), # track_Ki     feasible below ~0.003
+    (60.0, 600.0),     # TS: detumble+slew time budget (1-10 min)
 ]
-DEFAULTS = [5.339150251994063, 0.8828143280025442, 0.027321708852311766,
-           1.286717625102853, 0.4457756848994122, 0.0031478207674284194,
-           4.409346198161378, 49.85938825119385, 0.00010264766213601192,
-           278.2200065567522]
+# The production configuration: the P3 optimum on the 100 Hz settle plant.
+# It is also the starting point of the optimiser and the default in
+# core/config.py, so the three can never drift.
+DEFAULTS = [2.1217161824093567, 0.5141029108252019, 0.0073269124935009654,
+             2.8043225295862086, 0.833109326666984, 0.05673288244630313,
+             5.307858357166902, 46.84842683990454, 1.3419646575931495e-06,
+             76.89970754980303]
+
+# The pre-P3 hand-tuned reference point.  The optimiser's held-out validation
+# is reported as a *paired* comparison against this, so the number in the
+# report is "the improvement over the previous design", not "the difference
+# between the optimum and itself".
+REFERENCE = [5.339150251994063, 0.8828143280025442, 0.027321708852311766,
+             1.286717625102853, 0.4457756848994122, 0.0031478207674284194,
+             4.409346198161378, 49.85938825119385, 0.00010264766213601192,
+             278.2200065567522]
+
+# P3 result: the CMA-ES optimum on the re-specified plant, re-tuned on the
+# 100 Hz settle plant (250 generations, pop 15, sigma0 0.2, N=20, common
+# random numbers, seed 42).
+# Held-out validation (16 seeds x N=50, never used in the search):
+#   cost 0.000099 +/- 0.000022   vs DEFAULTS 0.007819 +/- 0.000019
+#   paired difference -0.007720 +/- 0.000037, 16/16 wins
+#   cone 0.079 deg, fuel 0.813 g, radius box max 2.15 km, 0 violations
+# (Before the 100 Hz settle plant the same optimiser returned 0.000321 +/-
+# 0.000178: the finer plant integration gives a cleaner signal.)
+OPTIMIZED = [2.1217161824093567, 0.5141029108252019, 0.0073269124935009654,
+             2.8043225295862086, 0.833109326666984, 0.05673288244630313,
+             5.307858357166902, 46.84842683990454, 1.3419646575931495e-06,
+             76.89970754980303]
 
 def theta_to_params(theta):
     return dict(zip(PARAM_NAMES, [float(x) for x in theta]))

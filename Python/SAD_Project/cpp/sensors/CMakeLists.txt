@@ -1,6 +1,8 @@
 add_library(sad_sensors STATIC
     sad_sensor_startracker.cpp
+    sad_sensor_terma_startracker.cpp
     sad_sensor_imu.cpp
+    sad_sensor_safran_imu.cpp
     magnetometer.cpp
     css.cpp
     camera.cpp

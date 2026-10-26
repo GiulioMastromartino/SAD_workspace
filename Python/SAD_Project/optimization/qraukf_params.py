@@ -1,0 +1,143 @@
+"""Tuning parameters of the QRAUKF attitude estimator (QRAUKF-001).
+
+The filter is the quaternion robust adaptive UKF implemented in
+``cpp/estimation/sad_qraukf.{h,cpp}``.  It keeps the scaled-UKF
+parameterisation of EST-001 / Basilisk ``sunlineUKF`` (so the same CMA-ES
+skeleton drives it) and adds the robustness and adaptation knobs described in
+``docs/QRAUKF_PROPOSAL.tex``.
+
+Three variants share the machinery exactly like the AttUkf ones:
+
+    'imu'       star tracker + IMU; the second state is the gyro bias.
+    'actuator'  star tracker only; the rate comes from the control output,
+                and the second state is the rate error.
+    'hybrid'    both; the IMU measures the rate error against the torque model.
+
+The parameter vector is deliberately the same width as the corresponding
+AttUkf space, plus the adaptation and robustness knobs which the on-line
+adaptation cannot set itself.
+"""
+import numpy as np
+
+# ---------------------------------------------------------------------------
+# IMU variant
+# ---------------------------------------------------------------------------
+PARAM_NAMES = [
+    'gamma',    # process-noise scale
+    'alpha',    # sigma-point spread
+    'q_obs',    # initial measurement-noise variance [rad^2]
+    'q_gyro',   # attitude random walk [(rad/s)^2 s]
+    'q_bias',   # gyro-bias random walk [(rad/s)^2 / s]
+    'rho',      # adaptation forgetting factor
+    'delta',    # Huber threshold [sigma]
+]
+
+BOUNDS = [
+    (0.1, 1.0e4),      # gamma
+    (0.005, 1.0),      # alpha
+    (1e-10, 1e-6),     # q_obs
+    (1e-11, 1e-6),     # q_gyro
+    (1e-13, 1e-8),     # q_bias
+    (0.01, 1.0),       # rho
+    (1.0, 8.0),        # delta
+]
+
+DEFAULTS = [30.0, 0.02, 1e-8, 1e-8, 1e-10, 0.1, 3.0]
+
+# ---------------------------------------------------------------------------
+# Actuator variant (no IMU)
+# ---------------------------------------------------------------------------
+ACTUATOR_PARAM_NAMES = [
+    'gamma', 'alpha', 'q_obs', 'q_rate', 'q_att', 'rho', 'delta',
+]
+ACTUATOR_BOUNDS = [
+    (0.1, 1.0e4),      # gamma
+    (0.005, 1.0),      # alpha
+    (1e-10, 1e-6),     # q_obs
+    (1e-8, 1e-1),      # q_rate
+    (1e-10, 1e-2),     # q_att
+    (0.01, 1.0),       # rho
+    (1.0, 8.0),        # delta
+]
+ACTUATOR_DEFAULTS = [30.0, 0.5, 1e-7, 1e-4, 1e-8, 0.1, 3.0]
+
+# ---------------------------------------------------------------------------
+# Hybrid variant (IMU + control output)
+# ---------------------------------------------------------------------------
+HYBRID_PARAM_NAMES = [
+    'gamma', 'alpha', 'q_obs', 'q_rate', 'q_att', 'r_rate', 'rho', 'delta',
+]
+HYBRID_BOUNDS = [
+    (0.1, 1.0e4),      # gamma
+    (0.005, 1.0),      # alpha
+    (1e-10, 1e-6),     # q_obs
+    (1e-8, 1e-1),      # q_rate
+    (1e-10, 1e-2),     # q_att
+    (1e-8, 1e-1),      # r_rate
+    (0.01, 1.0),       # rho
+    (1.0, 8.0),        # delta
+]
+HYBRID_DEFAULTS = [30.0, 0.5, 1e-7, 1e-4, 1e-8, 1e-6, 0.1, 3.0]
+
+VARIANT_CODE = {'imu': 1, 'actuator': 2, 'hybrid': 3}
+
+# The mission-wide CMA-ES optima (results_opt/qraukf_result_*.json).  DEFAULTS
+# above are the start points of the search (QRAUKF_PROPOSAL section 6); these
+# are the points the design is shipped with.  Keep the two separate so a new
+# campaign still explores instead of restarting at the previous optimum.
+TUNED = {
+    'imu': {
+        'gamma': 37.28870631160345,
+        'alpha': 0.005654771079971104,
+        'q_obs': 1.1586328595315525e-08,
+        'q_gyro': 5.4719761451792385e-09,
+        'q_bias': 2.620209300415231e-10,
+        'rho': 0.1684777281285375,
+        'delta': 1.0006600069038458,
+    },
+    'actuator': {
+        'gamma': 10.725405081379794,
+        'alpha': 0.24898999872325273,
+        'q_obs': 9.06331249326748e-07,
+        'q_rate': 4.696090344156804e-05,
+        'q_att': 1.6653312109970516e-09,
+        'rho': 0.24325244383756728,
+        'delta': 1.0007500885206533,
+    },
+    'hybrid': {
+        'gamma': 2506.451607704807,
+        'alpha': 0.010369039289237865,
+        'q_obs': 4.962358207022073e-09,
+        'q_rate': 0.005216888526752403,
+        'q_att': 1.874613588718982e-06,
+        'r_rate': 0.012204509167020398,
+        'rho': 0.10532886860540681,
+        'delta': 1.3752914549331121,
+    },
+}
+
+
+def tuned_theta(variant='imu'):
+    """The tuned point of a variant as a vector in its own parameter order."""
+    names, _, _ = space(variant)
+    return np.array([TUNED[variant][n] for n in names], dtype=float)
+
+
+
+def space(variant):
+    """The (names, bounds, defaults) of a QRAUKF variant's tuning space."""
+    if variant == 'actuator':
+        return ACTUATOR_PARAM_NAMES, ACTUATOR_BOUNDS, ACTUATOR_DEFAULTS
+    if variant in ('hybrid', 'imu+actuator'):
+        return HYBRID_PARAM_NAMES, HYBRID_BOUNDS, HYBRID_DEFAULTS
+    return PARAM_NAMES, BOUNDS, DEFAULTS
+
+
+def theta_to_params(theta):
+    names, _, _ = space('imu')
+    return dict(zip(names, [float(x) for x in theta]))
+
+
+def params_to_theta(p):
+    names, _, _ = space('imu')
+    return np.array([p[n] for n in names], dtype=float)

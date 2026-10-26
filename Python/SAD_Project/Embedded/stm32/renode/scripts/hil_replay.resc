@@ -1,0 +1,7 @@
+mach create "sad_kernel"
+machine LoadPlatformDescription @/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/Embedded/stm32/renode/platforms/boards/nucleo_h755zi.repl
+sysbus LoadELF @/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/Embedded/stm32/build/sad_kernel.elf
+mach set "sad_kernel"
+start
+python "exec(open('/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/Embedded/stm32/hil_replay.py').read())"
+quit

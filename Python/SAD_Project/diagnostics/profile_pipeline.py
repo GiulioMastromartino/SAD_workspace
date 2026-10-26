@@ -113,15 +113,19 @@ def main():
         print(f"  worker eval sum   : {h['worker_eval_sum_s']:.1f} s")
         print(f"  parallel eff.     : {100*h['parallel_efficiency']:.0f}%  "
               f"({h['workers'] if 'workers' in h else args.workers} workers)")
-        print(f"  throughput        : {h['runs_per_s']:.2f} runs/s  "
-              f"({h['n_tasks']} tasks x {h['N']} runs = {h['n_tasks']*h['N']} runs)")
+        # The optimizer reports evaluations per second, not "runs/s": a
+        # candidate whose mission fails early used to be counted as a full
+        # N-run evaluation.
+        eps = h.get('evals_per_s', h.get('runs_per_s', 0.0))
+        print(f"  throughput        : {eps:.2f} evals/s  "
+              f"({h['n_tasks']} candidates x N={h['N']} runs = {h['n_tasks']*h['N']} runs)")
         print(f"  total incl. import: {total:.1f} s")
 
         # projection
         section('PROJECTION (50 generations, pop=15, N=50)')
-        rps = h['runs_per_s']
+        rps = eps
         pop, N, gens = 15, 50, 50
-        print(f"  {'workers':>7s} {'runs/s':>9s} {'s/gen':>9s} {'hours':>8s}")
+        print(f"  {'workers':>7s} {'evals/s':>9s} {'s/gen':>9s} {'hours':>8s}")
         for w in [1, 2, 4, 8]:
             eff = h['parallel_efficiency'] if w == args.workers else max(0.6, h['parallel_efficiency'])
             wrps = rps / args.workers * w * (eff if w > 1 else 1.0)

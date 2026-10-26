@@ -29,3 +29,26 @@ __pycache__/
 # --- optimisation scratch (regenerable, results are committed) ---
 *.log
 !*.log.md
+
+# --- MATLAB build outputs (the sources and golden traces are committed) ---
+Matlab/bin/
+*.mex*
+*.mexmaca64
+*.mexmaci64
+*.mexw64
+*.mexa64
+*.slxc
+slprj/
+
+# Matlab/build/ holds the build *script* (source, committed); only obj/ is output
+!Matlab/build/
+!Matlab/build/*.m
+Matlab/build/obj/
+
+# Generated models: lib/make_library.m and examples/make_demo.m rebuild them
+# from the MEX (the generators are the committed sources of truth)
+Matlab/lib/*.slx
+Matlab/examples/*.slx
+# The Monte-Carlo campaign's output: a run artefact, rebuilt by
+# examples/run_mc.m (the driver and the parity check are the committed sources)
+Matlab/examples/mc_results.mat

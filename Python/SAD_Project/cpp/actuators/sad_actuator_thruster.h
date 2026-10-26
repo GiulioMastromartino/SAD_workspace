@@ -2,6 +2,9 @@
 #include "sad_types.h"
 #include "sad_module.h"
 
+#include <array>
+#include <cstdint>
+
 namespace sad {
 struct ThrusterParams {
     int n = 8;
@@ -35,9 +38,39 @@ struct ThrusterOutput {
 // the per-step allocation into a single n x 6 mat-vec (plus the clamp/scale
 // heuristic). Unlike the legacy one-shot path this keeps the hot loop free of
 // dynamic allocations.
+//
+// The legacy path is kept for A/B validation only.  Its negative-clamp
+// heuristic discards the negative half of the min-norm solution, so it
+// delivers exactly half of the commanded wrench for a pure torque (see
+// diagnostics/_check_allocator_delivery.py and docs/REQ-001_ORBIT_BOX.md).
+//
+// The production allocator is the L1 (propellant-optimal) block allocator below.
+
+// One independent group of the influence matrix: a set of commands and the
+// jets that can serve them.  For the standard 12-jet geometry the matrix
+// splits into three 2-command blocks:
+//     jets 0-3   -> (F_x, T_z)
+//     jets 8-11  -> (F_y, T_x)
+//     jets 4-7   -> (F_z, T_y)
+// A block with two equality constraints has an L1-minimal solution with at
+// most two non-zero jets, so it is solved in closed form by enumerating the
+// extreme points of the reachable set.
+struct ThrusterBlock {
+    int ncmd = 0;                 // number of commands served (1 or 2)
+    int cmd[2] = {-1, -1};        // command indices: 0..2 force, 3..5 torque
+    int njet = 0;
+    int jet[32];
+    double a[32][2];              // A(cmd, jet) restricted to this block
+};
+
 struct ThrusterAllocator {
     int n = 0;
-    Eigen::MatrixXd pinv;   // n x 6, u = pinv * [Fdes; Tdes]
+    Eigen::MatrixXd pinv;   // n x 6, u = pinv * [Fdes; Tdes]  (legacy path)
+
+    // L1 block decomposition (production path).
+    int  nblocks = 0;
+    std::array<ThrusterBlock, 8> blocks{};
+    bool l1_usable = false;  // false => every block has <= 2 commands
 };
 
 void thruster_init(ThrusterState& s, const ThrusterParams& p);
@@ -59,4 +92,19 @@ void thruster_allocate_cached_into(const ThrusterAllocator& a, const ThrusterPar
 // Convenience wrapper for callers that want a fresh vector.
 std::vector<double> thruster_allocate_cached(const ThrusterAllocator& a, const ThrusterParams& p,
                                              const Vec3& Fdes, const Vec3& Tdes);
+
+// ---------------------------------------------------------------------------
+// Production allocator: L1 (propellant-optimal), non-negative, exact.
+//
+// Solves   min sum(u)   s.t.  A u = [Fdes; Tdes],  0 <= u <= tmax
+// block by block.  Unlike the legacy path it delivers 100% of the commanded
+// wrench whenever the hardware can, and it never asks a jet to push backwards.
+// When a block cannot reach the command, the whole wrench is scaled down
+// (direction preserved) -- the same graceful degradation the legacy clamp
+// provided, but from a solution that is optimal to begin with.
+void thruster_allocate_l1_into(const ThrusterAllocator& a, const ThrusterParams& p,
+                               const Vec3& Fdes, const Vec3& Tdes, double* out);
+
+std::vector<double> thruster_allocate_l1(const ThrusterAllocator& a, const ThrusterParams& p,
+                                         const Vec3& Fdes, const Vec3& Tdes);
 } // namespace sad

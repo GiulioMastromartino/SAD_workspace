@@ -2,6 +2,13 @@
 
 Timing instrumentation for the C++ mission-batch kernel and the CMA-ES pipeline.
 
+> **2026-10-20/21 — REQ-001 work (P0..P3).**  The plant, the allocator, the
+> dispersion model, the objective and the optimizer were all changed.  See
+> [../docs/REQ-001_ORBIT_BOX.md](../docs/REQ-001_ORBIT_BOX.md) for the
+> requirement, the evidence and the acceptance criteria, and the section
+> "REQ-001: allocator, dispersion, orbit hold, objective" at the bottom of
+> this file for what changed and which script re-runs which number.
+
 ## How it works
 
 * `cpp/core/sad_timing.{h,cpp}` — a `thread_local` registry (`sad::g_timing`) with
@@ -306,3 +313,78 @@ clock reads.
 End-to-end (pop 15, N=50, 8 workers): **~1.0-1.4 s/generation**, ~440-750
 runs/s, 90% parallel efficiency.  The 4x250 run (1,000 generations) took
 **1,420 s (~24 min)** versus the projected 3-4 h at `dt=0.1`.
+
+---
+
+## REQ-001: allocator, dispersion, orbit hold, objective
+
+### What changed (2026-10-20/21)
+
+| area | before | after |
+|---|---|---|
+| thruster allocation | min-norm pseudo-inverse + negative clamp: **delivers exactly 50% of the commanded wrench** | **L1 block allocator** (`thruster_mode = 3`): exact, propellant-optimal, no negative thrust.  The legacy modes 0/1/2 are kept for A/B |
+| settle-phase control | explicit PD (stable only at the half-authority plant) | step-aware PD in **every** phase (`IMPLICIT_TRACK_ONLY = False`): at full authority the raw PD limit-cycles at ±0.15 rad/s and the mission never leaves detumble |
+| injection dispersion | uniform draws from one shared RNG stream | per-run `splitmix64` stream (white in the run index, common random numbers, independent of N) + bounded Gaussian draws (same support and variance as the uniform) |
+| injection spec | ±1 km / ±0.5 m/s -> **P(5 km box violation) = 3.3e-4** | ±0.7 km / ±0.35 m/s -> **0 violations in 30 000 runs** |
+| radius authority | none (the allocation asks for zero net force) | in-flight orbit hold (`ORBIT_HOLD`): the thrusters get a translation duty, the radius error is fed back |
+| optimizer objective | box term (99.3% of the cost, gain-independent) + cone | **requirements are constraints** (box, failure, not-reached cost 50); the score is the control cost (cone + rate) |
+| optimizer noise | MC seed = `seed + gen` (17x the signal) | **common random numbers** (one fixed dispersion field) + an explicit, declared white-Gaussian perturbation (`sigma_e`, default 0) |
+| optimizer reporting | the minimum of the noisy evaluations (0.1387) | **held-out validation** (seeds never used in the search): mean ± sem, plus a paired comparison against the DEFAULTS baseline |
+| optimizer instrumentation | one "process" (the PID), util > 100%, unpopulated setup/dispersion timings, "runs/s" counting fast-bailing failures | per-**thread** table, correct utilisation, populated `run_setup_ms`/`run_dispersion_ms`, "evals/s" |
+
+### Scripts
+
+| script | answers |
+|---|---|
+| `_check_cpp_allocator.py` | what the production allocator delivers (legacy vs cached) |
+| `_check_allocator_delivery.py` | the same, from the geometry alone |
+| `_check_allocator_math.py` | the fuel accounting of the three allocation models |
+| `_check_rollref_live.py` | is the embedded model's sun reference frozen?  (**no**: the closed-loop and the embedded reference agree to 0.00000°) |
+| `_check_fuel_accounting.py` | embedded vs closed-loop mode 0 vs mode 2 fuel |
+| `_check_detumble_authority.py` | why the correct allocator needs the step-aware PD in the settle phase |
+| `_check_noise_structure.py` | what the optimizer noise actually is (100% the box term, not Gaussian) |
+| `_check_box_spec.py` | **REQ-001 P1**: the radius box under the injection spec (30 000 runs) |
+| `_check_orbit_hold.py` | **REQ-001 P2**: the in-flight hold: violations vs propellant |
+| `_check_island_fast.py` | the feasible island of the search box |
+
+Run them from `Python/` with `env/bin/python3.11 SAD_Project/diagnostics/<script>`.
+
+---
+
+## EST-001: the star-tracker + IMU attitude estimator
+
+`cpp/estimation/sad_att_ukf.{h,cpp}` is a scaled unscented Kalman filter in
+Basilisk's `sunlineUKF` parameterisation (`alpha`, `beta`, `kappa`, `gamma`,
+`q_obs`), with the state (the attitude in modified-Rodrigues parameters + the
+gyro bias) and the observation model (the star tracker's attitude) of a
+star-tracker attitude filter.  The rationale -- including which Basilisk
+module was chosen and why none of them fits -- is in
+[../docs/EST-001_ATTITUDE_ESTIMATOR.md](../docs/EST-001_ATTITUDE_ESTIMATOR.md).
+
+It runs inside the mission kernel (`ScenarioSpec.att_ukf`), which adds the
+KPIs `est_att_rms`, `est_att_max`, `est_att_rms_track`, `est_att_rms_settle`
+and `est_bias_rms`.
+
+Tuning: `optimization/est_optimizer.py` optimises `gamma`, `alpha`, `q_obs`,
+`q_gyro` and `q_bias` with the same machinery as the mission optimiser
+(common random numbers, a declared white-Gaussian perturbation, a held-out
+validation).  The default score is the **whole mission** (the track phase and
+the settle phase): the result is `results_opt/est_result_imu.json`, and those
+are the production values in `core/config.py` and in every Simulink mask.
+
+The same filter has two more rate sources: `actuator` (no IMU at all: the
+star tracker is the only sensor and the rate comes from the *control output*
+— the commanded body torque — propagated through the rigid-body model by the
+filter itself) and `hybrid` (the torque model plus the IMU's rate
+measurement against it).  Their tuning spaces are `gamma`, `alpha`, `q_obs`,
+`q_rate`, `q_att` and `gamma`, `alpha`, `q_obs`, `q_rate`, `q_att`,
+`r_rate`, and their results are in `results_opt/est_result_*.json`.
+
+`--score both` (the default) scores the whole mission (the track phase *and*
+the settle phase); `--score track` reproduces the historical track-only
+tuning, kept in `results_opt/est_result_*_track.json`.  The comparison of the
+three variants
+is `_check_est_variants.py` (a 1000-run paired Monte Carlo and the plot
+`results_diagnostics/est_variants.png`); the numbers and the three proposals
+for using the control input properly are in
+`docs/EST-001_ATTITUDE_ESTIMATOR.md` §7 and §8.

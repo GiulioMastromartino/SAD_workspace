@@ -1,0 +1,53 @@
+{
+  "runs": 30000,
+  "seed": 7,
+  "disp_r_km": 0.7,
+  "disp_v_mps": 0.35,
+  "limit_km": 5.0,
+  "cases": {
+    "injection spec only (no in-flight hold)": {
+      "runs": 30000,
+      "mean_km": 0.7606604670639727,
+      "std_km": 0.45628067396607225,
+      "max_km": 3.0816864298516884,
+      "violations": 0,
+      "fuel_g_mean": 0.5611364157931429,
+      "fuel_g_max": 0.6931783007053371,
+      "failed": 0,
+      "law": "3-sigma Gaussian"
+    },
+    "production configuration (spec + in-flight hold)": {
+      "runs": 30000,
+      "mean_km": 0.7435387201338151,
+      "std_km": 0.41478665220345506,
+      "max_km": 2.067793452760205,
+      "violations": 0,
+      "fuel_g_mean": 0.5783483337050735,
+      "fuel_g_max": 2.1179201688648135,
+      "failed": 0,
+      "law": "3-sigma Gaussian"
+    },
+    "conservative bracket: flat law, no in-flight hold": {
+      "runs": 6000,
+      "mean_km": 1.381897979775221,
+      "std_km": 0.725943812500258,
+      "max_km": 3.4493074159547685,
+      "violations": 0,
+      "fuel_g_mean": 0.6138057023136184,
+      "fuel_g_max": 0.75777264887355,
+      "failed": 0,
+      "law": "flat (uniform)"
+    },
+    "conservative bracket: flat law, with in-flight hold": {
+      "runs": 6000,
+      "mean_km": 1.1829595781628992,
+      "std_km": 0.46346216089658565,
+      "max_km": 2.1768552314043044,
+      "violations": 0,
+      "fuel_g_mean": 0.8166923305306903,
+      "fuel_g_max": 2.7117840770427337,
+      "failed": 0,
+      "law": "flat (uniform)"
+    }
+  }
+}

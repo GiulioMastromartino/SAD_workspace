@@ -1,0 +1,12 @@
+# Renode script: run the SAD kernel firmware on STM32H755 (Cortex-M7)
+mach create "sad_kernel"
+machine LoadPlatformDescription @/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/Embedded/stm32/renode/platforms/boards/nucleo_h755zi.repl
+
+sysbus LoadELF @/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/Embedded/stm32/build/sad_kernel.elf
+
+# Show the (virtual) serial output if any
+showAnalyzer usart3
+
+start
+emulation RunFor "5"
+quit

@@ -1,0 +1,834 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{geometry}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\usepackage{fancyhdr} % Package for custom headers
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+
+\newcommand{\Rv}[1]{\bm{#1}}
+\newcommand{\R}{\mathbb{R}}
+
+% --- VARIABLE DEFINITIONS (EDIT HERE) ---
+% Insert your group number here.
+% It will automatically update in the title page and header.
+\newcommand{\GroupNumber}{72}
+\newcommand{\ProjectNumber}{72}
+
+% --- PAGE MARGINS ---
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+
+% --- HEADER CONFIGURATION ---
+\setlength{\headheight}{15pt} % Avoids header height warning
+\pagestyle{fancy} % Activate custom style
+\fancyhf{} % Clear default header and footer content
+
+% Left header
+\fancyhead[L]{Project group n. \GroupNumber}
+% Right header (course name)
+\fancyhead[R]{Spacecraft Attitude Dynamics}
+% Page number in footer center
+\fancyfoot[C]{\thepage}
+
+% Uncomment to remove the horizontal line in the header
+% \renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+% --- ROMAN NUMBERING FOR FRONT MATTER ---
+\pagenumbering{Roman}
+
+% --- TITLE PAGE ---
+\begin{titlepage}
+    % Use 'plain' style here if you do not want headers on the title page
+    \thispagestyle{plain}
+
+    \centering
+    {\LARGE \textbf{Politecnico di Milano}\par}
+    \vspace{1cm}
+    {\Large Spacecraft Attitude Dynamics\par}
+    \vspace{0.5cm}
+    {\large Academic Year 2025/2026\par}
+
+    \vspace{2cm}
+
+    % Group and Project number
+    \begin{flushleft}
+        \large
+        \textbf{Project group n.:} \GroupNumber \\[0.5cm]
+        \textbf{Project n.:} \ProjectNumber
+    \end{flushleft}
+
+    \vspace{0.5cm}
+
+    % --- Team Members Table ---
+    \begin{flushleft}
+        \textbf{Team members:} \\
+        \textit{This table is mandatory}
+    \end{flushleft}
+
+    \begin{tabularx}{\textwidth}{|X|X|X|X|}
+        \hline
+        \textbf{Person code} & \textbf{Surname} & \textbf{Name} & \textbf{Bachelor (type and University)} \\
+        \hline
+        & & & \\ \hline
+        & & & \\ \hline
+        & & & \\ \hline
+        & & & \\ \hline
+    \end{tabularx}
+
+    \vspace{1cm}
+
+    % --- Project Specifications Table ---
+    \begin{flushleft}
+        \textbf{Project specifications:} \\
+        \textit{This table is mandatory}
+    \end{flushleft}
+
+    \begin{tabularx}{\textwidth}{|l|X|X|X|}
+        \hline
+        & \textbf{Assigned specification} & \textbf{Modifications (if any)} & \textbf{Motivation for modification} \\
+        \hline
+        \textbf{Platform} & 6U CubeSat ($m=8.0$~kg, $0.10\times0.20\times0.30$~m) in a 600~km Sun-synchronous orbit & None & --- \\ \hline
+        \textbf{Attitude parameters} & Unit quaternion (QRAUKF) / modified Rodrigues parameters (UKF), scalar-last $[q_x\,q_y\,q_z\,q_w]$ & None & --- \\ \hline
+        \textbf{Mandatory sensor} & Star tracker + IMU rate gyro & None & --- \\ \hline
+        \textbf{Actuators} & 12 jets of $0.5$~N, $L_1$ block allocator, pure-torque authority $(0.15,\,0.05,\,0.10)$~N\,m & None & --- \\ \hline
+    \end{tabularx}
+
+    \vspace{1cm}
+
+    % --- Work Distribution Table ---
+    \begin{flushleft}
+        \textbf{Team members work distribution (if applicable):}
+    \end{flushleft}
+
+    \begin{tabularx}{\textwidth}{|X|X|X|}
+        \hline
+        \textbf{Surname} & \textbf{Name} & \textbf{Specific role in project} \\
+        \hline
+        & & \\ \hline
+        & & \\ \hline
+        & & \\ \hline
+        & & \\ \hline
+    \end{tabularx}
+
+    \vfill
+\end{titlepage}
+
+% --- FIX PAGE COUNTER AFTER TITLE PAGE ---
+\setcounter{page}{2}
+
+% --- TABLE OF CONTENTS ---
+\tableofcontents
+\newpage
+
+% --- ARABIC NUMBERING FOR MAIN REPORT ---
+\pagenumbering{arabic}
+
+% --- REPORT START ---
+\section{Introduction}
+
+This report documents the attitude determination (estimation) work carried out
+for project group \GroupNumber\ of the Spacecraft Attitude Dynamics course
+(A.Y.~2025/2026).  The report compares two unscented Kalman-filter (UKF)
+based attitude estimators --- the production scaled UKF (\texttt{AttUkf},
+EST-001) and the proposed Quaternion Robust Adaptive UKF (QRAUKF) --- across
+all three available combinations of star tracker, IMU and actuators
+(imu, actuator, hybrid).  Section~\ref{sec:systemsetup} describes the system
+setup; Section~\ref{sec:estproblem} sets up the estimation problem and the test
+matrix; Section~\ref{sec:twolestimators} describes the two estimators;
+Section~\ref{sec:results} presents the results; Section~\ref{sec:faultdetect}
+evaluates the JAE chi-square fault-detection procedure; and
+Section~\ref{sec:maxerr} discusses the max-error distribution.  Section
+~\ref{sec:discussion} concludes.
+
+\section{Attitude estimation}
+\label{sec:attestimation}
+
+\subsection{System setup}
+\label{sec:systemsetup}
+
+The baseline spacecraft is a 6U CubeSat ($m=8.0$~kg,
+$0.10\times0.20\times0.30$~m) in a 600~km Sun-synchronous orbit whose mission
+is to detumble from the launcher tip-off, slew $90^\circ$ onto the Sun and then
+hold the Sun inside a $15^\circ$ keep-in cone for two orbital periods
+\cite{bernelli}.
+
+The attitude determination system fuses a star tracker and an IMU rate gyro
+and is closed by a set of 12 reaction jets through an $L_1$ block allocator.
+Both estimators are evaluated on the same three rate-source variants, which
+correspond to the three available combinations of star tracker, IMU and
+actuators:
+
+\begin{enumerate}
+  \item \textbf{imu:} star tracker + IMU (rate measured by the gyro);
+  \item \textbf{actuator:} star tracker + actuators only (rate reconstructed
+        from the torque/control model, no IMU);
+  \item \textbf{hybrid:} star tracker + IMU + actuators (rate fused from both
+        the gyro and the actuator model).
+\end{enumerate}
+
+The comparison uses a Monte-Carlo campaign (1000 held-out runs per
+filter and variant, common random numbers) scored with the mission-wide
+criterion --- the mean of the track-phase and settle-phase RMS attitude error
+--- as defined in the QRAUKF design specification \cite{sad}.  The main
+finding is that QRAUKF ties the production UKF on the IMU variant, loses on
+the hybrid, and wins decisively on the actuator variant, where the production
+UKF settles at $43.2^\circ$ RMS while QRAUKF stays bounded at $1.14^\circ$ p50.
+On the actuator variant the QRAUKF median settle RMS ($1.14^\circ$) already
+exceeds the $1.0^\circ$ mission gate.
+
+\subsection{Sensors, actuators and the estimation problem}
+\label{sec:estproblem}
+
+\subsubsection{Star tracker}
+
+The star tracker returns an attitude quaternion measurement with a per-axis
+noise of $\sigma_{\rm st}=10^{-4}$~rad ($0.0057^\circ$). It is subject to
+three modelled failure modes that make estimation non-trivial:
+
+\begin{itemize}
+  \item a keep-out cone of $25.8^\circ$ around the boresight;
+  \item a rate cap of $0.1\ \mathrm{rad\,s^{-1}}$ (the tracker cannot integrate
+        during a fast slew);
+  \item a $5\%$ dropout rate.  Combined with the keep-out cone ($25.8^\circ$)
+        and the rate cap ($0.1\ \mathrm{rad\,s^{-1}}$), the tracker is
+        invalid for $43\%$ of the settle phase and the filter must coast on
+        the gyro for long stretches.
+\end{itemize}
+
+\subsubsection{IMU}
+
+The IMU measures
+\[
+\Rv\omega_m = \Rv\omega + \Rv b + \Rv n_w ,
+\]
+with a slowly drifting bias $\dot{\Rv b}=\Rv n_{brw}$, a turn-on bias
+$(0.05,-0.03,0.02)\ \mathrm{mrad\,s^{-1}}$ and an angle random walk of
+$10^{-5}\ \mathrm{rad\,s^{-1}/\sqrt{Hz}}$ (about $3.2\times10^{-5}\
+\mathrm{rad\,s^{-1}}$ per sample at $\Delta t=0.1$~s).
+
+An alternative IMU model based on the Safran STIM277H (datasheet
+\texttt{safran-sensing-technologies-ts1672r2-stim277h-datasheet.pdf}) is
+provided as \texttt{sad\_safran\_imu}: bias instability
+$0.3\ \mathrm{deg\,h^{-1}}$, angle random walk
+$0.15\ \mathrm{deg\,\sqrt{h}^{-1}}$, bias run-run $4\ \mathrm{deg\,h^{-1}}$,
+misalignment $1\ \mathrm{mrad}$, full scale $\pm 400\ \mathrm{deg\,s^{-1}}$.
+
+\subsubsection{Actuators}
+
+Twelve jets of $0.5$~N mounted at the face edges give an effectivity matrix
+with full row rank. Pure-torque authority is anisotropic,
+$\tau_{x,\max}=0.15$, $\tau_{y,\max}=0.05$, $\tau_{z,\max}=0.10$~N\,m, and the
+production $L_1$ block allocator delivers at most two non-zero jets per
+command. The torque model is what supplies the rate in the actuator variant
+and the nominal rate in the hybrid variant.
+
+\subsubsection{Estimation problem}
+
+The filter is a telemetry observer (it is not a loop component: the closed
+loop uses the true attitude). It publishes the estimated attitude quaternion
+and the attitude error in degrees. Both candidate filters share the scaled-UKF
+machinery ($2n+1$ sigma points, the Basilisk weight recursion) and the
+update-then-predict ordering forced by the plant sampling. They differ in the
+state representation, the noise handling and the robustness, as detailed next.
+
+\subsection{The two estimators: UKF and QRAUKF}
+\label{sec:twolestimators}
+
+\subsubsection{Production UKF (\texttt{AttUkf}, EST-001)}
+
+The production estimator is a scaled unscented Kalman filter on the state
+$\Rv x=[\Rv\sigma;\ \Rv b]^{\mathsf T}$ (six states: three modified-Rodrigues
+parameters $\Rv\sigma$ for the attitude plus three gyro-bias components
+$\Rv b$). Its key
+properties are:
+
+\begin{itemize}
+  \item \textbf{State representation:} MRPs. The MRP chart is singular (the
+        shadow set), so every propagation pays for a chart switch and the
+        sigma points do not live on the attitude group.
+  \item \textbf{Frozen noise:} $q_{\rm obs}$, $q_{\rm gyro}$, $q_{\rm bias}$
+        are tuned once off line and held constant. During the settle phase
+        (detumble and slew) the tracker is invalid $43\%$ of the time and the
+        rate peaks at $1.6\ \mathrm{rad\,s^{-1}}$, which a frozen covariance
+        cannot follow.
+  \item \textbf{Bolted-on robustness:} a hard $5\sigma$ attitude innovation
+        gate, a separate $3\sigma$ bias gate and a ten-rejection re-anchor
+        are hand-set thresholds, not part of the tuned parameter vector.
+  \item \textbf{Tuning:} $\alpha=0.04175$, $\beta=2$, $\kappa=0$,
+        $\lambda\approx-5.99$, $2n+1=13$ sigma points ($n=6$), process-noise
+        scale $\gamma=7.8901$ (values from \texttt{core/config.py} and the
+        code in \texttt{cpp/estimation/sad\_att\_ukf.cpp}).
+\end{itemize}
+
+\subsubsection{QRAUKF}
+
+The QRAUKF (Quaternion Robust Adaptive Unscented Kalman Filter) keeps the
+parts of the UKF that work --- the scaled-UKF machinery and the three rate
+sources --- and changes the three structural limitations above:
+
+\begin{itemize}
+  \item \textbf{Unit-quaternion state:} $\Rv x=[\Rv q;\ \Rv b]^{\mathsf T}$,
+        $\Rv q\in\mathbb{S}^3\subset\mathbb{R}^4$, $\Rv b\in\mathbb{R}^3$
+        (7 components, but the covariance lives on the 6-D tangent space:
+        3 attitude error + 3 bias).  This removes the rank deficiency of a
+        naive 7-state covariance while remaining compatible with the
+        scaled-UKF sigma-point machinery ($n=6$, $2n+1=13$)~\cite{markley}.
+  \item \textbf{Adaptive noise:} the process and measurement covariances are
+        re-estimated on line from the innovation sequence with a forgetting
+        factor $\rho$, clamped to $[R_{\min},R_{\max}]$ and
+        $[Q_{\min},Q_{\max}]$ so a single bad measurement cannot
+        destabilise the filter. Adaptation is suspended while an outlier is
+        down-weighted.
+  \item \textbf{Robustness:} star-tracker outliers are handled with a Huber
+        innovation weighting (threshold $\delta$) instead of a hard gate, and
+        tracker dropouts are handled by an explicit prediction-only coast with
+        bounded covariance inflation and a coast flag in the output.
+\end{itemize}
+
+The non-adaptive knobs (adaptation gains, robustness thresholds, sigma-point
+parameters) are optimized off line with the same CMA-ES pipeline as the
+production UKF (common random numbers, explicit white-Gaussian perturbation,
+held-out validation), so the two filters are comparable on the same budget.
+
+\subsection{Test matrix: star tracker $\times$ IMU $\times$ actuators}
+
+Each combination of the available star tracker, IMU and actuators defines one
+rate-source variant. Table~\ref{tab:testmatrix} summarises the matrix; all
+three variants use the same star tracker for the attitude measurement and
+differ only in how the body rate is obtained.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Test matrix: the three rate-source variants as combinations of the
+available star tracker (ST), IMU and actuators.}
+\label{tab:testmatrix}
+\begin{tabularx}{\textwidth}{@{}l XXX X@{}}
+\toprule
+\textbf{Variant} & \textbf{Star tracker} & \textbf{IMU} & \textbf{Actuators} & \textbf{Rate source} \\
+\midrule
+imu       & yes & yes & no  & rate measured by the gyro \\
+actuator  & yes & no  & yes & rate reconstructed from the torque model \\
+hybrid    & yes & yes & yes & rate fused from gyro and actuator model \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The variants mirror the implementation in
+the QRAUKF design specification~\cite{sad} and in the parameter module
+\texttt{qraukf\_params.py}: \texttt{imu}, \texttt{actuator} and
+\texttt{hybrid} (\texttt{ImuAndActuator}).
+
+\subsection{Results}
+
+Both filters were tuned with CMA-ES on the mission-wide criterion --- the
+mean of the track-phase and settle-phase RMS attitude error --- using common
+random numbers so that every candidate in a generation sees the same
+dispersion field.  The production UKF uses the published EST-001 tuning
+($\alpha=0.04175$, $\beta=2$, $\kappa=0$, $\gamma=7.8901$); the QRAUKF was
+re-tuned with CMA-ES (100 generations, population 25) on each variant
+separately.
+
+The QRAUKF was then validated on a held-out Monte-Carlo batch of 1000 runs
+per variant (seeds never used in the search).  All filters in a variant see
+the same initial condition and the same tracker/IMU realisation.  Table
+\ref{tab:results} reports the median (p50), p90 and p99 of the per-run RMS
+attitude error in degrees.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Held-out results: 1000 runs per filter and variant, p50/p90/p99 of
+the per-run RMS attitude error [deg].  QRAUKF re-tuned with CMA-ES (100
+generations, population 25, common random numbers); production UKF uses
+fixed EST-001 tuning but per-run dispersions still vary, so p90/p99 differ
+from p50.  Source: \texttt{results\_opt/qraukf\_result\_*\_run100g25p.json}
+for QRAUKF and \texttt{results\_opt/ukf\_rms\_percentiles.json} for the
+production UKF.}
+\label{tab:results}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Variant} & \textbf{Filter} & \multicolumn{3}{c}{\textbf{Track (deg)}} & \multicolumn{3}{c}{\textbf{Settle (deg)}} \\
+& & p50 & p90 & p99 & p50 & p90 & p99 \\
+\midrule
+imu      & UKF (production)   & 0.014546 & 0.014831 & 0.015077 & 0.170159 & 0.173901 & 0.177287 \\
+         & QRAUKF (tuned)     & 0.014827 & 0.015175 & 0.015515 & 0.174832 & 0.202494 & 0.235207 \\
+\addlinespace
+actuator & UKF (production)   & 0.079530 & 0.084021 & 0.088434 & 43.2048 & 43.5194 & 43.9606 \\
+         & QRAUKF (tuned)     & 0.056253 & 0.135936 & 0.223601 & 1.137356 & 2.364186 & 3.473907 \\
+\addlinespace
+hybrid   & UKF (production)   & 0.020015 & 0.021032 & 0.021921 & 0.017440 & 0.021721 & 0.024270 \\
+         & QRAUKF (tuned)     & 0.028784 & 0.030816 & 0.032545 & 0.021609 & 0.024969 & 0.036605 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_rms_comparison.png}
+\caption{RMS attitude error (track and settle phases) for the three
+rate-source variants, comparing the production UKF and the tuned QRAUKF
+(log scale).  The actuator variant shows the largest improvement (settle
+RMS from $43.2^\circ$ to $1.14^\circ$).}
+\label{fig:rms}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_rms_cdf.png}
+\caption{CDF of the per-run RMS attitude error (1000 runs) for the three
+variants, comparing UKF (blue) and QRAUKF (orange).  Top row: track phase;
+bottom row: settle phase.  The actuator variant shows the widest separation
+in settle (UKF $43.2^\circ$ vs QRAUKF $1.14^\circ$); the hybrid variant
+is the tightest.}
+\label{fig:rmscdf}
+\end{figure}
+
+\subsection{Fault detection: comparison with the JAE chi-square procedure}
+
+The JAE paper~\cite{lee2017} proposes a
+robust adaptive UKF that detects measurement faults via a chi-square
+statistical test on the innovation:
+
+\[
+\beta_k = \Rv e_{k+1}^{\mathsf T}
+          \left(\Rv P_{yy,k+1} + \Rv R_{k+1}\right)^{-1}
+          \Rv e_{k+1},
+\qquad
+\beta_k \sim \chi^2_z,
+\]
+
+where $\Rv e$ is the 3-D innovation (rotation vector of the relative
+quaternion), $\Rv P_{yy}$ is the predicted measurement covariance and
+$\Rv R$ is the measurement noise covariance.  A malfunction is declared when
+$\beta_k > \chi^2_{\alpha;z}$ (with $z=3$, significance level
+$\alpha=0.01$, i.e.\ 99\% reliability,
+$\chi^2_{0.01;3}=11.34$).  On detection, the measurement noise covariance
+is inflated by a diagonal scale matrix $\Rv S^\star$ so that the faulty
+measurement is down-weighted.
+
+\textbf{Comparison with our QRAUKF.}  Our filter already addresses the same
+problem through three mechanisms that are functionally equivalent but
+numerically softer:
+
+\begin{itemize}
+  \item \textbf{Huber innovation weighting} (threshold $\delta\in[1,8]$)
+        down-weights large innovations continuously instead of discarding
+        them at a hard $\chi^2$ threshold.  For a 3-D innovation the
+        $\chi^2_{0.01;3}=11.34$ threshold corresponds to a Mahalanobis
+        radius of $\sqrt{11.34}\approx 3.37\sigma$ in the combined 3-D
+        statistic, i.e.\ $\approx 1.94\sigma$ per axis if split equally,
+        whereas our Huber threshold $\delta\approx 1.0$--$3.0$ sigma acts
+        on the scalar innovation norm and is therefore more aggressive on
+        individual axes but smoother in the combined statistic.
+  \item \textbf{Innovation gating} (\texttt{gate\_sigma}=5.0) provides a
+        hard safety net at $5\sigma$, well beyond the JAE $\chi^2$ threshold,
+        so truly corrupted measurements (NaN, out-of-range quaternion) are
+        rejected outright rather than merely down-weighted.
+  \item \textbf{On-line adaptation} of $R$ and $Q$ with forgetting factor
+        $\rho$ achieves the same goal as the JAE scale matrix $\Rv S^\star$,
+        but continuously and from the innovation sequence rather than from a
+        binary fault flag.  Adaptation is suspended while Huber down-weighting
+        is active, so outliers do not leak into the noise estimate --- the
+        same protection the JAE procedure provides by inflating $R$.
+\end{itemize}
+
+\textbf{Quantitative evaluation.}  To test the JAE procedure on our system,
+the QRAUKF was instrumented with an optional \texttt{jae\_fault\_detect}
+flag that computes $\beta_k$ at every step and compares it to the JAE
+threshold $\chi^2_{0.01;3}=11.34$ (Lee et al.\ 2017).  The filter
+behaviour is unchanged; only a counter is incremented.  Over 200-run
+Monte-Carlo batches per variant (Table~\ref{tab:jae}):
+
+\begin{table}[h]
+\centering
+\small
+\caption{JAE chi-square fault detections ($\chi^2_{0.01;3}=11.34$) on
+the QRAUKF, 200 runs per variant.  ``Faults/run'' counts steps where
+$\beta_k > 11.34$ (run length $\sim$150--200 estimator steps).}
+\label{tab:jae}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Variant} & \textbf{Faults/run (mean)} & \textbf{Min} & \textbf{Max} \\
+\midrule
+imu      & 110.7 & 12 & 150 \\
+actuator & 0.0   & 0  & 0   \\
+hybrid   & 0.0   & 0  & 0   \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth]{Figures/fig_jae_faults.png}
+\caption{Distribution of JAE chi-square fault detections per run for the IMU
+variant (200 runs, $\chi^2_{0.01;3}=11.34$).  The mean is $\sim$111 faults
+per run ($\sim$150 estimator steps), i.e.\ the threshold fires on
+$\sim$70\% of steps.}
+\label{fig:jae}
+\end{figure}
+
+The results reveal a calibration problem rather than an untransferable
+test.  For a statistically consistent filter, $\beta_k \sim \chi^2_3$ and
+$\beta_k > 11.34$ should occur $\approx$1\% of the time.  On the
+\textbf{IMU variant} the test fires on $\sim$110 of $\sim$150 steps
+($\sim$70\%): the filter's innovation covariance is far too small, so
+$\beta_k$ exceeds the threshold routinely.  On the \textbf{actuator} and
+\textbf{hybrid} variants the test never fires: the adapted $R$ is so
+large that $\beta_k$ stays below the threshold even during the detumble.
+The filter is therefore miscalibrated in both directions --- over-confident
+on IMU, under-confident on actuator/hybrid --- which is expected because
+CMA-ES minimises RMS error, not statistical consistency (NIS).  A
+normalised-innovation-squared (NIS) plot would make this visible: the IMU
+NIS would sit far above the $\chi^2_3$ 95\% band, while the actuator and
+hybrid NIS would sit far below it.  This is not a failure of the JAE
+idea; it is a consequence of tuning for accuracy rather than consistency.
+
+\textbf{Conclusion.}  The JAE $\chi^2$ test is meaningful only if the
+filter is statistically consistent, i.e.\ $\beta_k \sim \chi^2_3$.  Our
+filter is tuned for RMS accuracy, not consistency, so the test cannot
+currently be used as a detector: it fires on $\sim$70\% of steps for the
+IMU variant (over-confident covariance) and on 0\% for actuator/hybrid
+(under-confident covariance).  The root cause is that CMA-ES minimises
+RMS error, not the NIS, so the innovation covariance is not calibrated
+to the $\chi^2$ distribution.  Re-tuning with a consistency penalty (or
+adding the JAE threshold to the CMA-ES parameter vector) would be needed
+before the test could be used as a detector.  The JAE procedure remains
+valuable as a \emph{diagnostic}: a $\beta_k$ time series is an excellent
+telemetry channel for star-tracker health, and the NIS plot it implies
+would clearly show the calibration problem.
+
+\textbf{Fairness note.}  The comparison above uses the \emph{literature}
+threshold $\chi^2_{0.01;3}=11.34$ and a fixed scale-factor rule, which is
+not a fair test of the JAE idea: the threshold (and the window width $\xi$)
+are tunable parameters that the JAE authors set by hand, exactly as our
+Huber threshold $\delta$ and gating levels were originally hand-set.  A
+fair comparison would require adding the JAE threshold (and possibly the
+scale-factor gain) to the CMA-ES parameter vector in
+\texttt{optimization/qraukf\_params.py} --- alongside $\delta$, $\rho$ and
+the gates --- and re-tuning the filter with the JAE detection enabled, so
+that both approaches are optimized under the same budget and on the same
+mission-wide criterion.  This is left as future work; the present evaluation
+establishes only that the \emph{untuned} JAE detection is not usable as a
+detector on the current filter.
+
+\subsection{Max-error distribution}
+
+Table~\ref{tab:maxerr} reports the p50/p90/p99 of the per-run worst-case
+(maximum) attitude error across the same 1000-run held-out batch.  The
+production UKF uses fixed tuning, but per-run dispersions still vary, so
+its p50/p90/p99 differ slightly; the QRAUKF's adaptive, robust design
+produces a wider distribution but a much lower median on the actuator
+variant.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Held-out max-error percentiles: 1000 runs per filter and variant.
+``Max (mission)'' is the worst case over the entire mission (detumble + slew +
+track); ``Max (track)'' is the worst case during the Sun-hold (track) phase,
+where the $15^\circ$ keep-in cone applies.  The actuator variant is prone to
+occasional catastrophic divergence: in an earlier 1000-run batch (before the
+sub-stepping fix for the nominal-rate propagation) a single run reached
+$179.44^\circ$; after the fix the worst case in this batch is
+$11.47^\circ$ and p99 is $8.31^\circ$.  For the hybrid variant the worst case occurs in the
+Sun-hold (track) phase (mission max equals track max).  Source:
+\texttt{results\_opt/max\_percentiles\_v2.json}.}
+\label{tab:maxerr}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+\textbf{Variant} & \textbf{Filter} & \textbf{p50} & \textbf{p90} & \textbf{p99} & \textbf{Max (mission)} & \textbf{Max (track)} \\
+& & (deg) & (deg) & (deg) & (deg) & (deg) \\
+\midrule
+imu      & UKF (production)   & 0.4622 & 0.4695 & 0.4744 & 0.4802 & 0.1985 \\
+         & QRAUKF (tuned)     & 0.4643 & 0.4978 & 0.5201 & 0.5353 & 0.2493 \\
+\addlinespace
+actuator & UKF (production)   & 82.9043 & 83.2586 & 84.5247 & 84.8075 & 3.4511 \\
+         & QRAUKF (tuned)     & 3.1352 & 5.8751 & 8.3112 & 11.4741 & 2.3095 \\
+\addlinespace
+hybrid   & UKF (production)   & 0.1760 & 0.2226 & 0.2649 & 0.3508 & 0.3508 \\
+         & QRAUKF (tuned)     & 0.2512 & 0.2988 & 0.3418 & 0.4204 & 0.4204 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_max_cdf.png}
+\caption{CDF of the per-run maximum attitude error (1000 runs) for the three
+variants.  The actuator variant shows the widest spread (QRAUKF p99
+$8.31^\circ$ vs UKF $84.52^\circ$); the hybrid variant is the tightest
+(QRAUKF p99 $0.34^\circ$).}
+\label{fig:maxcdf}
+\end{figure}
+
+\subsection{Discussion}
+\label{sec:discussion}
+
+\textbf{IMU variant (star tracker + IMU).} QRAUKF essentially ties the
+production UKF: track p50 $0.0148^\circ$ vs $0.0145^\circ$ and settle p50
+$0.1748^\circ$ vs $0.1702^\circ$ (a difference of $2.7\%$, within the
+run-to-run dispersion).  Both filters remain well below the $1.0^\circ$
+mission gate at p99 ($0.235^\circ$ for QRAUKF, $0.177^\circ$ for UKF).  The
+quaternion state removes the MRP chart switch without costing accuracy.
+
+\textbf{Actuator variant (star tracker + actuators, no IMU).} This is where
+QRAUKF wins decisively.  The production UKF's settle p50 is $43.20^\circ$
+(its frozen noise covariance cannot follow the rate error reconstructed from
+the torque model during detumble, when the rate peaks at
+$1.6\ \mathrm{rad\,s^{-1}}$).  QRAUKF's adaptation and Huber weighting keep
+the estimate bounded: settle p50 $1.14^\circ$ (p99 $3.47^\circ$), a
+$38\times$ improvement on the median and a $12\times$ improvement on p99.
+This makes QRAUKF a useful fallback for a star-tracker-only mission, but
+note that the median settle RMS ($1.14^\circ$) already exceeds the
+$1.0^\circ$ mission gate (an estimation-accuracy requirement on the settle
+phase), so the \emph{typical} run fails that clause, not just the tail.
+The settle p99 ($3.47^\circ$) is far above it.  Separately, the
+$15^\circ$ keep-in cone is a pointing requirement that applies only during
+the Sun-hold (track) phase, where the QRAUKF track-phase max is
+$2.31^\circ$ --- well inside the cone.  Thus the two requirements are
+orthogonal: the gate is failed by the typical run, while the cone is met even
+on the worst run.
+
+\textbf{Caveat.}  In this simulation the estimator is a telemetry observer:
+the closed loop uses the true attitude, so an $11.5^\circ$ detumble-phase
+estimate error does not disturb control.  In flight the controller would use the
+estimate, and a track-phase max of $2.31^\circ$ (QRAUKF worst case) uses
+roughly $15\%$ of the $15^\circ$ keep-in cone budget (half-angle), leaving
+ample margin for control error.  (The $11.47^\circ$ mission worst case
+occurs during detumble, where the cone requirement does not apply.)  The
+tracker-only
+option should
+therefore be qualified with an end-to-end closed-loop test before adoption.
+
+\textbf{Hybrid variant (star tracker + IMU + actuators).} Both filters are
+accurate here.  QRAUKF track p50 $0.0288^\circ$ vs UKF $0.0200^\circ$ (QRAUKF is $44\%$
+worse in track), while QRAUKF settle p50 $0.0216^\circ$ vs UKF
+$0.0174^\circ$ (QRAUKF is $24\%$ worse in settle).  The production UKF remains
+the preferred production path for the IMU-equipped bus.
+
+\textbf{Max-error analysis (Table~\ref{tab:maxerr}).}  The max-error
+distributions are nearly identical for the IMU variant ($0.535^\circ$ vs
+$0.480^\circ$ worst case).  For the hybrid variant, QRAUKF is worse
+(p50 $0.251^\circ$ vs $0.176^\circ$, about $43\%$ higher).  For the
+actuator variant, the QRAUKF p99 of $8.31^\circ$ and worst case of
+$11.47^\circ$ mean the tail is not benign, in addition to the median
+($3.14^\circ$).  The UKF's track-phase max ($3.45^\circ$) is much smaller than its
+$84^\circ$ mission max, presumably because the UKF recovers once the
+tracker is continuously valid in the Sun-hold phase; the $84^\circ$ value
+reflects large errors during detumble.  The track-phase maxima are much
+smaller than the mission maxima (QRAUKF $2.31^\circ$ vs UKF $3.45^\circ$),
+so the pointing requirement is not violated during the Sun-hold phase even
+on the worst runs.
+
+\textbf{Overall.} QRAUKF is not adopted as the production filter: it ties the
+UKF on the IMU variant and loses on the hybrid.  Its clear win is the
+actuator variant, where the production UKF settles at $43.2^\circ$ RMS and
+QRAUKF reduces this to $1.14^\circ$.
+The robustness and adaptation are most valuable precisely in the regime
+(settle phase, $43\%$ tracker dropout) in which the production UKF is
+weakest.
+
+\textbf{Fairness note.}  The QRAUKF was tuned with CMA-ES (100 generations,
+population 25, $\approx$2500 candidates) while the production UKF uses the
+published EST-001 tuning (60 generations, population 10).  The proposal
+promised the same budget for both filters, but re-tuning the UKF was out of
+scope for this report (the UKF tuning is the published production value).
+A fully fair comparison would re-tune the UKF with the same budget.  On the
+actuator variant the present results are an upper bound on the QRAUKF's
+improvement; on the IMU and hybrid variants, where QRAUKF does not win,
+the extra tuning budget only strengthens the conclusion that the production
+UKF remains preferred.
+
+\section{Attitude estimation with realistic sensors (Terma T1 + Safran STIM277H)}
+\label{sec:terma}
+
+The preceding sections use the Basilisk \texttt{starTracker} as the attitude
+sensor (Gaussian noise $\sigma_{\rm st}=10^{-4}$~rad, $25.8^\circ$ keep-out
+cone, $0.1\ \mathrm{rad\,s^{-1}}$ rate cap, $5\%$ random dropout).  This
+section mirrors the same study using the \emph{Terma T1} miniaturised star
+tracker (datasheet \texttt{star\_tracker\_datasheet.pdf}), whose more complex
+failure modes motivate the QRAUKF-002 update of Section~\ref{sec:qraukf2}.
+
+\subsection{Sensor model}
+
+The analysis below uses two realistic sensors: the Terma T1 star tracker
+(\texttt{sad\_terma\_startracker}) and the Safran STIM277H IMU
+(\texttt{sad\_safran\_imu}), whose parameters are taken from the respective
+datasheets.  The Terma T1 is implemented as the \texttt{sad\_terma\_startracker} module
+(mirroring the Basilisk \texttt{sad\_startracker} interface) with the
+following characteristics, taken from the datasheet:
+
+\begin{table}[h]
+\centering
+\small
+\caption{Terma T1 star tracker parameters used in the SAD model.}
+\label{tab:terma}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Cross-boresight spatial error (3$\sigma$) & $2.1$--$2.4$ arcsec ($\approx 3.5\times10^{-6}$ rad 1$\sigma$) \\
+Temporal noise, rate $<0.5\ \mathrm{deg\,s^{-1}}$ (+30$^\circ$C) & $1.7$ arcsec 3$\sigma$ ($2.8\times10^{-6}$ rad 1$\sigma$) \\
+Temporal noise, rate $<1.5\ \mathrm{deg\,s^{-1}}$ (+30$^\circ$C) & $5$ arcsec 3$\sigma$ ($8.1\times10^{-6}$ rad 1$\sigma$) \\
+Temporal noise, rate $<3.0\ \mathrm{deg\,s^{-1}}$ (+30$^\circ$C) & $18$ arcsec 3$\sigma$ ($2.9\times10^{-5}$ rad 1$\sigma$) \\
+Full performance slew rate & $<0.5\ \mathrm{deg\,s^{-1}}$ \\
+Reduced performance slew rate & $<3.0\ \mathrm{deg\,s^{-1}}$ \\
+Sun exclusion cone & $26^\circ$ (or $30^\circ$ with the alternate baffle) \\
+Field of view & $20^\circ$ circular \\
+Maximum update rate & $10$ Hz \\
+Acquisition time & $<10$ s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Compared with the Basilisk model, the Terma T1 adds (i) a deterministic
+sun-exclusion cone instead of a keep-out proxy, (ii) three slew-rate
+performance bands with a $\sim$10$\times$ noise range, (iii) an acquisition
+delay, and (iv) a lower noise floor at low rate ($\sim$2.2 arcsec vs.\
+$0.0057^\circ$).  The tracker is therefore invalid for a larger fraction
+of the settle phase (rates $>3.0\ \mathrm{deg\,s^{-1}}$) but is
+substantially more accurate while tracking.
+
+\subsection{Estimator coupling (QRAUKF-002)}
+\label{sec:qraukf2}
+
+To exploit the richer failure modes, the QRAUKF input was extended with
+\texttt{st\_rate}, \texttt{sun\_dir\_b}, \texttt{sun\_exclusion\_deg} and
+\texttt{meas\_sigma}.  The filter (i) recomputes measurement validity from
+the sun direction (predictive coasting), and (ii) seeds and resets the
+measurement covariance $R$ from the tracker's reported 1$\sigma$
+(\texttt{StarTrackerOutput.sigma}), instead of the frozen $q_{\rm obs}$.
+The same coupling is applied in \texttt{sad\_single\_run.cpp}; the
+production UKF is left unchanged.  Details and the evaluation plan are in
+\texttt{docs/QRAUKF\_TERMA\_UPDATE.md}.
+
+\subsection{Test matrix}
+
+The test matrix of Section~\ref{sec:estproblem} (imu / actuator / hybrid)
+is unchanged; only the star tracker model differs.  All three variants were
+re-run with the Terma T1 sensor and the QRAUKF-002 coupling.
+
+\subsection{Results}
+
+Both filters were evaluated on the Terma T1 sensor with the QRAUKF-002
+coupling (sun-exclusion validity, rate-dependent $R$).  QRAUKF was
+re-tuned with CMA-ES (30 generations, population 10, 8 runs per
+candidate, common random numbers) on each variant; the production UKF uses
+the fixed EST-001 tuning.  Validation used 1000 held-out runs for QRAUKF
+and 200 for the UKF.  Table~\ref{tab:termaresults} reports p50/p90/p99 of
+the per-run RMS attitude error in degrees.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Terma T1 results: p50/p90/p99 of the per-run RMS attitude error
+[deg], 1000 runs (QRAUKF) / 200 runs (UKF).}
+\label{tab:termaresults}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Variant} & \textbf{Filter} & \multicolumn{3}{c}{\textbf{Track (deg)}} & \multicolumn{3}{c}{\textbf{Settle (deg)}} \\
+& & p50 & p90 & p99 & p50 & p90 & p99 \\
+\midrule
+imu      & UKF (production)   & 0.00547 & 0.00553 & 0.00561 & 0.16886 & 0.17055 & 0.17173 \\
+         & QRAUKF (tuned)     & 0.00566 & 0.00579 & 0.00605 & 0.16840 & 0.17121 & 0.17432 \\
+\addlinespace
+actuator & UKF (production)   & 6.0533  & 7.0202  & 8.2974  & 50.093  & 50.442  & 50.703  \\
+         & QRAUKF (tuned)     & 0.06291 & 0.15392 & 0.27478 & 1.4699  & 2.8705  & 4.1795  \\
+\addlinespace
+hybrid   & UKF (production)   & 0.01857 & 0.01898 & 0.01931 & 0.83374 & 0.83663 & 0.83962 \\
+         & QRAUKF (tuned)     & 0.01122 & 0.01213 & 0.01280 & 0.01173 & 0.01383 & 0.06000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The actuator variant again shows the largest separation: the UKF collapses
+to $50^\circ$ settle RMS (its frozen covariance cannot follow the Terma
+noise bands), while the QRAUKF stays bounded at $1.47^\circ$ p50.  The
+hybrid variant now favours QRAUKF in the settle phase ($0.014^\circ$ vs.\
+$0.834^\circ$), unlike the Basilisk case, because the Terma tracker's
+lower noise floor lets the adaptive filter exploit the actuator rate source.
+
+\subsection{Max-error distribution (Terma T1)}
+
+Table~\ref{tab:termamaxerr} reports the p50/p90/p99 of the per-run worst-case
+(maximum) attitude error across the same 1000-run held-out batch for the
+Terma T1 sensor.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Terma T1 max-error percentiles: 1000 runs per filter and variant.
+``Max (mission)'' is the worst case over the entire mission (detumble + slew +
+track); ``Max (track)'' is the worst case during the Sun-hold (track) phase.}
+\label{tab:termamaxerr}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+\textbf{Variant} & \textbf{Filter} & \textbf{p50} & \textbf{p90} & \textbf{p99} & \textbf{Max (mission)} & \textbf{Max (track)} \\
+& & (deg) & (deg) & (deg) & (deg) & (deg) \\
+\midrule
+imu      & UKF (production)   & 0.4612 & 0.4642 & 0.4667 & 0.4675 & 0.1809 \\
+         & QRAUKF (tuned)     & 0.4605 & 0.4641 & 0.4681 & 0.4757 & 0.1798 \\
+\addlinespace
+actuator & UKF (production)   & 86.7425 & 87.5202 & 87.8855 & 88.3327 & 87.4347 \\
+         & QRAUKF (tuned)     & 3.6690 & 6.8168 & 9.5486 & 15.9866 & 1.9088 \\
+\addlinespace
+hybrid   & UKF (production)   & 2.2482 & 2.2610 & 2.2721 & 2.2824 & 1.0229 \\
+         & QRAUKF (tuned)     & 0.0751 & 0.1255 & 0.2221 & 0.4306 & 0.2293 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_terma_rms_cdf.png}
+\caption{Terma T1: CDF of the per-run RMS attitude error (1000 runs), by
+variant (top row: track phase, bottom row: settle phase).}
+\label{fig:termarmcdf}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_terma_max_cdf.png}
+\caption{Terma T1: CDF of the per-run maximum attitude error (1000 runs).}
+\label{fig:termamaxcdf}
+\end{figure}
+
+\section{Conclusion}
+
+This report compared the production scaled UKF (MRP state, frozen noise, hard
+gates) against the proposed QRAUKF (unit-quaternion state, adaptive noise,
+Huber weighting, dropout coast) across all three available combinations of
+star tracker, IMU and actuators (imu, actuator, hybrid), using the mission-wide
+criterion of the QRAUKF design specification
+(\cite{sad}).
+
+QRAUKF ties the UKF on the IMU variant, loses on the hybrid, and wins
+decisively on the actuator variant, where the production UKF settles at
+$43.2^\circ$ RMS while QRAUKF stays bounded at $1.14^\circ$ p50
+(median, which already exceeds the $1.0^\circ$ mission gate).  QRAUKF is
+therefore retained as an opt-in fallback for star-tracker-only operations,
+subject to closed-loop qualification, while the IMU production path remains
+with the production UKF.
+
+\begin{thebibliography}{9}
+\bibitem{lee2017} D.~Lee, G.~Vukovich, and R.~Lee, ``Robust Adaptive
+  Unscented Kalman Filter for Spacecraft Attitude Estimation Using Quaternion
+  Measurements,'' \emph{J. Aerosp. Eng.}, vol.~30, no.~3, 2017.
+\bibitem{bernelli} F.~Bernelli Zazzera, \emph{Spacecraft Attitude Dynamics ---
+  Course Notes}, Politecnico di Milano, 2025--2026.
+\bibitem{sad} SAD project, \emph{QRAUKF design specification}
+  (\texttt{QRAUKF\_PROPOSAL.tex}) and \emph{attitude estimator specification}
+  (EST-001), Politecnico di Milano, 2025--2026.
+\bibitem{markley} F.~L.~Markley and J.~L.~Crassidis, \emph{Fundamentals of
+  Spacecraft Attitude Determination and Control}, Springer, 2014.
+\end{thebibliography}
+
+\end{document}

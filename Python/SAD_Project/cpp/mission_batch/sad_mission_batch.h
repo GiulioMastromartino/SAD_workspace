@@ -33,27 +33,109 @@ struct BatchParams {
     bool timing = false;   // when true, collect the full timing registry
     // integration step during the track phase (s); detumble/slew always use 0.1
     double track_dt = 1.0;
+    // The settle phase (detumble + slew) is integrated and sensed faster
+    // than the control loop: the attitude loop runs at 8-13 rad/s, which at
+    // dt=0.1 s is 0.8-1.3 rad of phase advance per sample.
+    int settle_substeps   = 10;   // plant sub-steps per control interval (100 Hz)
+    int settle_ctrl_decim = 10;   // plant sub-steps between control updates
     // step-aware (backward-Euler equivalent) PD gains; false = legacy explicit PD
     bool implicit_pd = true;
-    // scale only the track phase (detumble/slew run at dt=0.1 and are stable)
-    bool implicit_track_only = true;
+    // Scale only the track phase?  Since the L1 allocator gives the plant its
+    // full authority, the detumble/slew loop (dt=0.1) needs the step-aware
+    // scaling too: with the raw explicit PD it limit-cycles at +/-0.15 rad/s
+    // and the mission never leaves the detumble phase.
+    bool implicit_track_only = false;
     // per-axis body torque command limit (Nm); clipping well below the
     // allocator saturation region avoids clamp-induced slew limit cycles
     double tau_max = 0.1;
-    // orbit injection dispersion (1-sigma-style uniform half-widths)
-    double disp_r_m = 1000.0;    // +/- m on each ECI position axis
-    double disp_v_mps = 0.5;    // +/- m/s on each ECI velocity axis
+    // orbit injection dispersion: the 3-sigma envelope on each ECI axis.
+    // The draw is a white Gaussian truncated at 3 sigma (see
+    // cpp/simulation/sad_dispersion.h); disp_flat switches to the baseline
+    // uniform law, which is the conservative bracket of the requirement.
+    double disp_r_m = 1000.0;    // 3-sigma envelope, m, on each position axis
+    double disp_v_mps = 0.5;     // 3-sigma envelope, m/s, on each velocity axis
+    bool   disp_flat = false;
     // integrator backend: false = fixed-step RK4 (baseline), true = Heyoka
     bool use_heyoka = false;
     // thruster handling mode:
-    //   0 = current pseudo-inverse + clamp allocator
+    //   0 = pseudo-inverse + negative clamp (legacy; delivers half the wrench)
     //   1 = direct commanded torque (no thruster allocation; fuel not comparable)
-    //   2 = smooth torque-preserving pair allocator
-    int thruster_mode = 0;
+    //   2 = smooth torque-preserving pair allocator (legacy A/B)
+    //   3 = L1 block allocator (production: exact, propellant-optimal)
+    int thruster_mode = 3;
+    // Orbit radius hold (REQ-001 option b): the in-flight half of the radius
+    // requirement.  Defaults to the "residual keeper" setting -- it only
+    // burns when the energy error is already worse than the deadband, so the
+    // nominal case costs ~0.1 g and a launcher that misses spec is corrected
+    // instead of lost.  The radial servo is off: it buys 0.1 km of radius and
+    // costs 3x the propellant.
+    bool orbit_hold = true;
+    double orbit_hold_deadband_m = 0.0;     // radial deadband [m] (servo off)
+    double orbit_hold_a_deadband_m = 1000.0;// energy deadband [m]
+    double orbit_hold_k_a = 1e-4;           // energy servo gain [1/s^2]
+    double orbit_hold_k_x = 0.0;            // radial position gain [1/s^2]
+    double orbit_hold_k_xd = 0.0;           // radial rate gain [1/s]
+    double orbit_hold_max_accel = 0.125;    // acceleration limit [m/s^2]
+    // ---- attitude estimator (scaled UKF, Basilisk parameterisation) ----
+    bool att_ukf = false;                   // run the star-tracker + IMU estimator
+    bool est_track_only = false;            // run the estimator only in the track phase
+    // The estimator's rate source:
+    //   1  the star tracker + the IMU (the validated design).
+    //   2  the star tracker only: there is *no IMU*, and the rate comes from
+    //      the control output (the commanded body torque) propagated through
+    //      the rigid-body model by the filter.  The filter is told the
+    //      commanded torque, not the applied one, so the difference between
+    //      them is a model error it has to absorb.
+    //   3  both: the torque model gives the nominal rate and the IMU
+    //      measures the rate error against it.
+    int  est_variant = 1;
+    // Select the QRAUKF (QRAUKF-001) instead of the scaled-UKF AttUkf.  The
+    // two share the input/output contract and the est_* KPIs; only the filter
+    // in the sensor chain changes.
+    bool est_qraukf = false;
+    double qraukf_alpha = 0.02;
+    double qraukf_beta  = 2.0;
+    double qraukf_kappa = 0.0;
+    double qraukf_gamma = 30.0;
+    double qraukf_q_obs = 1e-8;
+    double qraukf_q_gyro = 1e-8;
+    double qraukf_q_bias = 1e-10;
+    double qraukf_p0_att = 1e-8;
+    double qraukf_p0_bias = 1e-8;
+    double qraukf_gate_sigma = 5.0;
+    double qraukf_gate_bias_sigma = 3.0;
+    double qraukf_huber_delta = 3.0;
+    double qraukf_rho = 0.1;
+    bool   qraukf_adapt = true;
+    bool   qraukf_jae_fault_detect = false;
+    double qraukf_jae_chi2_threshold = 11.34;
+    double qraukf_p0_rate = 2.5e-3;
+    double qraukf_q_rate = 1e-6;
+    double qraukf_q_att = 1e-8;
+    double qraukf_r_rate = 1e-6;
+    double ukf_alpha = 0.02;                // Basilisk's recommended value
+    double ukf_beta  = 2.0;                 // Basilisk's recommended value
+    double ukf_kappa = 0.0;                 // Basilisk's recommended value
+    double ukf_gamma = 100.0;              // process-noise scale (the tuning knob)
+    double ukf_q_obs = 1e-8;                // measurement noise variance [rad^2]
+    double ukf_q_gyro = 1e-10;              // attitude random walk (IMU mode)
+    double ukf_q_bias = 1e-12;              // gyro bias random walk (IMU mode)
+    double ukf_p0_att = 1e-4;               // initial attitude variance [rad^2]
+    double ukf_p0_bias = 1e-6;              // initial bias variance (IMU mode)
+    double ukf_gate_sigma = 5.0;            // innovation gate [sigma]
+    // The actuator mode's own parameters.
+    double ukf_p0_rate = 2.5e-3;            // initial rate-error variance
+    double ukf_q_rate = 1e-6;               // rate-error random walk
+    double ukf_q_att = 1e-8;                // attitude random walk (actuator mode)
+    double ukf_r_rate = 1e-6;               // rate-measurement noise (variant 3)
     double heyoka_tol = 1e-12;  // Taylor adaptive tolerance
     bool track_embedded = false;
     double track_sample_dt = 10.0;
     bool heyoka_compact = false;
+    // star tracker model: 0 = Basilisk starTracker, 1 = Terma T1
+    int star_tracker_model = 0;
+    // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
+    int imu_model = 0;
 };
 
 // Fine-grained timing payload returned alongside the KPIs.
@@ -88,6 +170,14 @@ struct BatchResult {
     // track pointing: body +X angle to the sun, degrees, over the track phase
     std::vector<double> track_ang_mean;
     std::vector<double> track_ang_max;
+    // attitude-estimation error (the UKF estimate against the truth)
+    std::vector<double> est_att_rms;
+    std::vector<double> est_att_max;
+    std::vector<double> est_att_rms_track;
+    std::vector<double> est_att_rms_settle;
+    std::vector<double> est_att_max_track;
+    std::vector<double> est_bias_rms;
+    std::vector<long long> jae_faults;
     std::vector<int> reached_track;
     std::vector<int> failed;
     BatchTiming timing;

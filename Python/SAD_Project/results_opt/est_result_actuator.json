@@ -1,0 +1,38 @@
+{
+  "variant": "actuator",
+  "score": "both",
+  "params": {
+    "gamma": 49.81694029743699,
+    "alpha": 0.43477362330754826,
+    "q_obs": 1.0098948797958957e-07,
+    "q_rate": 0.00011300462404062509,
+    "q_att": 7.892387735436702e-09
+  },
+  "est_rms_deg": 21.663119830617255,
+  "est_rms_sem": 0.0012427669896911677,
+  "baseline_rms_deg": 21.745449281250846,
+  "generations": 1,
+  "history": [
+    {
+      "gen": 1,
+      "best_err_deg": 21.622755223744733,
+      "mean_err_deg": 21.738642070196537,
+      "sigma": 0.27034455405147195
+    }
+  ],
+  "config": {
+    "variant": "actuator",
+    "score": "both",
+    "popsize": 10,
+    "sigma0": 0.3,
+    "seed": 7,
+    "crn_seed": 7,
+    "N": 50,
+    "workers": 8,
+    "sigma_e": 0.0,
+    "val_reps": 8,
+    "val_N": 200,
+    "max_err_deg": 1.0
+  },
+  "time_s": 62.32913754094625
+}

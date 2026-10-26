@@ -2,7 +2,14 @@
 #include "sad_timing.h"
 
 namespace sad {
-void quatpd_init(QuatPDState& s, const QuatPDParams& p) { s.params = p; s.mode = CtrlMode::Detumble; }
+void quatpd_init(QuatPDState& s, const QuatPDParams& p) {
+    // Every *_init() must fully define the state: reset() re-derives a run from
+    // the configuration, and a surviving integral term would make it depend on
+    // whatever ran before (found by the ABI reset test).
+    s.params = p;
+    s.mode = CtrlMode::Detumble;
+    s.integral.setZero();
+}
 void quatpd_step(const QuatPDInput& u, QuatPDState& s, QuatPDOutput& y, double dt) {
     SAD_TIME(TQuatPD);
     const QuatPDParams& p = s.params;

@@ -1,7 +1,7 @@
 #include "sad_dynamics.h"
 #include "sad_timing.h"
+#include <array>
 #include <cmath>
-#include <vector>
 
 namespace sad {
 
@@ -10,7 +10,10 @@ void dynamics_init(DynamicsState& s, const DynamicsParams& p) {
     s.r = p.r0; s.v = p.v0; s.q = quat_normalize(p.q0); s.w = p.w0; s.t = 0.0;
 }
 
-static void rhs(const DynamicsParams& p, const std::vector<double>& x, const std::vector<double>& u, std::vector<double>& dx) {
+// Scratch is passed as raw pointers: dynamics_step must not allocate on the
+// heap, because it is called 100k+ times per scenario and once per Simulink
+// step.  See P1 in the Simulink plan.
+static void rhs(const DynamicsParams& p, const double* x, const double* u, double* dx) {
     SAD_TIME(TRhsTotal);
     Vec3 r(x[0],x[1],x[2]);
     Vec3 v(x[3],x[4],x[5]);
@@ -54,24 +57,19 @@ static void rhs(const DynamicsParams& p, const std::vector<double>& x, const std
 void dynamics_step(const DynamicsInput& u, DynamicsState& s, DynamicsOutput& y, double dt) {
     SAD_TIME(TDynamics);
     const DynamicsParams& p = s.params;
-    double _t_alloc0 = g_timing.enabled ? sad_now_ns() : 0.0;
-    std::vector<double> x(13);
-    for (int i=0;i<3;++i){ x[i]=s.r[i]; x[3+i]=s.v[i]; }
+    std::array<double,13> x{}, k1{}, k2{}, k3{}, k4{}, xt{};
+    double uu[6];
+    for (int i=0;i<3;++i){ x[i]=s.r[i]; x[3+i]=s.v[i]; uu[i]=u.force_b[i]; uu[3+i]=u.torque_b[i]; }
     for (int i=0;i<4;++i) x[6+i]=s.q[i];
     for (int i=0;i<3;++i) x[10+i]=s.w[i];
-    std::vector<double> uu(6);
-    for (int i=0;i<3;++i){ uu[i]=u.force_b[i]; uu[3+i]=u.torque_b[i]; }
-    int n=13;
-    std::vector<double> k1(n),k2(n),k3(n),k4(n),xt(n);
-    if (g_timing.enabled) g_timing.add(TDynamicsAlloc, sad_now_ns() - _t_alloc0);
-    auto ev=[&](const std::vector<double>& xv, std::vector<double>& dxv){ rhs(p, xv, uu, dxv); };
-    ev(x,k1);
+    const int n = 13;
+    rhs(p, x.data(), uu, k1.data());
     for(int i=0;i<n;++i) xt[i]=x[i]+0.5*dt*k1[i];
-    ev(xt,k2);
+    rhs(p, xt.data(), uu, k2.data());
     for(int i=0;i<n;++i) xt[i]=x[i]+0.5*dt*k2[i];
-    ev(xt,k3);
+    rhs(p, xt.data(), uu, k3.data());
     for(int i=0;i<n;++i) xt[i]=x[i]+dt*k3[i];
-    ev(xt,k4);
+    rhs(p, xt.data(), uu, k4.data());
     for(int i=0;i<n;++i) x[i]+=(dt/6.0)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]);
 
     for (int i=0;i<3;++i){ s.r[i]=x[i]; s.v[i]=x[3+i]; }
