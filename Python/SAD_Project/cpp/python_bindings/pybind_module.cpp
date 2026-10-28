@@ -1,6 +1,9 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
+#include <cstring>
+#include <cmath>
+#include <limits>
 #include "sad_dynamics.h"
 #include "sad_actuator_thruster.h"
 #include "sad_actuator_rw.h"
@@ -16,6 +19,7 @@
 #include "sad_qraukf.h"
 #include "sad_dispersion.h"
 #include "sad_single_run.h"
+#include "sad_est_kernel.h"
 
 namespace py = pybind11;
 using namespace sad;
@@ -357,7 +361,11 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("q_factor", &QraUkfState::q_factor)
         .def_readwrite("coast_steps", &QraUkfState::coast_steps)
         .def_readwrite("last_nis", &QraUkfState::last_nis)
+        .def_readwrite("last_nis_valid", &QraUkfState::last_nis_valid)
         .def_readwrite("last_downweighted", &QraUkfState::last_downweighted)
+        .def_readwrite("last_innov", &QraUkfState::last_innov)
+        .def_readwrite("last_r_diag", &QraUkfState::last_r_diag)
+        .def_readwrite("last_S", &QraUkfState::last_S)
         .def_readwrite("measurements_used", &QraUkfState::measurements_used)
         .def_readwrite("measurements_rejected", &QraUkfState::measurements_rejected);
     py::class_<QraUkfInput>(m, "QraUkfInput").def(py::init<>())
@@ -378,7 +386,14 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("rejected", &QraUkfOutput::rejected)
         .def_readwrite("downweighted", &QraUkfOutput::downweighted)
         .def_readwrite("coasting", &QraUkfOutput::coasting)
-        .def_readwrite("coast_steps", &QraUkfOutput::coast_steps);
+        .def_readwrite("coast_steps", &QraUkfOutput::coast_steps)
+        .def_readwrite("jae_fault", &QraUkfOutput::jae_fault)
+        .def_readwrite("jae_beta", &QraUkfOutput::jae_beta)
+        .def_readwrite("innov_valid", &QraUkfOutput::innov_valid)
+        .def_readwrite("innov", &QraUkfOutput::innov)
+        .def_readwrite("r_diag", &QraUkfOutput::r_diag)
+        .def_readwrite("S", &QraUkfOutput::S)
+        .def_readwrite("nis", &QraUkfOutput::nis);
     m.def("qraukf_init", &qraukf_init);
     m.def("qraukf_reset", &qraukf_reset);
     m.def("qraukf_step", &qraukf_step);
@@ -415,6 +430,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("heyoka_compact", &BatchParams::heyoka_compact)
         .def_readwrite("star_tracker_model", &BatchParams::star_tracker_model)
         .def_readwrite("imu_model", &BatchParams::imu_model)
+        .def_readwrite("record_history", &BatchParams::record_history)
+        .def_readwrite("history_run", &BatchParams::history_run)
         .def_readwrite("thruster_mode", &BatchParams::thruster_mode)
         .def_readwrite("orbit_hold", &BatchParams::orbit_hold)
         .def_readwrite("orbit_hold_deadband_m", &BatchParams::orbit_hold_deadband_m)
@@ -427,6 +444,11 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("est_track_only", &BatchParams::est_track_only)
         .def_readwrite("est_variant", &BatchParams::est_variant)
         .def_readwrite("est_qraukf", &BatchParams::est_qraukf)
+        .def_readwrite("online_tune", &BatchParams::online_tune)
+        .def_readwrite("online_horizon", &BatchParams::online_horizon)
+        .def_readwrite("online_min_updates", &BatchParams::online_min_updates)
+        .def_readwrite("online_nis_window", &BatchParams::online_nis_window)
+        .def_readwrite("online_nis_gate", &BatchParams::online_nis_gate)
         .def_readwrite("qraukf_alpha", &BatchParams::qraukf_alpha)
         .def_readwrite("qraukf_beta", &BatchParams::qraukf_beta)
         .def_readwrite("qraukf_kappa", &BatchParams::qraukf_kappa)
@@ -551,11 +573,31 @@ PYBIND11_MODULE(sad_py, m) {
         return d;
     });
 
-    m.def("run_mission_batch", [](int N, unsigned seed, const BatchParams &bp) {
+    m.def("run_mission_batch", [](int N, unsigned seed, const BatchParams &bp,
+                                  py::object hook_obj) {
         BatchResult out;
-        {
+        if (hook_obj.is_none()) {
             py::gil_scoped_release release;
             run_mission_batch(N, seed, bp, out);
+        } else {
+            // QRAUKF-002: the on-line hook.  The GIL is released for the
+            // bulk of the batch and re-acquired only at the horizon
+            // boundaries, which are a handful per mission.
+            py::function hook = hook_obj.cast<py::function>();
+            TunerHook cpp_hook = [&hook](int run, double t,
+                                         const std::vector<double> &rows,
+                                         const QraUkfParams &cur) {
+                py::gil_scoped_acquire gil;
+                const py::ssize_t n = static_cast<py::ssize_t>(rows.size() / 13);
+                py::array_t<double> arr({n, static_cast<py::ssize_t>(13)});
+                if (rows.size()) std::memcpy(arr.mutable_data(), rows.data(),
+                                             rows.size() * sizeof(double));
+                py::object pobj = py::cast(cur);
+                py::object res = hook(run, t, arr, pobj);
+                return res.cast<QraUkfParams>();
+            };
+            py::gil_scoped_release release;
+            run_mission_batch(N, seed, bp, out, cpp_hook);
         }
         py::dict d;
         d["final_rate"] = out.final_rate;
@@ -570,11 +612,44 @@ PYBIND11_MODULE(sad_py, m) {
         d["est_att_max"] = out.est_att_max;
         d["est_att_rms_track"] = out.est_att_rms_track;
         d["est_att_rms_settle"] = out.est_att_rms_settle;
+        d["est_att_rms_detumble"] = out.est_att_rms_detumble;
+        d["est_att_rms_slew"] = out.est_att_rms_slew;
+        d["est_att_max_detumble"] = out.est_att_max_detumble;
+        d["est_att_max_slew"] = out.est_att_max_slew;
         d["est_att_max_track"] = out.est_att_max_track;
         d["est_bias_rms"] = out.est_bias_rms;
+        d["est_nis_mean"] = out.est_nis_mean;
+        d["est_nis_track_mean"] = out.est_nis_track_mean;
+        d["est_nis_cover95"] = out.est_nis_cover95;
+        d["est_nees_mean"] = out.est_nees_mean;
+        d["est_nees_track_mean"] = out.est_nees_track_mean;
+        d["est_nees_cover95"] = out.est_nees_cover95;
+        d["est_nees_att_mean"] = out.est_nees_att_mean;
+        d["est_nees_att_track_mean"] = out.est_nees_att_track_mean;
+        d["est_nees_att_cover95"] = out.est_nees_att_cover95;
         d["jae_faults"] = out.jae_faults;
         d["reached_track"] = out.reached_track;
         d["failed"] = out.failed;
+        // optional full trajectory history (first run)
+        if (out.has_history) {
+            d["has_history"] = true;
+            d["hist_t"] = out.hist_t;
+            d["hist_r"] = out.hist_r;
+            d["hist_v"] = out.hist_v;
+            d["hist_q"] = out.hist_q;
+            d["hist_w"] = out.hist_w;
+            d["hist_thr"] = out.hist_thr;
+            d["hist_n_thr"] = out.hist_n_thr;
+            d["hist_qhat"] = out.hist_qhat;
+            d["hist_est_valid"] = out.hist_est_valid;
+            d["hist_est_err_deg"] = out.hist_est_err_deg;
+            d["hist_cons_t"] = out.hist_cons_t;
+            d["hist_nis"] = out.hist_nis;
+            d["hist_nees"] = out.hist_nees;
+            d["hist_nees_att"] = out.hist_nees_att;
+        } else {
+            d["has_history"] = false;
+        }
             // ---- timing payload ----
         const BatchTiming &T = out.timing;
         py::dict t;
@@ -613,6 +688,180 @@ PYBIND11_MODULE(sad_py, m) {
         t["phase_calls"] = phase_calls_map;
         d["timing"] = t;
         return d;
+    }, py::arg("N"), py::arg("seed"), py::arg("bp"), py::arg("hook") = py::none());
+
+    // ---- QRAUKF-002: fast replay scorer --------------------------------
+    // Replays a recorded track-phase stream through the *flight* filter and
+    // returns the mean innovation objective.  This is the same filter the
+    // mission runs, so the on-line search scores candidates exactly; the
+    // numpy port is only a cross-check.  `rows` is (n, 13) as delivered to
+    // the on-line hook: q_meas(4), omega(3), tau(3), valid, dt, meas_sigma.
+    // j_norm: 0 = NLL (log det S + z'S^-1 z), 1 = NIS, 2 = R-normalised.
+    m.def("replay_qraukf", [](py::array_t<double, py::array::c_style |
+                                               py::array::forcecast> rows,
+                              const QraUkfParams &p, int warmup, int j_norm) {
+        auto r = rows.unchecked<2>();
+        QraUkfState s;
+        qraukf_init(s, p);
+        double total = 0.0;
+        long long n = 0;
+        for (py::ssize_t i = 0; i < r.shape(0); ++i) {
+            QraUkfInput u;
+            u.q_meas     = Vec4(r(i, 0), r(i, 1), r(i, 2), r(i, 3));
+            u.omega_meas = Vec3(r(i, 4), r(i, 5), r(i, 6));
+            u.torque_cmd = Vec3(r(i, 7), r(i, 8), r(i, 9));
+            u.q_valid    = r(i, 10) > 0.5;
+            u.dt         = r(i, 11);
+            u.meas_sigma = r(i, 12);
+            QraUkfOutput y;
+            qraukf_step(u, s, y, u.dt);
+            if (!y.innov_valid) continue;
+            if (n >= warmup) {
+                if (j_norm == 0) {
+                    total += std::log(y.S.determinant()) + y.nis;
+                } else if (j_norm == 1) {
+                    total += y.nis;
+                } else {
+                    for (int k = 0; k < 3; ++k)
+                        total += y.innov[k] * y.innov[k] /
+                                 std::max(y.r_diag[k], 1e-30);
+                }
+            }
+            ++n;
+        }
+        const long long scored = n - warmup;
+        return scored > 0 ? total / static_cast<double>(scored)
+                          : std::numeric_limits<double>::infinity();
+    }, py::arg("rows"), py::arg("params"), py::arg("warmup") = 20,
+       py::arg("j_norm") = 0);
+
+    // ---- estimator-only tuning kernel ----------------------------------
+    py::class_<EstimatorKernelOptions>(m, "EstimatorKernelOptions")
+        .def(py::init<>())
+        .def_readwrite("dt", &EstimatorKernelOptions::dt)
+        .def_readwrite("t_detumble", &EstimatorKernelOptions::t_detumble)
+        .def_readwrite("t_slew", &EstimatorKernelOptions::t_slew)
+        .def_readwrite("t_end", &EstimatorKernelOptions::t_end)
+        .def_readwrite("w0", &EstimatorKernelOptions::w0)
+        .def_readwrite("w_slew", &EstimatorKernelOptions::w_slew)
+        .def_readwrite("w_track", &EstimatorKernelOptions::w_track)
+        .def_readwrite("track_jitter", &EstimatorKernelOptions::track_jitter)
+        .def_readwrite("profile_dispersion", &EstimatorKernelOptions::profile_dispersion)
+        .def_readwrite("torque_model_scale", &EstimatorKernelOptions::torque_model_scale)
+        .def_readwrite("torque_model_bias", &EstimatorKernelOptions::torque_model_bias)
+        .def_readwrite("record_history", &EstimatorKernelOptions::record_history)
+        .def_readwrite("history_run", &EstimatorKernelOptions::history_run)
+        .def_readwrite("st_sigma_drift", &EstimatorKernelOptions::st_sigma_drift)
+        .def_readwrite("anomaly_at_t", &EstimatorKernelOptions::anomaly_at_t)
+        .def_readwrite("anomaly_duration", &EstimatorKernelOptions::anomaly_duration)
+        .def_readwrite("anomaly_scale", &EstimatorKernelOptions::anomaly_scale)
+        .def_readwrite("anomaly_axis", &EstimatorKernelOptions::anomaly_axis);
+
+    py::class_<EstimatorKernelSegment>(m, "EstimatorKernelSegment")
+        .def(py::init<>())
+        .def_readwrite("bp", &EstimatorKernelSegment::bp)
+        .def_readwrite("n_steps", &EstimatorKernelSegment::n_steps);
+
+    // One shared serialiser for both entry points.
+    auto kernel_dict = [](const EstimatorKernelResult &out) {
+        py::dict d;
+        std::vector<double> err_rms, err_max, err_track, err_settle;
+        std::vector<double> err_det, err_slew, post_rms, post_max, bias_rms;
+        std::vector<double> nis_mean, nis_track_mean, nis_cover;
+        std::vector<double> nees_mean, nees_track_mean, nees_cover;
+        std::vector<double> nees_att_mean, nees_att_track_mean, nees_att_cover;
+        std::vector<long long> n_att, n_nis, n_nees, n_nees_att;
+        for (const auto &r : out.runs) {
+            err_rms.push_back(r.err_rms_deg);
+            err_max.push_back(r.err_max_deg);
+            err_track.push_back(r.err_track_deg);
+            err_settle.push_back(r.err_settle_deg);
+            err_det.push_back(r.err_detumble_deg);
+            err_slew.push_back(r.err_slew_deg);
+            post_rms.push_back(r.post_rms_deg);
+            post_max.push_back(r.post_max_deg);
+            bias_rms.push_back(r.bias_rms);
+            nis_mean.push_back(r.nis_mean);
+            nis_track_mean.push_back(r.nis_track_mean);
+            nis_cover.push_back(r.nis_cover95);
+            nees_mean.push_back(r.nees_mean);
+            nees_track_mean.push_back(r.nees_track_mean);
+            nees_cover.push_back(r.nees_cover95);
+            nees_att_mean.push_back(r.nees_att_mean);
+            nees_att_track_mean.push_back(r.nees_att_track_mean);
+            nees_att_cover.push_back(r.nees_att_cover95);
+            n_att.push_back(r.n_att);
+            n_nis.push_back(r.n_nis);
+            n_nees.push_back(r.n_nees);
+            n_nees_att.push_back(r.n_nees_att);
+        }
+        d["est_att_rms"] = err_rms;
+        d["est_att_max"] = err_max;
+        d["est_att_rms_track"] = err_track;
+        d["est_att_rms_settle"] = err_settle;
+        d["est_att_rms_detumble"] = err_det;
+        d["est_att_rms_slew"] = err_slew;
+        d["est_att_post_rms"] = post_rms;
+        d["est_att_post_max"] = post_max;
+        d["est_bias_rms"] = bias_rms;
+        d["est_nis_mean"] = nis_mean;
+        d["est_nis_track_mean"] = nis_track_mean;
+        d["est_nis_cover95"] = nis_cover;
+        d["est_nees_mean"] = nees_mean;
+        d["est_nees_track_mean"] = nees_track_mean;
+        d["est_nees_cover95"] = nees_cover;
+        d["est_nees_att_mean"] = nees_att_mean;
+        d["est_nees_att_track_mean"] = nees_att_track_mean;
+        d["est_nees_att_cover95"] = nees_att_cover;
+        d["n_att"] = n_att;
+        d["n_nis"] = n_nis;
+        d["n_nees"] = n_nees;
+        d["n_nees_att"] = n_nees_att;
+        d["has_history"] = out.has_history;
+        if (out.has_history) {
+            d["hist_t"] = out.hist_t;
+            d["hist_q"] = out.hist_q;
+            d["hist_w"] = out.hist_w;
+            d["hist_q_meas"] = out.hist_q_meas;
+            d["hist_q_hat"] = out.hist_q_hat;
+            d["hist_omega"] = out.hist_omega;
+            d["hist_tau"] = out.hist_tau;
+            d["hist_sigma"] = out.hist_sigma;
+            d["hist_st_valid"] = out.hist_st_valid;
+            d["hist_phase"] = out.hist_phase;
+            d["hist_err_deg"] = out.hist_err_deg;
+            d["hist_post_err_deg"] = out.hist_post_err_deg;
+            d["hist_nis"] = out.hist_nis;
+            d["hist_nees"] = out.hist_nees;
+            d["hist_nees_att"] = out.hist_nees_att;
+            d["hist_innov"] = out.hist_innov;
+            d["hist_r_diag"] = out.hist_r_diag;
+            d["hist_S"] = out.hist_S;
+        }
+        return d;
+    };
+
+    m.def("run_estimator_kernel",
+          [kernel_dict](int N, unsigned seed, const BatchParams &bp,
+                        const EstimatorKernelOptions &opt) {
+        EstimatorKernelResult out;
+        {
+            py::gil_scoped_release release;
+            run_estimator_kernel(N, seed, bp, opt, out);
+        }
+        return kernel_dict(out);
+    });
+
+    m.def("run_estimator_kernel_segmented",
+          [kernel_dict](int N, unsigned seed,
+                        const std::vector<EstimatorKernelSegment> &segments,
+                        const EstimatorKernelOptions &opt) {
+        EstimatorKernelResult out;
+        {
+            py::gil_scoped_release release;
+            run_estimator_kernel_segmented(N, seed, segments, opt, out);
+        }
+        return kernel_dict(out);
     });
 
     // math helpers

@@ -1,0 +1,112 @@
+{
+  "variant": "actuator",
+  "scenario": "both",
+  "drift": 3.0,
+  "anomaly_at": 200.0,
+  "anomaly_scale": 1.0,
+  "anomaly_duration": 60.0,
+  "duration": 600.0,
+  "dt": 0.1,
+  "seed": 42,
+  "sensors": "realistic",
+  "tuner": {
+    "horizon": 2500.0,
+    "popsize": 6.0,
+    "seed": 42.0,
+    "trust_region": 2.0
+  },
+  "static": {
+    "track_deg": 0.02451014896128353,
+    "settle_deg": 0.10294991075001177,
+    "overall_deg": 0.04275926911885156,
+    "max_deg": 0.29602163906896706,
+    "n": 6001
+  },
+  "nominal": {
+    "track_deg": 0.006749734176105726,
+    "settle_deg": 0.10294959792822604,
+    "overall_deg": 0.036624146785782886,
+    "max_deg": 0.2959729333099422,
+    "n": 6001
+  },
+  "online": {
+    "track_deg": 0.02453044794832784,
+    "settle_deg": 0.10294991075001263,
+    "overall_deg": 0.04276947906617385,
+    "max_deg": 0.2960216390688919,
+    "n": 6001
+  },
+  "oracle": {
+    "track_deg": 0.024433037306417736,
+    "settle_deg": 0.10289371086156997,
+    "overall_deg": 0.042703910522927865,
+    "max_deg": 0.2943498265555997,
+    "n": 6001
+  },
+  "criteria": {
+    "settle_ratio_online_vs_static": 1.0000000000000084,
+    "track_ratio_online_vs_static": 1.0008281870125055,
+    "settle_ratio_oracle_vs_static": 0.9994541045443132,
+    "online_gap_to_oracle": 1.0005461936203104,
+    "anomaly_recovery_updates": null,
+    "no_regression_track_le_1_10": true,
+    "max_err_lt_1deg": true
+  },
+  "online_params": {
+    "gamma": 5.488447079443375,
+    "alpha": 0.2106738215622215,
+    "q_obs": 6.373645419776812e-07,
+    "q_rate": 2.931910878994851e-05,
+    "q_att": 1.4790622080196463e-09,
+    "rho": 0.23705811181113623,
+    "delta": 1.019222496067012
+  },
+  "oracle_params": {
+    "gamma": 20.86744738023481,
+    "alpha": 0.1429330632714429,
+    "q_obs": 6.266364974833383e-07,
+    "q_rate": 9.350380154659971e-05,
+    "q_att": 1.7189457984472391e-09,
+    "rho": 0.19901149149001884,
+    "delta": 1.9852669231385798
+  },
+  "relaunches": [
+    {
+      "reason": "horizon",
+      "changed": true,
+      "applied_J": -39.603930793823295,
+      "candidate_J": -42.38837513931978,
+      "best_J": -42.38837513931978,
+      "no_gain_streak": 0,
+      "theta": [
+        6.581599322525989,
+        0.2706858070364204,
+        6.024579002553557e-07,
+        2.9448117013918242e-05,
+        1.7977470058017788e-09,
+        0.32684856162611214,
+        1.0135503099099852
+      ]
+    },
+    {
+      "reason": "horizon",
+      "changed": true,
+      "applied_J": -41.93705701871038,
+      "candidate_J": -42.38681128247153,
+      "best_J": -42.38681128247153,
+      "no_gain_streak": 0,
+      "theta": [
+        5.488447079443375,
+        0.2106738215622215,
+        6.373645419776812e-07,
+        2.931910878994851e-05,
+        1.4790622080196463e-09,
+        0.23705811181113623,
+        1.019222496067012
+      ]
+    }
+  ],
+  "fallbacks": [],
+  "time_s": 20.866529458000514,
+  "j_norm": "nll"
+}

@@ -1,0 +1,328 @@
+% =====================================================================
+%  Spacecraft Attitude Dynamics (SAD) project
+%  online_qraukf_proposal.tex -- proposal for on-line QRAUKF parameter
+%  re-optimization, with an off-line selected horizon and an optimizer
+%  relaunch triggered by horizon termination or the NIS gate.
+%
+%  Compile with:  tectonic online_qraukf_proposal.tex
+% =====================================================================
+\documentclass[a4paper,10pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{amsthm}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\urlstyle{tt}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+\newcommand{\dd}{\frac{\mathrm{d}}{\mathrm{d}t}}
+\newcommand{\half}{\tfrac{1}{2}}
+\newcommand{\skw}[1]{\left[\,#1\,\right]_{\times}}
+\newcommand{\Rv}[1]{\bm{#1}}
+\newcommand{\q}{\bm{q}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\abs}[1]{\left\lvert #1\right\rvert}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\I}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\SO}[1]{\operatorname{SO}(#1)}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\setlength{\headheight}{13pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{SAD --- on-line QRAUKF proposal}
+\fancyhead[R]{Rev.\ A}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus .5ex}{0.8ex}
+\titlespacing*{\subsection}{0pt}{1.2ex plus .4ex}{0.6ex}
+\setlist{nosep,leftmargin=*}
+
+\begin{document}
+
+% =====================================================================
+\title{On-line QRAUKF parameter re-optimization
+       --- horizon-based optimizer relaunch with off-line horizon selection}
+\author{SAD project --- attitude determination}
+\date{2026}
+\maketitle
+
+% ---------------------------------------------------------------------
+\section{Status and scope}
+
+\begin{tabular}{@{}ll@{}}
+\toprule
+field & value \\
+\midrule
+ID & QRAUKF-002 \\
+Status & \textbf{Proposed} (companion to QRAUKF-001) \\
+Module (target) & \code{cpp/estimation/sad\_qraukf.\{h,cpp\}} (\code{sad::QraUkf}) \\
+Tuning (target) & \code{optimization/qraukf\_params.py}, \code{optimization/qraukf\_optimizer.py} \\
+Reference & \code{docs/QRAUKF\_PROPOSAL.tex} (QRAUKF-001), \code{docs/QRAUKF\_RESULTS.md} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+This document extends \code{docs/QRAUKF\_PROPOSAL.tex} (QRAUKF-001) with an
+\textbf{on-line} retuning of the QRAUKF tuning parameters.  QRAUKF-001
+optimizes the filter's parameters off line, once, with CMA-ES on a fixed
+campaign, and ships the result as a static \code{TUNED} preset
+(\code{optimization/qraukf\_params.py}).  That is appropriate when the
+mission's noise and disturbance regime is stationary, but it leaves the
+filter unable to track slow drifts (sensor aging, temperature, fuel slosh,
+orbit eclipse transitions) and it cannot recover after an anomaly that
+changes the effective noise floor.
+
+The proposal adds a second, lighter optimization loop that runs \emph{on
+board} (or on the ground station during operations) and continuously
+re-estimates the QRAUKF parameter vector from the innovation sequence that
+the filter itself produces.  Two design decisions keep the on-line loop safe:
+
+\begin{enumerate}
+  \item \textbf{The horizon is selected off line.}  A fixed optimization
+        horizon \(H\) (number of measurement updates, or equivalently a wall
+        time) is chosen off line from campaign data and is \emph{not} a tuning
+        knob of the on-line loop.  Inside one horizon the CMA-ES-like search
+        refines the current parameter vector; when the horizon terminates,
+        the optimizer is \emph{relaunched} from the best point found.
+  \item \textbf{The NIS gate forces a relaunch.}  The normalized innovation
+        squared (NIS) test that the QRAUKF already runs for outlier detection
+        also doubles as a regime-change detector: a sustained NIS violation
+        means the current model/noise assumptions no longer describe the data,
+        so the on-line optimizer is relaunched immediately, regardless of
+        where the horizon is.
+\end{enumerate}
+
+The off-line optimization of QRAUKF-001 remains the design point; the on-line
+loop is a \emph{refinement} that starts from the \code{TUNED} preset and is
+bounded so it cannot wander into an unsafe region.  It is opt-in
+(\code{QRAUKF\_ONLINE\_OPT = False}) and the production filter keeps the
+static \code{TUNED} preset unless it is enabled.
+
+% ---------------------------------------------------------------------
+\section{Why on-line re-optimization}
+
+The off-line CMA-ES campaign of QRAUKF-001 (60 generations, population 10,
+\(N=50\), common random numbers) produces a parameter vector that is optimal
+for the \emph{nominal} mission: the star-tracker noise, the gyro random walk,
+the detumble rate profile and the eclipse schedule that the held-out seeds
+represent.  Three situations break that assumption:
+
+\begin{itemize}
+  \item \textbf{Slow sensor drift.}  The star-tracker noise and the gyro bias
+        random walk change over the life of the mission; a parameter vector
+        tuned at launch becomes sub-optimal months later.
+  \item \textbf{Regime changes.}  Eclipse transitions, sun-in-FOV blooming,
+        and tracker dropouts change the effective measurement noise; the
+        on-line adaptation of QRAUKF-001 (\code{rho}, \code{delta}) tracks the
+        noise covariance but not the sigma-point spread, the process-noise
+        scale or the Huber threshold.
+  \item \textbf{Anomaly recovery.}  After a safe-mode exit or a tracker
+        restart the filter may start from a poor covariance and a wrong bias;
+        re-optimizing the parameters from the post-anomaly innovation stream
+        brings the filter back to nominal performance faster than waiting for
+        the next off-line campaign.
+\end{itemize}
+
+The on-line loop does not replace the off-line campaign: it starts from it,
+and it is bounded so that the parameter vector can never leave the
+\emph{safe region} that the off-line search validated.
+
+% ---------------------------------------------------------------------
+\section{On-line optimization architecture}
+
+\subsection{Parameter vector}
+
+The on-line loop optimizes the same parameter vector as QRAUKF-001
+(\code{optimization/qraukf\_params.py}): for the IMU variant,
+
+\[
+\theta = [\gamma,\ \alpha,\ q_{\rm obs},\ q_{\rm gyro},\ q_{\rm bias},\
+\rho,\ \delta] ,
+\]
+
+with the same bounds as the off-line search.  The actuator and hybrid
+variants add \code{q\_rate}, \code{q\_att} (and \code{r\_rate} for hybrid)
+and follow the same on-line scheme.
+
+\subsection{Horizon (selected off line)}
+
+The horizon \(H\) is the number of measurement updates over which one
+on-line optimization instance runs.  It is \emph{selected off line} from
+campaign data, not tuned on line:
+
+\begin{itemize}
+  \item It must be long enough that the CMA-ES-like search can collect a
+        statistically meaningful innovation sample (at least several hundred
+        updates for the slow parameters \code{gamma}, \code{rho}, \code{delta}).
+  \item It must be short enough that a regime change is detected within one
+        horizon, so the filter does not fly with stale parameters for an
+        entire maneuver.
+  \item The recommended starting point is \(H = 10^4\) updates
+        (about one orbit at the 1\,Hz track rate); the exact value is fixed
+        in \code{core/config.py} as \code{QRAUKF\_ONLINE\_HORIZON} and is
+        \emph{not} a parameter of the on-line optimizer.
+\end{itemize}
+
+Inside one horizon the search maintains a population, a covariance matrix and
+a best point, exactly as the off-line CMA-ES of QRAUKF-001, but with a much
+smaller budget per horizon (a handful of candidate evaluations per update,
+drawn from the same innovation stream).
+
+\subsection{Objective (on line)}
+
+The on-line objective is the \emph{innovation-based} cost that the filter can
+compute from its own telemetry, with no external truth:
+
+\[
+J(\theta) = \frac{1}{M}\sum_{k=1}^{M}
+   \norm{\bm{z}_k(\theta)}_{\hat R_k^{-1}}^2
+   + \lambda_{\rm adapt}\,\norm{\Delta\theta}^2 ,
+\]
+
+where \(\bm{z}_k(\theta)\) is the innovation produced when the filter runs
+with parameter vector \(\theta\), \(\hat R_k\) is the on-line noise estimate
+of section 5 of QRAUKF-001, and the second term penalizes large parameter
+jumps so the filter does not chase a single outlier.  Because the same
+innovation stream is reused, the on-line objective is cheap to evaluate and
+does not require re-running the mission.
+
+\subsection{Optimizer relaunch}
+
+The on-line optimizer is relaunched (a fresh CMA-ES instance seeded from the
+best point of the previous horizon) when \emph{either} of the following
+fires:
+
+\begin{enumerate}
+  \item \textbf{Horizon termination.}  The update counter reaches \(H\), the
+        horizon selected off line.  The current population and covariance are
+        discarded, the best point \(\theta^\star\) of the horizon becomes the
+        new mean \(x_0\), and a new horizon starts.
+  \item \textbf{NIS gate.}  The normalized innovation squared
+        \(\mathrm{NIS}_k = \bm{z}_k^{\T}\hat R_k^{-1}\bm{z}_k\) exceeds its
+        gate (the same \(\chi^2\) threshold used by the QRAUKF-001 outlier
+        detector) for a sustained window (e.g. \(W=50\) consecutive updates).
+        A sustained NIS violation signals a regime change, so the optimizer is
+        relaunched immediately rather than waiting for the horizon to end.
+\end{enumerate}
+
+After a relaunch the filter keeps using the best point found so far; the new
+population starts around it with a reduced initial sigma so the transition is
+smooth and the filter does not diverge during re-acquisition.
+
+% ---------------------------------------------------------------------
+\section{Safety bounds}
+
+The on-line loop never leaves the validated safe region:
+
+\begin{itemize}
+  \item Every candidate is clamped to the parameter bounds of
+        \code{optimization/qraukf\_params.py} (the same bounds the off-line
+        CMA-ES used).
+  \item The mission-wide gate \code{EST\_MAX\_ERR\_DEG = 1.0} still applies:
+        if the estimate diverges (max attitude error above \(1^\circ\)) the
+        on-line loop falls back to the \code{TUNED} preset of QRAUKF-001 and
+        disables itself until the next manual re-enable.
+  \item The Huber weighting, the two gates (\code{gate\_sigma},
+        \code{gate\_bias\_sigma}) and the dropout coast of QRAUKF-001 are
+        unchanged and remain active during on-line optimization.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Integration with QRAUKF-001}
+
+The on-line loop is a thin wrapper around the existing QRAUKF-001 machinery:
+
+\begin{enumerate}
+  \item \code{optimization/qraukf\_params.py} gains an
+        \code{ONLINE\_TUNED} table (separate from \code{TUNED}) that holds the
+        best point of the current horizon.
+  \item \code{optimization/qraukf\_optimizer.py} gains an \code{OnlineCMAES}
+        class that runs one horizon at a time, exposes \code{step(z, R)} to
+        consume one innovation update, and reports \code{best\_theta} after
+        each horizon.
+  \item \code{core/config.py} gains \code{QRAUKF\_ONLINE\_OPT},
+        \code{QRAUKF\_ONLINE\_HORIZON} and \code{QRAUKF\_ONLINE\_NIS\_GATE}.
+  \item The C++ module \code{sad\_qraukf.{h,cpp}} exposes the innovation and
+        the on-line noise estimate so the Python on-line loop can consume them
+        without re-running the filter.
+\end{enumerate}
+
+The production preset remains the static \code{TUNED} of QRAUKF-001
+(\code{QRAUKF\_ENABLED = False}, \code{QRAUKF\_ONLINE\_OPT = False}); the
+on-line loop is enabled per-mission when the noise regime is expected to
+drift.
+
+% ---------------------------------------------------------------------
+\section{Expected effect and acceptance criteria}
+
+\begin{enumerate}
+  \item \textbf{Settle phase under drift.}  With a slowly drifting
+        tracker noise the on-line loop should keep the settle-phase RMS
+        within 10\% of the nominal QRAUKF-001 value, while a static
+        \code{TUNED} preset degrades.  Acceptance: settle RMS below the
+        production AttUkf (0.170 deg) on the drift scenario.
+  \item \textbf{Anomaly recovery.}  After a safe-mode exit the on-line loop
+        should recover nominal settle RMS within one horizon, faster than
+        waiting for the next off-line campaign.
+  \item \textbf{No regressions.}  On the nominal (stationary) campaign the
+        on-line loop must not worsen the QRAUKF-001 results: track RMS within
+        10\% of the \code{TUNED} preset, max error below \(1^\circ\).
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Implementation plan}
+
+\begin{enumerate}
+  \item Add \code{OnlineCMAES} to
+        \code{optimization/qraukf\_optimizer.py} (one horizon, innovation
+        objective, NIS-gate and horizon-termination relaunch).
+  \item Add \code{ONLINE\_TUNED} and the off-line horizon value to
+        \code{optimization/qraukf\_params.py}; add \code{QRAUKF\_ONLINE\_*},
+        \code{QRAUKF\_ONLINE\_HORIZON}, \code{QRAUKF\_ONLINE\_NIS\_GATE} to
+        \code{core/config.py}.
+  \item Expose the innovation stream and the on-line noise estimate from
+        \code{cpp/estimation/sad\_qraukf.{h,cpp}}.
+  \item Add \code{tests/test\_online\_qraukf.py} (horizon termination,
+        NIS-gate relaunch, bound clamping, fallback to \code{TUNED}).
+  \item Run a drift scenario (slowly varying tracker noise) and an anomaly
+        recovery scenario; compare on-line vs static \code{TUNED}.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Open items}
+
+\begin{enumerate}
+  \item The innovation-based objective is a proxy for the true attitude RMS;
+        its correlation with the mission-wide score of QRAUKF-001 must be
+        checked on the drift scenario.
+  \item The horizon \(H\) and the NIS window \(W\) are off-line choices;
+        whether they should be mission-specific (LEO vs GEO, eclipse vs
+        sun-synchronous) is open.
+  \item The computational budget of the on-loop loop (candidates per update)
+        must be sized against the on-board processor; a ground-station
+        implementation is the fallback if on-board compute is insufficient.
+\end{enumerate}
+
+\end{document}

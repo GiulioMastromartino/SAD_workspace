@@ -1,0 +1,59 @@
+{
+  "filter": "qraukf",
+  "sensors": "realistic",
+  "n": 200,
+  "N": 4,
+  "duration": 600.0,
+  "trust_region": 2.0,
+  "drift": 1.0,
+  "anomaly_at": -1.0,
+  "table": {
+    "imu": {
+      "rho_nll_track_vs_track0": -0.9577574439360984,
+      "rho_nll_vs_truth0": 0.550731268281707,
+      "rho_S_track_vs_track0": 0.9568379209480237,
+      "rho_R_track_vs_track0": 0.9568769219230481,
+      "rho_S_vs_truth0": -0.5433360834020851,
+      "rho_R_vs_truth0": -0.5441611040276007,
+      "rho_S_vs_truthN": -0.5548818720468012,
+      "rho_R_vs_truthN": -0.5557578939473486,
+      "gate_d1_pass_nll": false,
+      "gate_d1_pass_S": true,
+      "gate_d1_pass_R": true,
+      "track_spread_pct": 1.244700079181355
+    },
+    "actuator": {
+      "rho_nll_track_vs_track0": -0.9997434935873397,
+      "rho_nll_vs_truth0": -0.9914407860196505,
+      "rho_S_track_vs_track0": 0.9997629940748519,
+      "rho_R_track_vs_track0": 0.9997569939248481,
+      "rho_S_vs_truth0": 0.9910807770194255,
+      "rho_R_vs_truth0": 0.9955028875721893,
+      "rho_S_vs_truthN": 0.9925403135078377,
+      "rho_R_vs_truthN": 0.9968709217730444,
+      "gate_d1_pass_nll": false,
+      "gate_d1_pass_S": true,
+      "gate_d1_pass_R": true,
+      "track_spread_pct": 12.14794330754881
+    },
+    "hybrid": {
+      "rho_nll_track_vs_track0": -0.7444341108527713,
+      "rho_nll_vs_truth0": -0.8193894847371185,
+      "rho_S_track_vs_track0": 0.914647866196655,
+      "rho_R_track_vs_track0": 0.993300832520813,
+      "rho_S_vs_truth0": 0.08965874146853671,
+      "rho_R_vs_truth0": 0.053462836570914274,
+      "rho_S_vs_truthN": 0.04271656791419785,
+      "rho_R_vs_truthN": 0.006798169954248856,
+      "gate_d1_pass_nll": false,
+      "gate_d1_pass_S": true,
+      "gate_d1_pass_R": true,
+      "track_spread_pct": 8.451587811016827
+    }
+  },
+  "per_variant_files": {
+    "imu": "online_proxy_corr_qraukf_imu.json",
+    "actuator": "online_proxy_corr_qraukf_actuator.json",
+    "hybrid": "online_proxy_corr_qraukf_hybrid.json"
+  }
+}

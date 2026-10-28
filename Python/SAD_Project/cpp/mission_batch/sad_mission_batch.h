@@ -9,8 +9,10 @@
 #include "sad_mission_sequencer.h"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <vector>
+#include "sad_qraukf.h"
 
 namespace sad {
 struct BatchParams {
@@ -93,6 +95,15 @@ struct BatchParams {
     // two share the input/output contract and the est_* KPIs; only the filter
     // in the sensor chain changes.
     bool est_qraukf = false;
+    // ---- online QRAUKF tuning (QRAUKF-002) -----------------------------
+    // Record the track-phase fused measurement stream and hand it to an
+    // external optimiser at horizon boundaries.  Off by default: the
+    // off-line preset is bit-identical when this is false.
+    bool   online_tune        = false;
+    int    online_horizon     = 1000;
+    int    online_min_updates = 200;
+    int    online_nis_window  = 50;
+    double online_nis_gate    = 16.27;
     double qraukf_alpha = 0.02;
     double qraukf_beta  = 2.0;
     double qraukf_kappa = 0.0;
@@ -136,6 +147,10 @@ struct BatchParams {
     int star_tracker_model = 0;
     // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
     int imu_model = 0;
+    // record full trajectory history (for Vizard playback)
+    bool record_history = false;
+    // which run's history to record when record_history is set (0 = first run)
+    int history_run = 0;
 };
 
 // Fine-grained timing payload returned alongside the KPIs.
@@ -175,15 +190,61 @@ struct BatchResult {
     std::vector<double> est_att_max;
     std::vector<double> est_att_rms_track;
     std::vector<double> est_att_rms_settle;
+    std::vector<double> est_att_rms_detumble;
+    std::vector<double> est_att_rms_slew;
+    std::vector<double> est_att_max_detumble;
+    std::vector<double> est_att_max_slew;
     std::vector<double> est_att_max_track;
     std::vector<double> est_bias_rms;
+    // consistency diagnostics, one value per run (NaN when unavailable)
+    std::vector<double> est_nis_mean;
+    std::vector<double> est_nis_track_mean;
+    std::vector<double> est_nis_cover95;
+    std::vector<double> est_nees_mean;
+    std::vector<double> est_nees_track_mean;
+    std::vector<double> est_nees_cover95;
+    std::vector<double> est_nees_att_mean;
+    std::vector<double> est_nees_att_track_mean;
+    std::vector<double> est_nees_att_cover95;
     std::vector<long long> jae_faults;
     std::vector<int> reached_track;
     std::vector<int> failed;
     BatchTiming timing;
+
+    // optional full trajectory history (populated only when
+    // BatchParams::record_history is set, for the first run)
+    bool has_history = false;
+    std::vector<double> hist_t;
+    std::vector<double> hist_r;   // 3 per step
+    std::vector<double> hist_v;   // 3 per step
+    std::vector<double> hist_q;   // 4 per step
+    std::vector<double> hist_w;   // 3 per step
+    std::vector<double> hist_thr; // n_thr per step
+    std::vector<double> hist_qhat; // 4 per step (QRAUKF estimate)
+    std::vector<int> hist_est_valid; // 1 per step: filter initialized
+    std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
+    std::vector<double> hist_cons_t;      // measurement-time timestamps
+    std::vector<double> hist_nis;         // 1 per filter sample
+    std::vector<double> hist_nees;        // 1 per filter sample (6-DOF)
+    std::vector<double> hist_nees_att;    // 1 per filter sample (3-DOF)
+    int hist_n_thr = 0;
 };
 
+// Called at every on-line horizon boundary with the recorded track-phase
+// stream (13 doubles per fused update) and the parameters currently running.
+// Returns the parameters to apply for the next segment.  Returning `current`
+// unchanged leaves the filter alone.
+using TunerHook = std::function<QraUkfParams(
+    int run, double t, const std::vector<double>& rows,
+    const QraUkfParams& current)>;
+
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out);
+
+// As above, with the QRAUKF-002 on-line tuning hook.  Requires
+// `bp.online_tune`; without it the hook is never called and the result is
+// bit-identical to the two-argument form.
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const TunerHook &hook);
 
 // True when the library was compiled with the optional Heyoka backend.
 bool heyoka_available();

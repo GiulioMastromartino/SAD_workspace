@@ -189,6 +189,21 @@ struct AttUkfState {
     long long measurements_rejected = 0;
     int    reject_streak = 0;    // consecutive gated measurements
     int    reset_after = 10;    // re-initialise after this many rejections
+
+    // ---- consistency diagnostics (tuning / in-flight NIS) ----------------
+    // NIS is the star-tracker innovation normalised by its predicted
+    // covariance S = H P H' + R.  It needs no truth and can be evaluated in
+    // flight.  It is the raw (pre-gate) value so the tail is visible.
+    double last_nis = 0.0;
+    bool   last_nis_valid = false;
+    // NEES needs truth and is therefore an offline tuning metric.  These
+    // fields hold the posterior attitude/slow-state estimate and covariance
+    // at the last fused measurement, so the caller can form the state error.
+    Vec4   nees_q = Vec4(0, 0, 0, 1);
+    Vec3   nees_slow = Vec3::Zero();
+    Vec3   nees_omega_nom = Vec3::Zero();
+    Eigen::Matrix<double, 6, 6> nees_P = Eigen::Matrix<double, 6, 6>::Zero();
+    bool   nees_valid = false;
 };
 
 struct AttUkfInput {
@@ -220,5 +235,14 @@ Vec3 quat_to_rotvec(const Vec4& q);
 void att_ukf_init(AttUkfState& s, const AttUkfParams& p);
 void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double dt);
 void att_ukf_reset(AttUkfState& s);
+
+// Consistency metrics evaluated at the last posterior stored in `s`.
+// `slow_true` is the true gyro bias (IMU rate source) or the true rate error
+// (actuator / hybrid: omega_true - omega_nom).  Return NaN when no posterior
+// is available.  Both use the 6x6 filter covariance; `_att` restricts the
+// quadratic form to the 3x3 attitude block.
+double att_ukf_nees(const AttUkfState& s, const Vec4& q_true,
+                    const Vec3& slow_true);
+double att_ukf_nees_att(const AttUkfState& s, const Vec4& q_true);
 
 } // namespace sad

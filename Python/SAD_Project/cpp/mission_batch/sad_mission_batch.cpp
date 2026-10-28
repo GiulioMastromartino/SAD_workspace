@@ -49,7 +49,8 @@ static inline std::uint64_t splitmix64(std::uint64_t x) {
 // implementation, shared by the batch, the Simulink MC model and the
 // diagnostics.
 
-void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out) {
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const TunerHook &hook) {
     out.final_rate.assign(N, 0.0);
     out.fuel_used.assign(N, 0.0);
     out.detumble_settle.assign(N, 0.0);
@@ -62,8 +63,21 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
     out.est_att_max.assign(N, 0.0);
     out.est_att_rms_track.assign(N, 0.0);
     out.est_att_rms_settle.assign(N, 0.0);
+    out.est_att_rms_detumble.assign(N, 0.0);
+    out.est_att_rms_slew.assign(N, 0.0);
+    out.est_att_max_detumble.assign(N, 0.0);
+    out.est_att_max_slew.assign(N, 0.0);
     out.est_att_max_track.assign(N, 0.0);
     out.est_bias_rms.assign(N, 0.0);
+    out.est_nis_mean.assign(N, std::nan("1"));
+    out.est_nis_track_mean.assign(N, std::nan("1"));
+    out.est_nis_cover95.assign(N, std::nan("1"));
+    out.est_nees_mean.assign(N, std::nan("1"));
+    out.est_nees_track_mean.assign(N, std::nan("1"));
+    out.est_nees_cover95.assign(N, std::nan("1"));
+    out.est_nees_att_mean.assign(N, std::nan("1"));
+    out.est_nees_att_track_mean.assign(N, std::nan("1"));
+    out.est_nees_att_cover95.assign(N, std::nan("1"));
     out.jae_faults.assign(N, 0);
     out.reached_track.assign(N, 0);
     out.failed.assign(N, 0);
@@ -332,12 +346,22 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         spec.t_track         = 0.0;    // 0 => two orbital periods
         spec.t_timeout_extra = 60.0;
         spec.stop_at_track_start = bp.track_embedded;
+        spec.record_history = bp.record_history;
 
         SingleRun sim;
 #ifdef SAD_WITH_HEYOKA
         if (hey) sim.set_integrator(&hey_adapter);
 #endif
         sim.init(spec);
+        if (bp.online_tune) {
+            OnlineTuneCfg tc;
+            tc.enabled     = true;
+            tc.horizon     = bp.online_horizon;
+            tc.min_updates = bp.online_min_updates;
+            tc.nis_window  = bp.online_nis_window;
+            tc.nis_gate    = bp.online_nis_gate;
+            sim.enable_online_tuning(tc);
+        }
         if (timing) {
             g_timing.add(TPerRunSetup, sad_now_ns() - _setup_t0);
             out.timing.run_setup_ms.push_back((sad_now_ns() - _setup_t0) / 1e6);
@@ -348,6 +372,15 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
             double _iter_t0 = timing ? sad_now_ns() : 0.0;
             sim.step();
             if (timing) g_timing.add(TLoopOverhead, sad_now_ns() - _iter_t0);
+            // QRAUKF-002: the on-line horizon boundary.  The hook owns the
+            // search; the simulation only supplies the stream and applies the
+            // parameters it hands back.
+            if (hook && sim.tuner_due()) {
+                const QraUkfParams pnew = hook(run, sim.t(), sim.tuner_rows(),
+                                               sim.qraukf_state().params);
+                sim.apply_qraukf_params(pnew);
+                sim.clear_tuner_rows();
+            }
         }
 
         const RunSummary& rs = sim.summary();
@@ -485,13 +518,50 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         out.est_att_max[run] = rs.est_att_max_deg;
         out.est_att_rms_track[run] = rs.est_att_rms_track_deg;
         out.est_att_rms_settle[run] = rs.est_att_rms_settle_deg;
+        out.est_att_rms_detumble[run] = rs.est_att_rms_detumble_deg;
+        out.est_att_rms_slew[run] = rs.est_att_rms_slew_deg;
+        out.est_att_max_detumble[run] = rs.est_att_max_detumble_deg;
+        out.est_att_max_slew[run] = rs.est_att_max_slew_deg;
         out.est_att_max_track[run] = rs.est_att_max_track_deg;
         out.est_bias_rms[run] = rs.est_bias_rms;
+        out.est_nis_mean[run] = rs.est_nis_mean;
+        out.est_nis_track_mean[run] = rs.est_nis_track_mean;
+        out.est_nis_cover95[run] = rs.est_nis_cover95;
+        out.est_nees_mean[run] = rs.est_nees_mean;
+        out.est_nees_track_mean[run] = rs.est_nees_track_mean;
+        out.est_nees_cover95[run] = rs.est_nees_cover95;
+        out.est_nees_att_mean[run] = rs.est_nees_att_mean;
+        out.est_nees_att_track_mean[run] = rs.est_nees_att_track_mean;
+        out.est_nees_att_cover95[run] = rs.est_nees_att_cover95;
         out.jae_faults[run] = rs.jae_faults;
         out.reached_track[run] = reached ? 1 : 0;
         out.failed[run] = failed ? 1 : 0;
         if (reached) out.timing.reached_runs++;
         if (failed) out.timing.failed_runs++;
+
+        // optional full trajectory history (selected run only)
+        if (bp.record_history && run == bp.history_run && !out.has_history) {
+            out.has_history = true;
+            out.hist_n_thr = sim.hist_n_thr();
+            auto append = [&](const std::vector<double>& v, std::vector<double>& dst) {
+                dst.insert(dst.end(), v.begin(), v.end());
+            };
+            append(sim.hist_t(), out.hist_t);
+            append(sim.hist_r(), out.hist_r);
+            append(sim.hist_v(), out.hist_v);
+            append(sim.hist_q(), out.hist_q);
+            append(sim.hist_w(), out.hist_w);
+            append(sim.hist_thr(), out.hist_thr);
+            append(sim.hist_qhat(), out.hist_qhat);
+            out.hist_est_valid.insert(out.hist_est_valid.end(),
+                                      sim.hist_est_valid().begin(),
+                                      sim.hist_est_valid().end());
+            append(sim.hist_est_err_deg(), out.hist_est_err_deg);
+            append(sim.hist_cons_t(), out.hist_cons_t);
+            append(sim.hist_nis(), out.hist_nis);
+            append(sim.hist_nees(), out.hist_nees);
+            append(sim.hist_nees_att(), out.hist_nees_att);
+        }
 
         if (timing) {
             double run_ms = (sad_now_ns() - _run_t0) / 1e6;
@@ -512,6 +582,10 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         out.timing.phase_calls = g_timing.phase_calls;
     }
     g_timing.enabled = false;
+}
+
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out) {
+    run_mission_batch(N, seed, bp, out, TunerHook{});
 }
 
 bool heyoka_available() {

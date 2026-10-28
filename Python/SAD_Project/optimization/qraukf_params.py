@@ -123,6 +123,27 @@ def tuned_theta(variant='imu'):
     return np.array([TUNED[variant][n] for n in names], dtype=float)
 
 
+# The start point of the *on-line* loop (QRAUKF-002).  It is a frozen copy of
+# TUNED, kept separate on purpose: the on-line loop must not silently change
+# what it starts from when a later off-line campaign moves TUNED.  When the
+# off-line preset is deliberately re-baselined, copy it here and bump the
+# provenance note in docs/ONLINE_QRAUKF_PLAN.md.
+#
+# Source: the mission-wide CMA-ES optima in results_opt/qraukf_result_*.json
+# (QRAUKF-001, 60 generations, pop 10, N = 20, held out).
+ONLINE_TUNED = {
+    'imu': dict(TUNED['imu']),
+    'actuator': dict(TUNED['actuator']),
+    'hybrid': dict(TUNED['hybrid']),
+}
+
+
+def online_tuned_theta(variant='imu'):
+    """The on-line loop's start point, in the variant's parameter order."""
+    names, _, _ = space(variant)
+    return np.array([ONLINE_TUNED[variant][n] for n in names], dtype=float)
+
+
 
 def space(variant):
     """The (names, bounds, defaults) of a QRAUKF variant's tuning space."""

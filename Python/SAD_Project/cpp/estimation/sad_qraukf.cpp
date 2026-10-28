@@ -39,6 +39,14 @@ inline Vec3 quat_to_rotvec_impl(const Vec4& q) {
     return v * (ang / n);
 }
 
+inline void store_nees(QraUkfState& s) {
+    s.nees_q = s.q;
+    s.nees_slow = s.bias;
+    s.nees_omega_nom = s.omega_nom;
+    s.nees_P = s.P;
+    s.nees_valid = true;
+}
+
 // Sigma points in the tangent space at (q, b): column 0 is the nominal, the
 // next kN columns are +sqrt(c) L_i, the last kN are -sqrt(c) L_i.  The
 // attitude part of every column is a local rotation vector; the quaternion of
@@ -127,7 +135,13 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.q_factor = 1.0;
     s.coast_steps = 0;
     s.last_nis = 0.0;
+    s.last_nis_valid = false;
     s.last_downweighted = false;
+    s.nees_q = s.q;
+    s.nees_slow = s.bias;
+    s.nees_omega_nom = s.omega_nom;
+    s.nees_P = s.P;
+    s.nees_valid = false;
     s.measurements_used = 0;
     s.measurements_rejected = 0;
     s.reject_streak = 0;
@@ -151,6 +165,9 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
     y.downweighted = false;
     y.coasting = false;
     y.coast_steps = s.coast_steps;
+    y.innov_valid = false;
+    s.last_nis_valid = false;
+    s.nees_valid = false;
 
     // --- Terma T1 complex failure modes: effective validity ---
     bool q_valid_eff = u.q_valid;
@@ -202,6 +219,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             s.initialized = true;
             s.measurements_used++;
             y.updated = true;
+            store_nees(s);
         }
     } else if (q_valid_eff) {
         // ---------------- measurement update (at the current time) ---------
@@ -236,6 +254,20 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             return;
         }
         const double nis_raw = innov.dot(S.inverse() * innov);
+        s.last_nis = nis_raw;
+        s.last_nis_valid = true;
+        // QRAUKF-002: publish the innovation and the covariance that
+        // normalised it.  `S` is P_zz + R0, i.e. *before* the Huber weight,
+        // so `z' S^-1 z` reproduces `last_nis` exactly.  This is the only
+        // place the filter ever has both quantities at the same time.
+        s.last_innov = innov;
+        s.last_r_diag = s.r_diag;
+        s.last_S = S;
+        y.innov_valid = true;
+        y.innov = innov;
+        y.r_diag = s.r_diag;
+        y.S = S;
+        y.nis = nis_raw;
         bool hard_reject = false;
         if (p.gate_sigma > 0.0 && nis_raw > p.gate_sigma * p.gate_sigma) {
             hard_reject = true;
@@ -277,7 +309,6 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             Eigen::Matrix3d Reff = (s.r_diag / (w * w)).asDiagonal();
             Eigen::Matrix3d Seff = S0 + Reff;
             const double nis = innov.dot(Seff.inverse() * innov);
-            s.last_nis = nis;
             // JAE chi-square fault detection (optional).  Computes the
             // same beta_k statistic as Eq. (23) of Lee et al. (2017) and
             // flags a fault when beta_k exceeds the chi-square threshold.
@@ -310,6 +341,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
             y.updated = true;
+            store_nees(s);
 
             // ---- on-line adaptation ---------------------------------------
             // Only clean samples are allowed to teach the noise model: an
@@ -353,6 +385,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
             y.updated = true;
+            store_nees(s);
         } else {
             s.measurements_rejected++;
             y.rejected = true;
@@ -464,6 +497,33 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
                       ? Vec3(u.omega_meas - s.bias)
                       : Vec3(s.omega_nom + s.bias);
     y.coast_steps = s.coast_steps;
+}
+
+double qraukf_nees(const QraUkfState& s, const Vec4& q_true,
+                   const Vec3& slow_true) {
+    if (!s.nees_valid) return std::nan("1");
+    // The QRAUKF covariance is already expressed in the local rotation
+    // tangent, so the quaternion error is the rotation vector.
+    const Vec3 e_att = quat_to_rotvec_impl(quat_mul(q_true, quat_conj(s.nees_q)));
+    const Vec3 e_slow = slow_true - s.nees_slow;
+    Vec6 e;
+    e << e_att, e_slow;
+    Eigen::LDLT<Mat6> ldlt(s.nees_P);
+    if (ldlt.info() != Eigen::Success) return std::nan("1");
+    const Vec6 w = ldlt.solve(e);
+    const double nees = e.dot(w);
+    return std::isfinite(nees) ? nees : std::nan("1");
+}
+
+double qraukf_nees_att(const QraUkfState& s, const Vec4& q_true) {
+    if (!s.nees_valid) return std::nan("1");
+    const Vec3 e = quat_to_rotvec_impl(quat_mul(q_true, quat_conj(s.nees_q)));
+    const Eigen::Matrix3d P = s.nees_P.topLeftCorner<3, 3>();
+    Eigen::LDLT<Eigen::Matrix3d> ldlt(P);
+    if (ldlt.info() != Eigen::Success) return std::nan("1");
+    const Vec3 w = ldlt.solve(e);
+    const double nees = e.dot(w);
+    return std::isfinite(nees) ? nees : std::nan("1");
 }
 
 } // namespace sad

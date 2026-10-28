@@ -52,6 +52,8 @@ SUN_CONE_ANGLE_DEG = 15.0
 SUN_CONE_HEIGHT = 2.0
 SUN_CONE_COLOR = "lime"
 SUN_LINE_COLOR = "yellow"
+SUN_EST_LINE_COLOR = "purple"
+VIZ_EST_OFFSET = 2.5  # lateral cross-track offset [m] for tandem playback
 VIZ_DISPLAY_SCALE = 100.0
 VIZ_ORBIT_LINE_SEGMENTS = 200
 # Solar wings: cells face the +X sun boresight, wings deploy out the ±Y sides.
@@ -98,152 +100,91 @@ def apply_params(config, params: dict) -> None:
 # --------------------------------------------------------------------------- #
 # 2. fly the mission and record the state history
 # --------------------------------------------------------------------------- #
-def run_mission_history(params: dict, duration: float | None) -> dict[str, np.ndarray]:
-    """Run the SAD mission tick loop and record t, r, v, q, w at every step."""
+def run_mission_history(params: dict, duration: float | None = None, star_tracker: str = "basilisk",
+                          imu: str = "basilisk", estimator: str = "qraukf") -> dict[str, np.ndarray]:
+    """Run the SAD mission using the C++ batch kernel (sad_mission_batch.cpp)
+    directly, so the trajectory matches the validated C++ results.
+
+    Records full state history (t, r, v, q, w, thruster forces) plus the
+    QRAUKF estimate (qhat) for the first run, via BatchParams.record_history.
+    """
     import sad_py
-
+    from SAD_Project.optimization.objective import build_batch_params
+    from SAD_Project.optimization.params import PARAM_NAMES
     from SAD_Project.core import config as C
-    from SAD_Project.core import dynamics as D
 
-    apply_params(C, params)
+    # --- select sensor / estimator models ----------------------------------
+    C.STAR_TRACKER_MODEL = star_tracker
+    C.IMU_MODEL = imu
+    C.QRAUKF_ENABLED = (estimator == "qraukf")
+    C.TS = float(params["TS"])
+    C.T_END = C.TS + 2.0 * C.T_ORBIT
 
-    cpp_params = sad_py.DynamicsParams()
-    cpp_params.mass = C.MASS
-    cpp_params.mu = C.MU_EARTH
-    cpp_params.gravity_gradient = True
-    cpp_params.inertia = C.INERTIA
-    cpp_params.inv_inertia = C.INV_INERTIA
-    cpp_params.r0 = C.R0_ECI.copy()
-    cpp_params.v0 = C.V0_ECI.copy()
-    cpp_params.q0 = np.array([0.0, 0.0, 0.0, 1.0])
-    cpp_params.w0 = C.OMEGA0_BODY.copy()
-    state = sad_py.DynamicsState()
-    sad_py.dynamics_init(state, cpp_params)
+    # --- convert params dict -> theta vector --------------------------------
+    theta = np.array([float(params[n]) for n in PARAM_NAMES], dtype=float)
 
-    thruster_params = sad_py.ThrusterParams()
-    thruster_params.n = len(C.THRUSTER_POS)
-    thruster_params.pos = [np.array(p, dtype=float) for p in C.THRUSTER_POS]
-    thruster_params.dir = [np.array(d, dtype=float) for d in C.THRUSTER_DIR]
-    thruster_params.tmax = list(C.THRUSTER_TMAX)
-    thruster_params.isp = C.ISP_JET
-    thruster_params.g0 = C.G0
-    thruster_state = sad_py.ThrusterState()
-    sad_py.thruster_init(thruster_state, thruster_params)
-    allocator = sad_py.ThrusterAllocator()
-    sad_py.thruster_allocator_init(allocator, thruster_params)
+    # --- build BatchParams (same spec as the C++ batch kernel) --------------
+    bp, _ = build_batch_params(theta, disperse=False, timing=False, estimator=True)
 
-    sun_params = sad_py.SunParams()
-    sun_params.distance = SUN_DISTANCE
-    sun_params.year = SUN_YEAR
-    sun_params.phase0 = SUN_PHASE0
-    sun_params.roll_ref = np.array([1.0, 0.0, 0.0])
-    sun_state = sad_py.SunState()
-    sad_py.sun_init(sun_state, sun_params)
+    # override QRAUKF params from the variant-specific tuned result, if present
+    import json as _json
+    variant = "actuator" if imu == "none" else "imu"
+    _fname = f"qraukf_result_{variant}_terma_{variant}.json"
+    _path = _ROOT / "results_opt" / _fname
+    try:
+        _d = _json.load(open(_path))
+        _pp = _d["params"]
+        bp.qraukf_alpha = float(_pp["alpha"])
+        bp.qraukf_gamma = float(_pp["gamma"])
+        bp.qraukf_q_obs = float(_pp["q_obs"])
+        bp.qraukf_rho = float(_pp["rho"])
+        bp.qraukf_huber_delta = float(_pp["delta"])
+        if imu == "none":
+            bp.qraukf_q_rate = float(_pp["q_rate"])
+            bp.qraukf_q_att = float(_pp["q_att"])
+        else:
+            bp.qraukf_q_gyro = float(_pp["q_gyro"])
+            bp.qraukf_q_bias = float(_pp["q_bias"])
+        print(f"[vizard] loaded tuned QRAUKF params from {_fname}")
+    except Exception as _e:
+        print(f"[vizard] using config-default QRAUKF params ({_e})")
 
-    pd_params = sad_py.QuatPDParams()
-    pd_params.detumble_K = C.ACS_K_DETUMBLE
-    pd_params.detumble_P = C.ACS_P_DETUMBLE
-    pd_params.detumble_Ki = C.ACS_KI_DETUMBLE
-    pd_params.slew_K = C.ACS_K_SLEW
-    pd_params.slew_P = C.ACS_P_SLEW
-    pd_params.slew_Ki = C.ACS_KI_SLEW
-    pd_params.track_K = C.ACS_K_TRACK
-    pd_params.track_P = C.ACS_P_TRACK
-    pd_params.track_Ki = C.ACS_KI_TRACK
-    pd_params.inertia = np.diag(C.INERTIA)
-    pd_params.implicit_dt = bool(getattr(C, "IMPLICIT_PD", True))
-    pd_params.implicit_track_only = True
-    pd_state = sad_py.QuatPDState()
-    sad_py.quatpd_init(pd_state, pd_params)
-
-    mission_params = sad_py.MissionParams()
-    mission_state = sad_py.MissionState()
-    sad_py.mission_init(mission_state, mission_params)
-
-    star_params = sad_py.StarTrackerParams()
-    star_params.sigma = C.STAR_SIGMA
-    star_params.rate_cap = C.STAR_RATE_CAP
-    star_params.dropout_prob = C.STAR_DROPOUT
-    star_params.seed = 7
-    star_state = sad_py.StarTrackerState()
-    sad_py.startracker_init(star_state, star_params)
+    bp.record_history = True
+    bp.track_embedded = False   # closed-loop throughout, no embedded hand-off
 
     end_time = C.T_END if duration is None else min(float(duration), C.T_END)
-    detumble_phase = sad_py.MissionPhase.Detumble
-    slew_phase = sad_py.MissionPhase.Slew
 
-    history: dict[str, list] = {k: [] for k in ("t", "r", "v", "q", "w", "thr")}
-    t = 0.0
-    while t < end_time:
-        dt = C.DT if mission_state.phase in (detumble_phase, slew_phase) else C.TRACK_DT
+    # --- run single mission through the C++ kernel --------------------------
+    res = sad_py.run_mission_batch(1, 7, bp)
+    if not res.get("has_history", False):
+        raise RuntimeError("C++ kernel did not return history; check record_history")
 
-        sun_state.params.roll_ref = D.quat_to_dcm(state.q).T @ np.array([0.0, 1.0, 0.0])
-        sun_in = sad_py.SunInput()
-        sun_in.t = t
-        sun_out = sad_py.SunOutput()
-        sad_py.sun_step(sun_in, sun_state, sun_out, dt)
+    n_thr = int(res["hist_n_thr"])
+    n = len(res["hist_t"])
+    t = np.array(res["hist_t"], dtype=float)
+    r = np.array(res["hist_r"], dtype=float).reshape(n, 3)
+    v = np.array(res["hist_v"], dtype=float).reshape(n, 3)
+    q = np.array(res["hist_q"], dtype=float).reshape(n, 4)
+    w = np.array(res["hist_w"], dtype=float).reshape(n, 3)
+    thr = np.array(res["hist_thr"], dtype=float).reshape(n, n_thr)
+    qhat = np.array(res["hist_qhat"], dtype=float).reshape(n, 4)
 
-        star_in = sad_py.StarTrackerInput()
-        star_in.q_true = state.q.copy()
-        star_in.omega_body = state.w.copy()
-        star_in.sun_dir_b = np.zeros(3)
-        star_out = sad_py.StarTrackerOutput()
-        sad_py.startracker_step(star_in, star_state, star_out, dt)
+    # --- optional time cap --------------------------------------------------
+    if end_time < C.T_END:
+        mask = t <= end_time
+        t, r, v, q, w, thr, qhat = t[mask], r[mask], v[mask], q[mask], w[mask], thr[mask], qhat[mask]
 
-        mission_in = sad_py.MissionInput()
-        mission_in.q = state.q.copy()
-        mission_in.omega = state.w.copy()
-        mission_in.q_sun = sun_out.q_sun_pointing
-        mission_in.t = t
-        mission_out = sad_py.MissionOutput()
-        sad_py.mission_step(mission_in, mission_state, mission_out, dt)
-
-        pd_in = sad_py.QuatPDInput()
-        pd_in.q_current = state.q.copy()
-        pd_in.omega = state.w.copy()
-        pd_in.q_desired = mission_out.q_desired
-        pd_in.mode = mission_out.ctrl_mode
-        pd_out = sad_py.QuatPDOutput()
-        sad_py.quatpd_step(pd_in, pd_state, pd_out, dt)
-
-        thruster_forces = np.asarray(
-            sad_py.thruster_allocate_cached(
-                allocator, thruster_params, np.zeros(3), pd_out.torque_b
-            ),
-            dtype=float,
-        )
-        throttle = [
-            thruster_forces[i] / C.THRUSTER_TMAX[i] if C.THRUSTER_TMAX[i] > 0 else 0.0
-            for i in range(len(thruster_forces))
-        ]
-        thruster_in = sad_py.ThrusterInput()
-        thruster_in.u = throttle
-        thruster_in.is_on_time = False
-        thruster_in.dt = dt
-        thruster_out = sad_py.ThrusterOutput()
-        sad_py.thruster_step(thruster_in, thruster_state, thruster_out, dt)
-
-        dyn_in = sad_py.DynamicsInput()
-        dyn_in.force_b = thruster_out.force_b
-        dyn_in.torque_b = thruster_out.torque_b
-        dyn_out = sad_py.DynamicsOutput()
-        sad_py.dynamics_step(dyn_in, state, dyn_out, dt)
-
-        history["t"].append(t)
-        history["r"].append(np.array(state.r, dtype=float))
-        history["v"].append(np.array(state.v, dtype=float))
-        history["q"].append(np.array(state.q, dtype=float))
-        history["w"].append(np.array(state.w, dtype=float))
-        history["thr"].append(thruster_forces.copy())
-        t += dt
+    print(f"[vizard] C++ kernel: {n} steps, T_end={t[-1]:.1f}s, "
+          f"failed={int(res['failed'][0])}, reached_track={int(res['reached_track'][0])}")
 
     return {
-        "t": np.asarray(history["t"]),
-        "r": np.asarray(history["r"]),
-        "v": np.asarray(history["v"]),
-        "q": np.asarray(history["q"]),
-        "w": np.asarray(history["w"]),
-        "thr": np.asarray(history["thr"]),
+        "t": t,
+        "r": r,
+        "v": v,
+        "q": q,
+        "qhat": qhat,
+        "w": w,
+        "thr": thr,
     }
 
 
@@ -276,12 +217,37 @@ def _slerp(q0: np.ndarray, q1: np.ndarray, u: float) -> np.ndarray:
     ) / np.sin(theta0)
 
 
-def resample_uniform(history: dict[str, np.ndarray], dt: float) -> dict[str, np.ndarray]:
-    """Interpolate the non-uniform history onto a uniform grid with spacing dt."""
+def resample_uniform(
+    history: dict[str, np.ndarray], dt: float, est_offset: float = VIZ_EST_OFFSET,
+    ts: float | None = None, dt_det_slew: float | None = None,
+) -> dict[str, np.ndarray]:
+    """Interpolate the non-uniform history onto a (possibly phase-aware) grid.
+
+    When ``ts`` and ``dt_det_slew`` are given, the grid uses ``dt_det_slew`` for
+    the detumble+slew phase (0..ts) and ``dt`` for the track phase (ts..T_END),
+    giving more points during the fast-moving phases without bloating the steady
+    track playback. Otherwise a single uniform ``dt`` is used throughout.
+
+    Also generates an orbit-normal offset position ``r_est`` for the estimated
+    state so both spacecraft fly side-by-side without mesh clipping.
+    """
     t_hist = history["t"]
     duration = float(t_hist[-1])
-    n = max(int(round(duration / dt)), 1)
-    t_grid = np.arange(n) * dt
+    ts = float(ts) if ts is not None else duration
+
+    if dt_det_slew is not None and 0.0 < ts < duration:
+        # detumble+slew grid (exclusive of ts so track segment starts at ts)
+        n_det = max(int(round(ts / dt_det_slew)), 1)
+        t_det = np.arange(n_det) * dt_det_slew
+        # track grid starting at ts
+        n_trk = max(int(round((duration - ts) / dt)), 1)
+        t_trk = ts + np.arange(1, n_trk + 1) * dt
+        t_grid = np.concatenate([t_det, t_trk])
+    else:
+        n = max(int(round(duration / dt)), 1)
+        t_grid = np.arange(n) * dt
+    t_grid = np.clip(t_grid, 0.0, duration)
+    t_grid = np.unique(t_grid)
 
     upper = np.clip(np.searchsorted(t_hist, t_grid, side="right"), 1, len(t_hist) - 1)
     lower = upper - 1
@@ -294,14 +260,29 @@ def resample_uniform(history: dict[str, np.ndarray], dt: float) -> dict[str, np.
     # Thruster forces are piecewise constant commands; hold them, don't blend.
     out["thr"] = history["thr"][lower]
     quats = np.empty_like(history["q"][lower])
-    for i in range(n):
+    for i in range(len(t_grid)):
         quats[i] = _slerp(history["q"][lower[i]], history["q"][upper[i]], float(frac[i]))
     out["mrp"] = np.array([quat_to_mrp(q) for q in quats])
+    quats_hat = np.empty_like(history["qhat"][lower])
+    for i in range(len(t_grid)):
+        quats_hat[i] = _slerp(history["qhat"][lower[i]], history["qhat"][upper[i]], float(frac[i]))
+    out["mrp_hat"] = np.array([quat_to_mrp(q) for q in quats_hat])
+
+    # Offset position along the instantaneous orbit normal (cross-track)
+    h = np.cross(out["r"], out["v"])
+    h_norm = np.linalg.norm(h, axis=1, keepdims=True)
+    h_hat = np.where(h_norm > 1e-6, h / h_norm, np.array([0.0, 0.0, 1.0]))
+    out["r_est"] = out["r"] + est_offset * h_hat
+
     return out
 
 
 def write_data_file(
-    csv_path: Path, sampled: dict[str, np.ndarray], include_thrusters: bool = True
+    csv_path: Path,
+    sampled: dict[str, np.ndarray],
+    include_thrusters: bool = True,
+    mrp_key: str = "mrp",
+    r_key: str = "r",
 ) -> None:
     """Write the comma-delimited DataFileToViz table.
 
@@ -309,7 +290,7 @@ def write_data_file(
     ``include_thrusters`` is set, by one thrust-force column per thruster in
     ``config.THRUSTER_POS`` order.
     """
-    columns = [sampled["t"], sampled["r"], sampled["v"], sampled["mrp"], sampled["w"]]
+    columns = [sampled["t"], sampled[r_key], sampled["v"], sampled[mrp_key], sampled["w"]]
     names = ["time", "rx", "ry", "rz", "vx", "vy", "vz", "m1", "m2", "m3", "wx", "wy", "wz"]
     if include_thrusters and "thr" in sampled:
         columns.append(sampled["thr"])
@@ -361,6 +342,7 @@ def build_bin(
     model_path: Path | None,
     sun_cone: bool,
     thrusters: bool = True,
+    csv_path_est: Path | None = None,
 ) -> Path:
     """Run the playback sim and write the Vizard ``.bin``."""
     from Basilisk.architecture import messaging
@@ -438,12 +420,52 @@ def build_bin(
 
     sim.AddModelToTask(task_name, data_module)
 
+    # Second body: QRAUKF estimate, semi-transparent-ish (smaller) for visual
+    # feedback of the estimator error, offset laterally for tandem side-by-side view.
+    sc_est = None
+    data_module_est = None
+    if csv_path_est is not None:
+        sc_est = spacecraft.Spacecraft()
+        sc_est.ModelTag = name + "_est"
+        sc_est.hub.mHub = C.MASS
+        sc_est.hub.r_BcB_B = [0.0, 0.0, 0.0]
+        sc_est.hub.IHubPntBc_B = simHelpers.np2EigenMatrix3d(C.INERTIA.flatten())
+        r_init_est = sampled["r_est"][0] if "r_est" in sampled else sampled["r"][0]
+        sc_est.hub.r_CN_NInit = r_init_est.tolist()
+        sc_est.hub.v_CN_NInit = sampled["v"][0].tolist()
+        sc_est.hub.sigma_BNInit = sampled["mrp_hat"][0].tolist()
+        sc_est.hub.omega_BN_BInit = sampled["w"][0].tolist()
+        grav_factory.addBodiesTo(sc_est)
+        sim.AddModelToTask(task_name, sc_est)
+
+        data_module_est = dataFileToViz.DataFileToViz()
+        data_module_est.ModelTag = "stateFileEst"
+        data_module_est.setNumOfSatellites(1)
+        data_module_est.dataFileName = str(csv_path_est)
+        data_module_est.delimiter = ","
+        data_module_est.attitudeType = 0
+        data_module_est.convertPosToMeters = 1.0
+        data_module_est.headerLine = True
+        sim.AddModelToTask(task_name, data_module_est)
+
+    sc_list = [sc] if sc_est is None else [sc, sc_est]
     viz = vizSupport.enableUnityVisualization(
-        sim, task_name, [sc], saveFile=str(bin_path)
+        sim, task_name, sc_list, saveFile=str(bin_path)
     )
     # Use the file states, not the dummy spacecraft's, for rendering.
     viz.scData[0].spacecraftName = name
     viz.scData[0].scStateInMsg.subscribeTo(data_module.scStateOutMsgs[0])
+    if sc_est is not None:
+        viz.scData[1].spacecraftName = name + "_est"
+        viz.scData[1].scStateInMsg.subscribeTo(data_module_est.scStateOutMsgs[0])
+        if model_path is not None:
+            vizSupport.createCustomModel(
+                viz,
+                modelPath=str(model_path),
+                simBodiesToModify=[name + "_est"],
+                scale=[1.0, 1.0, 1.0],
+                color=[100, 200, 255, 90],
+            )
 
     if thrusters:
         # Route the dataFileToViz thruster messages into Vizard so the plumes
@@ -497,6 +519,24 @@ def build_bin(
             fromBodyName=name,
             lineColor=SUN_LINE_COLOR,
         )
+        if sc_est is not None:
+            vizSupport.createConeInOut(
+                viz,
+                toBodyName=SUN_BODY_NAME,
+                coneColor=SUN_EST_LINE_COLOR,
+                isKeepIn=True,
+                normalVector_B=list(SUN_POINTING_AXIS_B),
+                incidenceAngle=np.deg2rad(SUN_CONE_ANGLE_DEG),
+                coneHeight=SUN_CONE_HEIGHT,
+                fromBodyName=name + "_est",
+                coneName="sunKeepInConeEst",
+            )
+            vizSupport.createPointLine(
+                viz,
+                toBodyName=SUN_BODY_NAME,
+                fromBodyName=name + "_est",
+                lineColor=SUN_EST_LINE_COLOR,
+            )
 
     duration = float(sampled["t"][-1] + dt)
     sim.InitializeSimulation()
@@ -522,7 +562,17 @@ def main() -> None:
     )
     parser.add_argument("--csv", default=None, help="intermediate DataFileToViz CSV")
     parser.add_argument(
-        "--viz-dt", type=float, default=0.5, help="uniform playback step [s]"
+        "--viz-dt", type=float, default=0.5, help="uniform playback step [s] (track phase)"
+    )
+    parser.add_argument(
+        "--viz-dt-det-slew", type=float, default=None,
+        help="finer playback step [s] for detumble+slew phase (0..TS); default = --viz-dt"
+    )
+    parser.add_argument(
+        "--est-offset",
+        type=float,
+        default=VIZ_EST_OFFSET,
+        help="lateral cross-track offset [m] for the estimator spacecraft ghost in Vizard",
     )
     parser.add_argument(
         "--duration",
@@ -531,6 +581,9 @@ def main() -> None:
         help="cap the mission length [s]; default is the full T_END",
     )
     parser.add_argument("--spacecraft-name", default=SPACECRAFT_NAME)
+    parser.add_argument("--star-tracker", default="terma", choices=["basilisk", "terma"])
+    parser.add_argument("--imu", default="none", choices=["basilisk", "safran", "none"])
+    parser.add_argument("--estimator", default="qraukf", choices=["none", "qraukf"])
     parser.add_argument(
         "--no-model", action="store_true", help="skip the custom 6U OBJ model"
     )
@@ -556,15 +609,27 @@ def main() -> None:
         print(f"[vizard] best config: cost={payload.get('cost')} params={params}")
 
     print("[vizard] flying mission (sad_py)...")
-    history = run_mission_history(params, args.duration)
+    history = run_mission_history(params, args.duration, star_tracker=args.star_tracker,
+                                 imu=args.imu, estimator=args.estimator)
     print(f"[vizard] recorded {history['t'].size} steps, T_end={history['t'][-1]:.1f}s")
 
-    sampled = resample_uniform(history, args.viz_dt)
+    from SAD_Project.core import config as C
+
+    dt_det_slew = args.viz_dt_det_slew if args.viz_dt_det_slew is not None else args.viz_dt
+
+    sampled = resample_uniform(
+        history, args.viz_dt, est_offset=args.est_offset,
+        ts=C.TS, dt_det_slew=dt_det_slew,
+    )
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    write_data_file(csv_path, sampled, include_thrusters=with_thrusters)
+    write_data_file(csv_path, sampled, include_thrusters=with_thrusters, r_key="r")
     print(f"[vizard] wrote data file: {csv_path} ({sampled['t'].size} rows)")
 
-    from SAD_Project.core import config as C
+    csv_path_est = csv_path.with_name(csv_path.stem + "_est" + csv_path.suffix)
+    write_data_file(
+        csv_path_est, sampled, include_thrusters=False, mrp_key="mrp_hat", r_key="r_est"
+    )
+    print(f"[vizard] wrote estimate data file: {csv_path_est} (offset {args.est_offset}m)")
 
     model_path = None
     if not args.no_model:
@@ -593,6 +658,7 @@ def main() -> None:
         model_path,
         sun_cone=not args.no_sun_cone,
         thrusters=with_thrusters,
+        csv_path_est=csv_path_est,
     )
     print(f"[vizard] wrote playback file: {bin_path}")
     print("[vizard] open it in Vizard (File > Open Results/Playback).")

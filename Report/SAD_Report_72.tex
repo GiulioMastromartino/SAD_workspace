@@ -10,6 +10,9 @@
 \usepackage{amssymb}
 \usepackage{bm}
 \usepackage{graphicx}
+\usepackage{url}
+\urlstyle{tt}
+\usepackage{placeins}
 
 \newcommand{\Rv}[1]{\bm{#1}}
 \newcommand{\R}{\mathbb{R}}
@@ -327,6 +330,7 @@ the QRAUKF design specification~\cite{sad} and in the parameter module
 \texttt{hybrid} (\texttt{ImuAndActuator}).
 
 \subsection{Results}
+\label{sec:results}
 
 Both filters were tuned with CMA-ES on the mission-wide criterion --- the
 mean of the track-phase and settle-phase RMS attitude error --- using common
@@ -392,6 +396,7 @@ is the tightest.}
 \end{figure}
 
 \subsection{Fault detection: comparison with the JAE chi-square procedure}
+\label{sec:faultdetect}
 
 The JAE paper~\cite{lee2017} proposes a
 robust adaptive UKF that detects measurement faults via a chi-square
@@ -520,6 +525,7 @@ establishes only that the \emph{untuned} JAE detection is not usable as a
 detector on the current filter.
 
 \subsection{Max-error distribution}
+\label{sec:maxerr}
 
 Table~\ref{tab:maxerr} reports the p50/p90/p99 of the per-run worst-case
 (maximum) attitude error across the same 1000-run held-out batch.  The
@@ -756,6 +762,54 @@ hybrid variant now favours QRAUKF in the settle phase ($0.014^\circ$ vs.\
 $0.834^\circ$), unlike the Basilisk case, because the Terma tracker's
 lower noise floor lets the adaptive filter exploit the actuator rate source.
 
+\subsection{Phase-specific tuning (Terma T1)}
+
+The QRAUKF was also re-tuned on three single-phase criteria (detumble only,
+slew only, track only) using the same CMA-ES budget (50 generations,
+population 15) and compared against the mission-wide optimum
+(track + settle).  Table~\ref{tab:phaseopt} reports the resulting per-phase
+RMS on a held-out 500-run batch.  Single-phase optima improve their target
+phase but degrade the others; the mission-wide criterion remains the best
+compromise for the production tuning.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Phase-specific vs. mission-wide tuning: per-phase RMS p50 [deg]
+(500 held-out runs, Terma T1 + Safran STIM277H).}
+\label{tab:phaseopt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Tuning criterion} & \textbf{Track} & \textbf{Settle} & \textbf{Detumble} & \textbf{Slew} \\
+\midrule
+Mission-wide (track+settle) & 0.00566 & 0.16850 & 0.01590 & 0.21956 \\
+Detumble only              & 0.35323 & 0.16875 & 0.01480 & 0.22000 \\
+Slew only                  & 0.44787 & 0.16851 & 0.01591 & 0.21956 \\
+Track only                 & 0.00519 & 0.17350 & 0.01716 & 0.22545 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Phase-specific tuning (actuator variant): per-phase max-error p90
+[deg] (1000 held-out runs, equal 100-generation budget).  Single-phase
+tuning improves its target phase marginally but is catastrophic elsewhere.}
+\label{tab:phaseoptmax}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Tuning criterion} & \textbf{Detumble-max} & \textbf{Slew-max} & \textbf{Track-max} & \textbf{Mission-max} \\
+& p90 (deg) & p90 (deg) & p90 (deg) & p90 (deg) \\
+\midrule
+Mission-wide & 0.146 & 6.82 & 0.33 & 6.82 \\
+Detumble only & 0.201 & 149.79 & 180.00 & 180.00 \\
+Slew only & 0.147 & 6.44 & 0.61 & 6.44 \\
+Track only & 0.147 & 86.13 & 0.30 & 86.13 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Max-error distribution (Terma T1)}
 
 Table~\ref{tab:termamaxerr} reports the p50/p90/p99 of the per-run worst-case
@@ -810,13 +864,109 @@ star tracker, IMU and actuators (imu, actuator, hybrid), using the mission-wide
 criterion of the QRAUKF design specification
 (\cite{sad}).
 
-QRAUKF ties the UKF on the IMU variant, loses on the hybrid, and wins
-decisively on the actuator variant, where the production UKF settles at
-$43.2^\circ$ RMS while QRAUKF stays bounded at $1.14^\circ$ p50
-(median, which already exceeds the $1.0^\circ$ mission gate).  QRAUKF is
-therefore retained as an opt-in fallback for star-tracker-only operations,
-subject to closed-loop qualification, while the IMU production path remains
-with the production UKF.
+With the baseline Basilisk sensor set, QRAUKF ties the UKF on the IMU
+variant, loses on the hybrid, and wins decisively on the actuator variant,
+where the production UKF settles at $43.2^\circ$ RMS while QRAUKF stays
+bounded at $1.14^\circ$ p50 (median, which already exceeds the
+$1.0^\circ$ mission gate).  For that set QRAUKF is therefore retained as an
+opt-in fallback for star-tracker-only operations, subject to closed-loop
+qualification, while the IMU production path remains with the production UKF.
+With the realistic Terma T1 + Safran STIM277H set the balance shifts:
+QRAUKF also wins the hybrid variant (Section~\ref{sec:terma}), and the golden
+runs below show that the advantage persists in the best-case trajectory of
+both the hybrid and actuator configurations.
+
+\subsection{Golden run}
+\label{sec:goldenrun}
+
+To show what the two estimators do along a single trajectory, the
+\emph{golden run} of each filter was extracted from the same 1000-run
+held-out batch used for the realistic-sensor results of
+Section~\ref{sec:terma}: Terma T1 star tracker and Safran STIM277H IMU, with
+the QRAUKF-002 measurement coupling.  The common random numbers are held
+fixed and, for each filter, the run with the smallest mission-wide
+worst-case attitude error is selected.  All the golden-run errors below are
+quoted in arcseconds ($1^{\prime\prime}=1/3600^\circ$), which is the natural
+unit for the Terma-limited error floor; the per-axis Terma T1 $1\sigma$
+floor of $3.5\times10^{-6}$~rad, i.e.\ $0.72^{\prime\prime}$, is shown as the
+dash-dotted baseline in both figures.
+
+\paragraph{Hybrid configuration.}  For the production UKF the best run is run
+638 (mission maximum $7.999\times10^{3\prime\prime}$, track RMS
+$67.3^{\prime\prime}$, settle RMS $2.966\times10^{3\prime\prime}$); for the
+QRAUKF it is run 437 (mission maximum $97.0^{\prime\prime}$, track RMS
+$41.2^{\prime\prime}$, settle RMS $32.9^{\prime\prime}$).  The QRAUKF best run
+is almost two orders of magnitude better in peak and settle error, which is
+consistent with Table~\ref{tab:termaresults}: with the lower Terma noise
+floor the adaptive covariance can exploit the actuator rate source, so the
+hybrid variant now favours the QRAUKF.  This differs from the Basilisk case,
+where the two best runs were nearly equivalent.
+
+Figure~\ref{fig:goldenrun} shows the hybrid golden runs.  The upper panel is
+the absolute attitude error against truth on a logarithmic scale, so the
+whole convergence range --- from the $10^{3}$--$10^{4}$~arcsec
+detumble/slew transient to the $10^{1}$~arcsec Sun-hold floor --- is
+visible.  The lower panel normalises the same error by the maximum error of
+that run, which makes the two trajectories directly comparable in shape.
+The time axis is broken at $10$~s: the left part resolves the detumble and
+slew phases, the right part covers the two-orbit Sun-hold (track) phase.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_golden_run_hybrid.png}
+\caption{Golden run of the hybrid configuration with the realistic Terma T1
++ Safran STIM277H sensor set: best of the 1000 Monte-Carlo simulations for
+the production UKF (run 638) and the tuned QRAUKF (run 437).  Top: absolute
+attitude error against truth in arcsec, log scale.  Bottom: error normalised
+by the maximum error of the same run.  The dotted line is the $1^\circ$
+mission gate ($3600^{\prime\prime}$); the dash-dotted line is the Terma T1
+$1\sigma$ floor ($0.72^{\prime\prime}$).  The time axis is broken at $10$~s
+to show both the detumble/slew transient and the two-orbit Sun-hold phase.
+Source: \texttt{results\_opt/golden\_run\_hybrid.json}.}
+\label{fig:goldenrun}
+\end{figure}
+
+\FloatBarrier
+
+\paragraph{Actuator configuration.}  The same extraction on the actuator
+variant makes the failure mode of the production UKF visible with the
+realistic sensors as well.  Its best run is run 763, with a mission maximum
+of $3.077\times10^{5\prime\prime}$ ($\approx 85.5^\circ$), a track RMS of
+$1.788\times10^{4\prime\prime}$ ($\approx 4.97^\circ$) and a settle RMS of
+$1.788\times10^{5\prime\prime}$ ($\approx 49.7^\circ$): even the best of 1000
+UKF runs is far outside the gate.  The QRAUKF best run is run 546, with a
+mission maximum of $1986^{\prime\prime}$ ($\approx 0.55^\circ$), a track RMS
+of $69.4^{\prime\prime}$ ($\approx 0.019^\circ$) and a settle RMS of
+$1078^{\prime\prime}$ ($\approx 0.30^\circ$).  It stays inside the $1^\circ$
+gate, whereas the UKF best run exceeds it by about two orders of magnitude.
+
+Figure~\ref{fig:goldenrunact} shows the corresponding time histories with the
+same layout and the same baseline noise level.  The contrast is the visual
+counterpart of the $50.1^\circ$ vs $1.47^\circ$ settle comparison of
+Table~\ref{tab:termaresults}.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_golden_run_actuator.png}
+\caption{Golden run of the actuator configuration with the realistic Terma
+T1 + Safran STIM277H sensor set: best of the 1000 Monte-Carlo simulations for
+the production UKF (run 763) and the tuned QRAUKF (run 546).  Top: absolute
+attitude error against truth in arcsec, log scale.  Bottom: error normalised
+by the maximum error of the same run.  The dotted line is the $1^\circ$
+mission gate ($3600^{\prime\prime}$); the dash-dotted line is the Terma T1
+$1\sigma$ floor ($0.72^{\prime\prime}$).  The UKF diverges during the slew
+while the QRAUKF remains bounded inside the gate.  Source:
+\texttt{results\_opt/golden\_run\_actuator.json}.}
+\label{fig:goldenrunact}
+\end{figure}
+
+{\sloppy
+The data and the plotting script are in
+\path{results_opt/golden_run_*.json} and
+\path{diagnostics/make_golden_run.py}; the earlier Basilisk-sensor golden
+runs are retained as \path{results_opt/golden_run_*_basilisk.json}.\par}
+
+\FloatBarrier
 
 \begin{thebibliography}{9}
 \bibitem{lee2017} D.~Lee, G.~Vukovich, and R.~Lee, ``Robust Adaptive

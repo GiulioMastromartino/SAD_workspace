@@ -95,6 +95,7 @@ if(SAD_HEYOKA_FOUND)
 endif()
 add_subdirectory(cpp/simulation)
 add_subdirectory(cpp/mission_batch)
+add_subdirectory(cpp/est_kernel)
 
 # Python bindings
 find_package(pybind11 CONFIG QUIET

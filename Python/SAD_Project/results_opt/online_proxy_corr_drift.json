@@ -1,0 +1,59 @@
+{
+  "filter": "qraukf",
+  "sensors": "realistic",
+  "n": 200,
+  "N": 4,
+  "duration": 600.0,
+  "trust_region": 2.0,
+  "drift": 3.0,
+  "anomaly_at": -1.0,
+  "table": {
+    "imu": {
+      "rho_nll_track_vs_track0": 0.9383964599114978,
+      "rho_nll_vs_truth0": 0.9533878346958674,
+      "rho_S_track_vs_track0": -0.9493932348308708,
+      "rho_R_track_vs_track0": -0.9639885997149928,
+      "rho_S_vs_truth0": -0.9864876621915548,
+      "rho_R_vs_truth0": -0.992652816320408,
+      "rho_S_vs_truthN": -0.9830585764644116,
+      "rho_R_vs_truthN": -0.9899092477311933,
+      "gate_d1_pass_nll": true,
+      "gate_d1_pass_S": false,
+      "gate_d1_pass_R": false,
+      "track_spread_pct": 16.957337072620817
+    },
+    "actuator": {
+      "rho_nll_track_vs_track0": -0.9989349733743343,
+      "rho_nll_vs_truth0": -0.9561194029850746,
+      "rho_S_track_vs_track0": 0.9989079726993175,
+      "rho_R_track_vs_track0": 0.9989079726993175,
+      "rho_S_vs_truth0": 0.9551368784219606,
+      "rho_R_vs_truth0": 0.9563414085352134,
+      "rho_S_vs_truthN": 0.983865596639916,
+      "rho_R_vs_truthN": 0.9846621165529138,
+      "gate_d1_pass_nll": false,
+      "gate_d1_pass_S": true,
+      "gate_d1_pass_R": true,
+      "track_spread_pct": 3.177104352479757
+    },
+    "hybrid": {
+      "rho_nll_track_vs_track0": 0.9341948548713718,
+      "rho_nll_vs_truth0": 0.9408970224255606,
+      "rho_S_track_vs_track0": -0.8650881272031801,
+      "rho_R_track_vs_track0": 0.9999954998874971,
+      "rho_S_vs_truth0": -0.672844821120528,
+      "rho_R_vs_truth0": -0.17981849546238657,
+      "rho_S_vs_truthN": -0.6707762694067352,
+      "rho_R_vs_truthN": -0.1783694592364809,
+      "gate_d1_pass_nll": true,
+      "gate_d1_pass_S": false,
+      "gate_d1_pass_R": true,
+      "track_spread_pct": 24.08424528224963
+    }
+  },
+  "per_variant_files": {
+    "imu": "online_proxy_corr_qraukf_imu_drift.json",
+    "actuator": "online_proxy_corr_qraukf_actuator_drift.json",
+    "hybrid": "online_proxy_corr_qraukf_hybrid_drift.json"
+  }
+}

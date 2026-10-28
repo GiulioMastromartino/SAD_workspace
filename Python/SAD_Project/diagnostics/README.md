@@ -388,3 +388,26 @@ is `_check_est_variants.py` (a 1000-run paired Monte Carlo and the plot
 `results_diagnostics/est_variants.png`); the numbers and the three proposals
 for using the control input properly are in
 `docs/EST-001_ATTITUDE_ESTIMATOR.md` §7 and §8.
+
+### Estimator-only kernel
+
+The mission optimisers change the closed-loop trajectory as they change the
+filter.  `cpp/est_kernel/sad_est_kernel.cpp` is a separate, controller-free
+kernel for tuning exactly the estimator: a fixed detumble -> slew -> track
+truth profile, the same star-tracker/IMU streams for every candidate, and the
+same NIS/NEES diagnostics.  It is driven by
+`optimization/est_kernel_optimizer.py`:
+
+```
+env/bin/python3.11 -m SAD_Project.optimization.est_kernel_optimizer \
+    --filter qraukf --variant hybrid --generations 40 --N 20
+```
+
+`run_estimator_kernel` is also exposed directly as
+`sad_py.run_estimator_kernel(N, seed, BatchParams, EstimatorKernelOptions)`.
+The kernel reports `est_att_*` (q_hat against the truth, the same convention
+as the mission KPIs) plus `est_att_post_*` (the posterior estimate at the
+fused measurement).  NIS/NEES are reported, not optimised.  The commanded
+torque can be deliberately mismatched from the truth
+(`EstimatorKernelOptions.torque_model_scale` / `torque_model_bias`) so the
+actuator and hybrid rate-error states see a realistic model error.

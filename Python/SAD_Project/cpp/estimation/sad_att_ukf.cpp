@@ -47,6 +47,16 @@ inline Vec3 quat_to_rotvec_impl(const Vec4& q) {
     const double ang = 2.0 * std::atan2(n, w);
     return v * (ang / n);
 }
+
+// Snapshot the posterior at a fused measurement.  NEES is evaluated later,
+// when the caller has the truth at the same instant.
+inline void store_nees(AttUkfState& s) {
+    s.nees_q = s.q;
+    s.nees_slow = s.bias;
+    s.nees_omega_nom = s.omega_nom;
+    s.nees_P = s.P;
+    s.nees_valid = true;
+}
 } // namespace
 
 Vec4 gibbs_to_quat(const Vec3& v) { return gibbs_to_quat_impl(v); }
@@ -71,6 +81,13 @@ void att_ukf_init(AttUkfState& s, const AttUkfParams& p) {
     s.measurements_used = 0;
     s.measurements_rejected = 0;
     s.reject_streak = 0;
+    s.last_nis = 0.0;
+    s.last_nis_valid = false;
+    s.nees_q = s.q;
+    s.nees_slow = s.bias;
+    s.nees_omega_nom = s.omega_nom;
+    s.nees_P = s.P;
+    s.nees_valid = false;
 }
 
 void att_ukf_reset(AttUkfState& s) {
@@ -87,6 +104,8 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
                      : Vec3(s.omega_nom + s.bias);
     y.updated = false;
     y.rejected = false;
+    s.last_nis_valid = false;
+    s.nees_valid = false;
     if (!p.enabled) return;
 
     // ---------------- scaled-UKF weights (Basilisk convention) -------------
@@ -114,6 +133,7 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
             s.initialized = true;
             s.measurements_used++;
             y.updated = true;
+            store_nees(s);
         }
     } else if (u.q_valid) {
         // ---------------- measurement update (at the current time) ---------
@@ -151,8 +171,10 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
         // Innovation gate: the normalised innovation squared (NIS) against the
         // measurement covariance catches a per-axis outlier.
         const Eigen::Matrix<double, 3, 1> innov = zbar;   // residual of the mean
+        const double nis = innov.dot(S.inverse() * innov);
+        s.last_nis = nis;
+        s.last_nis_valid = true;
         if (p.gate_sigma > 0.0) {
-            const double nis = innov.dot(S.inverse() * innov);
             if (nis > p.gate_sigma * p.gate_sigma) {
                 s.measurements_rejected++;
                 s.reject_streak++;
@@ -192,17 +214,16 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
                 s.P = 0.5 * (s.P + s.P.transpose());
                 s.measurements_used++;
                 y.updated = true;
+                store_nees(s);
             }
         } else {
             const Eigen::Matrix<double, 3, 3> Si = S.inverse();
             const Eigen::Matrix<double, 6, 3> K = Pxz * Si;
             Eigen::Matrix<double, 6, 1> dx = -K * innov;
-            if (p.gate_bias_sigma > 0.0) {
-                const double nis = innov.dot(S.inverse() * innov);
-                if (nis > p.gate_bias_sigma * p.gate_bias_sigma) {
-                    dx.tail<3>().setZero();
-                    s.measurements_rejected++;
-                }
+            if (p.gate_bias_sigma > 0.0 &&
+                nis > p.gate_bias_sigma * p.gate_bias_sigma) {
+                dx.tail<3>().setZero();
+                s.measurements_rejected++;
             }
             const Vec3 v_new = quat_to_gibbs(s.q) + dx.head<3>();
             s.q = quat_normalize(gibbs_to_quat(v_new));
@@ -211,6 +232,7 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
             y.updated = true;
+            store_nees(s);
         }
     }
 
@@ -248,6 +270,7 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
             y.updated = true;
+            store_nees(s);
         } else {
             s.measurements_rejected++;
             y.rejected = true;
@@ -348,6 +371,34 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
     y.omega_hat = (p.rate_source == AttUkfParams::RateSource::Imu)
                      ? Vec3(u.omega_meas - s.bias)
                      : Vec3(s.omega_nom + s.bias);
+}
+
+double att_ukf_nees(const AttUkfState& s, const Vec4& q_true,
+                    const Vec3& slow_true) {
+    if (!s.nees_valid) return std::nan("1");
+    // The AttUkf covariance lives in the local Gibbs chart.  The error is
+    // the same local rotation the measurement update uses, expressed in that
+    // chart; for small errors this is also the rotation vector.
+    const Vec3 e_att = quat_to_gibbs(quat_mul(q_true, quat_conj(s.nees_q)));
+    const Vec3 e_slow = slow_true - s.nees_slow;
+    Eigen::Matrix<double, 6, 1> e;
+    e << e_att, e_slow;
+    Eigen::LDLT<Eigen::Matrix<double, 6, 6>> ldlt(s.nees_P);
+    if (ldlt.info() != Eigen::Success) return std::nan("1");
+    const Eigen::Matrix<double, 6, 1> w = ldlt.solve(e);
+    const double nees = e.dot(w);
+    return std::isfinite(nees) ? nees : std::nan("1");
+}
+
+double att_ukf_nees_att(const AttUkfState& s, const Vec4& q_true) {
+    if (!s.nees_valid) return std::nan("1");
+    const Vec3 e = quat_to_gibbs(quat_mul(q_true, quat_conj(s.nees_q)));
+    const Eigen::Matrix3d P = s.nees_P.topLeftCorner<3, 3>();
+    Eigen::LDLT<Eigen::Matrix3d> ldlt(P);
+    if (ldlt.info() != Eigen::Success) return std::nan("1");
+    const Vec3 w = ldlt.solve(e);
+    const double nees = e.dot(w);
+    return std::isfinite(nees) ? nees : std::nan("1");
 }
 
 } // namespace sad

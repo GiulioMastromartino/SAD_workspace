@@ -114,8 +114,31 @@ struct QraUkfState {
 
     // dropout / diagnostics
     int    coast_steps = 0;
+    // Raw NIS against the filter innovation covariance S = H P H' + R
+    // (before the Huber weight and the hard gate).  It needs no truth and is
+    // the in-flight consistency statistic.
     double last_nis = 0.0;
+    bool   last_nis_valid = false;
     bool   last_downweighted = false;
+    // Innovation diagnostics of the last fused measurement.  `last_innov` is
+    // the mean residual z = q_meas (-) q_pred, `last_r_diag` the adapted R
+    // diagonal that was used, and `last_S` the full innovation covariance
+    // S = P_zz + R0 *before* the Huber weight.  Together they reproduce
+    // last_nis exactly, and they are what the on-line proxy objective
+    // (QRAUKF-002) needs.  All three are only written when a measurement
+    // reaches the update; they keep the previous value otherwise.
+    Vec3   last_innov = Vec3::Zero();
+    Vec3   last_r_diag = Vec3::Zero();
+    Eigen::Matrix3d last_S = Eigen::Matrix3d::Zero();
+    // Offline NEES support: posterior estimate/covariance at the last fused
+    // measurement.  `nees_slow` is the bias (IMU source) or rate error
+    // (actuator/hybrid), and `nees_omega_nom` is the torque-model rate at
+    // that same instant.
+    Vec4   nees_q = Vec4(0, 0, 0, 1);
+    Vec3   nees_slow = Vec3::Zero();
+    Vec3   nees_omega_nom = Vec3::Zero();
+    Eigen::Matrix<double, 6, 6> nees_P = Eigen::Matrix<double, 6, 6>::Zero();
+    bool   nees_valid = false;
 
     long long measurements_used = 0;
     long long measurements_rejected = 0;
@@ -153,10 +176,26 @@ struct QraUkfOutput {
     int  coast_steps = 0;
     bool jae_fault = false;   // JAE chi-square fault detected this step
     double jae_beta = 0.0;    // JAE chi-square statistic this step
+    // Innovation diagnostics (QRAUKF-002).  `innov_valid` is true when a
+    // measurement reached the update and the three vectors below are set.
+    bool   innov_valid = false;
+    Vec3   innov = Vec3::Zero();     // z = q_meas (-) q_pred
+    Vec3   r_diag = Vec3::Zero();    // adapted R diagonal used this step
+    Eigen::Matrix3d S = Eigen::Matrix3d::Zero();  // P_zz + R0
+    double nis = 0.0;                // z' S^-1 z (pre-Huber)
 };
 
 void qraukf_init(QraUkfState& s, const QraUkfParams& p);
 void qraukf_reset(QraUkfState& s);
 void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double dt);
+
+// Consistency metrics evaluated at the last posterior stored in `s`.
+// `slow_true` is the true gyro bias (IMU rate source) or the true rate error
+// (actuator / hybrid: omega_true - omega_nom).  Return NaN when no posterior
+// is available.  `_att` restricts the quadratic form to the 3x3 attitude
+// block; the full form uses the 6x6 covariance.
+double qraukf_nees(const QraUkfState& s, const Vec4& q_true,
+                   const Vec3& slow_true);
+double qraukf_nees_att(const QraUkfState& s, const Vec4& q_true);
 
 } // namespace sad

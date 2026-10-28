@@ -306,6 +306,11 @@ void SingleRun::validate(const ScenarioSpec& s) const {
 void SingleRun::init(const ScenarioSpec& s) {
     validate(s);
     spec_ = s;
+    record_history_ = s.record_history;
+    est_initialized_ = false;
+    est_err_last_deg_ = std::nan("1");
+    tune_rows_.clear();
+    tune_nis_streak_ = 0;
 
     // --- configuration identity -------------------------------------------
     std::uint64_t h = 1469598103934665603ull;
@@ -430,9 +435,21 @@ void SingleRun::init(const ScenarioSpec& s) {
     att_ukf_init(ukf_, spec_.att_ukf);
     qraukf_init(qraukf_, spec_.qraukf);
     est_att_sq_ = 0.0; est_att_max_ = 0.0; est_bias_sq_ = 0.0;
+    est_att_max_track_ = 0.0; est_att_max_detumble_ = 0.0; est_att_max_slew_ = 0.0;
     est_n_ = 0; est_bias_n_ = 0;
     est_att_sq_track_ = 0.0; est_att_max_track_ = 0.0; est_n_track_ = 0;
     est_att_sq_settle_ = 0.0; est_n_settle_ = 0;
+    est_att_sq_detumble_ = 0.0; est_n_detumble_ = 0;
+    est_att_sq_slew_ = 0.0; est_n_slew_ = 0;
+    est_nis_last_ = std::nan("1");
+    est_nees_last_ = std::nan("1");
+    est_nees_att_last_ = std::nan("1");
+    est_nis_sum_ = est_nis_track_sum_ = 0.0;
+    est_nis_n_ = est_nis_track_n_ = est_nis_cover95_ = 0;
+    est_nees_sum_ = est_nees_track_sum_ = 0.0;
+    est_nees_n_ = est_nees_track_n_ = est_nees_cover95_ = 0;
+    est_nees_att_sum_ = est_nees_att_track_sum_ = 0.0;
+    est_nees_att_n_ = est_nees_att_track_n_ = est_nees_att_cover95_ = 0;
 
     // --- plant -------------------------------------------------------------
     DynamicsParams dp;
@@ -810,6 +827,29 @@ void SingleRun::step() {
                 qraukfi_.meas_sigma = sto_.sigma;
                 qraukfi_.sun_dir_b  = sti_.sun_dir_b;
                 qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
+                // ---- online tuning recorder (QRAUKF-002) --------------
+                // Track phase only: that is the steady-state segment the
+                // on-line objective is defined on, and the only phase where
+                // the filter runs once per control interval (dt_track).
+                if (tune_cfg_.enabled && ms_.phase == MissionPhase::Track) {
+                    if (qraukfo_.innov_valid) {
+                        for (int k = 0; k < 4; ++k)
+                            tune_rows_.push_back(qraukfi_.q_meas[k]);
+                        for (int k = 0; k < 3; ++k)
+                            tune_rows_.push_back(qraukfi_.omega_meas[k]);
+                        for (int k = 0; k < 3; ++k)
+                            tune_rows_.push_back(qraukfi_.torque_cmd[k]);
+                        tune_rows_.push_back(qraukfi_.q_valid ? 1.0 : 0.0);
+                        tune_rows_.push_back(dt_plant);
+                        tune_rows_.push_back(qraukfi_.meas_sigma);
+                        if (qraukfo_.nis > tune_cfg_.nis_gate)
+                            ++tune_nis_streak_;
+                        else
+                            tune_nis_streak_ = 0;
+                    } else {
+                        tune_nis_streak_ = 0;
+                    }
+                }
                 q_hat       = qraukfo_.q_hat;
                 bias_hat    = qraukfo_.bias_hat;
                 initialized = qraukf_.initialized;
@@ -829,9 +869,87 @@ void SingleRun::step() {
                 bias_is_gyro = (spec_.att_ukf.rate_source ==
                                 sad::AttUkfParams::RateSource::Imu);
             }
+            est_initialized_ = initialized;
+
+            // ---- consistency diagnostics ----------------------------------
+            // NIS is available at every valid star-tracker sample and needs
+            // no truth (in-flight).  NEES uses the posterior snapshot stored
+            // by the filter and the truth at this same measurement instant
+            // (offline tuning only).
+            double nis = std::nan("1");
+            double nees = std::nan("1");
+            double nees_att = std::nan("1");
+            if (initialized) {
+                const bool nis_ok = use_qraukf ? qraukf_.last_nis_valid
+                                               : ukf_.last_nis_valid;
+                if (nis_ok) {
+                    nis = use_qraukf ? qraukf_.last_nis : ukf_.last_nis;
+                }
+                const bool imu_source = use_qraukf
+                    ? (spec_.qraukf.rate_source ==
+                       sad::QraUkfParams::RateSource::Imu)
+                    : (spec_.att_ukf.rate_source ==
+                       sad::AttUkfParams::RateSource::Imu);
+                Vec3 slow_true;
+                if (imu_source) {
+                    slow_true = (spec_.imu_model == 1) ? safran_imu_.bias
+                                                       : imu_.bias;
+                } else {
+                    const Vec3 wnom = use_qraukf ? qraukf_.nees_omega_nom
+                                                 : ukf_.nees_omega_nom;
+                    slow_true = dyn_.w - wnom;
+                }
+                if (use_qraukf) {
+                    nees = qraukf_nees(qraukf_, dyn_.q, slow_true);
+                    nees_att = qraukf_nees_att(qraukf_, dyn_.q);
+                } else {
+                    nees = att_ukf_nees(ukf_, dyn_.q, slow_true);
+                    nees_att = att_ukf_nees_att(ukf_, dyn_.q);
+                }
+            }
+            est_nis_last_ = nis;
+            est_nees_last_ = nees;
+            est_nees_att_last_ = nees_att;
+            constexpr double kChi2_3_95 = 7.814727903251179;
+            constexpr double kChi2_6_95 = 12.591587243743977;
+            if (std::isfinite(nis)) {
+                est_nis_sum_ += nis;
+                est_nis_n_++;
+                if (nis <= kChi2_3_95) est_nis_cover95_++;
+                if (ms_.phase == MissionPhase::Track) {
+                    est_nis_track_sum_ += nis;
+                    est_nis_track_n_++;
+                }
+            }
+            if (std::isfinite(nees)) {
+                est_nees_sum_ += nees;
+                est_nees_n_++;
+                if (nees <= kChi2_6_95) est_nees_cover95_++;
+                if (ms_.phase == MissionPhase::Track) {
+                    est_nees_track_sum_ += nees;
+                    est_nees_track_n_++;
+                }
+            }
+            if (std::isfinite(nees_att)) {
+                est_nees_att_sum_ += nees_att;
+                est_nees_att_n_++;
+                if (nees_att <= kChi2_3_95) est_nees_att_cover95_++;
+                if (ms_.phase == MissionPhase::Track) {
+                    est_nees_att_track_sum_ += nees_att;
+                    est_nees_att_track_n_++;
+                }
+            }
+            if (record_history_) {
+                hist_cons_t_.push_back(t_);
+                hist_nis_.push_back(nis);
+                hist_nees_.push_back(nees);
+                hist_nees_att_.push_back(nees_att);
+            }
 
             const double e = quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q_hat))).norm() * 180.0 / kPi;
+            est_err_last_deg_ = std::nan("1");
             if (initialized) {
+                est_err_last_deg_ = e;
                 est_att_sq_ += e * e;
                 if (e > est_att_max_) est_att_max_ = e;
                 est_n_++;
@@ -839,9 +957,18 @@ void SingleRun::step() {
                     est_att_sq_track_ += e * e;
                     if (e > est_att_max_track_) est_att_max_track_ = e;
                     est_n_track_++;
-                } else {
+                } else if (ms_.phase == MissionPhase::Detumble) {
+                    if (e > est_att_max_detumble_) est_att_max_detumble_ = e;
                     est_att_sq_settle_ += e * e;
+                    est_att_sq_detumble_ += e * e;
                     est_n_settle_++;
+                    est_n_detumble_++;
+                } else {
+                    if (e > est_att_max_slew_) est_att_max_slew_ = e;
+                    est_att_sq_settle_ += e * e;
+                    est_att_sq_slew_ += e * e;
+                    est_n_settle_++;
+                    est_n_slew_++;
                 }
                 if (bias_is_gyro) {
                     // Only meaningful with an IMU: the bias the filter
@@ -886,6 +1013,24 @@ void SingleRun::step() {
 
     stepped_ = true;
 
+    // ---- history recording (for Vizard playback) -----------------------
+    if (record_history_) {
+        hist_t_.push_back(t_);
+        hist_r_.push_back(dyn_.r[0]); hist_r_.push_back(dyn_.r[1]); hist_r_.push_back(dyn_.r[2]);
+        hist_v_.push_back(dyn_.v[0]); hist_v_.push_back(dyn_.v[1]); hist_v_.push_back(dyn_.v[2]);
+        hist_q_.push_back(dyn_.q[0]); hist_q_.push_back(dyn_.q[1]); hist_q_.push_back(dyn_.q[2]); hist_q_.push_back(dyn_.q[3]);
+        hist_w_.push_back(dyn_.w[0]); hist_w_.push_back(dyn_.w[1]); hist_w_.push_back(dyn_.w[2]);
+        // whichever filter is active (QRAUKF or production UKF)
+        const Vec4 qh = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
+        hist_qhat_.push_back(qh[0]); hist_qhat_.push_back(qh[1]);
+        hist_qhat_.push_back(qh[2]); hist_qhat_.push_back(qh[3]);
+        hist_est_valid_.push_back(est_initialized_ ? 1 : 0);
+        hist_est_err_deg_.push_back(est_err_last_deg_);
+        const auto &thr = ti_.u;
+        hist_n_thr_ = static_cast<int>(thr.size());
+        hist_thr_.insert(hist_thr_.end(), thr.begin(), thr.end());
+    }
+
     last_tau_ = tau;
     fill_telemetry();
     finish_summary();
@@ -907,6 +1052,28 @@ void SingleRun::finish_summary() {
     sum_.est_att_rms_track_deg = (est_n_track_ > 0) ? std::sqrt(est_att_sq_track_ / (double)est_n_track_) : 0.0;
     sum_.est_att_max_track_deg = est_att_max_track_;
     sum_.est_att_rms_settle_deg = (est_n_settle_ > 0) ? std::sqrt(est_att_sq_settle_ / (double)est_n_settle_) : 0.0;
+    sum_.est_att_rms_detumble_deg = (est_n_detumble_ > 0) ? std::sqrt(est_att_sq_detumble_ / (double)est_n_detumble_) : 0.0;
+    sum_.est_att_rms_slew_deg = (est_n_slew_ > 0) ? std::sqrt(est_att_sq_slew_ / (double)est_n_slew_) : 0.0;
+    sum_.est_att_max_detumble_deg = est_att_max_detumble_;
+    sum_.est_att_max_slew_deg = est_att_max_slew_;
+    auto mean_or_nan = [](double sum, long long n) {
+        return (n > 0) ? sum / static_cast<double>(n) : std::nan("1");
+    };
+    sum_.est_nis_mean = mean_or_nan(est_nis_sum_, est_nis_n_);
+    sum_.est_nis_track_mean = mean_or_nan(est_nis_track_sum_, est_nis_track_n_);
+    sum_.est_nis_cover95 = (est_nis_n_ > 0)
+        ? static_cast<double>(est_nis_cover95_) / static_cast<double>(est_nis_n_)
+        : std::nan("1");
+    sum_.est_nees_mean = mean_or_nan(est_nees_sum_, est_nees_n_);
+    sum_.est_nees_track_mean = mean_or_nan(est_nees_track_sum_, est_nees_track_n_);
+    sum_.est_nees_cover95 = (est_nees_n_ > 0)
+        ? static_cast<double>(est_nees_cover95_) / static_cast<double>(est_nees_n_)
+        : std::nan("1");
+    sum_.est_nees_att_mean = mean_or_nan(est_nees_att_sum_, est_nees_att_n_);
+    sum_.est_nees_att_track_mean = mean_or_nan(est_nees_att_track_sum_, est_nees_att_track_n_);
+    sum_.est_nees_att_cover95 = (est_nees_att_n_ > 0)
+        ? static_cast<double>(est_nees_att_cover95_) / static_cast<double>(est_nees_att_n_)
+        : std::nan("1");
     sum_.detumble_settle = (sum_.detumble_settle > 0.0)
                                ? sum_.detumble_settle
                                : (ended ? t_ : 0.0);
@@ -1159,6 +1326,30 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     integ_->reset(dyn_);
     fill_telemetry();
     return true;
+}
+
+// ---- online QRAUKF tuning (QRAUKF-002) --------------------------------
+
+bool SingleRun::tuner_due() const {
+    if (!tune_cfg_.enabled) return false;
+    const int n = tuner_updates();
+    if (n >= tune_cfg_.horizon) return true;
+    return tune_cfg_.nis_window > 0 &&
+           tune_nis_streak_ >= tune_cfg_.nis_window &&
+           n >= tune_cfg_.min_updates;
+}
+
+void SingleRun::clear_tuner_rows() {
+    tune_rows_.clear();
+    tune_nis_streak_ = 0;
+}
+
+void SingleRun::apply_qraukf_params(const QraUkfParams& p) {
+    spec_.qraukf = p;
+    // Only the tuning changes.  The filter state (q, P, bias, r_diag,
+    // q_factor, coast_steps and the innovation diagnostics) carries over,
+    // which is the segmented-boundary semantics validated off-line.
+    qraukf_.params = p;
 }
 
 } // namespace sad

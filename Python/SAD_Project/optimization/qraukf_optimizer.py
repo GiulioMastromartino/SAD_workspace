@@ -73,26 +73,36 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         disperse=True, timing=False, estimator=True)
     apply_theta(bp, theta, variant)
     res = sad_py_run(N, seed, bp)
-    err = np.array(res['est_att_rms_track'], float)
+    track = np.array(res['est_att_rms_track'], float)
     settle = np.array(res['est_att_rms_settle'], float)
+    detumble = np.array(res['est_att_rms_detumble'], float)
+    slew = np.array(res['est_att_rms_slew'], float)
     bias = np.array(res['est_bias_rms'], float)
-    mean_err = float(np.mean(err))
+    if score == 'track':
+        arr = track
+    elif score == 'settle':
+        arr = settle
+    elif score == 'detumble':
+        arr = detumble
+    elif score == 'slew':
+        arr = slew
+    else:
+        arr = None
+    mean_err = float(np.mean(track))
+    if arr is not None:
+        mean_err = float(np.mean(arr))
     if score == 'both':
-        mean_err = 0.5 * (mean_err + float(np.mean(settle)))
+        mean_err = 0.5 * (float(np.mean(track)) + float(np.mean(settle)))
     if not np.isfinite(mean_err):
         if return_runs:
-            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), err, settle
+            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), track, settle
         return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias))
     if mean_err > EST_MAX_ERR_DEG:
-        # Keep the ranking informative above the gate: a constant
-        # VIOLATION_COST would make every infeasible candidate identical and
-        # CMA-ES would stop after one generation (the actuator/hybrid start
-        # points are both above the gate on the mission-wide score).
         if return_runs:
-            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), err, settle
+            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), track, settle
         return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
     if return_runs:
-        return mean_err, mean_err, float(np.mean(bias)), err, settle
+        return mean_err, mean_err, float(np.mean(bias)), track, settle
     return mean_err, mean_err, float(np.mean(bias))
 
 

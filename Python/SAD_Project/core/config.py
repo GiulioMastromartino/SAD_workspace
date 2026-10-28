@@ -157,6 +157,24 @@ QRAUKF_P0_RATE = 2.5e-3
 QRAUKF_Q_RATE = 1e-6
 QRAUKF_Q_ATT = 1e-8
 QRAUKF_R_RATE = 1e-6
+# QRAUKF-002: on-line tuning.  Off by default; the flight filter behaves
+# exactly as QRAUKF-001 until QRAUKF_ONLINE_OPT is enabled.  See
+# optimization/online_qraukf.py and docs/ONLINE_QRAUKF_PLAN.md (WP4).
+QRAUKF_ONLINE_OPT = False
+QRAUKF_ONLINE_HORIZON = 10_000     # fused updates between relaunches
+QRAUKF_ONLINE_NIS_GATE = 16.27     # chi2(3, 0.999)
+QRAUKF_ONLINE_NIS_WINDOW = 50      # consecutive violations that trip the gate
+QRAUKF_ONLINE_SIGMA0 = 0.15        # CMA-ES sigma after the first launch
+QRAUKF_ONLINE_SIGMA0_FIRST = 0.4   # CMA-ES sigma on the first launch
+QRAUKF_ONLINE_TRUST_REGION = 2.0   # theta in [TUNED/kappa, TUNED*kappa]
+QRAUKF_ONLINE_POPSIZE = 6
+# Objective scored by the on-line CMA-ES.  'nll' = innovation
+# negative log-likelihood (no degenerate direction); 'S' = mean
+# z'(P_zz+R0)^-1 z; 'R' = mean z'R_hat^-1 z.  See
+# docs/ONLINE_QRAUKF_PLAN.md section 10 for the D1 table that
+# motivates the choice.
+QRAUKF_ONLINE_J_NORM = 'nll'
+QRAUKF_ONLINE_LAMBDA = 0.1         # trust-region penalty weight (log space)
 # The settle phase (detumble + slew) is integrated and sensed at 100 Hz while
 # the controller keeps its 10 Hz interval.  The attitude loop runs at 8-13
 # rad/s, which at dt=0.1 s is 0.8-1.3 rad of phase advance per sample: RK4

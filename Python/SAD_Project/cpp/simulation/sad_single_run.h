@@ -93,6 +93,7 @@ struct ScenarioSpec {
     // sensors
     StarTrackerParams star;
     int star_tracker_model = 0; // 0 = Basilisk, 1 = Terma T1
+    bool record_history = false;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
@@ -212,7 +213,23 @@ struct RunSummary {
     // estimate is model-limited, not sensor-limited.
     double est_att_rms_track_deg = 0.0;   // RMS over the track phase
     double est_att_max_track_deg = 0.0;   // worst over the track phase
+    double est_att_max_detumble_deg = 0.0; // worst over the detumble phase
+    double est_att_max_slew_deg = 0.0;    // worst over the slew phase
     double est_att_rms_settle_deg = 0.0;  // RMS over detumble + slew
+    double est_att_rms_detumble_deg = 0.0; // RMS over detumble phase
+    double est_att_rms_slew_deg = 0.0;     // RMS over slew phase
+    // Consistency diagnostics: NIS (3-DOF star-tracker innovation, no truth
+    // needed) and NEES (6-DOF full state and 3-DOF attitude, truth required).
+    // Values are per-run means; NaN when the run produced no samples.
+    double est_nis_mean = std::nan("1");
+    double est_nis_track_mean = std::nan("1");
+    double est_nis_cover95 = std::nan("1");
+    double est_nees_mean = std::nan("1");
+    double est_nees_track_mean = std::nan("1");
+    double est_nees_cover95 = std::nan("1");
+    double est_nees_att_mean = std::nan("1");
+    double est_nees_att_track_mean = std::nan("1");
+    double est_nees_att_cover95 = std::nan("1");
     int    reached_track   = 0;
     int    failed          = 0;
     long long steps        = 0;
@@ -228,6 +245,19 @@ ThrusterParams default_thruster_params();
 ScenarioSpec   default_scenario();
 
 // ---------------------------------------------------------------------------
+// Online QRAUKF tuning (QRAUKF-002), mission side.  The run records the
+// *fused measurement stream* at filter rate so that an external optimiser can
+// replay it, and it exposes a horizon boundary at which the caller may hand
+// back new filter parameters.  The search itself deliberately lives outside
+// the simulation: this struct only buffers and applies.
+struct OnlineTuneCfg {
+    bool   enabled     = false;
+    int    horizon     = 1000;   // fused updates between relaunches
+    int    min_updates = 200;    // never relaunch on less data than this
+    int    nis_window  = 50;     // consecutive NIS > gate => early relaunch
+    double nis_gate    = 16.27;  // chi2(3, 99.9%)
+};
+
 class SingleRun {
 public:
     SingleRun() = default;
@@ -277,6 +307,25 @@ public:
     const AttUkfState&      att_ukf_state() const { return ukf_; }
     const QraUkfState&      qraukf_state() const { return qraukf_; }
 
+    // ---- online QRAUKF tuning (QRAUKF-002) ----------------------------
+    // Arm the filter-rate recorder.  Rows are only collected in the track
+    // phase, where the filter runs once per control interval.
+    void enable_online_tuning(const OnlineTuneCfg& c) { tune_cfg_ = c; }
+    // True once the horizon (or a sustained-rejection window) is complete.
+    bool tuner_due() const;
+    // The recorded rows: 13 doubles per fused update --
+    //   q_meas(4), omega_meas(3), torque_cmd(3), q_valid(1), dt(1), meas_sigma(1)
+    // i.e. exactly the columns the off-line replay buffer stores.
+    const std::vector<double>& tuner_rows() const { return tune_rows_; }
+    int  tuner_updates() const {
+        return static_cast<int>(tune_rows_.size() / 13);
+    }
+    void clear_tuner_rows();
+    // Swap the filter tuning without touching the filter state (q, P, bias,
+    // r_diag, q_factor, coast_steps all carry over).  This is the boundary
+    // semantics validated for the segmented off-line kernel.
+    void apply_qraukf_params(const QraUkfParams& p);
+
     // Deterministic text snapshot (Simulink SimState).  restore() requires the
     // same configuration and reports a mismatch rather than accepting it.
     std::string save() const;
@@ -287,6 +336,25 @@ public:
 
     // Orbital period implied by the spec; useful for t_track defaults.
     double orbital_period() const;
+
+    // ---- history accessors (public, for pybind / batch kernel) ---------
+    const std::vector<double>& hist_t()    const { return hist_t_; }
+    const std::vector<double>& hist_r()    const { return hist_r_; }
+    const std::vector<double>& hist_v()    const { return hist_v_; }
+    const std::vector<double>& hist_q()    const { return hist_q_; }
+    const std::vector<double>& hist_w()    const { return hist_w_; }
+    const std::vector<double>& hist_thr()  const { return hist_thr_; }
+    const std::vector<double>& hist_qhat() const { return hist_qhat_; }
+    const std::vector<int>& hist_est_valid() const { return hist_est_valid_; }
+    const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
+    // Consistency history has its own time vector: NIS is evaluated at the
+    // measurement time, before the plant advances, so it cannot share the
+    // post-step hist_t() timestamp.
+    const std::vector<double>& hist_cons_t() const { return hist_cons_t_; }
+    const std::vector<double>& hist_nis() const { return hist_nis_; }
+    const std::vector<double>& hist_nees() const { return hist_nees_; }
+    const std::vector<double>& hist_nees_att() const { return hist_nees_att_; }
+    int hist_n_thr() const { return hist_n_thr_; }
 
 private:
     void preview_telemetry();
@@ -346,6 +414,11 @@ private:
     RunSummary   sum_;
     Vec3         last_tau_ = Vec3::Zero();
 
+    // online tuning buffer (QRAUKF-002); empty unless enabled
+    OnlineTuneCfg      tune_cfg_{};
+    std::vector<double> tune_rows_;
+    int                tune_nis_streak_ = 0;
+
     // estimator error accumulators (private; folded into the summary)
     double est_att_sq_ = 0.0;
     double est_att_max_ = 0.0;
@@ -354,9 +427,56 @@ private:
     long long est_n_track_ = 0;
     double est_att_sq_settle_ = 0.0;
     long long est_n_settle_ = 0;
+    double est_att_sq_detumble_ = 0.0;
+    long long est_n_detumble_ = 0;
+    double est_att_max_detumble_ = 0.0;
+    double est_att_sq_slew_ = 0.0;
+    long long est_n_slew_ = 0;
+    double est_att_max_slew_ = 0.0;
+
+    // recorded history (when spec_.record_history)
+    bool record_history_ = false;
+    bool est_initialized_ = false;
+    double est_err_last_deg_ = std::nan("1");
+    std::vector<double> hist_t_;
+    std::vector<double> hist_r_;   // 3 per step
+    std::vector<double> hist_v_;
+    std::vector<double> hist_q_;   // 4 per step
+    std::vector<double> hist_w_;   // 3 per step
+    std::vector<double> hist_thr_; // n_thr per step
+    std::vector<double> hist_qhat_; // 4 per step (QRAUKF estimate)
+    std::vector<int> hist_est_valid_; // 1 per step: filter initialized
+    std::vector<double> hist_est_err_deg_; // 1 per step: estimate error at filter time
+    // consistency history (measurement-time timestamps)
+    std::vector<double> hist_cons_t_;
+    std::vector<double> hist_nis_;
+    std::vector<double> hist_nees_;
+    std::vector<double> hist_nees_att_;
+    int hist_n_thr_ = 0;
+    std::vector<double> last_thr_;
     double est_bias_sq_ = 0.0;
     long long est_n_ = 0;
     long long est_bias_n_ = 0;
+
+    // consistency accumulators
+    double est_nis_last_ = std::nan("1");
+    double est_nees_last_ = std::nan("1");
+    double est_nees_att_last_ = std::nan("1");
+    double est_nis_sum_ = 0.0;
+    double est_nis_track_sum_ = 0.0;
+    long long est_nis_n_ = 0;
+    long long est_nis_track_n_ = 0;
+    long long est_nis_cover95_ = 0;
+    double est_nees_sum_ = 0.0;
+    double est_nees_track_sum_ = 0.0;
+    long long est_nees_n_ = 0;
+    long long est_nees_track_n_ = 0;
+    long long est_nees_cover95_ = 0;
+    double est_nees_att_sum_ = 0.0;
+    double est_nees_att_track_sum_ = 0.0;
+    long long est_nees_att_n_ = 0;
+    long long est_nees_att_track_n_ = 0;
+    long long est_nees_att_cover95_ = 0;
 
     double t_ = 0.0;
     double last_dt_ = 0.0;
