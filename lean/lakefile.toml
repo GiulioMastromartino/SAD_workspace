@@ -1,0 +1,5 @@
+[package]
+name = "astro-opt"
+
+[dependencies]
+mathlib4 = { git = "https://github.com/leanprover-community/mathlib4", rev = "master" }
