@@ -12,8 +12,55 @@ namespace sad {
 // Defined below; splits the influence matrix into independent L1 blocks.
 void build_l1_blocks(ThrusterAllocator& a, const Eigen::MatrixXd& A, const ThrusterParams& p);
 
+namespace {
+
+// One perturbation per run: unit-to-unit thrust scale and a small Gaussian
+// direction misalignment.  The allocator never sees this copy.
+void apply_truth_geometry(ThrusterParams& p) {
+    if (!p.truth.enabled) return;
+    const unsigned seed = (p.truth.seed != 0u) ? p.truth.seed : 1u;
+    std::mt19937 gen(seed ^ 0x9E3779B9u);
+    std::normal_distribution<double> nd(0.0, 1.0);
+
+    const double sigma_rad =
+        p.truth.sigma_misalign_deg * 3.14159265358979323846 / 180.0;
+
+    for (int i = 0; i < p.n; ++i) {
+        // Optional per-unit thrust scale.  Keep it positive and bounded so a
+        // pathological draw cannot produce a negative or enormous jet.
+        if (p.truth.sigma_thrust_bias > 0.0) {
+            double scale = 1.0 + p.truth.sigma_thrust_bias * nd(gen);
+            if (scale < 0.25) scale = 0.25;
+            if (scale > 1.75) scale = 1.75;
+            p.tmax[i] *= scale;
+        }
+
+        // Isotropic small-angle perturbation in the plane normal to the
+        // nominal thrust.  sigma_misalign_deg is one sigma per tangent axis.
+        if (sigma_rad > 0.0 && p.dir[i].squaredNorm() > 0.0) {
+            const Vec3 d = p.dir[i].normalized();
+            const Vec3 ref = (std::abs(d.x()) < 0.9) ? Vec3(1.0, 0.0, 0.0)
+                                                     : Vec3(0.0, 1.0, 0.0);
+            Vec3 e1 = d.cross(ref);
+            if (e1.squaredNorm() <= 0.0) e1 = d.cross(Vec3(0.0, 1.0, 0.0));
+            e1.normalize();
+            const Vec3 e2 = d.cross(e1).normalized();
+            const double a = sigma_rad * nd(gen);
+            const double b = sigma_rad * nd(gen);
+            p.dir[i] = (d + a * e1 + b * e2).normalized();
+        }
+    }
+}
+
+} // namespace
+
 void thruster_init(ThrusterState& s, const ThrusterParams& p) {
     s.params = p;
+    apply_truth_geometry(s.params);
+    s.dir_n.resize(s.params.n);
+    for (int i = 0; i < s.params.n; ++i) s.dir_n[i] = s.params.dir[i].normalized();
+    s.rng_seed = (p.truth.seed != 0u) ? p.truth.seed : 1u;
+    s.rng.seed(s.rng_seed ^ 0x85EBCA6Bu);
     s.on_time_accum.assign(p.n, 0.0);
     s.fuel_used = 0.0;
 }
@@ -377,6 +424,7 @@ void thruster_step(const ThrusterInput& u, ThrusterState& s, ThrusterOutput& y, 
     for (int i=(int)std::min<size_t>(u.u.size(), (size_t)n); i<n; ++i) thr[i] = 0.0;
     Vec3 F(0,0,0), T(0,0,0);
     double mdot = 0.0;
+    std::normal_distribution<double> nd(0.0, 1.0);
     SAD_TIME(TThrNorm);
     for (int i=0;i<n;++i){
         double thrust = thr[i];
@@ -385,7 +433,17 @@ void thruster_step(const ThrusterInput& u, ThrusterState& s, ThrusterOutput& y, 
         if (u.is_on_time) thrust = (dt>0)? (thr[i]/dt)*p.tmax[i] : 0.0;
         if (thrust < 0) thrust = 0;
         if (thrust > p.tmax[i]) thrust = p.tmax[i];
-        Vec3 d = p.dir[i].normalized();
+        // Truth-model thrust noise: multiplicative, independent per command.
+        // Draw once per jet even when the commanded thrust is zero, so the
+        // stream does not depend on the allocator's active set.
+        if (p.truth.enabled && p.truth.sigma_thrust > 0.0) {
+            const double n = nd(s.rng);
+            if (thrust > 0.0) {
+                thrust *= std::max(0.0, 1.0 + p.truth.sigma_thrust * n);
+                if (thrust > p.tmax[i]) thrust = p.tmax[i];
+            }
+        }
+        Vec3 d = s.dir_n[i];
         F += thrust * d;
         T += p.pos[i].cross(thrust * d);
         mdot += thrust / (p.isp * p.g0);
@@ -400,5 +458,6 @@ void thruster_step(const ThrusterInput& u, ThrusterState& s, ThrusterOutput& y, 
 void thruster_reset(ThrusterState& s) {
     for (auto& a : s.on_time_accum) a = 0.0;
     s.fuel_used = 0.0;
+    s.rng.seed(s.rng_seed ^ 0x85EBCA6Bu);
 }
 } // namespace sad

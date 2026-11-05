@@ -1,6 +1,7 @@
 #include "sad_mission_batch.h"
 #include "sad_single_run.h"
 #include "sad_dispersion.h"
+#include "sad_disturbance_config.h"
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -18,14 +19,6 @@ namespace sad {
 
 // Standard 12-thruster 6-DOF geometry (same layout as core/config.py):
 // 4 on +/-X, 4 on +/-Z, 4 on +/-Y, at the face edges.  Rank 6, full +/- authority.
-
-static inline int phase_index(MissionPhase p) {
-    switch (p) {
-        case MissionPhase::Detumble: return 0;
-        case MissionPhase::Slew:     return 1;
-        default:                     return 2; // Track
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Dispersion draws (P1 of REQ-001)
@@ -48,6 +41,32 @@ static inline std::uint64_t splitmix64(std::uint64_t x) {
 // The dispersion law lives in cpp/simulation/sad_dispersion.h: one
 // implementation, shared by the batch, the Simulink MC model and the
 // diagnostics.
+
+// ---------------------------------------------------------------------------
+// PREFIRE-like 6U disturbance preset.  The numbers live in
+// sad_disturbance_config.h; this only maps them onto BatchParams.  Controller
+// and thruster tuning remain the default 6U values.
+// ---------------------------------------------------------------------------
+BatchParams prefire_batch_params() {
+    BatchParams bp;
+    bp.mass        = prefire::MASS_KG;
+    bp.R_ORBIT     = prefire::R_ORBIT_M;
+    bp.MU          = prefire::MU_EARTH_M3_S2;
+    bp.inclination_deg = prefire::INCLINATION_DEG;
+    bp.box_x       = prefire::BOX_X_M;
+    bp.box_y       = prefire::BOX_Y_M;
+    bp.box_z       = prefire::BOX_Z_M;
+    bp.inertia_xx  = prefire::IXX_KGM2;
+    bp.inertia_yy  = prefire::IYY_KGM2;
+    bp.inertia_zz  = prefire::IZZ_KGM2;
+    bp.thruster_truth.enabled            = true;
+    bp.thruster_truth.sigma_thrust       = prefire::THRUST_SIGMA_REL;
+    bp.thruster_truth.sigma_thrust_bias  = prefire::THRUST_SCALE_SIGMA_REL;
+    bp.thruster_truth.sigma_misalign_deg = prefire::THRUST_MISALIGN_SIGMA_DEG;
+    bp.thruster_truth.seed               = 0u;   // use the per-run seed
+    bp.disturbance = prefire::disturbance_params();
+    return bp;
+}
 
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
                        const TunerHook &hook) {
@@ -90,6 +109,15 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
     out.timing.run_dispersion_ms.clear();
     out.timing.run_steps.clear();
     out.timing.run_phase_steps.clear();
+    // One allocation per vector instead of log2(N) reallocations.
+    if (N > 0) {
+        const auto n = static_cast<std::size_t>(N);
+        out.timing.run_ms.reserve(n);
+        out.timing.run_setup_ms.reserve(n);
+        out.timing.run_dispersion_ms.reserve(n);
+        out.timing.run_steps.reserve(n);
+        out.timing.run_phase_steps.reserve(n);
+    }
 
     const bool timing = bp.timing;
     g_timing.reset();
@@ -110,21 +138,26 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
     }
 #endif
 
-    double T_ORBIT = 2.0 * M_PI * std::sqrt(bp.R_ORBIT*bp.R_ORBIT*bp.R_ORBIT / bp.MU);
-    double TRACK_DUR = 2.0 * T_ORBIT;
-
-    // nominal inertia for 6U
+    // nominal inertia: explicit principal values win, otherwise derive from
+    // the box (legacy 6U behaviour).
     double mass0 = bp.mass;
-    double IX = mass0/12.0*(0.2*0.2+0.3*0.3);
-    double IY = mass0/12.0*(0.1*0.1+0.3*0.3);
-    double IZ = mass0/12.0*(0.1*0.1+0.2*0.2);
+    const double LX = bp.box_x, LY = bp.box_y, LZ = bp.box_z;
+    double IX = (bp.inertia_xx > 0.0) ? bp.inertia_xx
+                                      : mass0/12.0*(LY*LY+LZ*LZ);
+    double IY = (bp.inertia_yy > 0.0) ? bp.inertia_yy
+                                      : mass0/12.0*(LX*LX+LZ*LZ);
+    double IZ = (bp.inertia_zz > 0.0) ? bp.inertia_zz
+                                      : mass0/12.0*(LX*LX+LY*LY);
     Mat3 inertia0 = Mat3::Zero();
     inertia0(0,0)=IX; inertia0(1,1)=IY; inertia0(2,2)=IZ;
-    Mat3 invI0 = inertia0.inverse();
 
 #ifdef SAD_WITH_HEYOKA
     HeyokaTrack* hey_track = nullptr;
     if (bp.track_embedded) hey_track = &heyoka_track_shared(bp.heyoka_tol, bp.heyoka_compact);
+    // Two-orbit horizon of the optional embedded accelerator.  Only the
+    // embedded branch consumes it; the closed-loop path leaves it out.
+    const double T_ORBIT = 2.0 * M_PI * std::sqrt(bp.R_ORBIT*bp.R_ORBIT*bp.R_ORBIT / bp.MU);
+    const double TRACK_DUR = 2.0 * T_ORBIT;
 #endif
 
     // Adapter: the batch keeps its Heyoka Taylor backend, while sad::SingleRun
@@ -142,6 +175,18 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
     if (hey) hey_adapter.h = hey;
 #endif
 
+    // Per-run invariants: identical for every run and every candidate, so
+    // they are built once outside the loop (the dispersion only scales them).
+    const ThrusterParams tp_base = default_thruster_params();
+    const Vec3 pd_inertia0(IX, IY, IZ);
+    const double inc_rad = bp.inclination_deg * M_PI / 180.0;
+    const double inc_c = std::cos(inc_rad);
+    const double inc_s = std::sin(inc_rad);
+    const double nom_r[3] = {bp.R_ORBIT, 0.0, 0.0};
+    const double nom_v[3] = {0.0, std::sqrt(bp.MU/bp.R_ORBIT), 0.0};
+    const double nom_w[3] = {0.017, 0.0087, -0.0087};
+    const double nom_q[4] = {0.0, 0.0, 0.0, 1.0};
+
     for (int run = 0; run < N; ++run) {
         double _run_t0 = timing ? sad_now_ns() : 0.0;
 
@@ -149,12 +194,10 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         double _disp_t0 = timing ? sad_now_ns() : 0.0;
         double mass = mass0;
         Mat3 inertia = inertia0;
-        Mat3 invI = invI0;
-        Vec3 tip = Vec3::Zero();
         Vec4 q0(0,0,0,1);
-        Vec3 w0(0.017, 0.0087, -0.0087); // OMEGA0
-        Vec3 r0(bp.R_ORBIT, 0, 0);
-        Vec3 v0(0, std::sqrt(bp.MU/bp.R_ORBIT), 0);
+        Vec3 w0(nom_w[0], nom_w[1], nom_w[2]); // OMEGA0
+        Vec3 r0(nom_r[0], nom_r[1], nom_r[2]);
+        Vec3 v0(nom_v[0], nom_v[1], nom_v[2]);
 
         // The dispersion ensemble: one implementation, shared with the
         // Simulink MC model and the diagnostics
@@ -170,21 +213,25 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
             dp.disp_v_mps = bp.disp_v_mps;
             dp.seed       = seed;
             dp.flat       = bp.disp_flat;
-            const double nom_r[3] = {bp.R_ORBIT, 0.0, 0.0};
-            const double nom_v[3] = {0.0, std::sqrt(bp.MU/bp.R_ORBIT), 0.0};
-            const double nom_w[3] = {0.017, 0.0087, -0.0087};
-            const double nom_q[4] = {0.0, 0.0, 0.0, 1.0};
             sad::DispersionDraw d;
             sad::dispersion_draw(dp, run, nom_r, nom_v, nom_q, nom_w, 12, d);
             mass = mass0 * d.mass;
             for (int i=0;i<3;++i) inertia(i,i) *= d.inertia[i];
-            invI = inertia.inverse();
             w0 = Vec3(nom_w[0], nom_w[1], nom_w[2]) + Vec3(d.tip[0], d.tip[1], d.tip[2]);
             q0 = Vec4(d.q0[0], d.q0[1], d.q0[2], d.q0[3]);
             r0 = Vec3(d.r0[0], d.r0[1], d.r0[2]);
             v0 = Vec3(d.v0[0], d.v0[1], d.v0[2]);
             for (int i = 0; i < 12; ++i) tmax_mult[i] = d.tmax[i];
             st_sigma_mult = d.st_sigma_mult;
+        }
+        if (bp.inclination_deg != 0.0) {
+            // Rotate the (possibly dispersed) initial state about the x axis.
+            const Vec3 r_rot(r0.x(), inc_c * r0.y() - inc_s * r0.z(),
+                             inc_s * r0.y() + inc_c * r0.z());
+            const Vec3 v_rot(v0.x(), inc_c * v0.y() - inc_s * v0.z(),
+                             inc_s * v0.y() + inc_c * v0.z());
+            r0 = r_rot;
+            v0 = v_rot;
         }
         if (timing) {
             g_timing.add(TDispersion, sad_now_ns() - _disp_t0);
@@ -195,7 +242,7 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         double _setup_t0 = timing ? sad_now_ns() : 0.0;
         // Geometry and nominal thrust come from the library preset, so the
         // batch and the Simulink block cannot drift apart.
-        ThrusterParams tp = default_thruster_params();
+        ThrusterParams tp = tp_base;
         if (bp.disperse) {
             for (int i = 0; i < tp.n && i < 12; ++i) tp.tmax[i] *= tmax_mult[i];
         }
@@ -221,6 +268,7 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         spec.r0      = r0;
         spec.v0      = v0;
         spec.gravity_gradient = true;
+        spec.disturbance = bp.disturbance;
 
         spec.pd.detumble_K  = bp.detumble_K;
         spec.pd.detumble_P  = bp.detumble_P;
@@ -232,17 +280,24 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         spec.pd.track_P     = bp.track_P;
         spec.pd.track_Ki    = bp.track_Ki;
         // nominal inertia for the step-aware PD (not the dispersed plant value)
-        spec.pd.inertia = Vec3(IX, IY, IZ);
+        spec.pd.inertia = pd_inertia0;
         spec.pd.implicit_dt = bp.implicit_pd;
         spec.pd.implicit_track_only = bp.implicit_track_only;
         spec.tau_max = bp.tau_max;
 
         spec.thrusters    = tp;
+        spec.thrusters.truth = bp.thruster_truth;
         spec.thruster_mode = bp.thruster_mode;
         // ---- estimator chain ----
         spec.att_ukf.enabled    = bp.att_ukf && !bp.est_qraukf;
-        spec.qraukf.enabled     = bp.att_ukf && bp.est_qraukf;
+        spec.qraukf.enabled     = bp.est_qraukf;
         spec.est_track_only     = bp.est_track_only;
+        spec.ctrl_use_est      = bp.ctrl_use_est;
+        spec.ctrl_predict     = bp.ctrl_predict;
+        spec.lqg_ordering     = bp.lqg_ordering;
+        spec.ctrl_use_est_rate = bp.ctrl_use_est_rate;
+        spec.ctrl_delay        = bp.ctrl_delay;
+        spec.est_decimate       = bp.est_decimate;
         spec.att_ukf.alpha      = bp.ukf_alpha;
         spec.att_ukf.beta       = bp.ukf_beta;
         spec.att_ukf.kappa      = bp.ukf_kappa;
@@ -296,8 +351,7 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         // the rate error against the model, and the unit reference (the AttUkf
         // baseline) is the one its CMA-ES optimum was found on.  See
         // docs/QRAUKF_RESULTS.md, section 4.
-        spec.qraukf.inertia = (bp.est_variant == 2)
-            ? Vec3(IX, IY, IZ) : Vec3(1.0, 1.0, 1.0);
+        spec.qraukf.inertia = pd_inertia0;   // physical inertia for all variants
         switch (bp.est_variant) {
             case 2:
                 spec.qraukf.rate_source = sad::QraUkfParams::RateSource::Actuator;
@@ -426,6 +480,9 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
             init.fuel = ts.fuel_used;
             init.mass = mass;
             init.inertia = Vec3(inertia(0, 0), inertia(1, 1), inertia(2, 2));
+            // The inverse is only ever consumed here (embedded initial state),
+            // so the closed-loop path no longer computes it per run.
+            const Mat3 invI = inertia.inverse();
             init.inv_inertia = Vec3(invI(0, 0), invI(1, 1), invI(2, 2));
             init.mu = bp.MU;
             init.tau_max = bp.tau_max;
@@ -452,7 +509,10 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
             int track_count = 0;
             double track_ang_sum = 0.0;
             double track_ang_max = 0.0;
-            std::vector<double> orbit_errs;
+            // Running accumulators: the vector used to be filled and then
+            // walked twice (mean, then max).  Same order, same rounding.
+            double orbit_err_sum = 0.0;
+            long orbit_err_n = 0;
 
             HeyokaTrackResult seg = hey_track->propagate(track_start + TRACK_DUR, bp.track_sample_dt,
                 [&](double tk, const std::array<double, 17>& st) {
@@ -474,7 +534,10 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
                     if (ang_sun > track_ang_max) track_ang_max = ang_sun;
 
                     double rnorm = r.norm();
-                    orbit_errs.push_back(std::fabs(rnorm - bp.R_ORBIT) / 1000.0);
+                    const double err_km = std::fabs(rnorm - bp.R_ORBIT) / 1000.0;
+                    orbit_err_sum += err_km;
+                    ++orbit_err_n;
+                    if (err_km > box_max) box_max = err_km;
                 });
 
             if (timing) {
@@ -495,10 +558,8 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
             reached = (track_count > 0);
             track_ang_mean_v = (track_count > 0) ? (track_ang_sum / track_count) : 0.0;
             track_ang_max_v = track_ang_max;
-            if (!orbit_errs.empty()) {
-                double sum = 0.0; for (double v : orbit_errs) sum += v;
-                orbit_err_mean = sum / orbit_errs.size();
-                for (double v : orbit_errs) if (v > box_max) box_max = v;
+            if (orbit_err_n > 0) {
+                orbit_err_mean = orbit_err_sum / static_cast<double>(orbit_err_n);
             } else {
                 orbit_err_mean = 0.0;
                 box_max = 0.0;
@@ -553,6 +614,8 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
             append(sim.hist_w(), out.hist_w);
             append(sim.hist_thr(), out.hist_thr);
             append(sim.hist_qhat(), out.hist_qhat);
+            append(sim.hist_tau_cmd(), out.hist_tau_cmd);
+            append(sim.hist_bias_hat(), out.hist_bias_hat);
             out.hist_est_valid.insert(out.hist_est_valid.end(),
                                       sim.hist_est_valid().begin(),
                                       sim.hist_est_valid().end());

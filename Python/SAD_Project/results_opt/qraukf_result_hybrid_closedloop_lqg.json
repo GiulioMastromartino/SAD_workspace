@@ -1,0 +1,59 @@
+{
+  "filter": "qraukf",
+  "variant": "hybrid",
+  "score": "both",
+  "params": {
+    "gamma": 36.59395426939507,
+    "alpha": 0.4730977526170155,
+    "q_obs": 1.295735715232561e-07,
+    "q_rate": 0.00018390026109626323,
+    "q_att": 9.105889495983099e-09,
+    "r_rate": 9.105943966802897e-07,
+    "rho": 0.18808218110035194,
+    "delta": 4.077971203625031
+  },
+  "est_rms_deg": 0.0,
+  "est_rms_sem": 0.0,
+  "baseline_rms_deg": 0.7129433112822471,
+  "track_percentiles": {
+    "p50": 0.0,
+    "p90": 0.0,
+    "p99": 0.0,
+    "mean": 0.0,
+    "std": 0.0,
+    "n": 400
+  },
+  "settle_percentiles": {
+    "p50": 0.0,
+    "p90": 0.0,
+    "p99": 0.0,
+    "mean": 0.0,
+    "std": 0.0,
+    "n": 400
+  },
+  "generations": 1,
+  "history": [
+    {
+      "gen": 1,
+      "best_err_deg": 0.6862563674113227,
+      "mean_err_deg": 0.6862563674113228,
+      "sigma": 0.3468147765002525
+    }
+  ],
+  "config": {
+    "filter": "qraukf",
+    "variant": "hybrid",
+    "score": "both",
+    "popsize": 15,
+    "sigma0": 0.4,
+    "seed": 42,
+    "crn_seed": 42,
+    "N": 50,
+    "workers": 8,
+    "sigma_e": 0.0,
+    "val_reps": 8,
+    "val_N": 50,
+    "max_err_deg": 1.0
+  },
+  "time_s": 7.116977832993143
+}

@@ -1,0 +1,701 @@
+{
+  "runs": 1000,
+  "seed": 42,
+  "disperse": true,
+  "schedule": [
+    false,
+    true,
+    false,
+    true,
+    false,
+    true
+  ],
+  "results_identical_timing_vs_notiming": true,
+  "reps": [
+    {
+      "timing": false,
+      "wall_ms": 8141.1576669997885,
+      "batch_ms": 0.0,
+      "steps": 0,
+      "reached": 879,
+      "failed": 121
+    },
+    {
+      "timing": true,
+      "wall_ms": 15248.912582996127,
+      "batch_ms": 15248.250417,
+      "steps": 10327656,
+      "reached": 879,
+      "failed": 121,
+      "phase_steps": [
+        20000,
+        108619,
+        10199037
+      ],
+      "run_ms_mean": 15.246732717999999,
+      "run_ms_std": 2.8852950010318077,
+      "run_ms_p50": 16.233728499999998,
+      "run_ms_min": 6.726917,
+      "run_ms_max": 33.052625,
+      "ns": {
+        "sun_step": 1556941024.0,
+        "  sun_point_quat": 928831399.0,
+        "startracker_step": 1413875537.0,
+        "att_ukf_step": 0.0,
+        "qraukf_step": 0.0,
+        "mission_step": 197628567.0,
+        "quatpd_step": 205721442.0,
+        "thruster_allocate": 0.0,
+        "  alloc_build_A": 45545.0,
+        "  alloc_jacobiSVD": 3008532.0,
+        "  alloc_clamp_scale": 0.0,
+        "  alloc_solve": 0.0,
+        "allocator_init": 4725635.0,
+        "  alloc_blocks": 1460408.0,
+        "  alloc_l1_blocks": 1995076306.0,
+        "thruster_step": 1081478188.0,
+        "  thr_dir_normalize": 641948559.0,
+        "dynamics_step": 5979942954.0,
+        "  dyn_vector_allocs": 0.0,
+        "  rhs_total(4 stages)": 4690525986.0,
+        "    rhs_quat_to_dcm": 854536556.0,
+        "    rhs_gravity_grad": 0.0,
+        "    rhs_quat_deriv": 913488789.0,
+        "kpi_bookkeeping": 0.0,
+        "dispersion": 1243023.0,
+        "per_run_setup": 17828872.0,
+        "loop_iteration_total": 15013679398.0
+      },
+      "calls": {
+        "sun_step": 10328656,
+        "  sun_point_quat": 10328656,
+        "startracker_step": 11485227,
+        "att_ukf_step": 0,
+        "qraukf_step": 0,
+        "mission_step": 10327656,
+        "quatpd_step": 10327656,
+        "thruster_allocate": 0,
+        "  alloc_build_A": 1000,
+        "  alloc_jacobiSVD": 1000,
+        "  alloc_clamp_scale": 0,
+        "  alloc_solve": 0,
+        "allocator_init": 1000,
+        "  alloc_blocks": 1000,
+        "  alloc_l1_blocks": 10327656,
+        "thruster_step": 10327656,
+        "  thr_dir_normalize": 10327656,
+        "dynamics_step": 11485227,
+        "  dyn_vector_allocs": 0,
+        "  rhs_total(4 stages)": 45940908,
+        "    rhs_quat_to_dcm": 45940908,
+        "    rhs_gravity_grad": 0,
+        "    rhs_quat_deriv": 45940908,
+        "kpi_bookkeeping": 0,
+        "dispersion": 1000,
+        "per_run_setup": 1000,
+        "loop_iteration_total": 10328656
+      },
+      "phase_ns": {
+        "sun_step": [
+          3091000.0,
+          16788670.0,
+          1537061354.0
+        ],
+        "  sun_point_quat": [
+          1842984.0,
+          10034908.0,
+          916953507.0
+        ],
+        "startracker_step": [
+          21238774.0,
+          41981338.0,
+          1350655425.0
+        ],
+        "att_ukf_step": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "qraukf_step": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mission_step": [
+          379534.0,
+          2334555.0,
+          194914478.0
+        ],
+        "quatpd_step": [
+          399728.0,
+          2208981.0,
+          203112733.0
+        ],
+        "thruster_allocate": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  alloc_build_A": [
+          83.0,
+          5414.0,
+          40048.0
+        ],
+        "  alloc_jacobiSVD": [
+          2458.0,
+          336422.0,
+          2669652.0
+        ],
+        "  alloc_clamp_scale": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  alloc_solve": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "allocator_init": [
+          3958.0,
+          528547.0,
+          4193130.0
+        ],
+        "  alloc_blocks": [
+          1250.0,
+          164124.0,
+          1295034.0
+        ],
+        "  alloc_l1_blocks": [
+          9689212.0,
+          327289763.0,
+          1658097331.0
+        ],
+        "thruster_step": [
+          2113509.0,
+          11447796.0,
+          1067916883.0
+        ],
+        "  thr_dir_normalize": [
+          1260803.0,
+          6811734.0,
+          633876022.0
+        ],
+        "dynamics_step": [
+          104001632.0,
+          565919504.0,
+          5310021818.0
+        ],
+        "  dyn_vector_allocs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  rhs_total(4 stages)": [
+          81501753.0,
+          443590866.0,
+          4165433367.0
+        ],
+        "    rhs_quat_to_dcm": [
+          14838269.0,
+          80940405.0,
+          758757882.0
+        ],
+        "    rhs_gravity_grad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "    rhs_quat_deriv": [
+          15700882.0,
+          85852806.0,
+          811935101.0
+        ],
+        "kpi_bookkeeping": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dispersion": [
+          1375.0,
+          151788.0,
+          1089860.0
+        ],
+        "per_run_setup": [
+          16416.0,
+          2079920.0,
+          15732536.0
+        ],
+        "loop_iteration_total": [
+          153999194.0,
+          1040202354.0,
+          13819477850.0
+        ]
+      }
+    },
+    {
+      "timing": false,
+      "wall_ms": 8351.378625004145,
+      "batch_ms": 0.0,
+      "steps": 0,
+      "reached": 879,
+      "failed": 121
+    },
+    {
+      "timing": true,
+      "wall_ms": 15205.645333000575,
+      "batch_ms": 15204.937833,
+      "steps": 10327656,
+      "reached": 879,
+      "failed": 121,
+      "phase_steps": [
+        20000,
+        108619,
+        10199037
+      ],
+      "run_ms_mean": 15.203487611999998,
+      "run_ms_std": 2.831450878565937,
+      "run_ms_p50": 16.193271,
+      "run_ms_min": 6.785708,
+      "run_ms_max": 18.546208,
+      "ns": {
+        "sun_step": 1552514608.0,
+        "  sun_point_quat": 926274161.0,
+        "startracker_step": 1398461597.0,
+        "att_ukf_step": 0.0,
+        "qraukf_step": 0.0,
+        "mission_step": 197333302.0,
+        "quatpd_step": 205595573.0,
+        "thruster_allocate": 0.0,
+        "  alloc_build_A": 44349.0,
+        "  alloc_jacobiSVD": 2835973.0,
+        "  alloc_clamp_scale": 0.0,
+        "  alloc_solve": 0.0,
+        "allocator_init": 4415255.0,
+        "  alloc_blocks": 1330788.0,
+        "  alloc_l1_blocks": 1989356897.0,
+        "thruster_step": 1081346144.0,
+        "  thr_dir_normalize": 642221878.0,
+        "dynamics_step": 5968319273.0,
+        "  dyn_vector_allocs": 0.0,
+        "  rhs_total(4 stages)": 4680770657.0,
+        "    rhs_quat_to_dcm": 852037334.0,
+        "    rhs_gravity_grad": 0.0,
+        "    rhs_quat_deriv": 912298825.0,
+        "kpi_bookkeeping": 0.0,
+        "dispersion": 1231866.0,
+        "per_run_setup": 17316083.0,
+        "loop_iteration_total": 14971312250.0
+      },
+      "calls": {
+        "sun_step": 10328656,
+        "  sun_point_quat": 10328656,
+        "startracker_step": 11485227,
+        "att_ukf_step": 0,
+        "qraukf_step": 0,
+        "mission_step": 10327656,
+        "quatpd_step": 10327656,
+        "thruster_allocate": 0,
+        "  alloc_build_A": 1000,
+        "  alloc_jacobiSVD": 1000,
+        "  alloc_clamp_scale": 0,
+        "  alloc_solve": 0,
+        "allocator_init": 1000,
+        "  alloc_blocks": 1000,
+        "  alloc_l1_blocks": 10327656,
+        "thruster_step": 10327656,
+        "  thr_dir_normalize": 10327656,
+        "dynamics_step": 11485227,
+        "  dyn_vector_allocs": 0,
+        "  rhs_total(4 stages)": 45940908,
+        "    rhs_quat_to_dcm": 45940908,
+        "    rhs_gravity_grad": 0,
+        "    rhs_quat_deriv": 45940908,
+        "kpi_bookkeeping": 0,
+        "dispersion": 1000,
+        "per_run_setup": 1000,
+        "loop_iteration_total": 10328656
+      },
+      "phase_ns": {
+        "sun_step": [
+          3083710.0,
+          16713991.0,
+          1532716907.0
+        ],
+        "  sun_point_quat": [
+          1819200.0,
+          9941545.0,
+          914513416.0
+        ],
+        "startracker_step": [
+          21220073.0,
+          41953371.0,
+          1335288153.0
+        ],
+        "att_ukf_step": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "qraukf_step": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mission_step": [
+          380797.0,
+          2326178.0,
+          194626327.0
+        ],
+        "quatpd_step": [
+          409911.0,
+          2189485.0,
+          202996177.0
+        ],
+        "thruster_allocate": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  alloc_build_A": [
+          84.0,
+          4965.0,
+          39300.0
+        ],
+        "  alloc_jacobiSVD": [
+          2458.0,
+          288871.0,
+          2544644.0
+        ],
+        "  alloc_clamp_scale": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  alloc_solve": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "allocator_init": [
+          4000.0,
+          454334.0,
+          3956921.0
+        ],
+        "  alloc_blocks": [
+          1333.0,
+          138585.0,
+          1190870.0
+        ],
+        "  alloc_l1_blocks": [
+          9754486.0,
+          326718440.0,
+          1652883971.0
+        ],
+        "thruster_step": [
+          2098244.0,
+          11439941.0,
+          1067807959.0
+        ],
+        "  thr_dir_normalize": [
+          1254905.0,
+          6804700.0,
+          634162273.0
+        ],
+        "dynamics_step": [
+          104176781.0,
+          564789103.0,
+          5299353389.0
+        ],
+        "  dyn_vector_allocs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  rhs_total(4 stages)": [
+          81564600.0,
+          442181235.0,
+          4157024822.0
+        ],
+        "    rhs_quat_to_dcm": [
+          14875518.0,
+          80650727.0,
+          756511089.0
+        ],
+        "    rhs_gravity_grad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "    rhs_quat_deriv": [
+          15759065.0,
+          85721728.0,
+          810818032.0
+        ],
+        "kpi_bookkeeping": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dispersion": [
+          1333.0,
+          146746.0,
+          1083787.0
+        ],
+        "per_run_setup": [
+          16750.0,
+          1975545.0,
+          15323788.0
+        ],
+        "loop_iteration_total": [
+          154252771.0,
+          1038138572.0,
+          13778920907.0
+        ]
+      }
+    },
+    {
+      "timing": false,
+      "wall_ms": 8171.507499995641,
+      "batch_ms": 0.0,
+      "steps": 0,
+      "reached": 879,
+      "failed": 121
+    },
+    {
+      "timing": true,
+      "wall_ms": 15212.373875001504,
+      "batch_ms": 15211.541583,
+      "steps": 10327656,
+      "reached": 879,
+      "failed": 121,
+      "phase_steps": [
+        20000,
+        108619,
+        10199037
+      ],
+      "run_ms_mean": 15.210008692999999,
+      "run_ms_std": 2.955937791295309,
+      "run_ms_p50": 16.178062500000003,
+      "run_ms_min": 6.755541,
+      "run_ms_max": 42.597209,
+      "ns": {
+        "sun_step": 1551927153.0,
+        "  sun_point_quat": 925723581.0,
+        "startracker_step": 1398250819.0,
+        "att_ukf_step": 0.0,
+        "qraukf_step": 0.0,
+        "mission_step": 197012718.0,
+        "quatpd_step": 205014450.0,
+        "thruster_allocate": 0.0,
+        "  alloc_build_A": 45985.0,
+        "  alloc_jacobiSVD": 2801826.0,
+        "  alloc_clamp_scale": 0.0,
+        "  alloc_solve": 0.0,
+        "allocator_init": 4336726.0,
+        "  alloc_blocks": 1293080.0,
+        "  alloc_l1_blocks": 1992862625.0,
+        "thruster_step": 1081258208.0,
+        "  thr_dir_normalize": 640845760.0,
+        "dynamics_step": 5960709804.0,
+        "  dyn_vector_allocs": 0.0,
+        "  rhs_total(4 stages)": 4675645986.0,
+        "    rhs_quat_to_dcm": 851200667.0,
+        "    rhs_gravity_grad": 0.0,
+        "    rhs_quat_deriv": 910373168.0,
+        "kpi_bookkeeping": 0.0,
+        "dispersion": 1262844.0,
+        "per_run_setup": 17204404.0,
+        "loop_iteration_total": 14978470643.0
+      },
+      "calls": {
+        "sun_step": 10328656,
+        "  sun_point_quat": 10328656,
+        "startracker_step": 11485227,
+        "att_ukf_step": 0,
+        "qraukf_step": 0,
+        "mission_step": 10327656,
+        "quatpd_step": 10327656,
+        "thruster_allocate": 0,
+        "  alloc_build_A": 1000,
+        "  alloc_jacobiSVD": 1000,
+        "  alloc_clamp_scale": 0,
+        "  alloc_solve": 0,
+        "allocator_init": 1000,
+        "  alloc_blocks": 1000,
+        "  alloc_l1_blocks": 10327656,
+        "thruster_step": 10327656,
+        "  thr_dir_normalize": 10327656,
+        "dynamics_step": 11485227,
+        "  dyn_vector_allocs": 0,
+        "  rhs_total(4 stages)": 45940908,
+        "    rhs_quat_to_dcm": 45940908,
+        "    rhs_gravity_grad": 0,
+        "    rhs_quat_deriv": 45940908,
+        "kpi_bookkeeping": 0,
+        "dispersion": 1000,
+        "per_run_setup": 1000,
+        "loop_iteration_total": 10328656
+      },
+      "phase_ns": {
+        "sun_step": [
+          3082034.0,
+          16731006.0,
+          1532114113.0
+        ],
+        "  sun_point_quat": [
+          1824041.0,
+          9977079.0,
+          913922461.0
+        ],
+        "startracker_step": [
+          21221098.0,
+          41756709.0,
+          1335273012.0
+        ],
+        "att_ukf_step": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "qraukf_step": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mission_step": [
+          380320.0,
+          2307075.0,
+          194325323.0
+        ],
+        "quatpd_step": [
+          398184.0,
+          2185651.0,
+          202430615.0
+        ],
+        "thruster_allocate": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  alloc_build_A": [
+          41.0,
+          5697.0,
+          40247.0
+        ],
+        "  alloc_jacobiSVD": [
+          2375.0,
+          297126.0,
+          2502325.0
+        ],
+        "  alloc_clamp_scale": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  alloc_solve": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "allocator_init": [
+          4000.0,
+          466916.0,
+          3865810.0
+        ],
+        "  alloc_blocks": [
+          1333.0,
+          143828.0,
+          1147919.0
+        ],
+        "  alloc_l1_blocks": [
+          9770602.0,
+          326232061.0,
+          1656859962.0
+        ],
+        "thruster_step": [
+          2101570.0,
+          11415819.0,
+          1067740819.0
+        ],
+        "  thr_dir_normalize": [
+          1257024.0,
+          6801009.0,
+          632787727.0
+        ],
+        "dynamics_step": [
+          103811380.0,
+          563371319.0,
+          5293527105.0
+        ],
+        "  dyn_vector_allocs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "  rhs_total(4 stages)": [
+          81396863.0,
+          441306943.0,
+          4152942180.0
+        ],
+        "    rhs_quat_to_dcm": [
+          14777043.0,
+          80392300.0,
+          756031324.0
+        ],
+        "    rhs_gravity_grad": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "    rhs_quat_deriv": [
+          15719230.0,
+          85537693.0,
+          809116245.0
+        ],
+        "kpi_bookkeeping": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dispersion": [
+          1375.0,
+          145582.0,
+          1115887.0
+        ],
+        "per_run_setup": [
+          16250.0,
+          1970510.0,
+          15217644.0
+        ],
+        "loop_iteration_total": [
+          153890329.0,
+          1035922563.0,
+          13788657751.0
+        ]
+      }
+    }
+  ],
+  "all_kpis_equal_verified": true,
+  "comparison_note": "Timing flag does not change trajectories; all KPI arrays compared with equal_nan=True.",
+  "summary": {
+    "no_timing_wall_ms_mean": 8221.347930666525,
+    "no_timing_wall_ms_median": 8171.507499995641,
+    "no_timing_wall_ms_min": 8141.1576669997885,
+    "no_timing_wall_ms_max": 8351.378625004145,
+    "timing_wall_ms_mean": 15222.310596999401,
+    "timing_wall_ms_median": 15212.373875001504,
+    "timing_wall_ms_min": 15205.645333000575,
+    "timing_wall_ms_max": 15248.912582996127,
+    "overhead_ms_mean": 7000.962666332876,
+    "overhead_pct_of_no_timing": 85.15589810058424,
+    "slowdown_factor": 1.8515589810058424,
+    "per_run_ms_no_timing": 8.221347930666525,
+    "per_run_ms_timing": 15.222310596999401,
+    "steps_total": 10327656,
+    "steps_per_run": 10327.656,
+    "overhead_us_per_step": 0.677884959213676,
+    "reached_runs": 879,
+    "failed_runs": 121
+  }
+}

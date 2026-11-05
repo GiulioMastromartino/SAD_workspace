@@ -32,6 +32,53 @@ cd Python
 PYTHONPATH=. env/bin/python SAD_Project/missions/run_detumble_slew.py
 ```
 
+## Production configuration
+
+The validated production attitude-control stack is **estimator-driven**:
+
+- **Estimator**: QRAUKF (`est_qraukf = True`) in **Imu** mode (`est_variant = 1`)
+  - Rate source: IMU measurements only (no torque model in prediction)
+  - Attitude source: star tracker
+  - The torque model is NOT used in the prediction step — this avoids the
+    feedback loop that occurs when the controller's torque commands feed
+    back into the filter's prediction model.
+- **Control**: `ctrl_use_est = True` — the controller tracks the filter's `q_hat`
+  instead of the true state, closing the loop through the estimator.
+- **Prediction fix**: `ctrl_predict = True` — predicts `q_hat` forward by one
+  step before the controller reads it, eliminating the 1-step delay.
+- **Estimator**: runs in all phases (`est_track_only = False`) at the control rate.
+
+This configuration was validated at N=1000 (8 workers): 0 failures, 1000/1000
+reached track, final rate 2.17e-05 rad/s, fuel 0.000680 kg, track error 0.38°,
+estimator RMS 0.0346°.
+
+Key parameters:
+```python
+bp.est_qraukf = True
+bp.est_variant = 1          # Imu (IMU rate for prediction, no torque model)
+bp.att_ukf = False
+bp.ctrl_use_est = True
+bp.ctrl_predict = True      # predict q_hat forward one step (eliminates 1-step delay)
+bp.est_track_only = False
+```
+
+Note: `est_variant = 3` (ImuAndActuator) and `est_variant = 2` (Actuator) are
+**not viable** for estimator-driven control — the torque model creates a
+positive feedback loop through the 1-step prediction delay. They remain
+available for observer mode only.
+
+The 1-step delay was the root cause: the controller reads `q_hat` from the
+previous step (filter runs after controller in the step loop). Injecting a
+1-step delay into observer mode reproduces the failure identically. Predicting
+`q_hat` forward by one step before the controller eliminates most of the
+divergence.
+
+Performance: estimator-driven is ~20% more fuel and ~28× worse final rate
+vs. observer mode (ctrl_use_est=False). Use observer mode for best performance;
+estimator-driven for applications requiring closed-loop estimation.
+
+## Tests
+
 ## Tests
 
 ```bash

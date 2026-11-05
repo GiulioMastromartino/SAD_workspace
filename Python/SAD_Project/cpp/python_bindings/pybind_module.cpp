@@ -5,6 +5,8 @@
 #include <cmath>
 #include <limits>
 #include "sad_dynamics.h"
+#include "sad_disturbance.h"
+#include "sad_disturbance_config.h"
 #include "sad_actuator_thruster.h"
 #include "sad_actuator_rw.h"
 #include "sad_sensor_startracker.h"
@@ -66,13 +68,21 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("dynamics_reset", &dynamics_reset);
 
     // Thruster
+    py::class_<ThrusterTruthParams>(m, "ThrusterTruthParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &ThrusterTruthParams::enabled)
+        .def_readwrite("sigma_thrust", &ThrusterTruthParams::sigma_thrust)
+        .def_readwrite("sigma_thrust_bias", &ThrusterTruthParams::sigma_thrust_bias)
+        .def_readwrite("sigma_misalign_deg", &ThrusterTruthParams::sigma_misalign_deg)
+        .def_readwrite("seed", &ThrusterTruthParams::seed);
     py::class_<ThrusterParams>(m, "ThrusterParams").def(py::init<>())
         .def_readwrite("n", &ThrusterParams::n)
         .def_readwrite("pos", &ThrusterParams::pos)
         .def_readwrite("dir", &ThrusterParams::dir)
         .def_readwrite("tmax", &ThrusterParams::tmax)
         .def_readwrite("isp", &ThrusterParams::isp)
-        .def_readwrite("g0", &ThrusterParams::g0);
+        .def_readwrite("g0", &ThrusterParams::g0)
+        .def_readwrite("truth", &ThrusterParams::truth);
     py::class_<ThrusterState>(m, "ThrusterState").def(py::init<>())
         .def_readwrite("params", &ThrusterState::params)
         .def_readwrite("on_time_accum", &ThrusterState::on_time_accum)
@@ -399,6 +409,113 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("qraukf_step", &qraukf_step);
 
     // Batch mission runner (C++ kernel)
+    // Disturbance torque budget (five sources)
+    py::enum_<DisturbanceKind>(m, "DisturbanceKind")
+        .value("GravityGradient", DisturbanceKind::GravityGradient)
+        .value("Drag", DisturbanceKind::Drag)
+        .value("Magnetic", DisturbanceKind::Magnetic)
+        .value("ThirdBody", DisturbanceKind::ThirdBody)
+        .value("SolarRadiation", DisturbanceKind::SolarRadiation);
+    m.def("disturbance_name", &disturbance_name);
+
+    py::class_<GravityGradientDisturbanceParams>(m, "GravityGradientDisturbanceParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &GravityGradientDisturbanceParams::enabled);
+    py::class_<DragDisturbanceParams>(m, "DragDisturbanceParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &DragDisturbanceParams::enabled)
+        .def_readwrite("area", &DragDisturbanceParams::area)
+        .def_readwrite("cd", &DragDisturbanceParams::cd)
+        .def_readwrite("cp_offset_b", &DragDisturbanceParams::cp_offset_b)
+        .def_readwrite("rho_ref", &DragDisturbanceParams::rho_ref)
+        .def_readwrite("h_ref", &DragDisturbanceParams::h_ref)
+        .def_readwrite("scale_height", &DragDisturbanceParams::scale_height);
+    py::class_<MagneticDisturbanceParams>(m, "MagneticDisturbanceParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &MagneticDisturbanceParams::enabled)
+        .def_readwrite("dipole_b", &MagneticDisturbanceParams::dipole_b)
+        .def_readwrite("b0", &MagneticDisturbanceParams::b0)
+        .def_readwrite("pole_lat_deg", &MagneticDisturbanceParams::pole_lat_deg)
+        .def_readwrite("pole_lon_deg", &MagneticDisturbanceParams::pole_lon_deg)
+        .def_readwrite("gmst0", &MagneticDisturbanceParams::gmst0);
+    py::class_<ThirdBodyDisturbanceParams>(m, "ThirdBodyDisturbanceParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &ThirdBodyDisturbanceParams::enabled)
+        .def_readwrite("sun", &ThirdBodyDisturbanceParams::sun)
+        .def_readwrite("moon", &ThirdBodyDisturbanceParams::moon);
+    py::class_<SolarRadiationDisturbanceParams>(m, "SolarRadiationDisturbanceParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &SolarRadiationDisturbanceParams::enabled)
+        .def_readwrite("area", &SolarRadiationDisturbanceParams::area)
+        .def_readwrite("cr", &SolarRadiationDisturbanceParams::cr)
+        .def_readwrite("cp_offset_b", &SolarRadiationDisturbanceParams::cp_offset_b)
+        .def_readwrite("solar_flux", &SolarRadiationDisturbanceParams::solar_flux)
+        .def_readwrite("c_light", &SolarRadiationDisturbanceParams::c_light)
+        .def_readwrite("shadow_earth", &SolarRadiationDisturbanceParams::shadow_earth)
+        .def_readwrite("shadow_moon", &SolarRadiationDisturbanceParams::shadow_moon);
+
+    py::class_<DisturbanceParams>(m, "DisturbanceParams")
+        .def(py::init<>())
+        .def_readwrite("gravity_gradient", &DisturbanceParams::gravity_gradient)
+        .def_readwrite("drag", &DisturbanceParams::drag)
+        .def_readwrite("magnetic", &DisturbanceParams::magnetic)
+        .def_readwrite("third_body", &DisturbanceParams::third_body)
+        .def_readwrite("solar_radiation", &DisturbanceParams::solar_radiation);
+
+    py::class_<DisturbanceState>(m, "DisturbanceState")
+        .def(py::init<>())
+        .def_readwrite("params", &DisturbanceState::params)
+        .def_readwrite("t", &DisturbanceState::t);
+
+    py::class_<DisturbanceInput>(m, "DisturbanceInput")
+        .def(py::init<>())
+        .def_readwrite("t", &DisturbanceInput::t)
+        .def_readwrite("r_i", &DisturbanceInput::r_i)
+        .def_readwrite("v_i", &DisturbanceInput::v_i)
+        .def_readwrite("q_bi", &DisturbanceInput::q_bi)
+        .def_readwrite("w_b", &DisturbanceInput::w_b)
+        .def_readwrite("inertia", &DisturbanceInput::inertia)
+        .def_readwrite("mass", &DisturbanceInput::mass)
+        .def_readwrite("mu", &DisturbanceInput::mu)
+        .def_readwrite("sun_dir_i", &DisturbanceInput::sun_dir_i)
+        .def_readwrite("solar_flux", &DisturbanceInput::solar_flux)
+        .def_readwrite("eclipse", &DisturbanceInput::eclipse)
+        .def_readwrite("rho", &DisturbanceInput::rho)
+        .def_readwrite("v_rel_i", &DisturbanceInput::v_rel_i)
+        .def_readwrite("b_field_i", &DisturbanceInput::b_field_i)
+        .def_readwrite("r_sun_i", &DisturbanceInput::r_sun_i)
+        .def_readwrite("r_moon_i", &DisturbanceInput::r_moon_i)
+        .def_readwrite("mu_sun", &DisturbanceInput::mu_sun)
+        .def_readwrite("mu_moon", &DisturbanceInput::mu_moon)
+        .def_readwrite("earth_radius", &DisturbanceInput::earth_radius)
+        .def_readwrite("earth_rotation_rate", &DisturbanceInput::earth_rotation_rate)
+        .def_readwrite("sun_radius", &DisturbanceInput::sun_radius)
+        .def_readwrite("moon_radius", &DisturbanceInput::moon_radius);
+
+    py::class_<DisturbanceOutput>(m, "DisturbanceOutput")
+        .def(py::init<>())
+        .def_readwrite("force_b", &DisturbanceOutput::force_b)
+        .def_readwrite("torque_b", &DisturbanceOutput::torque_b)
+        .def("force_of", &DisturbanceOutput::force_of, py::arg("kind"))
+        .def("torque_of", &DisturbanceOutput::torque_of, py::arg("kind"))
+        .def("active", &DisturbanceOutput::active, py::arg("kind"));
+
+    m.def("disturbance_init", &disturbance_init);
+    m.def("disturbance_step", &disturbance_step);
+    m.def("disturbance_reset", &disturbance_reset);
+    m.def("gravity_gradient_torque_b", &gravity_gradient_torque_b);
+    py::enum_<prefire::SolarActivity>(m, "SolarActivity")
+        .value("SolarMin", prefire::SolarActivity::SolarMin)
+        .value("Moderate", prefire::SolarActivity::Moderate)
+        .value("SolarMax", prefire::SolarActivity::SolarMax);
+    m.def("prefire_disturbance_params",
+          [](prefire::SolarActivity activity) {
+              return prefire::disturbance_params(activity);
+          },
+          py::arg("activity") = prefire::SolarActivity::Moderate,
+          "PREFIRE-like 6U five-source budget (sad_disturbance_config.h)");
+    m.def("prefire_moon_position", &prefire::moon_position_i, py::arg("t"));
+
     py::class_<BatchParams>(m, "BatchParams")
         .def(py::init<>())
         .def_readwrite("detumble_K", &BatchParams::detumble_K)
@@ -414,7 +531,16 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("R_ORBIT", &BatchParams::R_ORBIT)
         .def_readwrite("MU", &BatchParams::MU)
         .def_readwrite("mass", &BatchParams::mass)
+        .def_readwrite("inclination_deg", &BatchParams::inclination_deg)
+        .def_readwrite("box_x", &BatchParams::box_x)
+        .def_readwrite("box_y", &BatchParams::box_y)
+        .def_readwrite("box_z", &BatchParams::box_z)
+        .def_readwrite("inertia_xx", &BatchParams::inertia_xx)
+        .def_readwrite("inertia_yy", &BatchParams::inertia_yy)
+        .def_readwrite("inertia_zz", &BatchParams::inertia_zz)
         .def_readwrite("disperse", &BatchParams::disperse)
+        .def_readwrite("thruster_truth", &BatchParams::thruster_truth)
+        .def_readwrite("disturbance", &BatchParams::disturbance)
         .def_readwrite("cached_alloc", &BatchParams::cached_alloc)
         .def_readwrite("track_dt", &BatchParams::track_dt)
         .def_readwrite("settle_substeps", &BatchParams::settle_substeps)
@@ -442,6 +568,13 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("orbit_hold_max_accel", &BatchParams::orbit_hold_max_accel)
         .def_readwrite("att_ukf", &BatchParams::att_ukf)
         .def_readwrite("est_track_only", &BatchParams::est_track_only)
+        .def_readwrite("ctrl_use_est", &BatchParams::ctrl_use_est)
+        .def_readwrite("ctrl_predict", &BatchParams::ctrl_predict)
+        .def_readwrite("ctrl_use_est_rate", &BatchParams::ctrl_use_est_rate)
+        .def_readwrite("ctrl_delay", &BatchParams::ctrl_delay)
+        .def_readwrite("ctrl_predict", &BatchParams::ctrl_predict)
+        .def_readwrite("lqg_ordering", &BatchParams::lqg_ordering)
+        .def_readwrite("est_decimate", &BatchParams::est_decimate)
         .def_readwrite("est_variant", &BatchParams::est_variant)
         .def_readwrite("est_qraukf", &BatchParams::est_qraukf)
         .def_readwrite("online_tune", &BatchParams::online_tune)
@@ -486,6 +619,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("track_embedded", &BatchParams::track_embedded)
         .def_readwrite("track_sample_dt", &BatchParams::track_sample_dt)
         .def_readwrite("timing", &BatchParams::timing);
+    m.def("prefire_batch_params", &prefire_batch_params,
+          "PREFIRE-like 6U batch preset; parameters live in sad_disturbance_config.h");
     m.def("heyoka_available", &heyoka_available);
 
     // The Monte-Carlo dispersion ensemble.  Exposed so that every Monte Carlo
@@ -641,6 +776,8 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_thr"] = out.hist_thr;
             d["hist_n_thr"] = out.hist_n_thr;
             d["hist_qhat"] = out.hist_qhat;
+            d["hist_tau_cmd"] = out.hist_tau_cmd;
+            d["hist_bias_hat"] = out.hist_bias_hat;
             d["hist_est_valid"] = out.hist_est_valid;
             d["hist_est_err_deg"] = out.hist_est_err_deg;
             d["hist_cons_t"] = out.hist_cons_t;

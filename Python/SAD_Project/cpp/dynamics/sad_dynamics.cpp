@@ -57,7 +57,7 @@ static void rhs(const DynamicsParams& p, const double* x, const double* u, doubl
 void dynamics_step(const DynamicsInput& u, DynamicsState& s, DynamicsOutput& y, double dt) {
     SAD_TIME(TDynamics);
     const DynamicsParams& p = s.params;
-    std::array<double,13> x{}, k1{}, k2{}, k3{}, k4{}, xt{};
+    std::array<double,13> x, k1, k2, k3, k4, xt;
     double uu[6];
     for (int i=0;i<3;++i){ x[i]=s.r[i]; x[3+i]=s.v[i]; uu[i]=u.force_b[i]; uu[3+i]=u.torque_b[i]; }
     for (int i=0;i<4;++i) x[6+i]=s.q[i];

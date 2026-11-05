@@ -1,279 +1,407 @@
 <mxfile host="Electron">
   <diagram name="Page-1" id="EyiP_1vJV8oSfBRSr_-P">
-    <mxGraphModel dx="3200" dy="1500" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1980" pageHeight="1380" math="0" shadow="0">
+    <mxGraphModel dx="2308" dy="1398" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1980" pageHeight="1380" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-
-        <!-- ============ containers ============ -->
         <mxCell id="outer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#4A86E8;strokeColor=#2E5FA3;strokeWidth=2;" value="" vertex="1">
-          <mxGeometry x="30" y="30" width="1920" height="1300" as="geometry" />
+          <mxGeometry height="1300" width="1920" x="30" y="30" as="geometry" />
         </mxCell>
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=#666666;fillColor=#f5f5f5;align=center;verticalAlign=middle;rounded=0;gradientColor=#b3b3b3;perimeterSpacing=5;strokeWidth=5;fontSize=22;fontStyle=1" value="Attitude Estimation" vertex="1">
-          <mxGeometry x="830" y="46" width="320" height="56" as="geometry" />
+          <mxGeometry height="56" width="320" x="830" y="46" as="geometry" />
         </mxCell>
-        <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontSize=13;align=left;verticalAlign=middle;" value="&lt;font color=&quot;#FFFFFF&quot;&gt;━━ filter flow&lt;/font&gt;&#160;&#160;&#160;&lt;font color=&quot;#E0C200&quot;&gt;━━ tuning knobs&lt;/font&gt;&#160;&#160;&#160;&lt;font color=&quot;#4DD0E1&quot;&gt;━━ objective signals&lt;/font&gt;&#160;&#160;&#160;&lt;font color=&quot;#8BC34A&quot;&gt;━━ decisions&lt;/font&gt;" vertex="1">
-          <mxGeometry x="1180" y="60" width="740" height="30" as="geometry" />
+        <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontSize=13;align=left;verticalAlign=middle;" value="&lt;font color=&quot;#FFFFFF&quot;&gt;━━ filter flow&lt;/font&gt;   &lt;font color=&quot;#E0C200&quot;&gt;━━ tuning knobs&lt;/font&gt;   &lt;font color=&quot;#4DD0E1&quot;&gt;━━ objective signals&lt;/font&gt;   &lt;font color=&quot;#8BC34A&quot;&gt;━━ decisions&lt;/font&gt;" vertex="1">
+          <mxGeometry height="30" width="740" x="1180" y="60" as="geometry" />
         </mxCell>
-
         <mxCell id="panel-off" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#20304F;strokeColor=#6C8EBF;strokeWidth=2;" value="" vertex="1">
-          <mxGeometry x="60" y="150" width="880" height="1130" as="geometry" />
+          <mxGeometry height="1130" width="880" x="60" y="150" as="geometry" />
         </mxCell>
         <mxCell id="panel-on" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#20304F;strokeColor=#6C8EBF;strokeWidth=2;" value="" vertex="1">
-          <mxGeometry x="960" y="150" width="960" height="1130" as="geometry" />
+          <mxGeometry height="1130" width="960" x="960" y="150" as="geometry" />
         </mxCell>
-
         <mxCell id="hdr-off" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=#996185;fillColor=#e6d0de;align=center;verticalAlign=middle;rounded=0;gradientColor=#d5739d;fontSize=20;fontStyle=1" value="Offline — QRAUKF-001" vertex="1">
-          <mxGeometry x="90" y="170" width="330" height="54" as="geometry" />
+          <mxGeometry height="54" width="330" x="190" y="170" as="geometry" />
         </mxCell>
         <mxCell id="hdr-on" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=#996185;fillColor=#e6d0de;align=center;verticalAlign=middle;rounded=0;gradientColor=#d5739d;fontSize=20;fontStyle=1" value="Online — QRAUKF-002" vertex="1">
-          <mxGeometry x="990" y="170" width="330" height="54" as="geometry" />
+          <mxGeometry height="54" width="330" x="1090" y="170" as="geometry" />
         </mxCell>
-
-        <!-- ============================================================ -->
-        <!-- =====================  OFFLINE PANEL  ====================== -->
-        <!-- ============================================================ -->
-
-        <mxCell id="off-truth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3C3C3C;strokeColor=#1A1A1A;fontColor=#FFFFFF;fontSize=11;" value="Truth profile&#10;detumble → slew → track" vertex="1">
-          <mxGeometry x="90" y="250" width="200" height="56" as="geometry" />
+        <mxCell id="off-truth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3C3C3C;strokeColor=#1A1A1A;fontColor=#FFFFFF;fontSize=11;" value="Truth profile&#xa;detumble → slew → track" vertex="1">
+          <mxGeometry height="56" width="200" x="90" y="250" as="geometry" />
         </mxCell>
         <mxCell id="off-thr" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Thrusters" vertex="1">
-          <mxGeometry x="130" y="372" width="120" height="44" as="geometry" />
+          <mxGeometry height="44" width="120" x="130" y="372" as="geometry" />
         </mxCell>
         <mxCell id="off-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker" vertex="1">
-          <mxGeometry x="130" y="508" width="120" height="44" as="geometry" />
+          <mxGeometry height="44" width="120" x="130" y="508" as="geometry" />
         </mxCell>
-
         <mxCell id="off-sigma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="sigma points" vertex="1">
-          <mxGeometry x="340" y="300" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="300" as="geometry" />
         </mxCell>
         <mxCell id="off-prop" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="propagation" vertex="1">
-          <mxGeometry x="340" y="368" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="368" as="geometry" />
         </mxCell>
         <mxCell id="off-pred" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Predict" vertex="1">
-          <mxGeometry x="340" y="436" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="436" as="geometry" />
         </mxCell>
         <mxCell id="off-res" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Residuals (z)" vertex="1">
-          <mxGeometry x="340" y="504" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="504" as="geometry" />
         </mxCell>
         <mxCell id="off-nis" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=12;" value="NIS" vertex="1">
-          <mxGeometry x="340" y="572" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="572" as="geometry" />
         </mxCell>
-        <mxCell id="off-hgate" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Hard gate&#10;reject → coast" vertex="1">
-          <mxGeometry x="340" y="640" width="140" height="52" as="geometry" />
+        <mxCell id="off-hgate" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Hard gate&#xa;reject → coast" vertex="1">
+          <mxGeometry height="52" width="140" x="340" y="640" as="geometry" />
         </mxCell>
         <mxCell id="off-huber" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Huber weighting (w)" vertex="1">
-          <mxGeometry x="340" y="708" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="708" as="geometry" />
         </mxCell>
-        <mxCell id="off-reff" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="R_eff&#10;r_diag / w²" vertex="1">
-          <mxGeometry x="340" y="776" width="140" height="52" as="geometry" />
+        <mxCell id="off-reff" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="R_eff&#xa;r_diag / w²" vertex="1">
+          <mxGeometry height="52" width="140" x="340" y="776" as="geometry" />
         </mxCell>
         <mxCell id="off-upd" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Update" vertex="1">
-          <mxGeometry x="340" y="844" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="844" as="geometry" />
         </mxCell>
         <mxCell id="off-radapt" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="R-adaptation (ρ)" vertex="1">
-          <mxGeometry x="340" y="912" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="340" y="912" as="geometry" />
         </mxCell>
-
-        <mxCell id="off-knobs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=10;" value="Tuning knobs θ&#10;α γ q_obs q_gyro q_bias ρ δ" vertex="1">
-          <mxGeometry x="540" y="696" width="150" height="76" as="geometry" />
+        <mxCell id="off-knobs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=10;" value="Tuning knobs θ&#xa;α γ q_obs q_gyro q_bias ρ δ" vertex="1">
+          <mxGeometry height="76" width="150" x="540" y="696" as="geometry" />
         </mxCell>
-
-        <mxCell id="off-score" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Score&#10;track and settle RMS [deg]" vertex="1">
-          <mxGeometry x="340" y="1080" width="220" height="64" as="geometry" />
+        <mxCell id="off-score" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Score&#xa;track and settle RMS [deg]" vertex="1">
+          <mxGeometry height="64" width="220" x="340" y="1080" as="geometry" />
         </mxCell>
-        <mxCell id="off-cma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="CMA-ES&#10;log θ, CRN, held-out seeds" vertex="1">
-          <mxGeometry x="590" y="1080" width="200" height="64" as="geometry" />
+        <mxCell id="off-cma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="CMA-ES&#xa;log θ, CRN, held-out seeds" vertex="1">
+          <mxGeometry height="64" width="200" x="590" y="1080" as="geometry" />
         </mxCell>
-        <mxCell id="off-tuned" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=11;" value="TUNED θ&#10;(shipped)" vertex="1">
-          <mxGeometry x="820" y="1080" width="110" height="64" as="geometry" />
+        <mxCell id="off-tuned" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=11;" value="TUNED θ&#xa;(shipped)" vertex="1">
+          <mxGeometry height="64" width="110" x="820" y="1080" as="geometry" />
         </mxCell>
-
-        <!-- offline chain -->
-        <mxCell id="e-off-1" parent="1" edge="1" source="off-sigma" target="off-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-2" parent="1" edge="1" source="off-prop" target="off-pred" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-3" parent="1" edge="1" source="off-pred" target="off-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-4" parent="1" edge="1" source="off-res" target="off-nis" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-5" parent="1" edge="1" source="off-nis" target="off-hgate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-6" parent="1" edge="1" source="off-hgate" target="off-huber" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-7" parent="1" edge="1" source="off-huber" target="off-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-8" parent="1" edge="1" source="off-reff" target="off-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-9" parent="1" edge="1" source="off-upd" target="off-radapt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        <!-- loop closure: Update (state + covariance) -> sigma points -->
-        <mxCell id="e-off-10" parent="1" edge="1" source="off-upd" target="off-sigma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="105" y="870" /><mxPoint x="105" y="326" /></Array></mxGeometry>
-        </mxCell>
-        <!-- r_diag carried from R-adaptation into R_eff of the next step -->
-        <mxCell id="e-off-10b" parent="1" edge="1" source="off-radapt" target="off-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;dashed=1;dashPattern=6 4;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="125" y="938" /><mxPoint x="125" y="802" /></Array></mxGeometry>
-        </mxCell>
-
-        <mxCell id="e-off-11" parent="1" edge="1" source="off-thr" target="off-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-12" parent="1" edge="1" source="off-st" target="off-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        <!-- knobs fan-out -->
-        <mxCell id="e-off-13" parent="1" edge="1" source="off-knobs" target="off-sigma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="498" y="734" /><mxPoint x="498" y="326" /></Array></mxGeometry>
-        </mxCell>
-        <mxCell id="e-off-14" parent="1" edge="1" source="off-knobs" target="off-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="506" y="734" /><mxPoint x="506" y="394" /></Array></mxGeometry>
-        </mxCell>
-        <mxCell id="e-off-15" parent="1" edge="1" source="off-knobs" target="off-huber" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="514" y="734" /></Array></mxGeometry>
-        </mxCell>
-        <mxCell id="e-off-16" parent="1" edge="1" source="off-knobs" target="off-radapt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="522" y="734" /><mxPoint x="522" y="938" /></Array></mxGeometry>
-        </mxCell>
-
-        <!-- offline campaign -->
-        <mxCell id="e-off-17" parent="1" edge="1" source="off-truth" target="off-thr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-18" parent="1" edge="1" source="off-truth" target="off-st" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.9;exitY=1;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="270" y="530" /></Array></mxGeometry>
-        </mxCell>
-        <mxCell id="e-off-19" parent="1" edge="1" source="off-truth" target="off-score" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="72" y="278" /><mxPoint x="72" y="1112" /></Array></mxGeometry>
-        </mxCell>
-        <mxCell id="e-off-20" parent="1" edge="1" source="off-score" target="off-cma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-21" parent="1" edge="1" source="off-cma" target="off-tuned" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-off-22" parent="1" edge="1" source="off-cma" target="off-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=2;endArrow=block;endFill=1;exitX=0.35;exitY=0;entryX=0.8;entryY=1;">
+        <mxCell id="e-off-1" edge="1" parent="1" source="off-sigma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-prop">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-off-23" parent="1" edge="1" source="off-upd" target="off-score" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.27;entryY=0;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="320" y="870" /><mxPoint x="320" y="1070" /><mxPoint x="400" y="1070" /></Array></mxGeometry>
+        <mxCell id="e-off-2" edge="1" parent="1" source="off-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-pred">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-3" edge="1" parent="1" source="off-pred" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-res">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-4" edge="1" parent="1" source="off-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-nis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-5" edge="1" parent="1" source="off-nis" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-hgate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-6" edge="1" parent="1" source="off-hgate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-huber">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-7" edge="1" parent="1" source="off-huber" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-reff">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-8" edge="1" parent="1" source="off-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-upd">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-9" edge="1" parent="1" source="off-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-radapt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-10" edge="1" parent="1" source="off-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="off-sigma">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="105" y="870" />
+              <mxPoint x="105" y="326" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-10b" edge="1" parent="1" source="off-radapt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;dashed=1;dashPattern=6 4;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="off-reff">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="125" y="938" />
+              <mxPoint x="125" y="802" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-11" edge="1" parent="1" source="off-thr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="off-prop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-12" edge="1" parent="1" source="off-st" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="off-res">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-13" edge="1" parent="1" source="off-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="off-sigma">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="530" y="734" />
+              <mxPoint x="530" y="326" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-14" edge="1" parent="1" source="off-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="off-prop">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="506" y="734" />
+              <mxPoint x="506" y="394" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-15" edge="1" parent="1" source="off-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="off-huber">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="514" y="734" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-16" edge="1" parent="1" source="off-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="off-radapt">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="522" y="734" />
+              <mxPoint x="522" y="938" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-17" edge="1" parent="1" source="off-truth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="off-thr">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-18" edge="1" parent="1" source="off-truth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.9;exitY=1;entryX=1;entryY=0.5;" target="off-st">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="270" y="530" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-19" edge="1" parent="1" source="off-truth" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="off-score">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="72" y="278" />
+              <mxPoint x="72" y="1112" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-off-20" edge="1" parent="1" source="off-score" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-cma">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-21" edge="1" parent="1" source="off-cma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="off-tuned">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-22" edge="1" parent="1" source="off-cma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=2;endArrow=block;endFill=1;exitX=0.35;exitY=0;entryX=0.8;entryY=1;" target="off-knobs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-23" edge="1" parent="1" source="off-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.27;entryY=0;" target="off-score">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="320" y="870" />
+              <mxPoint x="320" y="1070" />
+              <mxPoint x="400" y="1070" />
+            </Array>
+          </mxGeometry>
         </mxCell>
         <mxCell id="lbl-off-est" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontColor=#4DD0E1;fontSize=9;align=center;" value="estimate" vertex="1">
-          <mxGeometry x="245" y="1035" width="70" height="16" as="geometry" />
+          <mxGeometry height="16" width="70" x="245" y="1035" as="geometry" />
         </mxCell>
-
-        <!-- ============================================================ -->
-        <!-- ======================  ONLINE PANEL  ====================== -->
-        <!-- ============================================================ -->
-
         <mxCell id="on-thr" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Thrusters" vertex="1">
-          <mxGeometry x="1060" y="372" width="160" height="44" as="geometry" />
+          <mxGeometry height="44" width="160" x="1060" y="372" as="geometry" />
         </mxCell>
         <mxCell id="on-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker" vertex="1">
-          <mxGeometry x="1060" y="508" width="160" height="44" as="geometry" />
+          <mxGeometry height="44" width="160" x="1060" y="508" as="geometry" />
         </mxCell>
-
         <mxCell id="on-sigma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="sigma points" vertex="1">
-          <mxGeometry x="1260" y="300" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="300" as="geometry" />
         </mxCell>
         <mxCell id="on-prop" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="propagation" vertex="1">
-          <mxGeometry x="1260" y="368" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="368" as="geometry" />
         </mxCell>
         <mxCell id="on-pred" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Predict" vertex="1">
-          <mxGeometry x="1260" y="436" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="436" as="geometry" />
         </mxCell>
         <mxCell id="on-res" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Residuals (z)" vertex="1">
-          <mxGeometry x="1260" y="504" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="504" as="geometry" />
         </mxCell>
         <mxCell id="on-nis" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=12;" value="NIS" vertex="1">
-          <mxGeometry x="1260" y="572" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="572" as="geometry" />
         </mxCell>
-        <mxCell id="on-hgate" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Hard gate&#10;reject → coast" vertex="1">
-          <mxGeometry x="1260" y="640" width="140" height="52" as="geometry" />
+        <mxCell id="on-hgate" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Hard gate&#xa;reject → coast" vertex="1">
+          <mxGeometry height="52" width="140" x="1260" y="640" as="geometry" />
         </mxCell>
         <mxCell id="on-huber" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Huber weighting (w)" vertex="1">
-          <mxGeometry x="1260" y="708" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="708" as="geometry" />
         </mxCell>
-        <mxCell id="on-reff" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="R_eff&#10;r_diag / w²" vertex="1">
-          <mxGeometry x="1260" y="776" width="140" height="52" as="geometry" />
+        <mxCell id="on-reff" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="R_eff&#xa;r_diag / w²" vertex="1">
+          <mxGeometry height="52" width="140" x="1260" y="776" as="geometry" />
         </mxCell>
         <mxCell id="on-upd" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="Update" vertex="1">
-          <mxGeometry x="1260" y="844" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="844" as="geometry" />
         </mxCell>
         <mxCell id="on-radapt" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="R-adaptation (ρ)" vertex="1">
-          <mxGeometry x="1260" y="912" width="140" height="52" as="geometry" />
+          <mxGeometry height="52" width="140" x="1260" y="912" as="geometry" />
         </mxCell>
-
-        <mxCell id="on-knobs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=10;" value="Tuning knobs θ&#10;α γ q_obs q_gyro q_bias ρ δ&#10;(init: TUNED)" vertex="1">
-          <mxGeometry x="1465" y="696" width="150" height="76" as="geometry" />
+        <mxCell id="on-knobs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=10;" value="Tuning knobs θ&#xa;α γ q_obs q_gyro q_bias ρ δ&#xa;(init: TUNED)" vertex="1">
+          <mxGeometry height="76" width="150" x="1465" y="696" as="geometry" />
         </mxCell>
-
-        <mxCell id="on-gate" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="NIS &amp;gt; X for W = 50&#10;consecutive updates" vertex="1">
-          <mxGeometry x="990" y="1000" width="250" height="64" as="geometry" />
+        <mxCell id="on-gate" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="NIS &amp;gt; X for W = 50&#xa;consecutive updates" vertex="1">
+          <mxGeometry height="64" width="250" x="990" y="1000" as="geometry" />
         </mxCell>
-        <mxCell id="on-horizon" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Horizon count ≥ H&#10;(H fixed offline)" vertex="1">
-          <mxGeometry x="990" y="1085" width="250" height="64" as="geometry" />
+        <mxCell id="on-horizon" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Horizon count ≥ H&#xa;(H fixed offline)" vertex="1">
+          <mxGeometry height="64" width="250" x="990" y="1085" as="geometry" />
         </mxCell>
         <mxCell id="on-decide" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Relaunch?" vertex="1">
-          <mxGeometry x="1270" y="1010" width="150" height="110" as="geometry" />
+          <mxGeometry height="110" width="150" x="1270" y="1010" as="geometry" />
         </mxCell>
-        <mxCell id="on-j" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0E4B57;strokeColor=#062F36;fontColor=#FFFFFF;fontSize=11;" value="Objective J(θ)&#10;mean ‖z‖² with S⁻¹&#10;+ λ‖Δθ‖²" vertex="1">
-          <mxGeometry x="1450" y="985" width="250" height="100" as="geometry" />
+        <mxCell id="on-j" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0E4B57;strokeColor=#062F36;fontColor=#FFFFFF;fontSize=11;" value="Objective J(θ)&#xa;mean ‖z‖² with S⁻¹&#xa;+ λ‖Δθ‖²" vertex="1">
+          <mxGeometry height="100" width="250" x="1450" y="985" as="geometry" />
         </mxCell>
         <mxCell id="on-opt" parent="1" style="shape=mxgraph.basic.isocube;isoAngle=15;whiteSpace=wrap;html=1;fillColor=#111111;strokeColor=#FFFFFF;fontColor=#FFFFFF;fontSize=10;" value="" vertex="1">
-          <mxGeometry x="1490" y="1090" width="170" height="170" as="geometry" />
+          <mxGeometry height="170" width="170" x="1490" y="1090" as="geometry" />
         </mxCell>
-        <mxCell id="on-opt-lbl" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontColor=#FFFFFF;fontSize=11;align=center;verticalAlign=middle;" value="Online&#10;CMA-ES" vertex="1">
-          <mxGeometry x="1500" y="1165" width="130" height="50" as="geometry" />
+        <mxCell id="on-opt-lbl" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontColor=#FFFFFF;fontSize=11;align=center;verticalAlign=middle;" value="Online&#xa;CMA-ES" vertex="1">
+          <mxGeometry height="50" width="130" x="1500" y="1165" as="geometry" />
         </mxCell>
-        <mxCell id="on-fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Divergence / K relaunches&#10;without gain → revert to TUNED" vertex="1">
-          <mxGeometry x="1710" y="1185" width="190" height="64" as="geometry" />
+        <mxCell id="on-fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Divergence / K relaunches&#xa;without gain → revert to TUNED" vertex="1">
+          <mxGeometry height="64" width="190" x="1710" y="1185" as="geometry" />
         </mxCell>
         <mxCell id="lbl-else" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontColor=#8BC34A;fontSize=10;align=center;" value="else: keep θ, continue" vertex="1">
-          <mxGeometry x="1265" y="1128" width="160" height="16" as="geometry" />
+          <mxGeometry height="16" width="160" x="1265" y="1128" as="geometry" />
         </mxCell>
-
-        <!-- online chain -->
-        <mxCell id="e-on-1" parent="1" edge="1" source="on-sigma" target="on-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-2" parent="1" edge="1" source="on-prop" target="on-pred" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-3" parent="1" edge="1" source="on-pred" target="on-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-4" parent="1" edge="1" source="on-res" target="on-nis" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-5" parent="1" edge="1" source="on-nis" target="on-hgate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-6" parent="1" edge="1" source="on-hgate" target="on-huber" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-7" parent="1" edge="1" source="on-huber" target="on-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-8" parent="1" edge="1" source="on-reff" target="on-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-9" parent="1" edge="1" source="on-upd" target="on-radapt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        <mxCell id="e-on-10" parent="1" edge="1" source="on-upd" target="on-sigma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1040" y="870" /><mxPoint x="1040" y="326" /></Array></mxGeometry>
+        <mxCell id="e-on-1" edge="1" parent="1" source="on-sigma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-prop">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-on-10b" parent="1" edge="1" source="on-radapt" target="on-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;dashed=1;dashPattern=6 4;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1055" y="938" /><mxPoint x="1055" y="802" /></Array></mxGeometry>
+        <mxCell id="e-on-2" edge="1" parent="1" source="on-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-pred">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-
-        <mxCell id="e-on-11" parent="1" edge="1" source="on-thr" target="on-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-12" parent="1" edge="1" source="on-st" target="on-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        <!-- knobs fan-out -->
-        <mxCell id="e-on-13" parent="1" edge="1" source="on-knobs" target="on-sigma" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1418" y="734" /><mxPoint x="1418" y="326" /></Array></mxGeometry>
+        <mxCell id="e-on-3" edge="1" parent="1" source="on-pred" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-res">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-on-14" parent="1" edge="1" source="on-knobs" target="on-prop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1426" y="734" /><mxPoint x="1426" y="394" /></Array></mxGeometry>
+        <mxCell id="e-on-4" edge="1" parent="1" source="on-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-nis">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-on-15" parent="1" edge="1" source="on-knobs" target="on-huber" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1434" y="734" /></Array></mxGeometry>
+        <mxCell id="e-on-5" edge="1" parent="1" source="on-nis" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-hgate">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-on-16" parent="1" edge="1" source="on-knobs" target="on-radapt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1442" y="734" /><mxPoint x="1442" y="938" /></Array></mxGeometry>
+        <mxCell id="e-on-6" edge="1" parent="1" source="on-hgate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-huber">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-
-        <!-- NIS -> sustained gate -->
-        <mxCell id="e-on-17" parent="1" edge="1" source="on-nis" target="on-gate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.56;entryY=0;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1020" y="598" /><mxPoint x="1020" y="980" /><mxPoint x="1130" y="980" /></Array></mxGeometry>
+        <mxCell id="e-on-7" edge="1" parent="1" source="on-huber" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-reff">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-on-18" parent="1" edge="1" source="on-gate" target="on-decide" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-19" parent="1" edge="1" source="on-horizon" target="on-decide" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-20" parent="1" edge="1" source="on-decide" target="on-opt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1440" y="1065" /><mxPoint x="1440" y="1175" /></Array></mxGeometry>
+        <mxCell id="e-on-8" edge="1" parent="1" source="on-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-upd">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-
-        <!-- objective signals -->
-        <mxCell id="e-on-21" parent="1" edge="1" source="on-res" target="on-j" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.2;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1230" y="530" /><mxPoint x="1230" y="975" /><mxPoint x="1450" y="975" /></Array></mxGeometry>
+        <mxCell id="e-on-9" edge="1" parent="1" source="on-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;" target="on-radapt">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-on-22" parent="1" edge="1" source="on-reff" target="on-j" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.6;entryY=0;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1245" y="802" /><mxPoint x="1245" y="985" /><mxPoint x="1600" y="985" /></Array></mxGeometry>
+        <mxCell id="e-on-10" edge="1" parent="1" source="on-upd" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="on-sigma">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1040" y="870" />
+              <mxPoint x="1040" y="326" />
+            </Array>
+          </mxGeometry>
         </mxCell>
-        <mxCell id="e-on-23" parent="1" edge="1" source="on-j" target="on-opt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
-        <mxCell id="e-on-24" parent="1" edge="1" source="on-opt" target="on-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=2;endArrow=block;endFill=1;exitX=1;exitY=0.25;entryX=1;entryY=0.5;">
-          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1705" y="1132" /><mxPoint x="1705" y="734" /></Array></mxGeometry>
+        <mxCell id="e-on-10b" edge="1" parent="1" source="on-radapt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;dashed=1;dashPattern=6 4;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="on-reff">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1055" y="938" />
+              <mxPoint x="1055" y="802" />
+            </Array>
+          </mxGeometry>
         </mxCell>
-        <mxCell id="e-on-25" parent="1" edge="1" source="on-opt" target="on-fallback" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.75;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e-on-11" edge="1" parent="1" source="on-thr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-prop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-12" edge="1" parent="1" source="on-st" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-res">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-13" edge="1" parent="1" source="on-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="on-sigma">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1460" y="734" />
+              <mxPoint x="1460" y="326" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-14" edge="1" parent="1" source="on-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="on-prop">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1426" y="734" />
+              <mxPoint x="1426" y="394" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-15" edge="1" parent="1" source="on-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="on-huber">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1434" y="734" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-16" edge="1" parent="1" source="on-knobs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="on-radapt">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1442" y="734" />
+              <mxPoint x="1442" y="938" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-17" edge="1" parent="1" source="on-nis" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.56;entryY=0;" target="on-gate">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1020" y="598" />
+              <mxPoint x="1020" y="980" />
+              <mxPoint x="1130" y="980" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-18" edge="1" parent="1" source="on-gate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-decide">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-19" edge="1" parent="1" source="on-horizon" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-decide">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-20" edge="1" parent="1" source="on-decide" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-opt">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1440" y="1065" />
+              <mxPoint x="1440" y="1175" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-21" edge="1" parent="1" source="on-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.2;" target="on-j">
+          <mxGeometry relative="1" x="0.0011" as="geometry">
+            <Array as="points">
+              <mxPoint x="1230" y="530" />
+              <mxPoint x="1230" y="660" />
+              <mxPoint x="1150" y="660" />
+              <mxPoint x="1150" y="980" />
+              <mxPoint x="1320" y="980" />
+              <mxPoint x="1320" y="1005" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-22" edge="1" parent="1" source="on-reff" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.6;entryY=0;" target="on-j">
+          <mxGeometry relative="1" x="0.0018" as="geometry">
+            <Array as="points">
+              <mxPoint x="1245" y="802" />
+              <mxPoint x="1245" y="970" />
+              <mxPoint x="1600" y="970" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-23" edge="1" parent="1" source="on-j" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="on-opt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-24" edge="1" parent="1" source="on-opt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#E0C200;strokeWidth=2;endArrow=block;endFill=1;exitX=1;exitY=0.25;entryX=1;entryY=0.5;" target="on-knobs">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1705" y="1132" />
+              <mxPoint x="1705" y="734" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-on-25" edge="1" parent="1" source="on-opt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" target="on-fallback">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="on-wholerec" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#4DD0E1;strokeColor=#006064;fontColor=#FFFFFF;fontSize=10;" value="Record whole mission&#xa;detumble + slew + track" vertex="1">
+          <mxGeometry height="56" width="170" x="990" y="1170" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-26" edge="1" parent="1" source="on-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4DD0E1;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="on-wholerec">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>

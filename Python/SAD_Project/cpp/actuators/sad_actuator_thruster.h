@@ -4,8 +4,24 @@
 
 #include <array>
 #include <cstdint>
+#include <random>
 
 namespace sad {
+
+// Truth-model imperfections for the otherwise ideal thruster.
+//
+// The allocator always uses the nominal geometry.  `thruster_init` perturbs a
+// copy of that geometry once per run, so the flight software keeps believing
+// in the nominal block while the plant sees the misaligned one.  Per-command
+// thrust noise is drawn every `thruster_step`.
+struct ThrusterTruthParams {
+    bool   enabled              = false;
+    double sigma_thrust         = 0.02;  // relative 1-sigma per command
+    double sigma_thrust_bias    = 0.0;   // relative 1-sigma unit scale, per run
+    double sigma_misalign_deg   = 0.5;   // 1-sigma per tangent axis, per run
+    unsigned seed               = 0;     // 0 => use the ScenarioSpec seed
+};
+
 struct ThrusterParams {
     int n = 8;
     std::vector<Vec3> pos;   // body-frame positions
@@ -13,11 +29,15 @@ struct ThrusterParams {
     std::vector<double> tmax; // max thrust per thruster [N]
     double isp = 220.0;
     double g0 = 9.80665;
+    ThrusterTruthParams truth;
 };
 struct ThrusterState {
     ThrusterParams params;
+    std::vector<Vec3> dir_n;   // params.dir[i].normalized(), cached at init (invariant per run)
     std::vector<double> on_time_accum; // per-thruster accumulated on-time [s]
     double fuel_used = 0.0; // kg
+    std::mt19937 rng;       // per-step thrust-noise stream
+    unsigned rng_seed = 1;
 };
 struct ThrusterInput {
     std::vector<double> u; // throttle [0,1] per thruster (or on-time seconds)

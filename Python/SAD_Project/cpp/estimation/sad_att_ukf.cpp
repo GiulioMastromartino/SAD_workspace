@@ -159,10 +159,14 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
         for (int i = 0; i < kSP; ++i) zbar += wM[i] * zs.col(i);
         Eigen::Matrix<double, 3, 3> S = Eigen::Matrix<double, 3, 3>::Zero();
         Eigen::Matrix<double, 6, 3> Pxz = Eigen::Matrix<double, 6, 3>::Zero();
+        // Cache the sigma-point deviations dx_i = xs.col(i) - x0 so the
+        // second loop does not recompute them (pure CSE, same rounding).
+        Eigen::Matrix<double, 6, kSP> dX;
         for (int i = 0; i < kSP; ++i) {
             const Eigen::Matrix<double, 3, 1> dz = zs.col(i) - zbar;
             S += wC[i] * dz * dz.transpose();
-            Pxz += wC[i] * (xs.col(i) - x0) * dz.transpose();
+            dX.col(i) = xs.col(i) - x0;
+            Pxz += wC[i] * dX.col(i) * dz.transpose();
         }
         S(0, 0) += p.q_obs;
         S(1, 1) += p.q_obs;
@@ -171,7 +175,8 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
         // Innovation gate: the normalised innovation squared (NIS) against the
         // measurement covariance catches a per-axis outlier.
         const Eigen::Matrix<double, 3, 1> innov = zbar;   // residual of the mean
-        const double nis = innov.dot(S.inverse() * innov);
+        const Eigen::Matrix<double, 3, 3> Si = S.inverse();
+        const double nis = innov.dot(Si * innov);
         s.last_nis = nis;
         s.last_nis_valid = true;
         if (p.gate_sigma > 0.0) {
@@ -193,7 +198,6 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
                 }
             } else {
                 s.reject_streak = 0;
-                const Eigen::Matrix<double, 3, 3> Si = S.inverse();
                 const Eigen::Matrix<double, 6, 3> K = Pxz * Si;
                 // The "measurement" of this filter is the identity rotation,
                 // so the innovation is z_meas - z_bar = -z_bar.
@@ -217,7 +221,6 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
                 store_nees(s);
             }
         } else {
-            const Eigen::Matrix<double, 3, 3> Si = S.inverse();
             const Eigen::Matrix<double, 6, 3> K = Pxz * Si;
             Eigen::Matrix<double, 6, 1> dx = -K * innov;
             if (p.gate_bias_sigma > 0.0 &&
@@ -257,12 +260,12 @@ void att_ukf_step(const AttUkfInput& u, AttUkfState& s, AttUkfOutput& y, double 
         const Eigen::Matrix<double, 6, 3> Pbb = s.P.rightCols<3>();
         const Eigen::Matrix<double, 1, 3> innov = (z - s.bias).transpose();
         bool accept = true;
+        Eigen::Matrix3d Si = S.inverse();
         if (p.gate_rate_sigma > 0.0) {
-            const double nis = innov.dot(S.inverse() * innov.transpose());
+            const double nis = innov.dot(Si * innov.transpose());
             accept = (nis <= p.gate_rate_sigma * p.gate_rate_sigma);
         }
         if (accept) {
-            const Eigen::Matrix<double, 3, 3> Si = S.inverse();
             const Eigen::Matrix<double, 6, 3> K = Pbb * Si;
             const Eigen::Matrix<double, 6, 1> dx = K * innov.transpose();
             s.bias += dx.tail<3>();

@@ -1,0 +1,29 @@
+[
+  {
+    "variant": "imu",
+    "best_run_index": 122,
+    "best_track_rms_arcsec": 19.23812155070313,
+    "offline_track_rms_p50": 19.482927990426084,
+    "online_track_rms_p50": 19.670941165919235,
+    "offline_track_rms_at_best_run": 19.143544092193427,
+    "online_track_rms_at_best_run": 19.23812155070313
+  },
+  {
+    "variant": "actuator",
+    "best_run_index": 579,
+    "best_track_rms_arcsec": 8.234479466387256,
+    "offline_track_rms_p50": 175.3055426287646,
+    "online_track_rms_p50": 259.2762730528916,
+    "offline_track_rms_at_best_run": 7.756523636978478,
+    "online_track_rms_at_best_run": 8.234479466387256
+  },
+  {
+    "variant": "hybrid",
+    "best_run_index": 374,
+    "best_track_rms_arcsec": 22.21488726534765,
+    "offline_track_rms_p50": 24.578971407142078,
+    "online_track_rms_p50": 24.684063982946746,
+    "offline_track_rms_at_best_run": 22.099788867086758,
+    "online_track_rms_at_best_run": 22.21488726534765
+  }
+]

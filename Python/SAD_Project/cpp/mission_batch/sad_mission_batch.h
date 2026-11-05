@@ -2,6 +2,7 @@
 #include "sad_types.h"
 #include "sad_timing.h"
 #include "sad_dynamics.h"
+#include "sad_disturbance.h"
 #include "sad_actuator_thruster.h"
 #include "sad_sensor_startracker.h"
 #include "sad_env_sun.h"
@@ -26,8 +27,21 @@ struct BatchParams {
     double MU = 3.986004418e14;
     // spacecraft
     double mass = 8.0;
+    // initial orbit inclination [deg]; 0 = the legacy equatorial setup
+    double inclination_deg = 0.0;
+    // body box [m]; used for the legacy inertia derivation.  Set to the
+    // PREFIRE 6U envelope by prefire_batch_params().
+    double box_x = 0.10, box_y = 0.20, box_z = 0.30;
+    // Principal inertia override [kg m^2]; <= 0 means "derive from mass/box"
+    // (legacy 6U behaviour).
+    double inertia_xx = 0.0, inertia_yy = 0.0, inertia_zz = 0.0;
     // dispersion flags
     bool disperse = true;
+    // thruster truth model: per-run misalignment and per-command thrust noise.
+    // Disabled by default so the ideal geometry remains the reference.
+    ThrusterTruthParams thruster_truth;
+    // five-source disturbance budget (default: GG on, other four off)
+    DisturbanceParams disturbance;
     // allocator path: true = precomputed pseudo-inverse (production),
     // false = legacy per-step JacobiSVD solve (kept for A/B validation)
     bool cached_alloc = true;
@@ -81,6 +95,16 @@ struct BatchParams {
     // ---- attitude estimator (scaled UKF, Basilisk parameterisation) ----
     bool att_ukf = false;                   // run the star-tracker + IMU estimator
     bool est_track_only = false;            // run the estimator only in the track phase
+    // When true, the controller uses the estimator's q_hat instead of the
+    // true state.  Requires att_ukf or est_qraukf to be enabled.
+    bool ctrl_use_est = false;
+    bool ctrl_predict = true;             // predict q_hat forward before controller (LQG ordering)
+    bool lqg_ordering = false;            // proper LQG: filter predict+measure before controller
+    bool ctrl_use_est_rate = false;       // controller uses estimator omega_hat for rate
+    bool ctrl_delay = false;              // diagnostic: delay controller q_current by 1 step
+    // Decimate the star-tracker + IMU + UKF chain to the control rate.
+    // Behaviour change: est_* KPIs differ; mission KPIs are unaffected.
+    bool est_decimate = false;
     // The estimator's rate source:
     //   1  the star tracker + the IMU (the validated design).
     //   2  the star tracker only: there is *no IMU*, and the rate comes from
@@ -221,6 +245,8 @@ struct BatchResult {
     std::vector<double> hist_w;   // 3 per step
     std::vector<double> hist_thr; // n_thr per step
     std::vector<double> hist_qhat; // 4 per step (QRAUKF estimate)
+    std::vector<double> hist_tau_cmd;   // 3 per step: commanded torque
+    std::vector<double> hist_bias_hat;  // 3 per step: estimated rate error (QRAUKF)
     std::vector<int> hist_est_valid; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
     std::vector<double> hist_cons_t;      // measurement-time timestamps
@@ -237,6 +263,10 @@ struct BatchResult {
 using TunerHook = std::function<QraUkfParams(
     int run, double t, const std::vector<double>& rows,
     const QraUkfParams& current)>;
+
+// PREFIRE-like 6U preset for the batch driver.  All numbers come from
+// sad_disturbance_config.h.
+BatchParams prefire_batch_params();
 
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out);
 

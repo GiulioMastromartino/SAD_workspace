@@ -17,6 +17,7 @@
 
 #include "sad_types.h"
 #include "sad_dynamics.h"
+#include "sad_disturbance.h"
 #include "sad_actuator_thruster.h"
 #include "sad_sensor_startracker.h"
 #include "sad_sensor_terma_startracker.h"
@@ -73,7 +74,15 @@ struct ScenarioSpec {
     // explicitly when it disperses the injection state.
     Vec3   r0            = Vec3::Zero();
     Vec3   v0            = Vec3::Zero();
+    // Legacy master switch for the gravity-gradient term.  The plant now
+    // delegates every disturbance torque to `disturbance`; this flag is
+    // folded into disturbance.gravity_gradient.enabled at init() so older
+    // callers (batch, tests, S-function wrappers) keep their meaning.
     bool   gravity_gradient = true;
+    // The full five-source attitude disturbance budget.  Gravity gradient is
+    // on by default; the PREFIRE-like preset enables all five (see
+    // sad_disturbance_config.h).
+    DisturbanceParams disturbance;
 
     // control
     QuatPDParams pd;
@@ -119,6 +128,24 @@ struct ScenarioSpec {
     // and the star tracker is invalid anyway (its rate cap is 0.1 rad/s).
     // Running the filter there corrupts the state and it does not recover.
     bool   est_track_only = true;
+    // When true, the controller uses the estimator's q_hat instead of the
+    // true state.  Requires att_ukf or est_qraukf to be enabled.
+    bool   ctrl_use_est = false;
+    // When true, predict q_hat forward by one step before the controller
+    // (proper LQG ordering, replaces the 1-step delay).
+    bool   ctrl_predict = true;
+    // Proper LQG ordering: run filter predict+measure before controller.
+    bool   lqg_ordering = false;
+    // When true, the controller uses the estimator's omega_hat for rate.
+    bool   ctrl_use_est_rate = false;
+    // Diagnostic: delay the controller's q_current by one step
+    bool   ctrl_delay = false;
+    // Decimate the star-tracker + IMU + UKF chain to the control rate
+    // (every ctrl_decim-th plant sub-step) instead of running it at the
+    // plant rate.  Behaviour change: est_* KPIs differ; mission KPIs
+    // (fuel, final_rate, box_max, ...) are unaffected because the
+    // controller uses the true state, not q_hat.
+    bool   est_decimate = false;
     unsigned seed = 12345;
 
     // environment
@@ -243,6 +270,9 @@ struct RunSummary {
 // ---------------------------------------------------------------------------
 ThrusterParams default_thruster_params();
 ScenarioSpec   default_scenario();
+// PREFIRE-like 6U disturbance preset; parameters live in
+// sad_disturbance_config.h.
+ScenarioSpec   prefire_scenario();
 
 // ---------------------------------------------------------------------------
 // Online QRAUKF tuning (QRAUKF-002), mission side.  The run records the
@@ -300,6 +330,8 @@ public:
     // embedded propagator, which hands the state at the track boundary to a
     // different integrator; the S-function never needs these.
     const DynamicsState&    state()      const { return dyn_; }
+    const DisturbanceState& disturbance_state() const { return dist_; }
+    const DisturbanceOutput& disturbance() const { return dist_out_; }
     const ThrusterState&    thruster()   const { return thr_; }
     const QuatPDState&      controller() const { return pd_; }
     const MissionState&     mission()    const { return ms_; }
@@ -347,6 +379,8 @@ public:
     const std::vector<double>& hist_qhat() const { return hist_qhat_; }
     const std::vector<int>& hist_est_valid() const { return hist_est_valid_; }
     const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
+    const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
+    const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
     // measurement time, before the plant advances, so it cannot share the
     // post-step hist_t() timestamp.
@@ -409,6 +443,9 @@ private:
     std::array<double, kMaxThrusters> thr_buf_{};
 
     ExternalInput ext_;
+    DisturbanceState  dist_;
+    DisturbanceInput  dist_in_;
+    DisturbanceOutput dist_out_;
 
     RunTelemetry tel_;
     RunSummary   sum_;
@@ -436,7 +473,8 @@ private:
 
     // recorded history (when spec_.record_history)
     bool record_history_ = false;
-    bool est_initialized_ = false;
+    Vec4         prev_q_ = Vec4(0,0,0,1);   // for ctrl_delay diagnostic
+    bool         est_initialized_ = false;
     double est_err_last_deg_ = std::nan("1");
     std::vector<double> hist_t_;
     std::vector<double> hist_r_;   // 3 per step
@@ -447,6 +485,8 @@ private:
     std::vector<double> hist_qhat_; // 4 per step (QRAUKF estimate)
     std::vector<int> hist_est_valid_; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg_; // 1 per step: estimate error at filter time
+    std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
+    std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
     // consistency history (measurement-time timestamps)
     std::vector<double> hist_cons_t_;
     std::vector<double> hist_nis_;

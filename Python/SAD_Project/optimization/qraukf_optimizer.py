@@ -31,7 +31,7 @@ from SAD_Project.optimization.optimizer import WhiteGaussianNoise
 EST_MAX_ERR_DEG = 1.0
 
 
-def apply_theta(bp, theta, variant='imu'):
+def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
     """Write a QRAUKF parameter vector into a BatchParams object."""
     names, _, _ = space(variant)
     p = dict(zip(names, [float(x) for x in theta]))
@@ -46,6 +46,9 @@ def apply_theta(bp, theta, variant='imu'):
     bp.qraukf_rho = p['rho']
     bp.qraukf_huber_delta = p['delta']
     bp.qraukf_adapt = True
+    bp.ctrl_use_est = ctrl_use_est
+    bp.ctrl_predict = ctrl_use_est  # LQG ordering only matters in closed loop
+    bp.lqg_ordering = ctrl_use_est  # Proper LQG ordering
     if variant == 'imu':
         bp.qraukf_q_gyro = p['q_gyro']
         bp.qraukf_q_bias = p['q_bias']
@@ -60,7 +63,7 @@ def apply_theta(bp, theta, variant='imu'):
 
 
 def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
-                    score='both', return_runs=False):
+                    score='both', return_runs=False, ctrl_use_est=False):
     """Score the QRAUKF tunables: the attitude RMS error [deg].
 
     If ``return_runs`` is True, also return the per-run track and settle
@@ -71,13 +74,39 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         np.array(MISSION_DEFAULTS if mission_theta is None else mission_theta,
                  float),
         disperse=True, timing=False, estimator=True)
-    apply_theta(bp, theta, variant)
+    apply_theta(bp, theta, variant, ctrl_use_est=ctrl_use_est)
     res = sad_py_run(N, seed, bp)
     track = np.array(res['est_att_rms_track'], float)
     settle = np.array(res['est_att_rms_settle'], float)
     detumble = np.array(res['est_att_rms_detumble'], float)
     slew = np.array(res['est_att_rms_slew'], float)
     bias = np.array(res['est_bias_rms'], float)
+    fuel = np.array(res['fuel_used'], float)
+    final_rate = np.array(res['final_rate'], float)
+    track_ang = np.array(res['track_ang_max'], float)
+    failed = np.array(res['failed'], int)
+    reached = np.array(res['reached_track'], int)
+
+    if failed.sum() > 0 or reached.sum() < N:
+        cost = VIOLATION_COST + 1e3
+        if return_runs:
+            return cost, 1e3, 0.0, track, settle
+        return cost, 1e3, 0.0
+
+    if ctrl_use_est:
+        mean_fuel = float(np.mean(fuel))
+        mean_rate = float(np.mean(final_rate))
+        mean_track = float(np.mean(track_ang))
+        score_val = mean_fuel * 1e3 + mean_rate * 1e5 + mean_track
+        if not np.isfinite(score_val):
+            if return_runs:
+                return VIOLATION_COST + 1e3, score_val, float(np.mean(bias)), track, settle
+            return VIOLATION_COST + 1e3, score_val, float(np.mean(bias))
+        if return_runs:
+            return score_val, score_val, float(np.mean(bias)), track, settle
+        return score_val, score_val, float(np.mean(bias))
+
+    arr = None
     if score == 'track':
         arr = track
     elif score == 'settle':
@@ -86,8 +115,6 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         arr = detumble
     elif score == 'slew':
         arr = slew
-    else:
-        arr = None
     mean_err = float(np.mean(track))
     if arr is not None:
         mean_err = float(np.mean(arr))
@@ -103,6 +130,7 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
     if return_runs:
         return mean_err, mean_err, float(np.mean(bias)), track, settle
+    return mean_err, mean_err, float(np.mean(bias)), track, settle
     return mean_err, mean_err, float(np.mean(bias))
 
 
@@ -127,7 +155,8 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
     def eval_one(theta):
         t = time.perf_counter()
         cost, err, bias = evaluate_qraukf(theta, N=N, seed=crn,
-                                          variant=variant, score=score)
+                                          variant=variant, score=score,
+                                          ctrl_use_est=args.ctrl_use_est)
         return cost, err, bias, time.perf_counter() - t
 
     best_cost, best_theta = 1e18, theta0_log.copy()
@@ -177,7 +206,8 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
         _, err, bias, tr, se = evaluate_qraukf(theta_opt, N=val_N,
                                                seed=100000 + seed + k,
                                                variant=variant, score=score,
-                                               return_runs=True)
+                                               return_runs=True,
+                                               ctrl_use_est=args.ctrl_use_est)
         val_tracks.append(tr)
         val_settles.append(se)
         val_biases.append(bias)
@@ -188,7 +218,7 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
     for k in range(val_reps):
         _, err, bias = evaluate_qraukf(np.array(defaults, float), N=val_N,
                                        seed=100000 + seed + k, variant=variant,
-                                       score=score)
+                                       score=score, ctrl_use_est=args.ctrl_use_est)
         base.append((err, bias))
     berrs = np.array([v[0] for v in base])
 
@@ -262,6 +292,8 @@ if __name__ == '__main__':
     ap.add_argument('--variant', choices=('imu', 'actuator', 'hybrid'),
                     default='imu')
     ap.add_argument('--score', choices=('track', 'both'), default='both')
+    ap.add_argument('--ctrl-use-est', action='store_true',
+                    help='Tune for estimator-driven control (closed loop)')
     ap.add_argument('--tag', default='')
     args = ap.parse_args()
     main(generations=args.generations, popsize=args.popsize,

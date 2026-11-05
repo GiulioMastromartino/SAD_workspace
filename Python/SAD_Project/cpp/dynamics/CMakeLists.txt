@@ -1,5 +1,6 @@
 add_library(sad_dynamics STATIC
     sad_dynamics.cpp
+    sad_disturbance.cpp
     nbody_gravity.cpp
     spherical_harmonics.cpp
     polyhedral_gravity.cpp

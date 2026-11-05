@@ -1,12 +1,13 @@
 # SAD_Project module registry
 
-Status legend: **FULL** = typed, functional, parity-tested. **SKEL** = skeleton (init/step/reset, passthrough), refine physics.
+Status legend: **FULL** = typed, functional, parity-tested. **SKEL** = skeleton (init/step/reset, passthrough), refine physics. **INFRA** = typed contract wired into the plant, physics intentionally partial.
 
 ## core
 - sad_core (FULL) - math, quaternions, DCM, integrator
 
 ## dynamics (cpp/dynamics)
 - sad_dynamics (FULL) - 6U rigid body, quaternion EOM, orbital gravity, GG torque
+- sad_disturbance (FULL, first-order models) - the five-source attitude disturbance budget: gravity gradient, aerodynamic drag (exponential-atmosphere fallback), magnetic dipole (tilted-dipole fallback), third body (tidal force; zero torque by definition), solar radiation (cannonball, conical Earth/Moon shadow). One `init/step/reset` contract, per-source force/torque breakdown, wired into `SingleRun` after the actuators and before the plant. GG enters through this module (`DynamicsParams::gravity_gradient` stays for standalone plant use); `ScenarioSpec::disturbance` and `BatchParams::disturbance` are the configuration point. All PREFIRE-like reference numbers live in `cpp/dynamics/sad_disturbance_config.h`.
 - sad_dynamics_heyoka (FULL, optional) - same 13-state plant as an adaptive Heyoka Taylor integrator; build with `SAD_WITH_HEYOKA`
 - nbody_gravity, spherical_harmonics, polyhedral_gravity, drag, srp, facet_drag, facet_srp, fuel_slosh, hinged_rigid_body, spinning_body, linear_translation, constraint_effector, ext_force, orbital_elements (SKEL)
 

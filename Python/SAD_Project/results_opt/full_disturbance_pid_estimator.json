@@ -1,0 +1,48 @@
+{
+ "pid": {
+  "final_rate_mean": 0.11225503856518487,
+  "final_rate_max": 0.1895811998993699,
+  "fuel_used_mean": 0.11481095768761071,
+  "fuel_used_max": 0.1254227473553919,
+  "detumble_settle_mean": 2.000000000000001,
+  "slew_settle_mean": 24.614000000001028,
+  "track_ang_mean_deg": 2968.2466162933138,
+  "track_ang_mean_p50_deg": 2966.306688866309,
+  "track_ang_max_deg": 8607.44716842946,
+  "track_ang_max_p50_deg": 8559.974379111149,
+  "orbit_err_mean": 0.5213954890259597,
+  "box_max_mean": 0.9490843688836974,
+  "reached_track": 100,
+  "failed": 0
+ },
+ "estimator": {
+  "est_att_rms_deg": 294.230270724093,
+  "est_att_rms_arcsec": 1059228.9746067347,
+  "est_att_max_deg": 613.5208559659545,
+  "est_att_max_arcsec": 2208675.0814774362,
+  "est_att_rms_track_deg": 324.2875689010244,
+  "est_att_rms_track_arcsec": 1167435.2480436878,
+  "est_att_rms_settle_deg": 2.8095358738935303,
+  "est_att_rms_settle_arcsec": 10114.32914601671,
+  "est_att_rms_detumble_deg": 0.37687566262179023,
+  "est_att_rms_detumble_arcsec": 1356.752385438445,
+  "est_att_rms_slew_deg": 2.9230623441747947,
+  "est_att_rms_slew_arcsec": 10523.024439029261,
+  "est_att_max_detumble_deg": 1.1549914838163433,
+  "est_att_max_slew_deg": 6.537461247650806,
+  "est_att_max_track_deg": 613.5208559659545,
+  "est_bias_rms": 0.0013490779525985811,
+  "est_nis_mean": 136.55738699312636,
+  "est_nees_mean": 99.89715068451613,
+  "jae_faults": 0
+ },
+ "disturbances": {
+  "gravity_gradient": true,
+  "drag": true,
+  "magnetic": true,
+  "third_body": true,
+  "solar_radiation": true
+ },
+ "n_runs": 100,
+ "seed": 42
+}

@@ -29,6 +29,11 @@ COLOURS = {
 VARLABEL = {'imu': 'IMU', 'actuator': 'actuator', 'hybrid': 'hybrid'}
 
 
+def _noise_floor_arcsec():
+    from SAD_Project.core import config as C
+    return float(C.TERMA_STAR_SIGMA_STATIC) * (180.0 / np.pi) * DEG_TO_ARCSEC
+
+
 def load_mc(path):
     with open(path) as f:
         return json.load(f)
@@ -119,9 +124,14 @@ def make_figure(out_png, payload):
         ax.scatter([0, 0], [best, worst], color='k', s=14, zorder=5)
         ax.set_xticks([0])
         ax.set_xticklabels([title], fontsize=8)
-        ax.set_ylim(best * 0.7, worst * 1.45)
         ax.set_ylabel('track RMS  [arcsec]', fontsize=9)
         ax.tick_params(axis='y', labelsize=8)
+
+        # noise-floor reference: Terma T1 1-sigma static noise
+        nf = _noise_floor_arcsec()
+        ax.axhline(nf, color='0.25', lw=1.0, ls='--', zorder=1,
+                   label='Terma T1 $1\\sigma$ floor (%.2f$^{\\prime\\prime}$)' % nf)
+        ax.set_ylim(min(best * 0.7, nf * 0.5), worst * 1.45)
 
     _track_panel(ax_tl, off, 'off-line\n(TUNED preset)', COLOURS['offline'])
     _track_panel(ax_tr, on, 'on-line\n(tuning loop)', COLOURS['online'])
@@ -202,7 +212,12 @@ def make_figure(out_png, payload):
                          pad=3.0))
 
     handles, hlabels = ax_bl.get_legend_handles_labels()
-    fig.legend(handles, hlabels, loc='upper center', ncol=2, fontsize=8.5,
+    nf_line = ax_tl.get_lines()
+    if nf_line:
+        handles.append(nf_line[-1])
+        hlabels.append('Terma T1 $1\\sigma$ noise floor (%.2f$^{\\prime\\prime}$)'
+                       % _noise_floor_arcsec())
+    fig.legend(handles, hlabels, loc='upper center', ncol=3, fontsize=8.5,
                frameon=True, bbox_to_anchor=(0.5, 0.972))
 
     n_relax = np.mean(payload['relaunches_per_run'])
