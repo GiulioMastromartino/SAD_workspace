@@ -26,16 +26,16 @@ PARAM_NAMES = [
     'TS',  # time budget for detumble+slew (seconds)
 ]
 BOUNDS = [
-    (1.6982, 10.0),    # detumble_K   feasible above ~1.7
+    (1.6982, 20.0),    # detumble_K   (widened upper bound)
     (0.19708, 2.5371), # detumble_P   feasible ~0.2 .. ~2.5
     (1e-6, 5.0),       # detumble_Ki  always feasible
     (0.019055, 8.3176),# slew_K       feasible ~0.02 .. ~8
     (0.05611, 50.0),   # slew_P       feasible above ~0.06
     (1e-6, 0.51389),   # slew_Ki      feasible below ~0.5
-    (0.01, 20.0),      # track_K      always feasible
-    (10.939, 50.0),    # track_P      feasible above ~11
-    (1e-6, 0.0029174), # track_Ki     feasible below ~0.003
-    (60.0, 600.0),     # TS: detumble+slew time budget (1-10 min)
+    (0.001, 20.0),     # track_K      (lowered for integral tuning)
+    (0.01, 100.0),     # track_P      (widened upper bound)
+    (1e-6, 0.01),      # track_Ki     (widened for integral tuning)
+    (400.0, 600.0),    # TS: detumble+slew time budget (400-600)
 ]
 # The production configuration: the P3 optimum on the 100 Hz settle plant.
 # It is also the starting point of the optimiser and the default in

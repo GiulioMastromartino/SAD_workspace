@@ -798,6 +798,64 @@ attitude determination uses exactly this construction, which is why the
 laboratory models in \file{Labs/} carry the MRP formulation alongside the
 quaternion one.
 
+\subsection{Controller attitude-error forms and the track-entry gate}
+
+The quaternion PD law of \S\ref{sec:error} is parameterised by
+\code{att\_error\_form}:
+\begin{itemize}
+  \item \textbf{0 (default):} vector part of the shortest-path quaternion
+    error.  Singularity-free as a representation, but the feedback is
+    discontinuous at a $180\,^\circ$ error (shortest-path sign flip), which
+    produces the anti-sun lock under the full five-source disturbance budget.
+  \item \textbf{1 (MRP):} modified Rodrigues parameters, scaled by 2 so the
+    small-angle gain matches the quaternion-vector law.  Removes the
+    $360\,^\circ$ singularity via the shadow set, but retains the
+    $180\,^\circ$ direction ambiguity, so it does not by itself fix the
+    anti-sun state.
+  \item \textbf{2 (continuous long-path):} quaternion vector part without the
+    $180\,^\circ$ sign flip.  The error is continuous through $180\,^\circ$
+    (the controller takes the long way round), eliminating the anti-sun lock
+    at the cost of a longer slew for errors above $180\,^\circ$.
+\end{itemize}
+The track-phase pointing KPI additionally supports a \emph{track-entry gate}
+(\code{track\_entry\_gate\_deg}, \code{track\_entry\_hold\_s},
+\code{track\_entry\_rate\_tol}): the cone is accumulated only after the
+sun-pointing angle has stayed inside the gate cone (and, optionally, below the
+rate tolerance) for the hold time, separating the track-acquisition transient
+from the settled pointing performance.
+
+\subsection{Analytic stiffness and the disturbance torque budget}
+
+The step-aware PD (\code{quatpd\_implicit\_scale}) makes the explicit update
+backward-Euler equivalent at the control interval $dt$.  For the track phase
+($dt=1\,$s) the effective gains are
+\begin{equation}
+    K_{\rm eff} = \frac{K}{1+\frac{P\,dt}{I}+\frac{K\,dt^{2}}{2I}},\qquad
+    P_{\rm eff} = \frac{P+\frac12 K\,dt}{1+\frac{P\,dt}{I}+\frac{K\,dt^{2}}{2I}} .
+    \label{eq:keff}
+\end{equation}
+A constant disturbance torque $\tau_{\rm dist}$ therefore leaves a static
+pointing error $\theta_{\rm ss}=\tau_{\rm dist}/K_{\rm eff}$.  For the
+magnetic dipole under the PREFIRE-like budget
+($\tau_{\rm mag}\approx 1.06\times10^{-5}\,$Nm, $I_{xx}\approx 0.087\,$kg\,m$^2$)
+this is $\sim 200$--$400$ arcsec at the tuned gains; the $100$ arcsec
+requirement is below even this static floor.
+
+The five-source disturbance budget (\code{prefire\_disturbance\_params}) comprises:
+\begin{itemize}
+  \item gravity gradient (enabled by default),
+  \item atmospheric drag,
+  \item magnetic dipole ($\sim 10^{-5}\,$Nm, the dominant steady term),
+  \item third-body (Sun/Moon),
+  \item solar radiation pressure.
+\end{itemize}
+Under the full budget the controller enters a limit cycle: the magnetic torque
+drives the attitude past $180\,^\circ$, the shortest-path error flips sign, and
+the high-gain PD re-captures the attitude a few minutes later, repeating with
+a period of roughly $25$ minutes.  The continuous long-path error form (form 2)
+removes the $180\,^\circ$ lock but does not eliminate the cycle; the settled
+mean is $\sim 9$--$17\,^\circ$ with a $\sim 25$--$90\,^\circ$ excursion tail.
+
 \subsection{Euler angles and the gimbal lock}
 
 For the 321 sequence, $A_{B/N} = R_x(\varphi)R_y(\theta)R_z(\psi)$, the body

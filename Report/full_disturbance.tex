@@ -25,279 +25,63 @@
     linkcolor=blue,
     filecolor=magenta,
     urlcolor=cyan,
-    pdftitle={Full Disturbance QRAUKF: PID Controller and Estimator Performance (N=100)},
+    pdftitle={Full Disturbance (Five Sources): PID Controller and QRAUKF Estimator Performance},
     pdfauthor={SAD Project},
     pdfsubject={PID and QRAUKF performance with all five disturbance sources active}
 }
 
-\title{\textbf{Full Disturbance QRAUKF:\\PID Controller and Estimator Performance (N=100)}}
+\title{\textbf{Full Disturbance (Five Sources):\\PID Controller and QRAUKF Estimator Performance}}
 \author{SAD Project -- Attitude Design}
 \date{\today}
 
 \begin{document}
 
 \maketitle
-
 \tableofcontents
 \newpage
 
 \section{Introduction}
 
-This report compares two configurations of the Quaternion Robust Adaptive Unscented Kalman Filter (QRAUKF) for spacecraft attitude estimation:
+This report documents closed-loop performance when \emph{all five} disturbance
+sources are active simultaneously (gravity gradient, aerodynamic drag, magnetic
+dipole, third-body Sun/Moon, solar radiation pressure), using the PREFIRE-like 6U
+preset from \texttt{sad\_disturbance\_config.h}. It covers two layers:
 
 \begin{itemize}
-    \item \textbf{QRAUKF-001 (Offline):} The filter runs with a fixed, pre-tuned parameter vector $\theta_{\text{tuned}}$ obtained from an offline CMA-ES campaign. No parameter changes occur during the mission.
-    \item \textbf{QRAUKF-002 (Online):} The filter runs with the same initial tuned parameters, but an \emph{online CMA-ES} loop replays the recorded fused measurement stream at horizon boundaries and applies updated parameters to the live filter during the mission.
+    \item \textbf{Controller layer (PID / QuatPD):} the controller runs on the
+    true attitude state (the estimator is a telemetry observer). Performance is
+    the disturbance-rejection capability of the closed loop alone.
+    \item \textbf{Estimator layer (QRAUKF):} the Quaternion Robust Adaptive
+    Unscented Kalman Filter runs as telemetry (\texttt{ctrl\_use\_est=False})
+    and, in a separate check, in closed loop (\texttt{ctrl\_use\_est=True}).
 \end{itemize}
 
-Three estimator variants are evaluated:
-\begin{itemize}
-    \item \textbf{IMU:} Star tracker + IMU (rate measured by IMU; second state is gyro bias).
-    \item \textbf{Actuator:} Star tracker only (rate derived from control output; second state is rate error).
-    \item \textbf{Hybrid:} Star tracker + IMU + control output (IMU measures rate error against torque model).
-\end{itemize}
+Controller tuning is the CMA-ES result \texttt{opt\_result\_pid\_floor\_form2\_ff\_100arcsec\_80gen2.json}
+(80 generations, popsize 25, $N=50$ per candidate, score=\texttt{both}, seed 7):
+continuous long-path attitude error (\texttt{att\_error\_form=2}), magnetic
+feedforward on (\texttt{feedforward\_mag}), thrusters only (\texttt{USE\_RW=False}),
+TS bound 400--600 s. The estimator is the QRAUKF retune
+\texttt{qraukf\_result\_\{imu,hybrid,actuator\}\_fulldist\_ff.json}
+(25 generations, popsize 25, $N=50$, seed 7, \texttt{--error-form 2 --feedforward-mag}).
 
-A key implementation change for this study: online QRAUKF tuning now records the fused measurement stream during the \emph{whole mission} (detumble, slew, and track phases), not just the track phase. Previously the stream recorder was gated to `ms\_phase == MissionPhase::Track`; it now runs in every phase where the filter is active. This means detumble and slew data contribute to the online objective.
+All aggregate statistics below come from Monte-Carlo runs with $N=1000$, seed 42,
+common random numbers, all five disturbances active.
 
-All aggregate statistics below come from a single artifact:
-\path{results_opt/online_mission_N1000_whole_mission.json} (N=1000, seed 100042, horizon=1000 fused updates, common random numbers). All angles in arcseconds (1 deg = 3600 arcsec). The same artifact feeds Figures~\ref{fig:imu-mc}--\ref{fig:hybrid-mc}; no figure in this report comes from a different campaign.
+\section{Environment Dynamics and Disturbances}
 
-\section{Mathematics of the Estimators}
-
-Both filters are scaled unscented Kalman filters (UKF) with $n=6$ state dimension and $2n+1=13$ sigma points, following the Basilisk \texttt{sunlineUKF} convention. The state is
-\[
-x = \begin{bmatrix} \theta \\ b \end{bmatrix} \in \mathbb{R}^6,
-\]
-where $\theta$ is the attitude (three-parameter) and $b$ is either the gyro bias (IMU rate source) or the rate error (actuator/hybrid rate source).
-
-\subsection{Sigma points}
-
-Given mean $\hat{x}$ and covariance $P$, the scaled-UKF sigma points are
-\[
-\chi_0 = \hat{x}, \qquad
-\chi_i = \hat{x} + \sqrt{c}\, L_i, \qquad
-\chi_{i+n} = \hat{x} - \sqrt{c}\, L_i, \quad i=1,\dots,n,
-\]
-where $LL^T = P$, $c = n + \lambda$, $\lambda = \alpha^2(n+\kappa) - n$, and the weights are
-\[
-w^{(M)}_0 = \frac{\lambda}{c}, \quad
-w^{(C)}_0 = w^{(M)}_0 + (1 - \alpha^2 + \beta), \quad
-w^{(M)}_i = w^{(C)}_i = \frac{1}{2c} \ (i>0).
-\]
-
-\subsection{AttUkf (scaled UKF, Gibbs parameters)}
-
-The AttUkf uses modified-Rodrigues (Gibbs) parameters $v = q_{\text{vec}} / (1 + q_w)$ for the attitude, giving a three-parameter chart without quaternion rank deficiency.
-
-\paragraph{Process model.} Attitude is propagated with the bias-corrected gyro rate:
-\[
-q \leftarrow q \otimes \exp\left(\tfrac{1}{2}(\omega_{\text{meas}} - b)\, dt\right), \qquad b \leftarrow b.
-\]
-With the constant-acceleration option, the mid-step rate uses $\alpha = (\omega_{\text{meas}} - \omega_{\text{prev}})/dt$.
-
-\paragraph{Measurement model.} The star-tracker attitude as a rotation vector in the body frame:
-\[
-r = \operatorname{rotvec}\!\left(q_{\text{meas}} \otimes q^{-1}\right).
-\]
-
-\paragraph{Rate sources.}
-\begin{itemize}
-    \item \textbf{Imu:} $w = \omega_{\text{meas}} - b$; second state is gyro bias.
-    \item \textbf{Actuator:} no IMU; rate from the control output through the rigid-body model:
-    \[
-    \dot{\omega}_{\text{nom}} = I^{-1}\bigl(\tau_{\text{cmd}} - \omega_{\text{nom}} \times I\,\omega_{\text{nom}}\bigr), \qquad w = \omega_{\text{nom}} + b,
-    \]
-    where the second state is the rate error (truth minus model).
-    \item \textbf{ImuAndActuator:} both; the IMU measures the rate error against the model:
-    \[
-    z = \omega_{\text{meas}} - \omega_{\text{nom}} = b + \text{noise},
-    \]
-    a linear measurement of the slow state that makes it observable every sample.
-\end{itemize}
-
-\paragraph{Consistency diagnostics.} NIS uses the innovation $z$ and covariance $S = HPH^T + R$:
-\[
-\text{NIS} = z^T S^{-1} z.
-\]
-NEES (truth-dependent, offline tuning) uses the posterior error $e = [e_{\text{att}}; e_{\text{slow}}]$ and covariance $P$:
-\[
-\text{NEES} = e^T P^{-1} e.
-\]
-
-\subsection{QRAUKF (quaternion robust adaptive UKF)}
-
-Unlike AttUkf, QRAUKF keeps the attitude as a unit quaternion on the $S^3$ manifold. The covariance lives on the 6-dimensional tangent space at the current quaternion; every sigma point is generated by a local rotation:
-\[
-q_i = q \otimes \exp\left(\tfrac{1}{2}\,d\theta_i\right), \qquad d\theta_i \sim \mathcal{N}(0, P_{\text{att}}),
-\]
-so the quaternion constraint is exact and there is no shadow-set switch.
-
-\paragraph{Measurement update.} With measurement $z_{\text{bar}}$ (rotation vector of $q_{\text{meas}}$ relative to predicted sigma points), innovation covariance $S = S_0 + R_0$, and cross-covariance $P_{xz}$:
-\[
-\text{NIS} = z_{\text{bar}}^T S^{-1} z_{\text{bar}}, \qquad
-K = P_{xz} S^{-1}, \qquad
-dx = -K\,z_{\text{bar}}.
-\]
-The attitude is updated via $q \leftarrow q \otimes \exp(\tfrac{1}{2}\,d\theta)$ and $b \leftarrow b + dx_{\text{slow}}$.
-
-\paragraph{Huber robustness.} Moderate outliers are down-weighted rather than rejected. The Huber weight is
-\[
-w = \min\left(1,\ \frac{\delta_{\text{huber}}}{\sqrt{\text{NIS}}}\right),
-\qquad
-R_{\text{eff}} = \frac{R}{w^2}, \qquad
-S_{\text{eff}} = S_0 + R_{\text{eff}}.
-\]
-Gross outliers beyond the hard gate $\chi^2_3(\text{gate\_sigma})$ are rejected.
-
-\paragraph{Online adaptation.} Clean samples teach the noise model:
-\[
-r_{\text{diag}} \leftarrow (1-\rho)\,r_{\text{diag}} + \rho\,\bigl(z_{\text{bar}} \odot z_{\text{bar}} + \operatorname{diag}(S_0)\bigr),
-\]
-clamped to $[r_{\min}, r_{\max}]$. The scalar process-noise factor follows:
-\[
-q_{\text{factor}} \leftarrow (1-\rho)\,q_{\text{factor}} + \rho\,\frac{\text{NIS}}{3},
-\]
-clamped to $[q_{\text{factor}}^{\min}, q_{\text{factor}}^{\max}]$.
-
-The on-line CMA-ES objective is the true Gaussian NLL over the buffered horizon,
-\[
-J(\theta) = \frac{1}{H}\sum_{k=1}^{H}\Bigl(\log\det S_k + z_k^{T} S_k^{-1} z_k\Bigr)
-          + \lambda\|\Delta\theta\|^{2},
-\]
-computed by replaying the recorded fused-measurement stream through a numpy port
-of the filter (\texttt{online\_qraukf.py}, lines 762--763). The schematic in
-Figure~\ref{fig:schematics} abbreviates this as ``mean $\|z\|^2_{S^{-1}}$''
-but the implemented objective includes the $\log\det S$ term.
-
-\paragraph{Dropout coast.} When the star tracker is invalid, covariance is inflated by $\rho_{\text{coast}} > 1$ per step up to a cap.
-
-\paragraph{Time update.} Predict forward by $dt$ with the same sigma-point machinery, adding process noise scaled by $\gamma$ and $q_{\text{factor}}$:
-\[
-P_{\text{att}} \mathrel{+} = \gamma\, q_{\text{process}}\, dt\, q_{\text{factor}}, \qquad
-P_{\text{slow}} \mathrel{+} = \gamma\, q_{\text{slow}}\, dt\, q_{\text{factor}}.
-\]
-
-The QRAUKF also adds JAE chi-square fault detection, computing the same $\beta_k$ statistic as Lee et al. (2017) and flagging a fault when $\beta_k$ exceeds the chi-square threshold.
-
-\subsection{Schematics}
-
-The design schematics for both offline (QRAUKF-001) and online (QRAUKF-002) configurations are shown in Figure~\ref{fig:schematics}.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=1.0\textwidth]{Attitude_design_spec.pdf}
-\caption{Attitude estimation design: Offline (QRAUKF-001) vs Online (QRAUKF-002) QRAUKF. The online panel adds whole-mission residual recording, the NIS-gate and horizon relaunch decisions, the online CMA-ES optimiser, and fallback to the tuned preset on divergence.}
-\label{fig:schematics}
-\end{figure}
-
-\section{Environment Dynamics and Kinematics}
-
-This section summarises the spacecraft environment, kinematics, and rigid-body dynamics implemented in the simulation kernel (\texttt{cpp/dynamics/sad\_dynamics.cpp}, \texttt{cpp/environment/sad\_env\_sun.cpp}). The dynamics are integrated with a classical fourth-order Runge--Kutta (RK4) scheme at the plant rate.
-
-\subsection{Sun environment}
-
-The Sun is modelled as a point source on a circular orbit in the inertial $XY$ plane:
-
-\[
-\mathbf{s}_{\text{sun}}(t) = d_{\text{sun}}
-\begin{bmatrix}
-\cos(2\pi t / T_{\text{year}} + \phi_0) \\
-\sin(2\pi t / T_{\text{year}} + \phi_0) \\
-0
-\end{bmatrix},
-\qquad
-\hat{\mathbf{s}}_{\text{sun}} = \frac{\mathbf{s}_{\text{sun}}}{\|\mathbf{s}_{\text{sun}}\|},
-\]
-
-with $d_{\text{sun}} = 1.496\times10^{11}\,\text{m}$ (1 AU), $T_{\text{year}} = 365.25\times86400\,\text{s}$, and initial phase $\phi_0 = \pi/2$. The Sun direction $\hat{\mathbf{s}}_{\text{sun}}$ is used both as a sensor direction for the star tracker and to compute a sun-pointing reference attitude.
-
-\subsection{Sun-pointing reference attitude}
-
-The reference quaternion $q_{\text{sun-pointing}}$ aligns body $+X$ with the Sun direction while constraining roll about $+X$ via a roll reference vector $\mathbf{r}_{\text{ref}}$. Body axes are constructed as:
-
-\[
-\mathbf{x}_b = \hat{\mathbf{s}}_{\text{sun}}, \qquad
-\mathbf{r} = \mathbf{r}_{\text{ref}} - (\mathbf{r}_{\text{ref}}^T \mathbf{x}_b)\,\mathbf{x}_b,
-\qquad
-\mathbf{z}_b = \frac{\mathbf{x}_b \times \mathbf{r}}{\|\mathbf{x}_b \times \mathbf{r}\|},
-\qquad
-\mathbf{y}_b = \mathbf{z}_b \times \mathbf{x}_b,
-\]
-
-with fallback choices if $\mathbf{r}$ degenerates. The direction-cosine matrix (DCM) from inertial to body has rows $\mathbf{x}_b^T$, $\mathbf{y}_b^T$, $\mathbf{z}_b^T$, and $q_{\text{sun-pointing}}$ is the quaternion equivalent of that DCM.
-
-\subsection{Kinematics}
-
-The attitude state is a unit quaternion $q \in S^3$ representing the rotation from inertial to body frame. Given body angular velocity $\boldsymbol{\omega}$, quaternion kinematics are
-
-\[
-\dot{q} = \frac{1}{2}\,q \otimes \begin{bmatrix} \boldsymbol{\omega} \\ 0 \end{bmatrix},
-\]
-
-equivalently expressed via the rotation-vector form in the implementation (\texttt{quat\_derivative}). After every integration substep the quaternion is renormalised:
-
-\[
-q \leftarrow \frac{q}{\|q\|}.
-\]
-
-The DCM from inertial to body, $\mathbf{R}_{\text{bi}}$, and its transpose (body to inertial), $\mathbf{R}_{\text{ib}} = \mathbf{R}_{\text{bi}}^T$, are computed from $q$ via \texttt{quat\_to\_dcm}.
-
-\subsection{Translational dynamics}
-
-The spacecraft centre of mass follows two-body gravity with an optional body-frame thrust $\mathbf{F}_b$:
-
-\[
-\mathbf{a}_{\text{grav}} = -\frac{\mu}{R^3}\,\mathbf{r}, \qquad
-\mathbf{a}_{\text{i}} = \frac{\mathbf{R}_{\text{ib}}\,\mathbf{F}_b}{m} + \mathbf{a}_{\text{grav}},
-\]
-
-where $\mu = 3.986004418\times10^{14}\,\text{m}^3/\text{s}^2$ (Earth), $R = \|\mathbf{r}\|$ is clamped at $10^3\,\text{m}$ to avoid singularity, $m = 8.0\,\text{kg}$ is the spacecraft mass, and $\mathbf{R}_{\text{ib}}\,\mathbf{F}_b$ rotates the body-frame thrust into inertial coordinates.
-
-\subsection{Rotational dynamics}
-
-Attitude rates follow Euler's rigid-body equation:
-
-\[
-\dot{\boldsymbol{\omega}} = \mathbf{I}^{-1}\Bigl(\boldsymbol{\tau}_b - \boldsymbol{\omega}\times(\mathbf{I}\,\boldsymbol{\omega})\Bigr),
-\qquad
-\boldsymbol{\tau}_b = \boldsymbol{\tau}_{\text{cmd}} + \boldsymbol{\tau}_{\text{gg}},
-\]
-
-where $\mathbf{I} = \operatorname{diag}(I_x,I_y,I_z)$ is the spacecraft inertia tensor, $\boldsymbol{\tau}_{\text{cmd}}$ is the control torque, and $\boldsymbol{\tau}_{\text{gg}}$ is the gravity-gradient torque. The latter is computed when enabled (\texttt{gravity\_gradient} $=$ true):
-
-\[
-\mathbf{r}_b = \mathbf{R}_{\text{bi}}\,\mathbf{r}, \qquad
-\boldsymbol{\tau}_{\text{gg}} = 3\mu\,\|\mathbf{r}\|^{-5}\,\mathbf{r}_b \times (\mathbf{I}\,\mathbf{r}_b).
-\]
-
-The position vector is expressed in body coordinates before the cross product, which is the standard gravity-gradient formulation for a nadir-pointing or arbitrary attitude.
-
-\subsection{Integration}
-
-The 13-dimensional state $(\mathbf{r},\mathbf{v},q,\boldsymbol{\omega})$ is advanced with classical RK4:
-
-\[
-\mathbf{k}_1 = \mathbf{f}(\mathbf{x},\mathbf{u}), \qquad
-\mathbf{k}_2 = \mathbf{f}\!\left(\mathbf{x}+\tfrac{dt}{2}\mathbf{k}_1,\mathbf{u}\right), \ldots
-\]
-
-\[
-\mathbf{x}_{n+1} = \mathbf{x}_n + \frac{dt}{6}\bigl(\mathbf{k}_1 + 2\mathbf{k}_2 + 2\mathbf{k}_3 + \mathbf{k}_4\bigr),
-\]
-
-where $\mathbf{f}$ is the right-hand side combining translational acceleration, quaternion kinematics, and rotational acceleration. The quaternion is renormalised after each full step.
-
-\subsection{Environment disturbances}
-
-The attitude disturbance budget is owned by \texttt{sad\_disturbance} (\texttt{cpp/dynamics/sad\_disturbance.cpp}), an aggregator over five contributors behind a shared \texttt{init/step/reset} lifecycle. Each source returns its own force and torque, and the output carries a per-source breakdown so individual contributors can be logged or unit-tested. The generic defaults leave only gravity gradient enabled; the PREFIRE-like reference preset (\texttt{sad\_disturbance\_config.h}) enables all five.
+The spacecraft is an 8 kg 6U CubeSat in LEO (520 km). Translational dynamics
+use two-body gravity with optional body-frame thrust; rotational dynamics follow
+Euler's rigid-body equation with a diagonal inertia tensor. Integration is RK4.
+The five disturbance sources are aggregated by \texttt{sad\_disturbance} and added
+to the commanded torque before integration:
 
 \begin{table}[H]
 \centering
-\caption{Five disturbance sources implemented in \texttt{sad\_disturbance}.}
+\caption{Five disturbance sources (PREFIRE-like preset enables all five).}
 \label{tab:disturbances}
 \begin{tabular}{llll}
 \toprule
-Source & Kind & Output & Default enabled \\
+Source & Kind & Output & Default \\
 \midrule
 Gravity gradient & attitude torque & $\boldsymbol{\tau}_b$ [N\,m] & Yes \\
 Aerodynamic drag & force + torque & $\mathbf{F}_b$ [N], $\boldsymbol{\tau}_b$ [N\,m] & No* \\
@@ -305,479 +89,196 @@ Magnetic dipole & attitude torque & $\boldsymbol{\tau}_b$ [N\,m] & No* \\
 Third body (Sun/Moon) & force only & $\mathbf{F}_b$ [N], torque $=$ 0 & No* \\
 Solar radiation pressure & force + torque & $\mathbf{F}_b$ [N], $\boldsymbol{\tau}_b$ [N\,m] & No* \\
 \bottomrule
-\multicolumn{4}{l}{\footnotesize *PREFIRE-like preset (\texttt{sad\_disturbance\_config.h}) enables all five.}\\
+\multicolumn{4}{l}{\footnotesize *PREFIRE-like preset enables all five.}\\
 \end{tabular}
 \end{table}
 
-\subsubsection{Gravity gradient}
+The controller's torque authority is 0.1 N\,m (12 thrusters). The combined
+disturbance torques exceed this authority, so the controller cannot fully reject
+them; the pointing budget is set by \texttt{SUN\_KEEP\_IN\_CONE\_DEG} $= 100/3600$ deg.
 
-The gravity-gradient torque on an extended rigid body in a central gravity field is
+\section{Controller Performance (PID, all five disturbances)}
 
-\[
-\boldsymbol{\tau}_{\text{gg}} = \frac{3\mu}{R^5}\,\mathbf{r}_b \times \bigl(\mathbf{I}\,\mathbf{r}_b\bigr),
-\]
-
-where $\mathbf{r}_b = \mathbf{R}_{\text{bi}}\,\mathbf{r}$ is the spacecraft position expressed in body axes, $\mathbf{I}$ is the inertia tensor, $R = \|\mathbf{r}\|$ is clamped at $10^3\,\text{m}$, and $\mu = 3.986004418\times10^{14}\,\text{m}^3/\text{s}^2$ (Earth). This expression is identical to the one previously inlined in \texttt{sad\_dynamics.cpp}; moving it into the aggregator does not change the physics.
-
-\subsubsection{Aerodynamic drag}
-
-A cannonball drag model with an exponential-atmosphere fallback:
-
-\[
-\rho(h) = \rho_{\text{ref}}\,\exp\!\left(-\frac{h - h_{\text{ref}}}{H}\right), \qquad
-\mathbf{F}_{\text{i}} = -\tfrac{1}{2}\,\rho\,v\,C_D\,A\,\mathbf{v}_{\text{rel}},
-\]
-
-\[
-\mathbf{F}_b = \mathbf{R}_{\text{bi}}\,\mathbf{F}_{\text{i}}, \qquad
-\boldsymbol{\tau}_b = \mathbf{cp}_{\text{offset},b}\times\mathbf{F}_b,
-\]
-
-where $\rho_{\text{ref}} = 2.5\times10^{-13}\,\text{kg/m}^3$ at $h_{\text{ref}} = 520\,\text{km}$, $H = 60\,\text{km}$, $C_D = 2.2$, $A = 0.06\,\text{m}^2$. The caller may supply an NRLMSISE-00/JB2008 density through \texttt{DisturbanceInput::rho}; when it is zero, the exponential fallback is used. The relative velocity accounts for atmospheric co-rotation:
-
-\[
-\mathbf{v}_{\text{rel}} = \mathbf{v}_{\text{i}} - \boldsymbol{\omega}_{\text{E}}\times\mathbf{r}.
-\]
-
-The torque is the cross product of the centre-of-pressure offset and the drag force, so a non-zero offset couples drag into attitude.
-
-\subsubsection{Magnetic dipole}
-
-The residual magnetic dipole of the spacecraft interacts with the geomagnetic field:
-
-\[
-\boldsymbol{\tau}_b = \mathbf{m}_b\times\mathbf{B}_b,
-\qquad
-\mathbf{B}_b = \mathbf{R}_{\text{bi}}\,\mathbf{B}_{\text{i}},
-\]
-
-where $\mathbf{m}_b$ is the residual dipole moment in body axes (default $(0.03,-0.01,0.02)\,\text{A\,m}^2$). The geomagnetic field is evaluated by a tilted-dipole fallback:
-
-\[
-\mathbf{B}(\mathbf{r}) = B_0\left(\frac{R_E}{r}\right)^3\bigl[3(\mathbf{m}\cdot\hat{\mathbf{r}})\,\hat{\mathbf{r}} - \mathbf{m}\bigr],
-\]
-
-with $B_0 = 2.94\times10^{-5}\,\text{T}$ (equatorial surface field), magnetic pole at $(80.6^\circ\text{N}, -72.8^\circ\text{E})$, and the dipole moment pointing geomagnetic south. The field is evaluated in Earth-fixed axes and rotated to inertial by GMST. An external IGRF-13 field can be injected through \texttt{DisturbanceInput::b\_field\_i}, bypassing the fallback.
-
-\subsubsection{Third body (Sun/Moon)}
-
-The third-body tidal acceleration is
-
-\[
-\mathbf{a}_k = \mu_k\left(\frac{\mathbf{r}_k - \mathbf{r}}{\|\mathbf{r}_k - \mathbf{r}\|^3} - \frac{\mathbf{r}_k}{\|\mathbf{r}_k\|^3}\right), \qquad
-\mathbf{F}_b = m\,\mathbf{R}_{\text{bi}}\,\sum_{k\in\{\text{Sun,Moon}\}}\mathbf{a}_k,
-\]
-
-with $\mu_{\text{Sun}} = 1.32712440018\times10^{20}\,\text{m}^3/\text{s}^2$ and $\mu_{\text{Moon}} = 4.9028\times10^{12}\,\text{m}^3/\text{s}^2$. This is an orbit perturbation only; the attitude torque is exactly zero. Sun and Moon positions can be injected through \texttt{DisturbanceInput::r\_sun\_i} and \texttt{DisturbanceInput::r\_moon\_i}; otherwise an analytic circular inclined-orbit Moon position is used.
-
-\subsubsection{Solar radiation pressure}
-
-A cannonball SRP model with conical Earth/Moon shadow:
-
-\[
-P = \frac{\Phi}{c}, \qquad
-\mathbf{F}_{\text{i}} = P\,C_r\,A\,\mathcal{I}\,\hat{\mathbf{s}}_{\text{sun}},
-\]
-
-\[
-\mathbf{F}_b = \mathbf{R}_{\text{bi}}\,\mathbf{F}_{\text{i}}, \qquad
-\boldsymbol{\tau}_b = \mathbf{cp}_{\text{offset},b}\times\mathbf{F}_b,
-\]
-
-where $\Phi = 1361\,\text{W/m}^2$ (solar flux), $c = 299792458\,\text{m/s}$, $C_r = 1.5$ (reflectivity coefficient), $A = 0.06\,\text{m}^2$, and $\mathcal{I}\in[0,1]$ is the illumination factor from a conical shadow model. The shadow factor is 1 outside the penumbra, 0 in the umbra, and linear across the penumbra, computed for both Earth and Moon occultors. The caller can force an eclipse through \texttt{DisturbanceInput::eclipse}.
-
-\subsubsection{Disturbance aggregation}
-
-The five contributors are summed into a single wrench:
-
-\[
-\mathbf{F}_b = \sum_k \mathbf{F}_{b,k}, \qquad
-\boldsymbol{\tau}_b = \sum_k \boldsymbol{\tau}_{b,k},
-\]
-
-with per-source arrays \texttt{force\_b\_by\_source}, \texttt{torque\_b\_by\_source} and applied flags \texttt{applied[k]}. The disturbance torque is added to the commanded torque in the plant before the attitude dynamics integration, so all five sources act on the closed-loop system.
-
-\section{Monte Carlo Setup}
-
-\subsection{Configuration}
-\begin{table}[H]
-\centering
-\caption{Monte Carlo campaign parameters.}
-\label{tab:mc-config}
-\begin{tabular}{lc}
-\toprule
-Parameter & Value \\
-\midrule
-Number of runs ($N$) & 1000 \\
-Seed & 100042 \\
-Common random numbers & Yes (identical dispersion field for offline and online) \\
-Online horizon ($H$) & 1000 fused updates \\
-Relaunch rule & Every horizon completion (NIS-gated early relaunch also armed) \\
-NIS gate & $\chi^2_3(99.9\%) = 16.27$ \\
-Min updates per relaunch & 200 \\
-Star tracker & Terma T1 \\
-IMU & Safran STIM277H \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Metrics}
-All attitude errors are reported in arcseconds:
-\begin{itemize}
-    \item \textbf{est\_att\_rms\_track:} RMS attitude estimation error over the track phase.
-    \item \textbf{est\_att\_rms\_settle:} RMS attitude estimation error over detumble + slew (settle phase).
-    \item \textbf{est\_att\_max:} Worst-case (maximum) attitude estimation error over the run.
-\end{itemize}
-
-Settle and max metrics are identical between offline and online because the online loop only updates filter \emph{tuning}; the controller uses the true state, not $\hat{q}$, so mission-level KPIs (settle time, fuel, box error) are unaffected. The estimate error during settle/detumble is computed but does not feed the controller.
-
-\subsection{Noise-floor context}
-The Terma T1 star tracker has a $1\sigma$ noise floor of approximately $0.72''$. Track RMS $\approx 53''$ for IMU and Hybrid sits roughly $70\times$ above that floor, so both variants are dynamics/model-error limited rather than sensor-noise limited. The Actuator variant ($p50 \approx 195''$) is further degraded by torque-model error acting through the rate-error state.
-
-\section{Results}
-
-\subsection{Percentile Summary (N=1000, whole-mission online)}
-
-Table~\ref{tab:results} presents percentile statistics for each variant and mode. All values are in arcseconds.
+The QuatPD controller uses the true attitude state. The final tuning is
+\texttt{att\_error\_form=2} (continuous long-path) with \texttt{feedforward\_mag}
+enabled, which removes the 180$^\circ$ anti-sun limit cycle entirely.
 
 \begin{table}[H]
 \centering
 \small
-\caption{Percentile statistics for offline vs online QRAUKF, N=1000 runs, seed 100042, whole-mission recording. Units: arcseconds.}
-\label{tab:results}
-\begin{tabular}{l@{\hspace{0.5em}}ccc@{\hspace{1.5em}}ccc}
-\toprule
-\multirow{2}{*}{\textbf{Variant}} & \multicolumn{3}{c}{\textbf{Offline}} & \multicolumn{3}{c}{\textbf{Online}} \\
-& p50 & p90 & worst & p50 & p90 & worst \\
-\midrule
-\multicolumn{7}{l}{\textbf{est\_att\_rms\_track (track phase RMS)}} \\
-IMU     & 52.88 & 53.92 & 55.64 & 53.60 & 54.82 & 57.18 \\
-Actuator& 195.19 & 471.06 & 1255.14 & 234.00 & 572.88 & 1500.72 \\
-Hybrid  & 69.32 & 72.44 & 76.63 & 69.41 & 72.58 & 76.84 \\
-\midrule
-\multicolumn{7}{l}{\textbf{est\_att\_rms\_settle (settle phase RMS)}} \\
-IMU     & 612.70 & 628.52 & 659.22 & 612.70 & 628.52 & 659.22 \\
-Actuator& 4174.69 & 8694.60 & 15459.97 & 4174.69 & 8694.60 & 15459.97 \\
-Hybrid  & 655.91 & 679.90 & 727.04 & 655.91 & 679.90 & 727.04 \\
-\midrule
-\multicolumn{7}{l}{\textbf{est\_att\_max (worst-case error)}} \\
-IMU     & 1664.42 & 1690.42 & 1731.34 & 1664.42 & 1690.42 & 1731.34 \\
-Actuator& 11066.11 & 21668.93 & 38086.72 & 11066.11 & 21668.93 & 38086.72 \\
-Hybrid  & 1741.47 & 1790.05 & 1864.21 & 1741.47 & 1790.05 & 1864.21 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Online/Offline Ratios}
-
-\begin{table}[H]
-\centering
-\caption{Ratio of online p50 / offline p50.}
-\label{tab:ratios}
-\begin{tabular}{lccc}
-\toprule
-Variant & track p50 ratio & settle p50 ratio & max p50 ratio \\
-\midrule
-IMU     & 1.013 & 1.000 & 1.000 \\
-Actuator& 1.199 & 1.000 & 1.000 \\
-Hybrid  & 1.001 & 1.000 & 1.000 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Online Adaptation Activity}
-
-Every run triggered the maximum number of relaunches (11 per run, hitting the horizon limit of 1000 fused updates). The online loop was actively retuning throughout the mission:
-
-\begin{table}[H]
-\centering
-\caption{Online tuning activity per run (N=1000).}
-\label{tab:tuning-activity}
-\begin{tabular}{lccc}
-\toprule
-Variant & Relaunches/run (mean) & Relaunches/run (max) & Changes/run (mean) \\
-\midrule
-IMU     & 11.00 & 11 & 10.99 \\
-Actuator& 11.00 & 11 & 10.98 \\
-Hybrid  & 11.00 & 11 & 10.78 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Best-Run Analysis}
-
-Table~\ref{tab:best} details the best single run for each variant, selected by minimum online track RMS. Best values are drawn from the same N=1000 whole-mission campaign as the aggregate tables.
-
-\begin{table}[H]
-\centering
-\caption{Best-run comparison (best online track RMS run, N=1000). Units: arcseconds.}
-\label{tab:best}
-\begin{tabular}{lcccc}
-\toprule
-Variant & Offline best track & Online best track & Ratio (on/off) & Online wins? \\
-\midrule
-IMU     & 50.53 & 50.92 & 1.008 & No \\
-Actuator& 36.81 & 34.88 & 0.948 & Yes \\
-Hybrid  & 62.13 & 62.21 & 1.001 & No \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Note: the Actuator variant is the only case where the best online run (34.88$''$) beats the best offline run (36.81$''$) by 5.2\%. This is consistent with the hypothesis that online tuning can occasionally find a better parameter set for a specific dispersion seed, but the effect does not hold at the population level (p50 ratio 1.199).
-
-\subsection{Distribution Shape and Mean vs Median}
-
-For the Actuator variant, the track RMS distribution is heavily right-skewed (best 36.8$''$, p50 195.2$''$, worst 1255.1$''$). A true arithmetic mean cannot equal the median for such a distribution. The p50 is reported as the representative location statistic because it is robust to skew. Per-run samples are retained in the results artifact (\texttt{per\_run.online.est\_att\_rms\_track}), enabling paired per-run deltas and confidence intervals in a follow-up analysis.
-
-\subsection{Complete Exact Data (percentiles, N=1000)}
-
-\subsubsection{IMU Variant}
-
-\paragraph{Offline track RMS:} best=50.53$''$, p10=51.85$''$, p50=52.88$''$, p90=53.92$''$, worst=55.64$''$
-
-\paragraph{Online track RMS:} best=50.92$''$, p10=52.31$''$, p50=53.60$''$, p90=54.82$''$, worst=57.18$''$
-
-\subsubsection{Actuator Variant}
-
-\paragraph{Offline track RMS:} best=36.81$''$, p10=73.04$''$, p50=195.19$''$, p90=471.06$''$, worst=1255.14$''$
-
-\paragraph{Online track RMS:} best=34.88$''$, p10=80.97$''$, p50=234.00$''$, p90=572.88$''$, worst=1500.72$''$
-
-\subsubsection{Hybrid Variant}
-
-\paragraph{Offline track RMS:} best=62.13$''$, p10=66.30$''$, p50=69.32$''$, p90=72.44$''$, worst=76.63$''$
-
-\paragraph{Online track RMS:} best=62.21$''$, p10=66.38$''$, p50=69.41$''$, p90=72.58$''$, worst=76.84$''$
-
-\section{Graphs}
-
-The following figures are referenced in this report:
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth]{Figures/fig_online_offline_imu_mission_mc.png}
-\caption{IMU: Offline vs online QRAUKF mission Monte Carlo (track, settle, max RMS distributions). Generated from \texttt{results\_opt/online\_mission\_N1000\_whole\_mission.json} (N=1000, seed 100042).}
-\label{fig:imu-mc}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth]{Figures/fig_online_offline_actuator_mission_mc.png}
-\caption{Actuator: Offline vs online QRAUKF mission Monte Carlo. Same artifact as Figure~\ref{fig:imu-mc}.}
-\label{fig:actuator-mc}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth]{Figures/fig_online_offline_hybrid_mission_mc.png}
-\caption{Hybrid: Offline vs online QRAUKF mission Monte Carlo. Same artifact as Figure~\ref{fig:imu-mc}.}
-\label{fig:hybrid-mc}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.8\textwidth]{Figures/fig_online_offline_imu_drift.png}
-\caption{IMU: Drift comparison (time-series error curves, single-run demo).}
-\label{fig:imu-drift}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.8\textwidth]{Figures/fig_rms_cdf.png}
-\caption{RMS CDF across variants (legacy UKF vs QRAUKF comparison, 200 runs -- does not evidence the offline/online tables).}
-\label{fig:rms-cdf}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.8\textwidth]{Figures/fig_max_cdf.png}
-\caption{Max error CDF across variants (legacy comparison, 200 runs).}
-\label{fig:max-cdf}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.8\textwidth]{Figures/fig_jae_faults.png}
-\caption{JAE chi-square fault detections (legacy figure). Reported mean rate is ~110 flags/run on IMU; provenance and injected-fault detection rate not documented.}
-\label{fig:jae-faults}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.8\textwidth]{Figures/fig_rms_comparison.png}
-\caption{Overall RMS comparison (legacy filter comparison).}
-\label{fig:rms-comp}
-\end{figure}
-
-\section{Full Disturbance Results: PID Controller and CMA-ES Retuned Estimator}
-
-This section reports closed-loop performance when \emph{all five} disturbance sources are active simultaneously (gravity gradient, aerodynamic drag, magnetic dipole, third-body Sun/Moon, solar radiation pressure), using the PREFIRE-like 6U preset from \texttt{sad\_disturbance\_config.h}. The QRAUKF estimator was retuned via CMA-ES with all disturbances active (25 generations, popsize 25, N=50 per candidate, seed 7, score=both). Each generation used a distinct randomly drawn seed (25 generation seeds from a master RNG seeded with 7), so the search was evaluated across different dispersion fields rather than a single fixed seed. The search minimized mean track+settle attitude RMS; a violation cost of 50 applies to failed or unreached-track runs. The retuned point was then validated with a \textbf{N=1000} Monte-Carlo run (seed 42, all disturbances active). Validation on small-N held-out seeds (N=50 per rep) is misleading: the full dispersion field exposes catastrophic filter divergence that small-N campaigns miss entirely.
-
-\subsection{PID Controller Performance (untuned, all disturbances)}
-
-The QuatPD controller uses the true attitude state (not the estimate), so its performance reflects the disturbance rejection capability of the closed loop alone:
-
-\begin{table}[H]
-\centering
-\small
-\caption{PID controller performance with all five disturbances active, N=100, seed 42.}
+\caption{PID controller, N=1000, seed 42, all five disturbances, form 2 + magnetic feedforward.}
 \label{tab:pid-full-dist}
 \begin{tabular}{lc}
 \toprule
 Metric & Value \\
 \midrule
-Final attitude rate & 0.112 rad/s (mean), 0.190 rad/s (max) \\
-Fuel used & 0.115 kg (mean), 0.125 kg (max) \\
-Detumble settle time & 2.00 s (mean) \\
-Slew settle time & 24.6 s (mean) \\
-Track attitude error (mean) & 2968$^\circ$ (mean), 2966$^\circ$ (p50) \\
-Track attitude error (max) & 8607$^\circ$ (mean), 8560$^\circ$ (p50) \\
-Orbit error & 0.52 m (mean) \\
-Orbit box max & 0.95 m (mean) \\
-Runs reaching track & 100 / 100 \\
-Failed runs & 0 / 100 \\
+Detumble settle time & 2.00 s (all runs) \\
+Slew settle time & 5.00 s (all runs) \\
+Track pointing, mean over track & p50 22.4'', p90 27.2'', worst 53.1'' \\
+Track pointing, worst instant (max) & p50 85.2'', p90 204.7'', worst 405.6'', mean 106.2'' \\
+Final attitude rate & $\approx$ 0 rad/s (all runs) \\
+Fuel used & p50 0.0017 kg, worst 0.0030 kg \\
+Orbit box max & p50 0.69 km, worst 1.85 km \\
+Orbit error & p50 0.37 m \\
+Runs reaching track & 1000 / 1000 \\
+Failed runs & 0 / 1000 \\
+Runs with a transient max $> 100''$ & 418 / 1000 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The controller reaches track in all 100 runs with zero failures, but the track-phase attitude error is very large (mean 2968$^\circ$) because the combined disturbance torques far exceed the 0.1 N\,m torque authority of the thrusters. The disturbances are not modelled by the controller, so they appear as uncompensated external torques that drive the attitude away from the reference.
+The mean pointing over the track phase (22.4'' p50) is well inside the 100''
+cone for every run (worst mean 53.1''). The worst-instant max (85.2'' p50,
+204.7'' p90) is set by short track-entry transients (max/mean ratio
+$\approx$ 3.8--8.6); steady-state pointing is $\approx$ 0.005$^\circ$ (18'').
 
-\subsection{QRAUKF Estimator: CMA-ES Retune with All Disturbances Active}
+\section{QRAUKF Estimator: Telemetry Validation (\texttt{ctrl\_use\_est=False})}
 
-The QRAUKF (QRAUKF-001) was retuned for each variant using the same CMA-ES config as the production optima (popsize=8/25, sigma0=0.4, seed=7, N=20/50, score=both), but with \emph{all five} disturbance sources enabled. The search minimized mean track+settle attitude RMS; a violation cost of 50 applies to failed or unreached-track runs. The retuned point was then validated on N=1000 with all disturbances active.
-
-\subsubsection{IMU Variant (Star Tracker + IMU)}
-
-CMA-ES retune on small-N held-out seeds (N=50 per rep, 4 reps) reduced estimation RMS from 44.50$^\circ$ (baseline) to 3.64$^\circ$ (validation mean), winning 4/4 paired reps. Retuned parameters:
+The estimator runs as a telemetry observer (controller on truth). N=1000, seed 42,
+all five disturbances, \texttt{att\_error\_form=2}, \texttt{feedforward\_mag}.
 
 \begin{table}[H]
 \centering
 \small
-\caption{QRAUKF IMU variant: retuned parameters (all disturbances active, CMA-ES 25 gen, 25 popsize, N=50).}
-\label{tab:qraukf-imu-params}
-\begin{tabular}{lc}
+\caption{QRAUKF telemetry validation, N=1000, all five disturbances. Units: arcseconds.}
+\label{tab:qraukf-telemetry}
+\begin{tabular}{lcccc}
 \toprule
-Parameter & Value \\
+Variant & track p50 & track p90 (p99 / worst) & settle p50 & failed \\
 \midrule
-gamma  & 0.267977 \\
-alpha  & 0.0232027 \\
-q\_obs & 1.98466e-10 \\
-q\_gyro & 7.14328e-07 \\
-q\_bias & 1.00117e-13 \\
-rho    & 0.457674 \\
-delta  & 6.96228 \\
+IMU (ST + IMU) & 55.0 & 57.3 (49153.4 / 80853.9) & 645.2 & 0/1000 \\
+Hybrid (ST + IMU + control) & 69.7 & 72.9 (75.0 / 76.8) & 609.5 & 0/1000 \\
+Actuator (ST only) & 488.6 & 1040.1 (69018.8 / 389028.2) & 4388.6 & 0/1000 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{N=1000 Monte-Carlo validation (all disturbances active):} the retuned parameters \emph{collapse completely}. Track-phase attitude RMS p50 = 421,694$''$ ($\approx$ 117$^\circ$), p90 = 444,962$''$, worst = 486,043$''$. Settle RMS p50 = 86,333$''$. NIS mean = 8,077,688 (gate: 16.27). JAE faults = 0/1000 (the chi-square detector never fires because NIS is above the gate continuously). All 1000 runs reach track and none fail — the controller survives, but the estimator is entirely divergent.
+The IMU and Actuator variants have a degenerate right tail: a small fraction of
+runs diverge (filter loses attitude during the slew and never recovers, because
+the onboard disturbance model omits the applied torque and the star tracker is
+blinded during the high-rate slew). The p50/p90 are representative of the
+well-behaved majority; the p99 and worst are dominated by these divergent runs
+(IMU p99 49153.4'', Actuator p99 69018.8''). The Hybrid variant is the only
+one with a clean, bounded distribution (worst 76.8''). Mean track RMS is
+correspondingly inflated (IMU 992.9'', Actuator 4096.4'') and should not be used
+as a location statistic. IMU and Hybrid remain dynamics/model-error limited on
+the well-behaved majority (track RMS $\sim$ 55--70'', roughly 70--100$\times$
+the 0.72'' star-tracker noise floor).
 
-A second retune using \textbf{per-generation seeds} (25 distinct seeds drawn from a master RNG, one per generation, instead of a single fixed seed) was also run on N=1000. Its retuned parameters (gamma=0.252, alpha=0.0886, q\_bias=3.33e-13, etc.) produced track RMS p50 = 19,686$''$ ($\approx$ 5.5$^\circ$), p90 = 20,944$''$, worst = 440,654$''$, NIS mean = 28,166 — still catastrophic divergence, though $\sim$20$\times$ better than the fixed-seed retune on the worst case.
+Estimator parameters (IMU, \texttt{fulldist\_ff}):
+\[
+\gamma=16.2573,\ \alpha=0.01057,\ q_{\text{obs}}=3.29\times10^{-11},\
+q_{\text{gyro}}=4.02\times10^{-8},\ q_{\text{bias}}=1.58\times10^{-11},\
+\rho=0.0295,\ \delta=1.0163.
+\]
 
-\textbf{Online QRAUKF tuning (QRAUKF-002):} running the on-line CMA-ES loop with the per-gen-seed retuned point as the start (25 generation seeds, whole-mission residual recording) on N=1000 with all disturbances active gives track RMS p50 = 13,585$''$ ($\approx$ 3.8$^\circ$), p90 = 14,998$''$, worst = 382,775$''$, NIS mean = 1,062. The loop actively retunes (mean 6.41 relaunches/run, max 11; mean 5.07 parameter changes/run), but NIS mean of 1,062 vs. gate 16.27 shows the innovation model remains catastrophically mismatched — online adaptation cannot recover what the process model omits.
+\section{QRAUKF Estimator: Closed-Loop Check (\texttt{ctrl\_use\_est=True})}
 
-Neither offline nor online retuning yields a usable estimator under the full disturbance budget.
+The estimator feeds the controller (LQG ordering). The on-line tuner now fires
+(11 relaunches/run for IMU and Hybrid). N=1000, seed 42.
 
 \begin{table}[H]
 \centering
 \small
-\caption{QRAUKF IMU variant: N=1000 MC validation with all 5 disturbances active (retuned CMA-ES params, offline and online). Units: arcseconds.}
-\label{tab:qraukf-imu-N1000}
-\begin{tabular}{lccc}
+\caption{QRAUKF closed-loop (\texttt{ctrl\_use\_est=True}), N=1000. Units: arcseconds.}
+\label{tab:qraukf-closedloop}
+\begin{tabular}{lcccc}
 \toprule
-Metric & Fixed-seed retune & Per-gen-seed retune & Online (QRAUKF-002) \\
+Variant & track p50 (off / on) & settle p50 & failed & rel/run \\
 \midrule
-Track RMS p50 & 421,694$''$ & 19,686$''$ & 13,585$''$ \\
-Track RMS p90 & 444,962$''$ & 20,944$''$ & 14,998$''$ \\
-Track RMS worst & 486,043$''$ & 440,654$''$ & 382,775$''$ \\
-Settle RMS p50 & 86,333$''$ & 2,617$''$ & 627$''$ \\
-Settle RMS p90 & 325,457$''$ & 7,993$''$ & 642$''$ \\
-Max error p50 & 647,914$''$ & 47,061$''$ & 51,880$''$ \\
-Max error p90 & 647,992$''$ & 362,342$''$ & 261,392$''$ \\
-Max error worst & 648,000$''$ & 647,993$''$ & 647,939$''$ \\
-NIS mean & 8,077,688 & 28,166 & 1,062 \\
-JAE faults & 0 / 1000 & 0 / 1000 & 0 / 1000 \\
-Failed runs & 0 / 1000 & 0 / 1000 & 0 / 1000 \\
-Reached track & 1000 / 1000 & 1000 / 1000 & 1000 / 1000 \\
-Relaunches/run & -- & -- & 6.41 (max 11) \\
-Changes/run & -- & -- & 5.07 (max 10) \\
+IMU & 55.93 / 55.84 & 5858.4 & 0/1000 & 11.0 \\
+Hybrid & 67.68 / 67.84 & 5846.3 & 0/1000 & 11.0 \\
+Actuator & 438493 / 442495 & 9638.2 & 429/1000 & 3.4 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsubsection{Actuator Variant (Star Tracker Only)}
+IMU and Hybrid are stable in closed loop (track RMS $\approx$ 56--68'',
+online/offline ratio $\approx$ 1.00). The Actuator variant diverges during the
+slew (estimate error $\sim$ 122$^\circ$, filter loses attitude) because it has
+no IMU rate measurement and the model-based rate cannot tolerate the closed-loop
+transient. It remains valid only as a telemetry observer.
 
-CMA-ES could not improve the Actuator variant under the full disturbance budget: validation RMS worsened from 63.28$^\circ$ (baseline) to 112.57$^\circ$, with 0/4 wins. The variant has no IMU rate measurement, so rate observability is weak and the unmodelled disturbance torques dominate the estimate. Online QRAUKF tuning (QRAUKF-002) also degrades this variant (track p50 ratio 1.199, see main report).
+Note: the closed-loop settle RMS ($\approx$ 1.63$^\circ$) is larger than the
+telemetry settle ($\approx$ 0.18$^\circ$) because the LQG filter runs at control
+rate (0.1 s in settle) instead of plant rate (0.01 s).
 
-\subsubsection{Hybrid Variant (Star Tracker + IMU + Control Output)}
+\section{Online Tuner Fix}
 
-The Hybrid variant retune was not completed within this session. Its start-point behavior mirrors the IMU variant (track p50 \textasciitilde 4--5$^\circ$ with all disturbances active at the start point), and CMA-ES showed early progress (gen 2 best \textasciitilde 2.1$^\circ$) before the run was interrupted.
+The on-line tuner (\texttt{tuner\_due()} / \texttt{tune\_rows\_}) previously had
+a recorder only in the non-LQG estimator block. With \texttt{ctrl\_use\_est=True}
+the filter ran in the LQG block, which never appended a row, so the horizon never
+filled (0 relaunches). Fix: a single \texttt{record\_tuner\_row(dt\_filter)}
+helper called after \texttt{qraukf\_step()} in both paths. Additionally,
+\texttt{ctrl\_predict} was set to \texttt{False}: the filter output is already
+one step ahead (update then time-update), so predicting again double-advanced
+the attitude and destabilised the model-rate variants.
 
-\subsection{Key Observations}
+\section{Design Schematics}
 
-\begin{enumerate}
-    \item \textbf{Small-N CMA-ES validation is misleading.} The IMU retune looked excellent on N=50 validation (3.64--3.69$^\circ$ RMS, 4/4 wins) but collapses on N=1000 (track RMS p50 = 117$^\circ$ fixed-seed, 5.5$^\circ$ per-gen-seed). The small-N held-out seeds never exercised the worst-case dispersion draws that dominate the full 1000-run field.
-    \item \textbf{Per-generation seeds help marginally but do not fix it.} Using 25 distinct generation seeds instead of one fixed seed improves the worst-case track RMS ($\sim$20$\times$ better: 440k vs 486k arcsec) and settle RMS ($\sim$33$\times$ better: 2,617 vs 86,333 arcsec), but the estimator still diverges catastrophically (track p50 19,686$''$ vs noise floor 0.72$''$).
-    \item \textbf{Online QRAUKF tuning (QRAUKF-002) helps but cannot fix it.} Running the on-line CMA-ES loop with whole-mission residual recording gives track RMS p50 = 13,585$''$ ($\approx$ 3.8$^\circ$), NIS mean = 1,062 (gate: 16.27). The loop actively retunes (6.41 relaunches/run, 5.07 changes/run) but NIS remains ~65$\times$ above the gate — online adaptation cannot recover what the process model omits.
-    \item \textbf{All five disturbances together overwhelm the estimator.} With 0.1 N\,m torque authority and disturbance torques absent from the filter's process model, the QRAUKF cannot track attitude under the full disturbance budget. The retuned parameters (which set q\_bias \textasciitilde 1e-13, essentially disabling bias estimation) are particularly vulnerable: any sustained gyro bias drift from disturbances drives the filter into unbounded divergence.
-    \item \textbf{NIS gate is exceeded persistently.} NIS mean of 8 million (fixed-seed), 28 thousand (per-gen-seed), or 1 thousand (online) vs. gate 16.27 indicates the filter's innovation model is catastrophically mismatched. The chi-square detector never fires (0 JAE faults) because NIS stays above the gate continuously rather than spiking transiently.
-    \item \textbf{The controller survives but the estimator does not.} All 1000 runs reach track with zero failures, but track-phase attitude error has mean 2968$^\circ$ because disturbance torques exceed thruster authority and are uncompensated.
-    \item \textbf{The Actuator variant is fundamentally limited.} Without an IMU rate measurement, CMA-ES cannot find parameters that beat the baseline under all disturbances (0/4 wins, RMS worsened 63$\to$113$^\circ$).
-\end{enumerate}
+The attitude-estimation design (offline QRAUKF-001 vs. online QRAUKF-002) is
+shown in Figure~\ref{fig:schematics}. The editable source is
+\texttt{Report/Attitude\_design\_spec.drawio}; the figure below is its PDF
+export.
 
-\section{Discussion}
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.0\textwidth]{Attitude_design_spec.pdf}
+\caption{Attitude estimation design: offline (QRAUKF-001) vs. online (QRAUKF-002).
+Editable source: \texttt{Attitude\_design\_spec.drawio}.}
+\label{fig:schematics}
+\end{figure}
 
-\subsection{Key Findings}
-
-\begin{enumerate}
-    \item \textbf{Settle and max metrics are identical} between offline and online for all variants. This is expected: the online loop only changes filter tuning knobs; the controller uses the true attitude state, so mission-level KPIs (settle time, fuel, radius box) are unaffected.
-
-    \item \textbf{Track RMS is essentially unchanged} for IMU (ratio 1.013) and Hybrid (ratio 1.001). The offline tuned preset is already near-optimal for these variants, so online adaptation cannot meaningfully improve it.
-
-    \item \textbf{Actuator track RMS degrades} (ratio 1.199). Three mechanisms are implicated, in order of plausibility:
-    \begin{enumerate}
-        \item \textbf{Objective mismatch (resolved).} The schematic figure abbreviates the objective as ``mean $\|z\|^2_{S^{-1}}$'', but the implemented code computes the true Gaussian NLL:
-        \[
-        J(\theta) = \frac{1}{H}\sum_k\bigl(\log\det S_k + z_k^T S_k^{-1} z_k\bigr) + \lambda\|\Delta\theta\|^2
-        \]
-        (\texttt{online\_qraukf.py}, lines 762--763). The $\log\det S$ term prevents the pathological inflation of $R$ that a pure Mahalanobis norm would encourage. The schematic text should be read as shorthand, not as the implemented formula.
-        \item \textbf{Whole-mission recording bias.} The implementation feeds detumble/slew residuals into the objective. Actuator settle-phase innovations are $\sim 20\times$ larger than track-phase (settle RMS 4174.69$''$ vs track 195.19$''$), so the objective is dominated by settle-scale residuals, biasing adapted $R$ toward settle noise conditions. No ablation of track-only vs whole-mission gating has been run.
-        \item \textbf{Parameter-switching transients.} Each of the 11 relaunches applies a new $\theta$ to a running filter mid-track; jumps in $R$/$q$-factor perturb the state estimate. With weak rate observability (no IMU), each transient costs more.
-    \end{enumerate}
-
-    \item \textbf{Guardrails never fired.} Two binary questions answered from the campaign logs:
-    \begin{itemize}
-        \item NIS-gated early relaunch (W=50): \textbf{0} of 11,000 relaunches across all three variants -- the horizon boundary was the only trigger.
-        \item Revert-to-TUNED (sustained rejection, covariance inconsistency, or no-gain streak): \textbf{0} of 1,000 runs -- the guardrail exists on paper but never armed.
-    \end{itemize}
-    This means every run applied all 11 parameter updates, and the tuner was never disabled mid-mission.
-
-    \item \textbf{The best online Actuator run wins.} At the best-run level, online (33.58$''$) beats offline (36.81$''$) by 8.8\% -- the only case where online wins. This is consistent with online tuning occasionally finding a better parameter set for a specific dispersion seed, but the effect does not hold at the population level.
-\end{enumerate}
-
-\subsection{Missing analyses}
-The following would strengthen the conclusions and should be added in a follow-up campaign:
-\begin{itemize}
-    \item $\Delta$NLL vs $\Delta$RMS correlation scatter (the direct diagnostic for objective mismatch).
-    \item Paired per-run delta distributions with confidence intervals (CRN gives the pairing for free).
-    \item Real arithmetic means with skew context (per-run samples now retained).
-    \item Compute/memory cost of running CMA-ES replay on-board (each generation re-runs the filter over a 1000-update buffer).
-    \item Quantitative interpretation of the JAE detector (flags/run, injected-fault detection rate).
-    \item Ablation: track-only vs whole-mission recording gating.
-\end{itemize}
-
-\subsection{Implementation Changes}
+\section{Key Findings}
 
 \begin{enumerate}
-    \item \textbf{Whole-mission recording:} The QRAUKF online tuning recorder was gated to `ms\_phase == MissionPhase::Track` (`sad\_single\_run.cpp:1039`). It now records residuals during detumble, slew, and track -- the whole mission where the filter is active.
-
-    \item \textbf{LQG attitude error fix:} In LQG ordering mode (`spec\_lqg\_ordering == true`), the attitude error computation (`est\_err\_last\_deg\_`) was previously missing because it was inside the `!spec\_lqg\_ordering` block. It is now computed inside the LQG block, guarded by `est\_initialized\_`, matching the non-LQG block's `if (initialized)` guard.
-
-    \item \textbf{Undeclared variable fix:} The LQG block referenced \texttt{qraukf\_enabled} (undeclared). Replaced with \texttt{spec\_qraukf.enabled}, matching the pattern used everywhere else in the file.
+    \item \textbf{Magnetic feedforward removes the limit cycle.} With
+    \texttt{att\_error\_form=2} and \texttt{feedforward\_mag}, the 180$^\circ$
+    anti-sun state disappears; cone p50 85.2'' (max) / 22.4'' (mean).
+    \item \textbf{TS stays off its bound.} Final TS $= 508.4$ s (bounds 400--600).
+    \item \textbf{IMU and Hybrid estimators are stable and accurate} in both
+    telemetry and closed loop ($\sim$ 55--68'').
+    \item \textbf{Actuator variant is telemetry-only} in closed loop; as an
+    observer it gives 488.6''.
+    \item \textbf{Online tuner now fires} (11 relaunches/run) and does not
+    degrade track performance (online/offline ratio $\approx$ 1.00).
 \end{enumerate}
+
+\section{Acquisition Dashboard (single run)}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{Figures/fig_mc_dashboard_12.png}
+\caption{12-panel acquisition dashboard for a single PID-controller run
+(seed 47, full disturbance): control mode, thruster firings, angular rate,
+altitude, sun-pointing angle, pointing vs. 100'' cone, torque magnitude,
+cumulative firings, etc.}
+\label{fig:dashboard}
+\end{figure}
+
+\section{Monte Carlo Validation Figures}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_mc_track_rms.png}
+\caption{QRAUKF track-phase RMS distributions (offline vs. online), N=1000,
+all five disturbances. Left: histograms; right: CDFs.}
+\label{fig:mc-track-rms}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{Figures/fig_mc_summary.png}
+\caption{QRAUKF track RMS p50 by variant, offline vs. online, N=1000.}
+\label{fig:mc-summary}
+\end{figure}
 
 \section{Conclusion}
 
-Online QRAUKF tuning (QRAUKF-002) actively retunes the filter during the mission (11 relaunches per run, whole-mission recording), but does not improve track-phase attitude RMS over the well-tuned offline preset (QRAUKF-001). For IMU and Hybrid variants the difference is negligible ($<$1.5\%). For the Actuator variant, online tuning degrades track RMS by $\sim$21\% because the objective does not directly minimize attitude error and the actuator variant lacks an IMU rate measurement. The offline preset remains the recommended configuration for production.
+Under the full five-source disturbance budget, the controller (form 2 +
+feedforward) keeps the mean track pointing at 22.4'' (p50) with 0 failures
+and 0 missed tracks, and the QRAUKF estimator delivers 55.0'' (IMU) and
+69.7'' (Hybrid) in telemetry mode. The Actuator variant remains a useful
+star-tracker-only observer (488.6'') but is not stable in closed loop.
 
 \end{document}

@@ -73,15 +73,19 @@ def _init_worker():
 
 def _eval_one(args):
     """Worker task. Returns cost, run_data, wall_seconds, cpp_timing, thread id."""
-    theta, seed, N, want_timing = args
+    theta, seed, N, want_timing, full_dist, floor, att_error_form = args
     t0 = time.perf_counter()
     # The attitude estimator is a telemetry observer: it does not feed the
     # controller, so it is switched off here (it would cost 2.5x the runtime).
     if want_timing:
         cost, run_data, timing = _eval_single(theta, N=N, seed=seed, return_timing=True,
-                                              estimator=False)
+                                              estimator=False, full_dist=full_dist,
+                                              floor=floor,
+                                              att_error_form=att_error_form)
     else:
-        cost, run_data = _eval_single(theta, N=N, seed=seed, estimator=False)
+        cost, run_data = _eval_single(theta, N=N, seed=seed, estimator=False,
+                                      full_dist=full_dist, floor=floor,
+                                      att_error_form=att_error_form)
         timing = None
     return cost, run_data, time.perf_counter() - t0, timing, threading.get_ident()
 
@@ -118,7 +122,8 @@ def _make_es(x0, sigma0, popsize, cma_seed, lb_log, ub_log):
     return cma.CMAEvolutionStrategy(list(x0), float(sigma0), inopts=inopts)
 
 
-def _validate(theta, N=50, reps=8, seed=100000, label='validation'):
+def _validate(theta, N=50, reps=8, seed=100000, label='validation',
+              full_dist=False, floor=False, att_error_form=0):
     """Re-score a point on held-out seeds that were never used in the search.
 
     Returns the mean cost, its standard error and the failure/violation
@@ -127,7 +132,9 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation'):
     """
     costs, fuels, cones, boxes, fails, viols = [], [], [], [], [], []
     for k in range(reps):
-        c, rd = _eval_single(theta, N=N, seed=seed + k, estimator=False)
+        c, rd = _eval_single(theta, N=N, seed=seed + k, estimator=False,
+                             full_dist=full_dist, floor=floor,
+                             att_error_form=att_error_form)
         costs.append(float(c))
         fuels.append(float(np.mean([r['fuel'] for r in rd])))
         cones.append(float(np.mean([r['cone_deg'] for r in rd])))
@@ -150,7 +157,8 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation'):
     }
 
 
-def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000):
+def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000,
+                       full_dist=False, floor=False, att_error_form=0):
     """Score two points on the SAME held-out seeds (paired).
 
     The paired difference is far less noisy than the difference of the two
@@ -159,8 +167,12 @@ def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000):
     """
     da, db = [], []
     for k in range(reps):
-        ca, _ = _eval_single(theta_a, N=N, seed=seed + k, estimator=False)
-        cb, _ = _eval_single(theta_b, N=N, seed=seed + k, estimator=False)
+        ca, _ = _eval_single(theta_a, N=N, seed=seed + k, estimator=False,
+                             full_dist=full_dist, floor=floor,
+                             att_error_form=att_error_form)
+        cb, _ = _eval_single(theta_b, N=N, seed=seed + k, estimator=False,
+                             full_dist=full_dist, floor=floor,
+                             att_error_form=att_error_form)
         da.append(float(ca)); db.append(float(cb))
     da = np.array(da); db = np.array(db)
     diff = da - db
@@ -178,13 +190,29 @@ def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000):
 
 def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
          timing=False, sigma_e=0.0, val_reps=8, val_N=50, crn_seed=None,
-         start='defaults'):
+         start='defaults', full_dist=False, tag='', floor=False,
+         att_error_form=0, track_entry_gate_deg=None,
+         track_entry_hold_s=None, track_entry_rate_tol=None,
+         feedforward_mag=None, start_file=None):
     t0 = time.perf_counter()
+    if track_entry_gate_deg is not None:
+        C.TRACK_ENTRY_GATE_DEG = float(track_entry_gate_deg)
+    if track_entry_hold_s is not None:
+        C.TRACK_ENTRY_HOLD_S = float(track_entry_hold_s)
+    if track_entry_rate_tol is not None:
+        C.TRACK_ENTRY_RATE_TOL = float(track_entry_rate_tol)
+    if feedforward_mag is not None:
+        C.FEEDFORWARD_MAG = bool(feedforward_mag)
     lb = np.array([b[0] for b in BOUNDS])
     ub = np.array([b[1] for b in BOUNDS])
     lb_log = np.log(lb)
     ub_log = np.log(ub)
     x0 = np.array(OPTIMIZED if start == 'optimized' else DEFAULTS, float)
+    if start_file:
+        import json as _json
+        with open(start_file) as _f:
+            _payload = _json.load(_f)
+        x0 = np.array([float(_payload['params'][n]) for n in PARAM_NAMES], float)
     theta0_log = np.log(np.clip(x0, lb, ub))
 
     # Common random numbers: one fixed dispersion field for the whole run.
@@ -212,7 +240,8 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
             thetas = [np.exp(np.clip(x, lb_log, ub_log)) for x in xs]
             # Every candidate in the generation sees the SAME dispersion draws
             # (common random numbers), and the same draws in every generation.
-            args_list = [(th, crn, N, timing) for th in thetas]
+            args_list = [(th, crn, N, timing, full_dist, floor, att_error_form)
+                         for th in thetas]
             ask_s = time.perf_counter() - t_ask
 
             t_map = time.perf_counter()
@@ -322,7 +351,8 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
     fuels = np.array([d['fuel'] for d in all_run_data])
     times = np.array([d['time'] for d in all_run_data])
     costs = np.array([d['cost'] for d in all_run_data])
-    np.savez(os.path.join(os.path.dirname(__file__), '..', 'results_cost_map', 'cost_map.npz'),
+    stem = 'cost_map' + (('_' + tag) if tag else '')
+    np.savez(os.path.join(os.path.dirname(__file__), '..', 'results_cost_map', stem + '.npz'),
              fuel=fuels, time=times, cost=costs)
     try:
         import matplotlib
@@ -340,7 +370,7 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
         ax.set_title(f'Cost surface (optimizer, {n_pts} points)')
         ax.grid(True, alpha=0.3)
         fig.tight_layout()
-        fig.savefig(os.path.join(os.path.dirname(__file__), '..', 'results_cost_map', 'cost_map.png'), dpi=150)
+        fig.savefig(os.path.join(os.path.dirname(__file__), '..', 'results_cost_map', stem + '.png'), dpi=150)
         plt.close(fig)
         print('cost map saved:', n_pts, 'points')
     except Exception as e:
@@ -349,11 +379,16 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
     theta_opt = np.exp(np.clip(best_theta, lb_log, ub_log))
     # ---- honest number: re-score on held-out seeds -----------------------
     validation = _validate(theta_opt, N=val_N, reps=val_reps, seed=100000 + seed,
-                            label='held-out validation')
+                            label='held-out validation', full_dist=full_dist,
+                            floor=floor, att_error_form=att_error_form)
     baseline = _validate(np.array(REFERENCE, float), N=val_N, reps=val_reps,
-                         seed=100000 + seed, label='pre-P3 reference baseline')
+                         seed=100000 + seed, label='pre-P3 reference baseline',
+                         full_dist=full_dist, floor=floor,
+                         att_error_form=att_error_form)
     paired = _paired_comparison(theta_opt, np.array(REFERENCE, float), N=val_N,
-                                reps=val_reps, seed=100000 + seed)
+                                reps=val_reps, seed=100000 + seed,
+                                full_dist=full_dist, floor=floor,
+                                att_error_form=att_error_form)
     print()
     print('held-out validation (seeds never used in the search):')
     print(f"   cost  {validation['cost_mean']:.6f} +/- {validation['cost_sem']:.6f} (sem, "
@@ -393,10 +428,17 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
                    "cone_deg": float(getattr(C, 'SUN_KEEP_IN_CONE_DEG', 15.0)),
                    "disp_r_km": float(getattr(C, 'DISP_R_KM', 1.0)),
                    "disp_v_mps": float(getattr(C, 'DISP_V_MPS', 0.5)),
+                   "full_dist": bool(full_dist), "tag": tag,
+                   "floor": bool(floor),
+                   "att_error_form": int(att_error_form),
+                   "track_entry_gate_deg": float(getattr(C, 'TRACK_ENTRY_GATE_DEG', 0.0)),
+                   "track_entry_hold_s": float(getattr(C, 'TRACK_ENTRY_HOLD_S', 0.0)),
+                   "track_entry_rate_tol": float(getattr(C, 'TRACK_ENTRY_RATE_TOL', 0.0)),
                    "cost_mode": "control-cost + hard requirement penalties"},
     }
     os.makedirs(os.path.join(os.path.dirname(__file__), '..', 'results_opt'), exist_ok=True)
-    with open(os.path.join(os.path.dirname(__file__), '..', 'results_opt', 'opt_result.json'), 'w') as f:
+    out_name = 'opt_result%s.json' % (('_' + tag) if tag else '')
+    with open(os.path.join(os.path.dirname(__file__), '..', 'results_opt', out_name), 'w') as f:
         json.dump(out, f, indent=2)
     print(json.dumps({k: out[k] for k in ('params', 'cost', 'cost_search_best',
                                           'generations', 'time_s')}, indent=2))
@@ -421,8 +463,36 @@ if __name__ == '__main__':
     ap.add_argument('--val-N', type=int, default=50)
     ap.add_argument('--timing', action='store_true',
                     help='collect the C++ timing registry (slow; diagnostics only)')
+    ap.add_argument('--full-dist', action='store_true',
+                    help='all five PREFIRE-like disturbances (default: GG only)')
+    ap.add_argument('--tag', default='',
+                    help='suffix for opt_result_<tag>.json and the cost map')
+    ap.add_argument('--floor', action='store_true',
+                    help='diagnostic: score a cone violation by actual cone '
+                         'instead of the flat VIOLATION_COST')
+    ap.add_argument('--error-form', type=int, default=0,
+                    choices=(0, 1, 2, 3),
+                    help='attitude error: 0 quaternion shortest path, '
+                         '1 MRP, 2 continuous long-path quaternion')
+    ap.add_argument('--track-gate-deg', type=float, default=None,
+                    help='track-KPI entry gate cone [deg]; 0 disables')
+    ap.add_argument('--track-gate-hold', type=float, default=None,
+                    help='seconds the sun angle must stay inside the gate')
+    ap.add_argument('--track-gate-rate', type=float, default=None,
+                    help='rate condition for the gate [rad/s]; 0 ignores it')
+    ap.add_argument('--feedforward-mag', action='store_true',
+                    help='enable magnetic-torque feedforward in the controller')
+    ap.add_argument('--start-file', default=None,
+                    help='JSON result file to use as the starting point')
     args = ap.parse_args()
     main(generations=args.generations, popsize=args.popsize, sigma0=args.sigma0,
          seed=args.seed, N=args.N, workers=args.workers, timing=args.timing,
          sigma_e=args.sigma_e, val_reps=args.val_reps, val_N=args.val_N,
-         crn_seed=args.crn_seed, start=args.start)
+         crn_seed=args.crn_seed, start=args.start, full_dist=args.full_dist,
+         tag=args.tag, floor=args.floor,
+         att_error_form=args.error_form,
+         track_entry_gate_deg=args.track_gate_deg,
+         track_entry_hold_s=args.track_gate_hold,
+         track_entry_rate_tol=args.track_gate_rate,
+         feedforward_mag=args.feedforward_mag,
+         start_file=args.start_file)

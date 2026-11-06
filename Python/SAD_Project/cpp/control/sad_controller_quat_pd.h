@@ -47,6 +47,22 @@ struct QuatPDParams {
     // increases the (pre-existing) actuator-authority timeouts.  Set false to
     // scale every phase (needed when detumble/slew also run at dt=1).
     bool implicit_track_only = true;
+    // Attitude-error parameterisation fed to the PD law.
+    //   0 = vector part of the shortest-path quaternion error (legacy)
+    //   1 = modified Rodrigues parameters (MRP), scaled by 2 so the
+    //       small-angle gain matches the quaternion-vector law.
+    //   2 = quaternion vector part without the 180 deg sign flip: the error
+    //       stays continuous through 180 deg and the controller takes the
+    //       long way round (through 360 deg) instead of chattering at the
+    //       anti-target saddle.
+    //   3 = Basilisk-style MRP feedback (raw sigma, shadow set, integral with
+    //       limit).  Standard stable baseline for estimator work; gains use
+    //       the Basilisk convention (K, P, Ki on sigma, not on theta/2).
+    // Forms 0 and 1 are discontinuous at a 180 deg error; forms 2 and 3 are
+    // not (form 3 via the shadow set).
+    int error_form = 0;
+    // Integral clamp for the MRP feedback (Basilisk mrpFeedback integralLimit).
+    double integral_limit = 0.5;
 };
 struct QuatPDState {
     QuatPDParams params;

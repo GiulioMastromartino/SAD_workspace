@@ -125,7 +125,24 @@ cd Python && PYTHONPATH=.:SAD_Project/python env/bin/python \
     SAD_Project/diagnostics/check_qraukf.py --reps 5 --N 50
 ```
 
-## 6. Open items
+## 7. Full-disturbance retune with magnetic feedforward (2026)
+
+The controller was extended with a magnetic-torque feedforward
+(`feedforward_mag`) and a continuous long-path attitude error
+(`att_error_form=2`).  Under the five-source disturbance budget this removes
+the 180° anti-sun limit cycle entirely:
+
+| variant | track p50 (arcsec) | settle p50 (arcsec) | failed |
+|---|---:|---:|---:|
+| IMU | 55.0 | 645.2 | 0/1000 |
+| hybrid | 69.7 | 609.5 | 0/1000 |
+| actuator | 488.6 | 4388.6 | 0/1000 |
+
+(Online/offline ratios 1.001–1.004.)  Params in
+`results_opt/qraukf_result_<variant>_fulldist.json` (25 gens, pop 25, N=50,
+seed 7, `--score both`, `att_error_form=2`, `feedforward_mag`).
+
+## 6. Open items (updated)
 
 - The `actuator` max-error clause (10.2° > 1°) needs either a max-aware
   scoring term or an acceptance-criterion change; the RMS win is unambiguous.

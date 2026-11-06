@@ -16,8 +16,26 @@ Three variants share the machinery exactly like the AttUkf ones:
 The parameter vector is deliberately the same width as the corresponding
 AttUkf space, plus the adaptation and robustness knobs which the on-line
 adaptation cannot set itself.
+
+Q defaults follow the Farrenkopf form from the Safran STIM277H gyro spec:
+
+    q_gyro = ARW^2        (attitude random walk, [(rad/s)^2 s])
+    q_bias = bias_walk^2  (gyro-bias random walk, [(rad/s)^2 / s])
+
+with ARW = 4.36e-5 rad/sqrt(s) and bias_walk = 4.0e-6 rad/s/sqrt(s).
+R (q_obs) is initialised from the Terma T1 datasheet static error and adapted
+on line with tight clamps around the datasheet value; Q is fixed from spec
+and is *not* adapted on line (q_factor adaptation removed).
 """
 import numpy as np
+
+# ---- Safran STIM277H gyro spec (Farrenkopf form) ----
+# ARW = 0.15 deg/sqrt(hr) = 4.36e-5 rad/sqrt(s)  -> q_gyro = ARW^2
+# bias_walk = 4.0e-6 rad/s/sqrt(s)               -> q_bias = bias_walk^2
+_Q_GYRO_SPEC = (4.36e-5) ** 2      # 1.90096e-9 rad^2/s
+_Q_BIAS_SPEC = (4.0e-6) ** 2       # 1.6e-11 rad^2/s^3
+# Terma T1 static spatial error (1-sigma) -> initial R
+_Q_OBS_SPEC = (3.5e-6) ** 2        # 1.225e-11 rad^2
 
 # ---------------------------------------------------------------------------
 # IMU variant
@@ -35,14 +53,14 @@ PARAM_NAMES = [
 BOUNDS = [
     (0.1, 1.0e4),      # gamma
     (0.005, 1.0),      # alpha
-    (1e-10, 1e-6),     # q_obs
-    (1e-11, 1e-6),     # q_gyro
-    (1e-13, 1e-8),     # q_bias
+    (1e-12, 1e-7),     # q_obs (bounded around datasheet R ~1.2e-11)
+    (1.9e-11, 1.9e-7), # q_gyro (bounded scale around ARW^2 ~1.9e-9)
+    (1.6e-13, 1.6e-9), # q_bias (bounded scale around bias_walk^2 ~1.6e-11)
     (0.01, 1.0),       # rho
     (1.0, 8.0),        # delta
 ]
 
-DEFAULTS = [30.0, 0.02, 1e-8, 1e-8, 1e-10, 0.1, 3.0]
+DEFAULTS = [30.0, 0.02, _Q_OBS_SPEC, _Q_GYRO_SPEC, _Q_BIAS_SPEC, 0.1, 3.0]
 
 # ---------------------------------------------------------------------------
 # Actuator variant (no IMU)

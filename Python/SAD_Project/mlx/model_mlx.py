@@ -32,43 +32,57 @@ DEFAULT_MASS_KG = 8.0
 DEFAULT_INERTIA_KGM2 = np.array([0.08666666666666667, 0.06666666666666667,
                                  0.03333333333333333], dtype=np.float32)
 
-# Thruster geometry: standard 12-jet layout (same as core/config.py)
+# Thruster geometry: standard 12-thruster 6-DOF geometry (same as C++ default_thruster_params)
+# 4 jets on +/-X, 4 on +/-Z, 4 on +/-Y, at the face edges.
 N_THRUSTERS = 12
 THRUSTER_POS_M = np.array([
-    # +X face
-    [ 0.15,  0.10,  0.10],
-    [ 0.15, -0.10,  0.10],
-    [ 0.15,  0.10, -0.10],
-    [ 0.15, -0.10, -0.10],
-    # -X face
-    [-0.15,  0.10,  0.10],
-    [-0.15, -0.10,  0.10],
-    [-0.15,  0.10, -0.10],
-    [-0.15, -0.10, -0.10],
-    # +Y face
-    [ 0.10,  0.15,  0.10],
-    [-0.10,  0.15,  0.10],
-    [ 0.10, -0.15,  0.10],
-    [-0.10, -0.15,  0.10],
+    # +X face thrusting -X
+    [ 0.05,  0.10, 0.0 ],
+    [ 0.05, -0.10, 0.0 ],
+    [-0.05,  0.10, 0.0 ],
+    [-0.05, -0.10, 0.0 ],
+    # +Z face thrusting -Z
+    [ 0.05, 0.0,  0.15],
+    [-0.05, 0.0,  0.15],
+    # -Z face thrusting +Z
+    [ 0.05, 0.0, -0.15],
+    [-0.05, 0.0, -0.15],
+    # +Y face thrusting -Y
+    [0.0,  0.10,  0.15],
+    [0.0,  0.10, -0.15],
+    # -Y face thrusting +Y
+    [0.0, -0.10,  0.15],
+    [0.0, -0.10, -0.15],
 ], dtype=np.float32)
 THRUSTER_DIR_M = np.array([
-    # +X face: thrust along -X
+    # +X face thrusting -X (jets 0-1)
     [-1.0,  0.0,  0.0],
     [-1.0,  0.0,  0.0],
-    [-1.0,  0.0,  0.0],
-    [-1.0,  0.0,  0.0],
-    # -X face: thrust along +X
+    # -X face thrusting +X (jets 2-3)
     [ 1.0,  0.0,  0.0],
     [ 1.0,  0.0,  0.0],
-    [ 1.0,  0.0,  0.0],
-    [ 1.0,  0.0,  0.0],
-    # +Y face: thrust along -Y
+    # +Z face thrusting -Z (jets 4-5)
+    [ 0.0,  0.0, -1.0],
+    [ 0.0,  0.0, -1.0],
+    # -Z face thrusting +Z (jets 6-7)
+    [ 0.0,  0.0,  1.0],
+    [ 0.0,  0.0,  1.0],
+    # +Y face thrusting -Y (jets 8-9)
     [ 0.0, -1.0,  0.0],
     [ 0.0, -1.0,  0.0],
-    [ 0.0, -1.0,  0.0],
-    [ 0.0, -1.0,  0.0],
+    # -Y face thrusting +Y (jets 10-11)
+    [ 0.0,  1.0,  0.0],
+    [ 0.0,  1.0,  0.0],
 ], dtype=np.float32)
-THRUSTER_TMAX_N = np.full(N_THRUSTERS, 0.2, dtype=np.float32)  # 0.2 N per thruster
+THRUSTER_TMAX_N = np.full(N_THRUSTERS, 0.5, dtype=np.float32)  # 0.5 N per thruster (C++ default)
+
+# Precomputed constant matrices for thruster allocation
+_pos_np = np.asarray(THRUSTER_POS_M)
+_dir_np = np.asarray(THRUSTER_DIR_M)
+_torque_matrix_np = np.cross(_pos_np, _dir_np)  # (12, 3)
+_TORQUE_MATRIX = mx.array(_torque_matrix_np, dtype=mx.float32)  # (12, 3)
+_PINV_NP = np.linalg.pinv(np.vstack([_dir_np.T, _torque_matrix_np.T]))  # (12, 6)
+_PINV = mx.array(_PINV_NP, dtype=mx.float32)  # (12, 6)
 
 # Mission phase codes
 PHASE_DETUMBLE = 0
@@ -243,13 +257,17 @@ def sun_pointing_quaternion_batch(sun_dir, roll_ref):
     return dcm_to_quat(R)
 
 
+# Precomputed torque matrix: torque_matrix[i] = pos[i] x dir[i] (constant geometry)
+_torque_matrix_np = np.cross(_pos_np, _dir_np)  # (12, 3)
+_TORQUE_MATRIX = mx.array(_torque_matrix_np, dtype=mx.float32)  # (12, 3)
+
+
 def cross_batch(a, b):
     """Cross product for (N,3) arrays."""
-    return mx.stack([
-        a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1],
-        a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2],
-        a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0],
-    ], axis=-1)
+    cx = a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1]
+    cy = a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2]
+    cz = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+    return mx.stack([cx, cy, cz], -1)
 
 
 # ===========================================================================
@@ -618,12 +636,10 @@ def _step_arrays(t, r, v, q, omega, q_hat, b_hat, P_att, P_slow, P_cross,
     Fdes = mx.zeros((N, 3), dtype=mx.float32)
     Tdes = torque_b_new
     b_wrench = mx.concatenate([Fdes, Tdes], axis=-1)  # (N, 6)
-    u = thruster_allocate_pinv(b_wrench, mx.array(THRUSTER_TMAX_N, dtype=mx.float32))
-    pos = mx.array(THRUSTER_POS_M, dtype=mx.float32)
+    u = thruster_allocate_pinv(b_wrench, THRUSTER_TMAX_N)
     dir_n = mx.array(THRUSTER_DIR_M, dtype=mx.float32)
     force_b_new = mx.einsum('ni,ij->nj', u, dir_n)  # (N,3)
-    torque_matrix = cross_batch(pos, dir_n)  # (12, 3)
-    torque_b_final = mx.einsum('ni,ij->nj', u, torque_matrix)  # (N,3)
+    torque_b_final = mx.einsum('ni,ij->nj', u, _TORQUE_MATRIX)  # (N,3)
 
     # Plant advance (RK4)
     r_new, v_new, q_new, omega_new = rk4_step(

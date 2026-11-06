@@ -97,7 +97,19 @@ IMPLICIT_PD = True
 # therefore applied to every phase.
 IMPLICIT_TRACK_ONLY = False
 
-SUN_KEEP_IN_CONE_DEG = 15.0
+SUN_KEEP_IN_CONE_DEG = 100.0 / 3600.0  # 100 arcsec half-angle cone (feedforward makes it reachable)
+PD_INTEGRAL_LIMIT = 0.5
+# Reaction wheel (behind a flag).
+USE_RW = False
+RW_TAU_MAX = 0.1
+RW_MOMENTUM_MAX = 0.1
+FEEDFORWARD_MAG = False
+# Track-KPI entry gate (diagnostic): do not start accumulating the pointing
+# cone until the sun angle has stayed inside this cone for the hold time.
+# 0 disables the gate and restores the legacy "whole track phase" KPI.
+TRACK_ENTRY_GATE_DEG = 0.0
+TRACK_ENTRY_HOLD_S = 0.0
+TRACK_ENTRY_RATE_TOL = 0.0  # rad/s; 0 ignores the rate condition
 
 # ---- attitude estimator (star tracker + IMU, scaled UKF) ------------------
 # EST-001: the filter follows Basilisk's sunlineUKF parameterisation
@@ -144,8 +156,8 @@ QRAUKF_BETA = 2.0
 QRAUKF_KAPPA = 0.0
 QRAUKF_GAMMA = 37.28870631160345
 QRAUKF_Q_OBS = 1.1586328595315525e-08
-QRAUKF_Q_GYRO = 5.4719761451792385e-09
-QRAUKF_Q_BIAS = 2.620209300415231e-10
+QRAUKF_Q_GYRO = 1.90096e-09      # STIM277H ARW^2 = (4.36e-5)^2 rad^2/s (Farrenkopf form)
+QRAUKF_Q_BIAS = 1.6e-11          # STIM277H bias_walk^2 = (4.0e-6)^2 rad^2/s^3
 QRAUKF_P0_ATT = 1e-8
 QRAUKF_P0_BIAS = 1e-8
 QRAUKF_GATE_SIGMA = 5.0

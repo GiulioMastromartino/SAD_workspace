@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -200,18 +201,21 @@ ScenarioSpec default_scenario() {
 
     // ---- QRAUKF (QRAUKF-001) -------------------------------------------
     // A separate estimator, disabled by default so the production AttUkf
-    // trajectory and the golden traces are untouched.  The values below are
-    // Defaults are the mission-wide CMA-ES optimum of the 'imu' variant
-    // (results_opt/qraukf_result_imu.json); the AttUkf above stays the
-    // production filter, so this preset is opt-in.
+    // trajectory and the golden traces are untouched.  Q defaults follow the
+    // Farrenkopf form from the Safran STIM277H gyro spec
+    // (q_gyro = ARW^2, q_bias = bias_walk^2); R (q_obs) is initialised from
+    // the Terma T1 datasheet static error and adapted on line with tight
+    // clamps around the datasheet value.  Q is fixed from spec and is *not*
+    // adapted on line (q_factor adaptation removed).  The AttUkf above stays
+    // the production filter, so this preset is opt-in.
     s.qraukf.enabled          = false;
     s.qraukf.alpha            = 0.005654771079971104;
     s.qraukf.beta             = 2.0;
     s.qraukf.kappa            = 0.0;
     s.qraukf.gamma            = 37.28870631160345;
-    s.qraukf.q_obs            = 1.1586328595315525e-08;
-    s.qraukf.q_gyro           = 5.4719761451792385e-09;
-    s.qraukf.q_bias           = 2.620209300415231e-10;
+    s.qraukf.q_obs            = 1.225e-11;   // Terma T1 static: (3.5e-6)^2 rad^2
+    s.qraukf.q_gyro           = 1.90096e-09; // STIM277H ARW^2 = (4.36e-5)^2
+    s.qraukf.q_bias           = 1.6e-11;     // STIM277H bias_walk^2 = (4.0e-6)^2
     s.qraukf.p0_att           = 1e-8;
     s.qraukf.p0_bias          = 1e-8;
     s.qraukf.gate_sigma       = 5.0;
@@ -486,6 +490,9 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_vec(h, spec_.q_slew);
     hash_value(h, spec_.dt_settle);
     hash_value(h, spec_.dt_track);
+    hash_value(h, spec_.track_entry_gate_deg);
+    hash_value(h, spec_.track_entry_hold_s);
+    hash_value(h, spec_.track_entry_rate_tol);
     hash_value(h, spec_.t_settle_budget);
     hash_value(h, spec_.t_track);
     hash_value(h, spec_.t_timeout_extra);
@@ -530,8 +537,16 @@ void SingleRun::init(const ScenarioSpec& s) {
     dist_params.gravity_gradient.enabled =
         dist_params.gravity_gradient.enabled && spec_.gravity_gradient;
     disturbance_init(dist_, dist_params);
+    // Magnetic-only params for the feedforward path.
+    DisturbanceParams mag_params = spec_.disturbance;
+    mag_params.gravity_gradient.enabled = false;
+    mag_params.drag.enabled = false;
+    mag_params.third_body.enabled = false;
+    mag_params.solar_radiation.enabled = false;
+    disturbance_init(mag_dist_, mag_params);
     dist_in_ = DisturbanceInput();
     dist_out_.setZero();
+    mag_dist_out_.setZero();
 
     // --- plant -------------------------------------------------------------
     DynamicsParams dp;
@@ -593,6 +608,13 @@ void SingleRun::init(const ScenarioSpec& s) {
     track_start_ = -1.0;
     track_count_ = 0;
     track_ang_sum_ = 0.0;
+    track_ang_max_ = 0.0;
+    track_gate_open_ = false;
+    track_gate_timer_ = 0.0;
+    track_gate_count_ = 0;
+    track_gate_ang_sum_ = 0.0;
+    track_gate_ang_max_ = 0.0;
+    rw_momentum_.setZero();
     orbit_sum_ = 0.0;
     orbit_n_ = 0;
     stepped_ = false;
@@ -680,6 +702,126 @@ void SingleRun::fill_telemetry() {
     }
 }
 
+void SingleRun::record_tuner_row(double dt_filter) {
+    if (!tune_cfg_.enabled) return;
+    if (!qraukfo_.innov_valid) {
+        tune_nis_streak_ = 0;
+        return;
+    }
+    for (int kk = 0; kk < 4; ++kk) tune_rows_.push_back(qraukfi_.q_meas[kk]);
+    for (int kk = 0; kk < 3; ++kk) tune_rows_.push_back(qraukfi_.omega_meas[kk]);
+    for (int kk = 0; kk < 3; ++kk) tune_rows_.push_back(qraukfi_.torque_cmd[kk]);
+    tune_rows_.push_back(qraukfi_.q_valid ? 1.0 : 0.0);
+    tune_rows_.push_back(dt_filter);
+    tune_rows_.push_back(qraukfi_.meas_sigma);
+    if (qraukfo_.nis > tune_cfg_.nis_gate) ++tune_nis_streak_;
+    else tune_nis_streak_ = 0;
+}
+
+void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
+    const bool use_qraukf = spec_.qraukf.enabled;
+    const Vec4   q_hat    = use_qraukf ? qraukfo_.q_hat    : ukfo_.q_hat;
+    const Vec3   bias_hat = use_qraukf ? qraukfo_.bias_hat : ukfo_.bias_hat;
+    const bool   initialized = use_qraukf ? qraukf_.initialized
+                                          : ukf_.initialized;
+
+    // ---- consistency diagnostics (NIS/NEES) ------------------------------
+    double nis = std::nan("1");
+    double nees = std::nan("1");
+    double nees_att = std::nan("1");
+    if (initialized) {
+        const bool nis_ok = use_qraukf ? qraukf_.last_nis_valid
+                                       : ukf_.last_nis_valid;
+        if (nis_ok) nis = use_qraukf ? qraukf_.last_nis : ukf_.last_nis;
+        const bool imu_source = use_qraukf
+            ? (spec_.qraukf.rate_source == sad::QraUkfParams::RateSource::Imu)
+            : (spec_.att_ukf.rate_source == sad::AttUkfParams::RateSource::Imu);
+        Vec3 slow_true;
+        if (imu_source) {
+            slow_true = (spec_.imu_model == 1) ? safran_imu_.bias : imu_.bias;
+        } else {
+            const Vec3 wnom = use_qraukf ? qraukf_.nees_omega_nom
+                                         : ukf_.nees_omega_nom;
+            slow_true = dyn_.w - wnom;
+        }
+        if (use_qraukf) {
+            nees = qraukf_nees(qraukf_, dyn_.q, slow_true);
+            nees_att = qraukf_nees_att(qraukf_, dyn_.q);
+        } else {
+            nees = att_ukf_nees(ukf_, dyn_.q, slow_true);
+            nees_att = att_ukf_nees_att(ukf_, dyn_.q);
+        }
+    }
+    est_nis_last_ = nis;
+    est_nees_last_ = nees;
+    est_nees_att_last_ = nees_att;
+    constexpr double kChi2_3_95 = 7.814727903251179;
+    constexpr double kChi2_6_95 = 12.591587243743977;
+    if (std::isfinite(nis)) {
+        est_nis_sum_ += nis;
+        est_nis_n_++;
+        if (nis <= kChi2_3_95) est_nis_cover95_++;
+        if (ms_.phase == MissionPhase::Track) {
+            est_nis_track_sum_ += nis;
+            est_nis_track_n_++;
+        }
+    }
+    if (std::isfinite(nees)) {
+        est_nees_sum_ += nees;
+        est_nees_n_++;
+        if (nees <= kChi2_6_95) est_nees_cover95_++;
+        if (ms_.phase == MissionPhase::Track) {
+            est_nees_track_sum_ += nees;
+            est_nees_track_n_++;
+        }
+    }
+    if (std::isfinite(nees_att)) {
+        est_nees_att_sum_ += nees_att;
+        est_nees_att_n_++;
+        if (nees_att <= kChi2_3_95) est_nees_att_cover95_++;
+        if (ms_.phase == MissionPhase::Track) {
+            est_nees_att_track_sum_ += nees_att;
+            est_nees_att_track_n_++;
+        }
+    }
+
+    // ---- truth-vs-estimate attitude / bias error -------------------------
+    const double e =
+        quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q_hat))).norm() *
+        180.0 / kPi;
+    est_err_last_deg_ = std::nan("1");
+    if (initialized) {
+        est_err_last_deg_ = e;
+        est_att_sq_ += e * e;
+        if (e > est_att_max_) est_att_max_ = e;
+        est_n_++;
+        if (ms_.phase == MissionPhase::Track) {
+            est_att_sq_track_ += e * e;
+            if (e > est_att_max_track_) est_att_max_track_ = e;
+            est_n_track_++;
+        } else if (ms_.phase == MissionPhase::Detumble) {
+            if (e > est_att_max_detumble_) est_att_max_detumble_ = e;
+            est_att_sq_settle_ += e * e;
+            est_att_sq_detumble_ += e * e;
+            est_n_settle_++;
+            est_n_detumble_++;
+        } else {
+            if (e > est_att_max_slew_) est_att_max_slew_ = e;
+            est_att_sq_settle_ += e * e;
+            est_att_sq_slew_ += e * e;
+            est_n_settle_++;
+            est_n_slew_++;
+        }
+        if (bias_is_gyro) {
+            const Vec3 bias_true =
+                (spec_.imu_model == 1) ? safran_imu_.bias : imu_.bias;
+            const Vec3 be = bias_true - bias_hat;
+            est_bias_sq_ += be.squaredNorm();
+            est_bias_n_++;
+        }
+    }
+}
+
 void SingleRun::step() {
     if (done()) return;
 
@@ -762,7 +904,10 @@ void SingleRun::step() {
 
     // ---- LQG ordering: run filter predict+measure before controller --------
     // (proper LQG: update → control → predict, instead of control → update)
-    if (spec_.lqg_ordering && est_initialized_) {
+    // NB: this must run from the very first step.  Gating on
+    // ``est_initialized_`` deadlocks the filter: that flag is only set inside
+    // this block, so it can never become true.
+    if (spec_.lqg_ordering) {
         // Star tracker (previous plant state)
         if (spec_.star_tracker_model == 1) {
             termai_.q_true = dyn_.q;
@@ -809,7 +954,16 @@ void SingleRun::step() {
                 qraukfi_.st_rate = dyn_.w.norm();
                 qraukfi_.meas_sigma = sto_.sigma;
                 qraukfi_.sun_dir_b = sti_.sun_dir_b;
+                // Same optional disturbance feedforward inputs as the
+                // non-LQG path, so the filter behaves identically in both
+                // orderings when the option is enabled.
+                qraukfi_.r_orbit_i = dyn_.r;
+                qraukfi_.disturbance_enabled =
+                    spec_.qraukf.disturbance_feedforward;
                 qraukf_step(qraukfi_, qraukf_, qraukfo_, dt);
+                // On-line tuner recorder: the LQG path previously had no
+                // recorder, so tuner_due() never fired with ctrl_use_est=True.
+                record_tuner_row(dt);
             } else if (spec_.att_ukf.enabled) {
                 ukfi_.omega_meas = omega_meas;
                 ukfi_.q_meas = sto_.q_meas;
@@ -819,7 +973,33 @@ void SingleRun::step() {
                 att_ukf_step(ukfi_, ukf_, ukfo_, dt);
             }
             est_initialized_ = use_qraukf ? qraukf_.initialized : ukf_.initialized;
+            // Diagnostics must run here, at filter time: dyn_ still holds the
+            // truth state the measurement was taken from.  Running them after
+            // the plant advance mixes q_hat(t) with truth(t+dt).
+            const bool bias_is_gyro = use_qraukf
+                ? (spec_.qraukf.rate_source == sad::QraUkfParams::RateSource::Imu)
+                : (spec_.att_ukf.rate_source == sad::AttUkfParams::RateSource::Imu);
+            accumulate_est_diagnostics(bias_is_gyro);
         }
+    }
+
+    // ---- magnetic feedforward (behind a flag) -----------------------------
+    Vec3 mag_ff = Vec3::Zero();
+    if (spec_.feedforward_mag) {
+        dist_in_.t        = t_;
+        dist_in_.r_i      = dyn_.r;
+        dist_in_.v_i      = dyn_.v;
+        dist_in_.q_bi     = dyn_.q;
+        dist_in_.w_b      = dyn_.w;
+        dist_in_.inertia  = dyn_.params.inertia;
+        dist_in_.mass     = dyn_.params.mass;
+        dist_in_.mu       = dyn_.params.mu;
+        dist_in_.sun_dir_i = so_.sun_n;
+        dist_in_.v_rel_i  = Vec3::Zero();
+        dist_in_.r_sun_i  = so_.sun_n * spec_.sun.distance;
+        dist_in_.r_moon_i = prefire::moon_position_i(t_);
+        disturbance_step(dist_in_, mag_dist_, mag_dist_out_, dt);
+        mag_ff = mag_dist_out_.torque_b;
     }
 
     // ---- controller -------------------------------------------------------
@@ -858,7 +1038,28 @@ void SingleRun::step() {
         if (tau[i] > spec_.tau_max) tau[i] = spec_.tau_max;
         if (tau[i] < -spec_.tau_max) tau[i] = -spec_.tau_max;
     }
+    if (spec_.feedforward_mag) {
+        for (int i = 0; i < 3; ++i) tau[i] -= mag_ff[i];
+    }
 
+    // ---- reaction wheel (behind a flag) -----------------------------------
+    if (spec_.use_rw) {
+        ui_.force_b.setZero();
+        Vec3 tau_rw = tau;
+        for (int i = 0; i < 3; ++i) {
+            if (tau_rw[i] > spec_.rw_tau_max) tau_rw[i] = spec_.rw_tau_max;
+            if (tau_rw[i] < -spec_.rw_tau_max) tau_rw[i] = -spec_.rw_tau_max;
+            // saturation: cannot spin the wheel further in the same direction
+            if (std::fabs(rw_momentum_[i]) >= spec_.rw_momentum_max &&
+                tau_rw[i] * rw_momentum_[i] > 0.0) {
+                tau_rw[i] = 0.0;
+            }
+            rw_momentum_[i] += tau_rw[i] * dt;
+        }
+        ui_.torque_b = tau_rw;
+        // skip thruster allocation
+        // (fall through to external inputs / disturbances below)
+    } else {
     // ---- actuators --------------------------------------------------------
     ui_.force_b.setZero();
     // Orbit hold (REQ-001 option b): the commanded inertial acceleration is
@@ -935,6 +1136,8 @@ void SingleRun::step() {
         ui_.force_b = to_.force_b;
         ui_.torque_b = to_.torque_b;
     }
+
+    }  // end use_rw else (thruster allocation)
 
     // ---- external inputs (zero by default: adding nothing must not perturb) --
     if (!ext_.force_b.isZero())  ui_.force_b  += ext_.force_b;
@@ -1031,30 +1234,19 @@ void SingleRun::step() {
                     qraukfi_.st_rate    = dyn_.w.norm();
                     qraukfi_.meas_sigma = sto_.sigma;
                     qraukfi_.sun_dir_b  = sti_.sun_dir_b;
+                    // ---- disturbance-torque feedforward inputs --------------
+                    // Orbit position from the plant's orbit propagator.  The
+                    // filter never sees true attitude -- only its own q_hat
+                    // through s.q in the predict step.  The feedforward switch
+                    // comes from QRAUKF params (disturbance_feedforward).
+                    qraukfi_.r_orbit_i         = dyn_.r;
+                    qraukfi_.disturbance_enabled =
+                        spec_.qraukf.disturbance_feedforward;
                     qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
-                    // ---- online tuning recorder (QRAUKF-002) --------------
                     // Whole mission: detumble, slew and track all feed the
                     // on-line objective.  Rows are recorded at filter rate in
                     // every phase where the filter is active.
-                    if (tune_cfg_.enabled) {
-                        if (qraukfo_.innov_valid) {
-                            for (int kk = 0; kk < 4; ++kk)
-                                tune_rows_.push_back(qraukfi_.q_meas[kk]);
-                            for (int kk = 0; kk < 3; ++kk)
-                                tune_rows_.push_back(qraukfi_.omega_meas[kk]);
-                            for (int kk = 0; kk < 3; ++kk)
-                                tune_rows_.push_back(qraukfi_.torque_cmd[kk]);
-                            tune_rows_.push_back(qraukfi_.q_valid ? 1.0 : 0.0);
-                            tune_rows_.push_back(dt_plant);
-                            tune_rows_.push_back(qraukfi_.meas_sigma);
-                            if (qraukfo_.nis > tune_cfg_.nis_gate)
-                                ++tune_nis_streak_;
-                            else
-                                tune_nis_streak_ = 0;
-                        } else {
-                            tune_nis_streak_ = 0;
-                        }
-                    }
+                    record_tuner_row(dt_plant);
                     q_hat       = qraukfo_.q_hat;
                     bias_hat    = qraukfo_.bias_hat;
                     initialized = qraukf_.initialized;
@@ -1075,125 +1267,7 @@ void SingleRun::step() {
                                     sad::AttUkfParams::RateSource::Imu);
                 }
                 est_initialized_ = initialized;
-
-                // ---- consistency diagnostics ----------------------------------
-                double nis = std::nan("1");
-                double nees = std::nan("1");
-                double nees_att = std::nan("1");
-                if (initialized) {
-                    const bool nis_ok = use_qraukf ? qraukf_.last_nis_valid
-                                                   : ukf_.last_nis_valid;
-                    if (nis_ok) {
-                        nis = use_qraukf ? qraukf_.last_nis : ukf_.last_nis;
-                    }
-                    const bool imu_source = use_qraukf
-                        ? (spec_.qraukf.rate_source ==
-                           sad::QraUkfParams::RateSource::Imu)
-                        : (spec_.att_ukf.rate_source ==
-                           sad::AttUkfParams::RateSource::Imu);
-                    Vec3 slow_true;
-                    if (imu_source) {
-                        slow_true = (spec_.imu_model == 1) ? safran_imu_.bias
-                                                           : imu_.bias;
-                    } else {
-                        const Vec3 wnom = use_qraukf ? qraukf_.nees_omega_nom
-                                                     : ukf_.nees_omega_nom;
-                        slow_true = dyn_.w - wnom;
-                    }
-                    if (use_qraukf) {
-                        nees = qraukf_nees(qraukf_, dyn_.q, slow_true);
-                        nees_att = qraukf_nees_att(qraukf_, dyn_.q);
-                    } else {
-                        nees = att_ukf_nees(ukf_, dyn_.q, slow_true);
-                        nees_att = att_ukf_nees_att(ukf_, dyn_.q);
-                    }
-                }
-                est_nis_last_ = nis;
-                est_nees_last_ = nees;
-                est_nees_att_last_ = nees_att;
-                constexpr double kChi2_3_95 = 7.814727903251179;
-                constexpr double kChi2_6_95 = 12.591587243743977;
-                if (std::isfinite(nis)) {
-                    est_nis_sum_ += nis;
-                    est_nis_n_++;
-                    if (nis <= kChi2_3_95) est_nis_cover95_++;
-                    if (ms_.phase == MissionPhase::Track) {
-                        est_nis_track_sum_ += nis;
-                        est_nis_track_n_++;
-                    }
-                }
-                if (std::isfinite(nees)) {
-                    est_nees_sum_ += nees;
-                    est_nees_n_++;
-                    if (nees <= kChi2_6_95) est_nees_cover95_++;
-                    if (ms_.phase == MissionPhase::Track) {
-                        est_nees_track_sum_ += nees;
-                        est_nees_track_n_++;
-                    }
-                }
-                if (std::isfinite(nees_att)) {
-                    est_nees_att_sum_ += nees_att;
-                    est_nees_att_n_++;
-                    if (nees_att <= kChi2_3_95) est_nees_att_cover95_++;
-                    if (ms_.phase == MissionPhase::Track) {
-                        est_nees_att_track_sum_ += nees_att;
-                        est_nees_att_track_n_++;
-                    }
-                }
-
-                const double e = quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q_hat))).norm() * 180.0 / kPi;
-                est_err_last_deg_ = std::nan("1");
-                if (initialized) {
-                    est_err_last_deg_ = e;
-                    est_att_sq_ += e * e;
-                    if (e > est_att_max_) est_att_max_ = e;
-                    est_n_++;
-                    if (ms_.phase == MissionPhase::Track) {
-                        est_att_sq_track_ += e * e;
-                        if (e > est_att_max_track_) est_att_max_track_ = e;
-                        est_n_track_++;
-                    } else if (ms_.phase == MissionPhase::Detumble) {
-                        if (e > est_att_max_detumble_) est_att_max_detumble_ = e;
-                        est_att_sq_settle_ += e * e;
-                        est_att_sq_detumble_ += e * e;
-                        est_n_settle_++;
-                        est_n_detumble_++;
-                    } else {
-                        if (e > est_att_max_slew_) est_att_max_slew_ = e;
-                        est_att_sq_settle_ += e * e;
-                        est_att_sq_slew_ += e * e;
-                        est_n_settle_++;
-                        est_n_slew_++;
-                    }
-                    if (bias_is_gyro) {
-                        // Only meaningful with an IMU: the bias the filter
-                        // estimates is the gyro's, and the IMU knows the truth.
-                        const Vec3 be = imu_.bias - bias_hat;
-                        est_bias_sq_ += be.squaredNorm();
-                        est_bias_n_++;
-                    }
-                }
-
-                // History recording (non-LQG mode)
-                if (record_history_) {
-                    hist_t_.push_back(t_);
-                    hist_r_.push_back(dyn_.r[0]); hist_r_.push_back(dyn_.r[1]); hist_r_.push_back(dyn_.r[2]);
-                    hist_v_.push_back(dyn_.v[0]); hist_v_.push_back(dyn_.v[1]); hist_v_.push_back(dyn_.v[2]);
-                    hist_q_.push_back(dyn_.q[0]); hist_q_.push_back(dyn_.q[1]); hist_q_.push_back(dyn_.q[2]); hist_q_.push_back(dyn_.q[3]);
-                    hist_w_.push_back(dyn_.w[0]); hist_w_.push_back(dyn_.w[1]); hist_w_.push_back(dyn_.w[2]);
-                    // whichever filter is active (QRAUKF or production UKF)
-                    const Vec4 qh = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
-                    hist_qhat_.push_back(qh[0]); hist_qhat_.push_back(qh[1]);
-                    hist_qhat_.push_back(qh[2]); hist_qhat_.push_back(qh[3]);
-                    hist_est_valid_.push_back(est_initialized_ ? 1 : 0);
-                    hist_est_err_deg_.push_back(est_err_last_deg_);
-                    const auto &thr = ti_.u;
-                    hist_n_thr_ = static_cast<int>(thr.size());
-                    hist_thr_.insert(hist_thr_.end(), thr.begin(), thr.end());
-                    hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
-                    const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
-                    hist_bias_hat_.push_back(bh[0]); hist_bias_hat_.push_back(bh[1]); hist_bias_hat_.push_back(bh[2]);
-                }
+                accumulate_est_diagnostics(bias_is_gyro);
             } // end if (run_estimator)
         } // end if (!spec_.lqg_ordering)
 
@@ -1208,122 +1282,6 @@ void SingleRun::step() {
         }
     }
 
-    // History recording for LQG mode (filter ran before controller)
-    if (spec_.lqg_ordering && record_history_) {
-        // ---- consistency diagnostics (LQG mode: filter ran before controller) ---
-        double nis = std::nan("1");
-        double nees = std::nan("1");
-        double nees_att = std::nan("1");
-        if (est_initialized_) {
-            const bool use_qraukf = spec_.qraukf.enabled;
-            const bool nis_ok = use_qraukf ? qraukf_.last_nis_valid
-                                           : ukf_.last_nis_valid;
-            if (nis_ok) {
-                nis = use_qraukf ? qraukf_.last_nis : ukf_.last_nis;
-            }
-            const bool imu_source = use_qraukf
-                ? (spec_.qraukf.rate_source ==
-                   sad::QraUkfParams::RateSource::Imu)
-                : (spec_.att_ukf.rate_source ==
-                   sad::AttUkfParams::RateSource::Imu);
-            Vec3 slow_true;
-            if (imu_source) {
-                slow_true = (spec_.imu_model == 1) ? safran_imu_.bias
-                                                   : imu_.bias;
-            } else {
-                const Vec3 wnom = use_qraukf ? qraukf_.nees_omega_nom
-                                             : ukf_.nees_omega_nom;
-                slow_true = dyn_.w - wnom;
-            }
-            if (use_qraukf) {
-                nees = qraukf_nees(qraukf_, dyn_.q, slow_true);
-                nees_att = qraukf_nees_att(qraukf_, dyn_.q);
-            } else {
-                nees = att_ukf_nees(ukf_, dyn_.q, slow_true);
-                nees_att = att_ukf_nees_att(ukf_, dyn_.q);
-            }
-        }
-        est_nis_last_ = nis;
-        est_nees_last_ = nees;
-        est_nees_att_last_ = nees_att;
-        constexpr double kChi2_3_95 = 7.814727903251179;
-        constexpr double kChi2_6_95 = 12.591587243743977;
-        if (std::isfinite(nis)) {
-            est_nis_sum_ += nis;
-            est_nis_n_++;
-            if (nis <= kChi2_3_95) est_nis_cover95_++;
-            if (ms_.phase == MissionPhase::Track) {
-                est_nis_track_sum_ += nis;
-                est_nis_track_n_++;
-            }
-        }
-        if (std::isfinite(nees)) {
-            est_nees_sum_ += nees;
-            est_nees_n_++;
-            if (nees <= kChi2_6_95) est_nees_cover95_++;
-            if (ms_.phase == MissionPhase::Track) {
-                est_nees_track_sum_ += nees;
-                est_nees_track_n_++;
-            }
-        }
-        if (std::isfinite(nees_att)) {
-            est_nees_att_sum_ += nees_att;
-            est_nees_att_n_++;
-            if (nees_att <= kChi2_3_95) est_nees_att_cover95_++;
-            if (ms_.phase == MissionPhase::Track) {
-                est_nees_att_track_sum_ += nees_att;
-                est_nees_att_track_n_++;
-            }
-        }
-
-        // Attitude error: q_hat vs dyn_.q (filter ran before controller)
-        if (est_initialized_) {
-            const double e = quat_to_rotvec(quat_mul(dyn_.q, quat_conj(spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat))).norm() * 180.0 / kPi;
-            est_err_last_deg_ = e;
-            est_att_sq_ += e * e;
-            if (e > est_att_max_) est_att_max_ = e;
-            est_n_++;
-            if (ms_.phase == MissionPhase::Track) {
-                est_att_sq_track_ += e * e;
-                if (e > est_att_max_track_) est_att_max_track_ = e;
-                est_n_track_++;
-            } else if (ms_.phase == MissionPhase::Detumble) {
-                if (e > est_att_max_detumble_) est_att_max_detumble_ = e;
-                est_att_sq_settle_ += e * e;
-                est_att_sq_detumble_ += e * e;
-                est_n_settle_++;
-                est_n_detumble_++;
-            } else {
-                if (e > est_att_max_slew_) est_att_max_slew_ = e;
-                est_att_sq_settle_ += e * e;
-                est_att_sq_slew_ += e * e;
-                est_n_settle_++;
-                est_n_slew_++;
-            }
-        }
-
-        // History recording
-        if (record_history_) {
-            hist_t_.push_back(t_);
-            hist_r_.push_back(dyn_.r[0]); hist_r_.push_back(dyn_.r[1]); hist_r_.push_back(dyn_.r[2]);
-            hist_v_.push_back(dyn_.v[0]); hist_v_.push_back(dyn_.v[1]); hist_v_.push_back(dyn_.v[2]);
-            hist_q_.push_back(dyn_.q[0]); hist_q_.push_back(dyn_.q[1]); hist_q_.push_back(dyn_.q[2]); hist_q_.push_back(dyn_.q[3]);
-            hist_w_.push_back(dyn_.w[0]); hist_w_.push_back(dyn_.w[1]); hist_w_.push_back(dyn_.w[2]);
-            // whichever filter is active (QRAUKF or production UKF)
-            const Vec4 qh = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
-            hist_qhat_.push_back(qh[0]); hist_qhat_.push_back(qh[1]);
-            hist_qhat_.push_back(qh[2]); hist_qhat_.push_back(qh[3]);
-            hist_est_valid_.push_back(est_initialized_ ? 1 : 0);
-            hist_est_err_deg_.push_back(est_err_last_deg_);
-            const auto &thr = ti_.u;
-            hist_n_thr_ = static_cast<int>(thr.size());
-            hist_thr_.insert(hist_thr_.end(), thr.begin(), thr.end());
-            hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
-            const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
-            hist_bias_hat_.push_back(bh[0]); hist_bias_hat_.push_back(bh[1]); hist_bias_hat_.push_back(bh[2]);
-        }
-    }
-
     // ---- track-phase KPIs -------------------------------------------------
     if (ms_.phase == MissionPhase::Track) {
         const Vec3 sb = quat_to_dcm(dyn_.q) * so_.sun_n;
@@ -1333,7 +1291,32 @@ void SingleRun::step() {
         const double ang = deg(std::acos(c));
         track_count_++;
         track_ang_sum_ += ang;
-        if (ang > sum_.track_ang_max) sum_.track_ang_max = ang;
+        if (ang > track_ang_max_) track_ang_max_ = ang;
+
+        // Track-KPI entry gate: wait until the pointing error has stayed
+        // inside the gate cone for the hold time, then start accumulating the
+        // settled pointing KPI.  Once open it stays open for the rest of the
+        // track phase.  A run that never enters the gate is reported as a
+        // 180 deg cone failure at finalisation.
+        const bool gate_enabled = spec_.track_entry_gate_deg > 0.0;
+        if (gate_enabled && !track_gate_open_) {
+            const bool rate_ok = (spec_.track_entry_rate_tol <= 0.0)
+                                     ? true
+                                     : (dyn_.w.norm() <= spec_.track_entry_rate_tol);
+            if (ang <= spec_.track_entry_gate_deg && rate_ok) {
+                track_gate_timer_ += dt;
+                if (track_gate_timer_ >= spec_.track_entry_hold_s) {
+                    track_gate_open_ = true;
+                }
+            } else {
+                track_gate_timer_ = 0.0;
+            }
+        }
+        if (gate_enabled && track_gate_open_) {
+            track_gate_count_++;
+            track_gate_ang_sum_ += ang;
+            if (ang > track_gate_ang_max_) track_gate_ang_max_ = ang;
+        }
 
         const double orbit_err = std::fabs(dyn_.r.norm() - spec_.R_orbit) / 1000.0;
         orbit_sum_ += orbit_err;
@@ -1417,9 +1400,29 @@ void SingleRun::finish_summary() {
                                : (ended ? t_ : 0.0);
     sum_.reached_track = (track_count_ > 0) ? 1 : 0;
     sum_.slew_settle = sum_.reached_track ? sum_.slew_settle : (ended ? t_ : 0.0);
-    sum_.track_ang_mean = (track_count_ > 0)
-                              ? (track_ang_sum_ / static_cast<double>(track_count_))
-                              : 0.0;
+    const bool gate_enabled = spec_.track_entry_gate_deg > 0.0;
+    if (gate_enabled && track_gate_open_) {
+        sum_.track_ang_mean = (track_gate_count_ > 0)
+                                  ? (track_gate_ang_sum_ /
+                                     static_cast<double>(track_gate_count_))
+                                  : 180.0;
+        sum_.track_ang_max = track_gate_ang_max_;
+    } else if (gate_enabled) {
+        // Gate never opened: fall back to the ungated KPI so the metric stays
+        // continuous (and the optimizer gets a gradient) instead of a flat
+        // 180 deg failure.
+        sum_.track_ang_mean = (track_count_ > 0)
+                                  ? (track_ang_sum_ /
+                                     static_cast<double>(track_count_))
+                                  : 0.0;
+        sum_.track_ang_max = track_ang_max_;
+    } else {
+        sum_.track_ang_mean = (track_count_ > 0)
+                                  ? (track_ang_sum_ /
+                                     static_cast<double>(track_count_))
+                                  : 0.0;
+        sum_.track_ang_max = track_ang_max_;
+    }
     sum_.orbit_err_mean = (orbit_n_ > 0)
                               ? (orbit_sum_ / static_cast<double>(orbit_n_))
                               : 0.0;

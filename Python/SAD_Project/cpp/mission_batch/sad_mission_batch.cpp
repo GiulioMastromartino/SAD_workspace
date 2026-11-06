@@ -283,6 +283,12 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         spec.pd.inertia = pd_inertia0;
         spec.pd.implicit_dt = bp.implicit_pd;
         spec.pd.implicit_track_only = bp.implicit_track_only;
+        spec.pd.error_form = bp.att_error_form;
+        spec.pd.integral_limit = bp.pd_integral_limit;
+        spec.use_rw = bp.use_rw;
+        spec.rw_tau_max = bp.rw_tau_max;
+        spec.rw_momentum_max = bp.rw_momentum_max;
+        spec.feedforward_mag = bp.feedforward_mag;
         spec.tau_max = bp.tau_max;
 
         spec.thrusters    = tp;
@@ -346,6 +352,8 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         spec.qraukf.q_rate     = bp.qraukf_q_rate;
         spec.qraukf.q_att      = bp.qraukf_q_att;
         spec.qraukf.r_rate     = bp.qraukf_r_rate;
+        spec.qraukf.disturbance_feedforward = bp.qraukf_disturbance_feedforward;
+        spec.qraukf.inertia_error_pct = bp.qraukf_inertia_error_pct;
         // The torque-model reference.  The actuator variant has no rate
         // measurement, so it needs the physical inertia; the hybrid measures
         // the rate error against the model, and the unit reference (the AttUkf
@@ -396,6 +404,9 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         spec.settle_substeps   = bp.settle_substeps;
         spec.settle_ctrl_decim = bp.settle_ctrl_decim;
         spec.dt_track        = bp.track_dt;
+        spec.track_entry_gate_deg = bp.track_entry_gate_deg;
+        spec.track_entry_hold_s   = bp.track_entry_hold_s;
+        spec.track_entry_rate_tol = bp.track_entry_rate_tol;
         spec.t_settle_budget = bp.TS;
         spec.t_track         = 0.0;    // 0 => two orbital periods
         spec.t_timeout_extra = 60.0;

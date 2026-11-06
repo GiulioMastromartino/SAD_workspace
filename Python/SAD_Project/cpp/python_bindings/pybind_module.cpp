@@ -247,7 +247,9 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("q_slew_target", &QuatPDParams::q_slew_target)
         .def_readwrite("inertia", &QuatPDParams::inertia)
         .def_readwrite("implicit_dt", &QuatPDParams::implicit_dt)
-        .def_readwrite("implicit_track_only", &QuatPDParams::implicit_track_only);
+        .def_readwrite("implicit_track_only", &QuatPDParams::implicit_track_only)
+        .def_readwrite("error_form", &QuatPDParams::error_form)
+        .def_readwrite("integral_limit", &QuatPDParams::integral_limit);
     py::class_<QuatPDState>(m, "QuatPDState").def(py::init<>())
         .def_readwrite("params", &QuatPDState::params)
         .def_readwrite("mode", &QuatPDState::mode);
@@ -361,7 +363,9 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("coast_inflate", &QraUkfParams::coast_inflate)
         .def_readwrite("coast_cap", &QraUkfParams::coast_cap)
         .def_readwrite("ca_model", &QraUkfParams::ca_model)
-        .def_readwrite("enabled", &QraUkfParams::enabled);
+        .def_readwrite("enabled", &QraUkfParams::enabled)
+        .def_readwrite("disturbance_feedforward", &QraUkfParams::disturbance_feedforward)
+        .def_readwrite("inertia_error_pct", &QraUkfParams::inertia_error_pct);
     py::class_<QraUkfState>(m, "QraUkfState").def(py::init<>())
         .def_readwrite("q", &QraUkfState::q)
         .def_readwrite("bias", &QraUkfState::bias)
@@ -387,7 +391,9 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("st_rate", &QraUkfInput::st_rate)
         .def_readwrite("sun_dir_b", &QraUkfInput::sun_dir_b)
         .def_readwrite("sun_exclusion_deg", &QraUkfInput::sun_exclusion_deg)
-        .def_readwrite("meas_sigma", &QraUkfInput::meas_sigma);
+        .def_readwrite("meas_sigma", &QraUkfInput::meas_sigma)
+        .def_readwrite("r_orbit_i", &QraUkfInput::r_orbit_i)
+        .def_readwrite("disturbance_enabled", &QraUkfInput::disturbance_enabled);
     py::class_<QraUkfOutput>(m, "QraUkfOutput").def(py::init<>())
         .def_readwrite("q_hat", &QraUkfOutput::q_hat)
         .def_readwrite("bias_hat", &QraUkfOutput::bias_hat)
@@ -504,6 +510,15 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("disturbance_step", &disturbance_step);
     m.def("disturbance_reset", &disturbance_reset);
     m.def("gravity_gradient_torque_b", &gravity_gradient_torque_b);
+    m.def("gravity_gradient_torque_b_onboard", &gravity_gradient_torque_b_onboard);
+    m.def("drag_wrench_b", &drag_wrench_b);
+    m.def("drag_wrench_b_onboard", &drag_wrench_b_onboard);
+    m.def("magnetic_torque_b", &magnetic_torque_b);
+    m.def("magnetic_torque_b_onboard", &magnetic_torque_b_onboard);
+    m.def("third_body_wrench_b", &third_body_wrench_b);
+    m.def("third_body_wrench_b_onboard", &third_body_wrench_b_onboard);
+    m.def("solar_radiation_wrench_b", &solar_radiation_wrench_b);
+    m.def("solar_radiation_wrench_b_onboard", &solar_radiation_wrench_b_onboard);
     py::enum_<prefire::SolarActivity>(m, "SolarActivity")
         .value("SolarMin", prefire::SolarActivity::SolarMin)
         .value("Moderate", prefire::SolarActivity::Moderate)
@@ -546,6 +561,15 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("settle_substeps", &BatchParams::settle_substeps)
         .def_readwrite("settle_ctrl_decim", &BatchParams::settle_ctrl_decim)
         .def_readwrite("implicit_pd", &BatchParams::implicit_pd)
+        .def_readwrite("att_error_form", &BatchParams::att_error_form)
+        .def_readwrite("pd_integral_limit", &BatchParams::pd_integral_limit)
+        .def_readwrite("use_rw", &BatchParams::use_rw)
+        .def_readwrite("rw_tau_max", &BatchParams::rw_tau_max)
+        .def_readwrite("rw_momentum_max", &BatchParams::rw_momentum_max)
+        .def_readwrite("feedforward_mag", &BatchParams::feedforward_mag)
+        .def_readwrite("track_entry_gate_deg", &BatchParams::track_entry_gate_deg)
+        .def_readwrite("track_entry_hold_s", &BatchParams::track_entry_hold_s)
+        .def_readwrite("track_entry_rate_tol", &BatchParams::track_entry_rate_tol)
         .def_readwrite("implicit_track_only", &BatchParams::implicit_track_only)
         .def_readwrite("tau_max", &BatchParams::tau_max)
         .def_readwrite("disp_r_m", &BatchParams::disp_r_m)
@@ -602,6 +626,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_q_rate", &BatchParams::qraukf_q_rate)
         .def_readwrite("qraukf_q_att", &BatchParams::qraukf_q_att)
         .def_readwrite("qraukf_r_rate", &BatchParams::qraukf_r_rate)
+        .def_readwrite("qraukf_disturbance_feedforward", &BatchParams::qraukf_disturbance_feedforward)
+        .def_readwrite("qraukf_inertia_error_pct", &BatchParams::qraukf_inertia_error_pct)
         .def_readwrite("ukf_alpha", &BatchParams::ukf_alpha)
         .def_readwrite("ukf_beta", &BatchParams::ukf_beta)
         .def_readwrite("ukf_kappa", &BatchParams::ukf_kappa)
@@ -705,6 +731,8 @@ PYBIND11_MODULE(sad_py, m) {
         d["rho"]             = s.qraukf.rho;
         d["adapt"]           = s.qraukf.adapt;
         d["rate_source"]     = static_cast<int>(s.qraukf.rate_source);
+        d["disturbance_feedforward"] = s.qraukf.disturbance_feedforward;
+        d["inertia_error_pct"]       = s.qraukf.inertia_error_pct;
         return d;
     });
 

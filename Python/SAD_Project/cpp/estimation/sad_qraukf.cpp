@@ -1,4 +1,5 @@
 #include "sad_qraukf.h"
+#include "dynamics/sad_disturbance.h"
 #include "sad_timing.h"
 
 #include <algorithm>
@@ -346,19 +347,19 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             // ---- on-line adaptation ---------------------------------------
             // Only clean samples are allowed to teach the noise model: an
             // outlier that was down-weighted is exactly the sample that must
-            // not end up in R.
+            // not end up in R.  R adapts; Q is fixed from the gyro spec
+            // (Farrenkopf form), so model error no longer inflates the bias
+            // channel through q_factor.
             if (p.adapt && !bias_gated && w > 0.999) {
                 const Eigen::Vector3d hp(S0(0, 0), S0(1, 1), S0(2, 2));
                 const Eigen::Vector3d target =
                     innov.cwiseProduct(innov) + hp;
                 s.r_diag = (1.0 - p.rho) * s.r_diag + p.rho * target;
                 s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
-                // The scalar process-noise factor follows the same NIS: a
-                // consistently large innovation means the prediction is too
-                // confident.
-                const double target_q = nis / 3.0;
-                s.q_factor = (1.0 - p.rho) * s.q_factor + p.rho * target_q;
-                s.q_factor = clampd(s.q_factor, p.q_factor_min, p.q_factor_max);
+                // q_factor held at 1.0: Q comes from the gyro spec, not from
+                // NIS-driven adaptation.  Decoupling R and Q prevents the
+                // filter from leaking attitude error into the bias process
+                // noise.
             }
         }
     }
@@ -400,6 +401,38 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
         Vec6 xpred[kSP];
         std::array<Vec4, kSP> qpred;
+
+        // ---- disturbance-torque feedforward (onboard model) ---------------
+        // Computed once from the filter's estimated attitude (s.q), never
+        // from truth.  The wrong nominal inertia is I_nom * (1 + error_pct).
+        Vec3 tau_dist = Vec3::Zero();
+        Vec3 inv_I_wrong = Vec3::Zero();
+        if (p.disturbance_feedforward && u.disturbance_enabled &&
+            p.rate_source == QraUkfParams::RateSource::Imu &&
+            u.r_orbit_i.squaredNorm() > 0.0) {
+            const Vec3 I_wrong_vec = p.inertia.cwiseProduct(
+                Vec3(1.0 + p.inertia_error_pct,
+                     1.0 + p.inertia_error_pct,
+                     1.0 + p.inertia_error_pct));
+            Mat3 I_wrong_diag = Mat3::Zero();
+            I_wrong_diag(0,0) = I_wrong_vec[0];
+            I_wrong_diag(1,1) = I_wrong_vec[1];
+            I_wrong_diag(2,2) = I_wrong_vec[2];
+            inv_I_wrong = Vec3(1.0 / I_wrong_vec[0], 1.0 / I_wrong_vec[1],
+                               1.0 / I_wrong_vec[2]);
+
+            DisturbanceInput du;
+            du.q_bi = s.q;              // estimated attitude, never truth
+            du.r_i = u.r_orbit_i;       // orbit position input
+            du.inertia = I_wrong_diag;  // deliberately wrong nominal inertia
+            du.mu = 3.986004418e14;     // Earth [m^3/s^2]
+            du.earth_radius = 6378.137e3;
+
+            GravityGradientDisturbanceParams ggp;
+            ggp.enabled = true;
+            tau_dist = gravity_gradient_torque_b_onboard(du, ggp);
+        }
+
         for (int i = 0; i < kSP; ++i) {
             const Vec3 b_i(xs[i](3), xs[i](4), xs[i](5));
             Vec3 w;
@@ -408,6 +441,12 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
                 if (p.ca_model && s.have_prev) {
                     const Vec3 alpha = (u.omega_meas - s.omega_prev) / dt;
                     w += 0.5 * alpha * dt;
+                }
+                // Onboard disturbance angular acceleration: alpha = I^-1 * tau.
+                // Applied as the average over [t, t+dt], so add alpha*dt/2
+                // to the rate w (w is multiplied by dt in the rotvec).
+                if (inv_I_wrong.squaredNorm() > 0.0) {
+                    w += inv_I_wrong.cwiseProduct(tau_dist) * dt * 0.5;
                 }
             } else {
                 w = s.omega_nom + b_i;

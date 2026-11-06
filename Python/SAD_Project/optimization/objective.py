@@ -34,13 +34,20 @@ from SAD_Project.core import config as C
 VIOLATION_COST = 50.0
 
 
-def build_batch_params(theta, disperse=True, timing=False, estimator=None):
+def build_batch_params(theta, disperse=True, timing=False, estimator=None,
+                       full_dist=False, att_error_form=0,
+                       track_entry_gate_deg=None, track_entry_hold_s=None,
+                       track_entry_rate_tol=None):
     """Translate a parameter vector into a sad_py.BatchParams object.
 
     ``estimator=None`` takes the setting from the configuration; pass True or
     False to force the star-tracker + IMU estimator on or off.  The mission
     optimizer turns it off: the estimator is a telemetry observer (it does not
     feed the controller), and it costs 2.5x the plant runtime.
+
+    ``full_dist=True`` swaps the default disturbance budget (gravity gradient
+    only) for the PREFIRE-like five-source preset.  Off by default so every
+    existing caller keeps the historical scenario.
     """
     from SAD_Project.optimization.params import theta_to_params
     p = theta_to_params(theta)
@@ -115,6 +122,25 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None):
     bp.qraukf_q_rate = float(getattr(C, 'QRAUKF_Q_RATE', 1e-6))
     bp.qraukf_q_att = float(getattr(C, 'QRAUKF_Q_ATT', 1e-8))
     bp.qraukf_r_rate = float(getattr(C, 'QRAUKF_R_RATE', 1e-6))
+    if full_dist:
+        bp.disturbance = sad_py.prefire_disturbance_params()
+    bp.att_error_form = int(att_error_form)
+    bp.pd_integral_limit = float(getattr(C, 'PD_INTEGRAL_LIMIT', 0.5))
+    bp.use_rw = bool(getattr(C, 'USE_RW', False))
+    bp.rw_tau_max = float(getattr(C, 'RW_TAU_MAX', 0.1))
+    bp.rw_momentum_max = float(getattr(C, 'RW_MOMENTUM_MAX', 0.1))
+    bp.feedforward_mag = bool(getattr(C, 'FEEDFORWARD_MAG', False))
+    # Track-KPI entry gate (0 disables).  None falls back to the module
+    # defaults so the optimizer CLI can set them once per process.
+    if track_entry_gate_deg is None:
+        track_entry_gate_deg = getattr(C, 'TRACK_ENTRY_GATE_DEG', 0.0)
+    if track_entry_hold_s is None:
+        track_entry_hold_s = getattr(C, 'TRACK_ENTRY_HOLD_S', 0.0)
+    if track_entry_rate_tol is None:
+        track_entry_rate_tol = getattr(C, 'TRACK_ENTRY_RATE_TOL', 0.0)
+    bp.track_entry_gate_deg = float(track_entry_gate_deg)
+    bp.track_entry_hold_s = float(track_entry_hold_s)
+    bp.track_entry_rate_tol = float(track_entry_rate_tol)
     return bp, p
 
 
@@ -137,12 +163,18 @@ def threshold_cost(value, limit, weight=1.0, rate=1.0, cap=None):
     return out
 
 
-def reduce_costs(res):
+def reduce_costs(res, floor=False):
     """Apply the optimizer cost rule to a raw batch result.
 
     Hard requirements (a failed mission, the REQ-001 radius box, a track
     phase that was never reached) cost ``VIOLATION_COST``.  The score is the
     control cost: the pointing cone plus the residual rate.
+
+    ``floor=True`` is a diagnostic mode: a cone violation no longer collapses
+    to the flat ``VIOLATION_COST``; it scores ``final_rate + cone/cone_limit``
+    so a search can see which candidate points *least badly*.  Use it to
+    measure the controller floor under a scenario the requirements cannot
+    meet; leave it False for production scoring.
 
     Returns ``(costs, run_data)`` where ``run_data`` carries the diagnostics
     that are reported but not optimised (fuel, box error, settle time).
@@ -176,8 +208,12 @@ def reduce_costs(res):
             cost = VIOLATION_COST
             why = 'box'
         elif cone_violation:
-            cost = VIOLATION_COST
-            why = 'cone'
+            if floor:
+                cost = float(final_rate[i]) + cone[i] / max(cone_limit, 1e-9)
+                why = 'cone_floor'
+            else:
+                cost = VIOLATION_COST
+                why = 'cone'
         elif not reached[i]:
             cost = VIOLATION_COST
             why = 'not_reached'
@@ -192,11 +228,19 @@ def reduce_costs(res):
     return np.array(costs, dtype=float), run_data
 
 
-def evaluate(theta, N=5, seed=123, return_timing=False, estimator=None):
+def evaluate(theta, N=5, seed=123, return_timing=False, estimator=None,
+             full_dist=False, floor=False, att_error_form=0,
+             track_entry_gate_deg=None, track_entry_hold_s=None,
+             track_entry_rate_tol=None):
     """Return (scalar cost, run_data) or (cost, run_data, timing) if requested."""
-    bp, _ = build_batch_params(theta, disperse=True, timing=return_timing, estimator=estimator)
+    bp, _ = build_batch_params(theta, disperse=True, timing=return_timing,
+                               estimator=estimator, full_dist=full_dist,
+                               att_error_form=att_error_form,
+                               track_entry_gate_deg=track_entry_gate_deg,
+                               track_entry_hold_s=track_entry_hold_s,
+                               track_entry_rate_tol=track_entry_rate_tol)
     res = sad_py.run_mission_batch(N, seed, bp)
-    costs, run_data = reduce_costs(res)
+    costs, run_data = reduce_costs(res, floor=floor)
     m = float(np.mean(costs))
     m = m if np.isfinite(m) else VIOLATION_COST
     if return_timing:

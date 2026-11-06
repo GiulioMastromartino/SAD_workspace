@@ -47,7 +47,11 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
     bp.qraukf_huber_delta = p['delta']
     bp.qraukf_adapt = True
     bp.ctrl_use_est = ctrl_use_est
-    bp.ctrl_predict = ctrl_use_est  # LQG ordering only matters in closed loop
+    # The filter already predicts one step forward (update then time-update),
+    # so q_hat is one step ahead.  Predicting again in the controller
+    # double-advances it and destabilises the closed loop (worst for the
+    # model-rate actuator/hybrid variants).
+    bp.ctrl_predict = False
     bp.lqg_ordering = ctrl_use_est  # Proper LQG ordering
     if variant == 'imu':
         bp.qraukf_q_gyro = p['q_gyro']
@@ -130,7 +134,6 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
     if return_runs:
         return mean_err, mean_err, float(np.mean(bias)), track, settle
-    return mean_err, mean_err, float(np.mean(bias)), track, settle
     return mean_err, mean_err, float(np.mean(bias))
 
 

@@ -38,7 +38,9 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
     bp.qraukf_huber_delta = p['delta']
     bp.qraukf_adapt = True
     bp.ctrl_use_est = ctrl_use_est
-    bp.ctrl_predict = ctrl_use_est
+    # See qraukf_optimizer.apply_theta: the filter output is already one step
+    # ahead, so an extra controller prediction double-advances the attitude.
+    bp.ctrl_predict = False
     bp.lqg_ordering = ctrl_use_est
     if variant == 'imu':
         bp.qraukf_q_gyro = p['q_gyro']
@@ -55,14 +57,27 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
 
 def evaluate_qraukf_full_dist(theta, N=5, seed=123, variant='imu',
                               score='both', return_runs=False,
-                              ctrl_use_est=False):
+                              ctrl_use_est=False, att_error_form=0,
+                              track_entry_gate_deg=0.0,
+                              track_entry_hold_s=0.0,
+                              track_entry_rate_tol=0.0,
+                              feedforward_mag=False):
     """Score QRAUKF tunables with ALL 5 disturbances active."""
     bp, _ = build_batch_params(
         np.array(MISSION_DEFAULTS, float),
-        disperse=True, timing=False, estimator=True)
+        disperse=True, timing=False, estimator=True,
+        att_error_form=att_error_form,
+        track_entry_gate_deg=track_entry_gate_deg,
+        track_entry_hold_s=track_entry_hold_s,
+        track_entry_rate_tol=track_entry_rate_tol)
     apply_theta(bp, theta, variant, ctrl_use_est=ctrl_use_est)
     # Enable all 5 disturbances (PREFIRE-like preset)
     bp.disturbance = sad_py.prefire_disturbance_params()
+    bp.feedforward_mag = bool(feedforward_mag)
+    # The per-step truth-vs-estimate history is only needed for validation
+    # runs; recording it for every optimizer candidate would waste memory
+    # and time.
+    bp.record_history = bool(return_runs)
     res = sad_py.run_mission_batch(N, seed, bp)
     track = np.array(res['est_att_rms_track'], float)
     settle = np.array(res['est_att_rms_settle'], float)
@@ -74,11 +89,13 @@ def evaluate_qraukf_full_dist(theta, N=5, seed=123, variant='imu',
     track_ang = np.array(res['track_ang_max'], float)
     failed = np.array(res['failed'], int)
     reached = np.array(res['reached_track'], int)
+    # Per-step attitude error (est vs truth) from the first run.
+    per_step = np.array(res.get('hist_est_err_deg', []), float).tolist()
 
     if failed.sum() > 0 or reached.sum() < N:
         cost = VIOLATION_COST + 1e3
         if return_runs:
-            return cost, 1e3, 0.0, track, settle
+            return cost, 1e3, 0.0, track, settle, per_step
         return cost, 1e3, 0.0
 
     if ctrl_use_est:
@@ -88,10 +105,10 @@ def evaluate_qraukf_full_dist(theta, N=5, seed=123, variant='imu',
         score_val = mean_fuel * 1e3 + mean_rate * 1e5 + mean_track
         if not np.isfinite(score_val):
             if return_runs:
-                return VIOLATION_COST + 1e3, score_val, float(np.mean(bias)), track, settle
+                return VIOLATION_COST + 1e3, score_val, float(np.mean(bias)), track, settle, per_step
             return VIOLATION_COST + 1e3, score_val, float(np.mean(bias))
         if return_runs:
-            return score_val, score_val, float(np.mean(bias)), track, settle
+            return score_val, score_val, float(np.mean(bias)), track, settle, per_step
         return score_val, score_val, float(np.mean(bias))
 
     arr = None
@@ -110,19 +127,22 @@ def evaluate_qraukf_full_dist(theta, N=5, seed=123, variant='imu',
         mean_err = 0.5 * (float(np.mean(track)) + float(np.mean(settle)))
     if not np.isfinite(mean_err):
         if return_runs:
-            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), track, settle
+            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), track, settle, per_step
         return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias))
     if mean_err > EST_MAX_ERR_DEG:
         if return_runs:
-            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), track, settle
+            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), track, settle, per_step
         return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
     if return_runs:
-        return mean_err, mean_err, float(np.mean(bias)), track, settle
+        return mean_err, mean_err, float(np.mean(bias)), track, settle, per_step
     return mean_err, mean_err, float(np.mean(bias))
 
 
 def run_retune(variant='imu', generations=60, popsize=8, sigma0=0.4, seed=7,
-               N=20, workers=4, val_reps=4, val_N=30, score='both', tag='fulldist'):
+               N=20, workers=4, val_reps=4, val_N=30, score='both', tag='fulldist',
+               att_error_form=0, track_entry_gate_deg=0.0,
+               track_entry_hold_s=0.0, track_entry_rate_tol=0.0,
+               feedforward_mag=False, ctrl_use_est=False):
     t0 = time.perf_counter()
     names, bounds, defaults = space(variant)
     lb = np.array([b[0] for b in bounds])
@@ -137,9 +157,14 @@ def run_retune(variant='imu', generations=60, popsize=8, sigma0=0.4, seed=7,
     noise = WhiteGaussianNoise(seed, 0.0)
 
     def eval_one(theta, gen_seed):
-        cost, err, bias = evaluate_qraukf_full_dist(theta, N=N, seed=gen_seed,
+        cost, err, bias, *_ = evaluate_qraukf_full_dist(theta, N=N, seed=gen_seed,
                                                    variant=variant, score=score,
-                                                   ctrl_use_est=False)
+                                                   ctrl_use_est=ctrl_use_est,
+                                                   att_error_form=att_error_form,
+                                                   track_entry_gate_deg=track_entry_gate_deg,
+                                                   track_entry_hold_s=track_entry_hold_s,
+                                                   track_entry_rate_tol=track_entry_rate_tol,
+                                                   feedforward_mag=feedforward_mag)
         return cost, err, bias
 
     best_cost, best_theta = 1e18, theta0_log.copy()
@@ -186,23 +211,36 @@ def run_retune(variant='imu', generations=60, popsize=8, sigma0=0.4, seed=7,
     val_tracks = []
     val_settles = []
     val_biases = []
+    val_per_step = []
     for k in range(val_reps):
-        _, err, bias, tr, se = evaluate_qraukf_full_dist(theta_opt, N=val_N,
+        _, err, bias, tr, se, ps = evaluate_qraukf_full_dist(theta_opt, N=val_N,
                                                           seed=100000 + seed + k,
                                                           variant=variant, score=score,
                                                           return_runs=True,
-                                                          ctrl_use_est=False)
+                                                          ctrl_use_est=ctrl_use_est,
+                                                          att_error_form=att_error_form,
+                                                          track_entry_gate_deg=track_entry_gate_deg,
+                                                          track_entry_hold_s=track_entry_hold_s,
+                                                          track_entry_rate_tol=track_entry_rate_tol,
+                                                          feedforward_mag=feedforward_mag)
         val_tracks.append(tr)
         val_settles.append(se)
         val_biases.append(bias)
+        if k == 0:
+            val_per_step = ps
     val_tracks = np.concatenate(val_tracks)
     val_settles = np.concatenate(val_settles)
     errs = np.array([float(np.mean(tr)) for tr in np.array_split(val_tracks, val_reps)])
     base = []
     for k in range(val_reps):
-        _, err, bias = evaluate_qraukf_full_dist(np.array(defaults, float), N=val_N,
+        _, err, bias, *_ = evaluate_qraukf_full_dist(np.array(defaults, float), N=val_N,
                                                  seed=100000 + seed + k, variant=variant,
-                                                 score=score, ctrl_use_est=False)
+                                                 score=score, ctrl_use_est=ctrl_use_est,
+                                                 att_error_form=att_error_form,
+                                                 track_entry_gate_deg=track_entry_gate_deg,
+                                                 track_entry_hold_s=track_entry_hold_s,
+                                                 track_entry_rate_tol=track_entry_rate_tol,
+                                                 feedforward_mag=feedforward_mag)
         base.append((err, bias))
     berrs = np.array([v[0] for v in base])
 
@@ -243,13 +281,18 @@ def run_retune(variant='imu', generations=60, popsize=8, sigma0=0.4, seed=7,
         'baseline_rms_deg': float(berrs.mean()),
         'track_percentiles': track_percentiles,
         'settle_percentiles': settle_percentiles,
+        'per_step_att_err_deg': val_per_step,
         'generations': len(history),
         'history': history,
         'config': {'filter': 'qraukf', 'variant': variant, 'score': score,
                    'popsize': popsize, 'sigma0': sigma0, 'seed': seed,
                    'gen_seeds': gen_seeds, 'N': N, 'workers': workers,
                    'sigma_e': 0.0, 'val_reps': val_reps,
-                   'val_N': val_N, 'max_err_deg': EST_MAX_ERR_DEG},
+                   'val_N': val_N, 'max_err_deg': EST_MAX_ERR_DEG,
+                   'att_error_form': int(att_error_form),
+                   'track_entry_gate_deg': float(track_entry_gate_deg),
+                   'track_entry_hold_s': float(track_entry_hold_s),
+                   'track_entry_rate_tol': float(track_entry_rate_tol)},
         'time_s': time.perf_counter() - t0,
     }
     path = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
@@ -277,8 +320,20 @@ if __name__ == '__main__':
     ap.add_argument('--val-N', type=int, default=30)
     ap.add_argument('--score', choices=('track', 'both'), default='both')
     ap.add_argument('--tag', default='fulldist')
+    ap.add_argument('--error-form', type=int, default=2, choices=(0, 1, 2))
+    ap.add_argument('--track-gate-deg', type=float, default=0.0)
+    ap.add_argument('--track-gate-hold', type=float, default=0.0)
+    ap.add_argument('--track-gate-rate', type=float, default=0.0)
+    ap.add_argument('--feedforward-mag', action='store_true')
+    ap.add_argument('--ctrl-use-est', action='store_true')
     args = ap.parse_args()
     run_retune(variant=args.variant, generations=args.generations,
                popsize=args.popsize, sigma0=args.sigma0, seed=args.seed,
                N=args.N, workers=args.workers, val_reps=args.val_reps,
-               val_N=args.val_N, score=args.score, tag=args.tag)
+               val_N=args.val_N, score=args.score, tag=args.tag,
+               att_error_form=args.error_form,
+               track_entry_gate_deg=args.track_gate_deg,
+               track_entry_hold_s=args.track_gate_hold,
+               track_entry_rate_tol=args.track_gate_rate,
+               feedforward_mag=args.feedforward_mag,
+               ctrl_use_est=args.ctrl_use_est)

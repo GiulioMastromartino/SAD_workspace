@@ -138,6 +138,14 @@ struct ScenarioSpec {
     bool   lqg_ordering = false;
     // When true, the controller uses the estimator's omega_hat for rate.
     bool   ctrl_use_est_rate = false;
+    // Magnetic-torque feedforward: subtract the expected magnetic torque from
+    // the controller command before actuation.
+    bool   feedforward_mag = false;
+    // Reaction-wheel actuator (behind a flag): when true, the commanded torque
+    // is applied by a simple 3-axis wheel bank instead of the thrusters.
+    bool   use_rw = false;
+    double rw_tau_max = 0.1;       // per-axis torque limit [Nm]
+    double rw_momentum_max = 0.1;  // per-axis momentum limit [Nms]
     // Diagnostic: delay the controller's q_current by one step
     bool   ctrl_delay = false;
     // Decimate the star-tracker + IMU + UKF chain to the control rate
@@ -155,6 +163,16 @@ struct ScenarioSpec {
     MissionParams mission;
     Vec4 q_slew = Vec4(0, 0, std::sin(3.141592653589793 / 4.0),
                              std::cos(3.141592653589793 / 4.0));
+    // Track-KPI entry gate (diagnostic).  The pointing-cone KPI starts
+    // accumulating only after the true sun-pointing angle has stayed at or
+    // below `track_entry_gate_deg` for `track_entry_hold_s` continuous
+    // seconds.  This separates the track-acquisition transient from the
+    // settled pointing performance.  Zero disables the gate, so the legacy
+    // KPI is unchanged.
+    double track_entry_gate_deg = 0.0;
+    double track_entry_hold_s   = 0.0;
+    // Optional rate condition for the gate [rad/s].  Zero ignores the rate.
+    double track_entry_rate_tol = 0.0;
 
     // timing
     double dt_settle     = 0.1;   // detumble + slew *control* interval [s]
@@ -393,6 +411,16 @@ public:
 private:
     void preview_telemetry();
     void fill_telemetry();
+    // Fold the active filter's consistency (NIS/NEES) and truth-vs-estimate
+    // attitude/bias errors into the run summary.  Must be called at filter
+    // time, i.e. while dyn_ still holds the truth state the measurement came
+    // from (before the plant advance).
+    void accumulate_est_diagnostics(bool bias_is_gyro);
+    // Append one fused QRAUKF update to the on-line tuner buffer.  Must be
+    // called immediately after qraukf_step(), while qraukfi_/qraukfo_ still
+    // hold that update.  ``dt_filter`` is the filter step (plant rate in the
+    // non-LQG path, control rate in the LQG path).
+    void record_tuner_row(double dt_filter);
     void finish_summary();
     void latch_fault();
     void validate(const ScenarioSpec& s) const;
@@ -446,6 +474,9 @@ private:
     DisturbanceState  dist_;
     DisturbanceInput  dist_in_;
     DisturbanceOutput dist_out_;
+    // Magnetic-only disturbance state for the feedforward path.
+    DisturbanceState  mag_dist_;
+    DisturbanceOutput mag_dist_out_;
 
     RunTelemetry tel_;
     RunSummary   sum_;
@@ -523,6 +554,15 @@ private:
     double track_start_ = -1.0;
     long long track_count_ = 0;
     double track_ang_sum_ = 0.0;
+    // Reaction-wheel state (used when spec_.use_rw is set).
+    Vec3 rw_momentum_ = Vec3::Zero();
+    double track_ang_max_ = 0.0;       // ungated running max
+    // Gated track-KPI accumulators (see track_entry_gate_deg in ScenarioSpec).
+    bool   track_gate_open_ = false;
+    double track_gate_timer_ = 0.0;
+    long long track_gate_count_ = 0;
+    double track_gate_ang_sum_ = 0.0;
+    double track_gate_ang_max_ = 0.0;  // running max after the gate opens
     double orbit_sum_ = 0.0;
     long long orbit_n_ = 0;
     bool stepped_ = false;

@@ -56,6 +56,22 @@ struct BatchParams {
     int settle_ctrl_decim = 10;   // plant sub-steps between control updates
     // step-aware (backward-Euler equivalent) PD gains; false = legacy explicit PD
     bool implicit_pd = true;
+    // attitude-error parameterisation: 0 = quaternion vector, 1 = MRP,
+    // 2 = continuous long-path quaternion, 3 = Basilisk MRP feedback
+    int att_error_form = 0;
+    // Reaction-wheel actuator (behind a flag).
+    bool use_rw = false;
+    double rw_tau_max = 0.1;
+    double rw_momentum_max = 0.1;
+    bool feedforward_mag = false;
+    // Integral clamp for the MRP feedback (Basilisk mrpFeedback integralLimit).
+    double pd_integral_limit = 0.5;
+    // Track-KPI entry gate (diagnostic): accumulate the pointing-cone KPI only
+    // after the sun-pointing angle has stayed <= this cone for the hold time.
+    // Zero disables the gate (legacy KPI).
+    double track_entry_gate_deg = 0.0;
+    double track_entry_hold_s = 0.0;
+    double track_entry_rate_tol = 0.0;
     // Scale only the track phase?  Since the L1 allocator gives the plant its
     // full authority, the detumble/slew loop (dt=0.1) needs the step-aware
     // scaling too: with the raw explicit PD it limit-cycles at +/-0.15 rad/s
@@ -148,6 +164,8 @@ struct BatchParams {
     double qraukf_q_rate = 1e-6;
     double qraukf_q_att = 1e-8;
     double qraukf_r_rate = 1e-6;
+    bool   qraukf_disturbance_feedforward = false;
+    double qraukf_inertia_error_pct = 0.07;
     double ukf_alpha = 0.02;                // Basilisk's recommended value
     double ukf_beta  = 2.0;                 // Basilisk's recommended value
     double ukf_kappa = 0.0;                 // Basilisk's recommended value

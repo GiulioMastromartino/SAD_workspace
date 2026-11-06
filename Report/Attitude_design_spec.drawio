@@ -1,6 +1,6 @@
 <mxfile host="Electron">
   <diagram name="Page-1" id="EyiP_1vJV8oSfBRSr_-P">
-    <mxGraphModel dx="1953" dy="1414" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1980" pageHeight="1380" math="0" shadow="0">
+    <mxGraphModel dx="1786" dy="1293" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1980" pageHeight="1380" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -25,8 +25,14 @@
         <mxCell id="hdr-on" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=#996185;fillColor=#e6d0de;align=center;verticalAlign=middle;rounded=0;gradientColor=#d5739d;fontSize=20;fontStyle=1" value="Online — QRAUKF-002" vertex="1">
           <mxGeometry height="54" width="330" x="1090" y="170" as="geometry" />
         </mxCell>
+        <mxCell id="truth-dtq" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#6C8EBF;strokeColor=#2E5FA3;fontColor=#FFFFFF;fontSize=10;" value="Truth disturbance&#xa;(complete model)&#xa;never shared with filter" vertex="1">
+          <mxGeometry height="64" width="200" x="210" y="60" as="geometry" />
+        </mxCell>
         <mxCell id="off-truth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3C3C3C;strokeColor=#1A1A1A;fontColor=#FFFFFF;fontSize=11;" value="Truth profile&#xa;detumble → slew → track" vertex="1">
           <mxGeometry height="56" width="200" x="90" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="off-dtq" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=10;" value="Disturbance torque&#xa;onboard (simplified)&#xa;q̂, r_orbit, I_nom±7%" vertex="1">
+          <mxGeometry height="64" width="120" x="130" y="430" as="geometry" />
         </mxCell>
         <mxCell id="off-thr" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Thrusters" vertex="1">
           <mxGeometry height="44" width="120" x="130" y="372" as="geometry" />
@@ -200,6 +206,9 @@
         </mxCell>
         <mxCell id="on-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker" vertex="1">
           <mxGeometry height="44" width="160" x="1060" y="508" as="geometry" />
+        </mxCell>
+        <mxCell id="on-dtq" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=10;" value="Disturbance torque&#xa;onboard (simplified)&#xa;q̂, r_orbit, I_nom±7%" vertex="1">
+          <mxGeometry height="64" width="160" x="1060" y="430" as="geometry" />
         </mxCell>
         <mxCell id="on-sigma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="sigma points" vertex="1">
           <mxGeometry height="52" width="140" x="1260" y="300" as="geometry" />
@@ -394,6 +403,12 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="e-on-25" edge="1" parent="1" source="on-opt" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#8BC34A;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" target="on-fallback">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-off-dtq" edge="1" parent="1" source="off-dtq" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="off-prop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-on-dtq" edge="1" parent="1" source="on-dtq" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-prop">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

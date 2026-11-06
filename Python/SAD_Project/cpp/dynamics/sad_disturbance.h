@@ -187,21 +187,51 @@ void disturbance_reset(DisturbanceState& s);
 // Individual contributors.  Exposed so a unit test can pin each model without
 // building a whole scenario.  Each returns the wrench it contributes; the
 // aggregator above is only the sum.
+//
+// Every contributor exists in two versions:
+//
+//   * <name>_b(...):      complete / truth model.  Uses the true attitude
+//     (u.q_bi), true orbit position (u.r_i) and true inertia (u.inertia).
+//     These are what the plant integrates.
+//   * <name>_b_onboard(...): simplified / onboard model.  Used by the QRAUKF
+//     filter's process model.  Takes the filter's estimated attitude (passed
+//     through u.q_bi == q_hat), an orbit-position input, and a deliberately
+//     wrong nominal inertia (scale of the true inertia).  The environmental
+//     models are also simplified (fixed nominal density/field, no shadow).
+//
+// The two versions must never share state: the filter must not see true
+// attitude or true torque.
 // ---------------------------------------------------------------------------
 Vec3 gravity_gradient_torque_b(const DisturbanceInput& u,
                                const GravityGradientDisturbanceParams& p);
+Vec3 gravity_gradient_torque_b_onboard(const DisturbanceInput& u,
+                                       const GravityGradientDisturbanceParams& p);
 
-// Interface for the individual models.  The signatures are final; each model
-// is implemented in sad_disturbance.cpp and can also be called by a unit test.
 void drag_wrench_b(const DisturbanceInput& u, const DragDisturbanceParams& p,
                    Vec3& force_b, Vec3& torque_b);
-void magnetic_torque_b(const DisturbanceInput& u, const MagneticDisturbanceParams& p,
+void drag_wrench_b_onboard(const DisturbanceInput& u,
+                           const DragDisturbanceParams& p,
+                           Vec3& force_b, Vec3& torque_b);
+
+void magnetic_torque_b(const DisturbanceInput& u,
+                       const MagneticDisturbanceParams& p,
                        Vec3& torque_b);
+void magnetic_torque_b_onboard(const DisturbanceInput& u,
+                               const MagneticDisturbanceParams& p,
+                               Vec3& torque_b);
+
 void third_body_wrench_b(const DisturbanceInput& u,
                          const ThirdBodyDisturbanceParams& p,
                          Vec3& force_b, Vec3& torque_b);
+void third_body_wrench_b_onboard(const DisturbanceInput& u,
+                                 const ThirdBodyDisturbanceParams& p,
+                                 Vec3& force_b, Vec3& torque_b);
+
 void solar_radiation_wrench_b(const DisturbanceInput& u,
                               const SolarRadiationDisturbanceParams& p,
                               Vec3& force_b, Vec3& torque_b);
+void solar_radiation_wrench_b_onboard(const DisturbanceInput& u,
+                                      const SolarRadiationDisturbanceParams& p,
+                                      Vec3& force_b, Vec3& torque_b);
 
 } // namespace sad

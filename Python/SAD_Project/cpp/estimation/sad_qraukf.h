@@ -80,9 +80,9 @@ struct QraUkfParams {
     // ---- on-line adaptation ----
     bool   adapt = true;
     double rho = 0.1;              // forgetting factor in (0, 1]
-    double r_min = 1e-10;          // clamp on the adapted R diagonal
-    double r_max = 1e-4;
-    double q_factor_min = 0.1;     // clamp on the adapted process-noise factor
+    double r_min = 1e-12;          // clamp on the adapted R diagonal (datasheet floor ~1.2e-11)
+    double r_max = 1e-9;           // tight clamp around datasheet R; prevents R inflating to mask model error
+    double q_factor_min = 0.1;     // clamp on the adapted process-noise factor (unused: Q fixed from spec)
     double q_factor_max = 10.0;
 
     // ---- dropout coast ----
@@ -96,6 +96,19 @@ struct QraUkfParams {
     // ---- constant-acceleration process model ----
     bool ca_model = false;
     bool enabled = false;
+
+    // ---- disturbance-torque feedforward (onboard model) ----
+    // When true, the Imu predict step adds the onboard gravity-gradient
+    // angular acceleration (computed from q_hat, orbit position and a
+    // deliberately wrong nominal inertia) to the propagated rate.  This
+    // compensates for disturbance torque that the rate-only process model
+    // would otherwise treat as unmodelled error.
+    bool   disturbance_feedforward = false;
+    // Fractional error of the nominal inertia used by the onboard model,
+    // applied as I_nom_wrong = I_nom * (1 + inertia_error_pct).  Default +7%:
+    // the filter's disturbance model is intentionally imperfect so it does not
+    // exactly cancel the truth.
+    double inertia_error_pct = 0.07;
 };
 
 struct QraUkfState {
@@ -163,6 +176,18 @@ struct QraUkfInput {
     // Optional override of the measurement noise (1-sigma, rad).  When > 0
     // it takes precedence over the rate-band selection and over q_obs.
     double meas_sigma = 0.0;
+
+    // ---- disturbance-torque feedforward inputs ----
+    // Orbit position in inertial frame [m], supplied by the onboard
+    // ephemeris / GPS or by the simulation.  Used by the onboard
+    // disturbance model to compute gravity-gradient and other
+    // attitude-relevant torques.  Zero (default) disables feedforward
+    // unless disturbance_enabled is also set.
+    Vec3 r_orbit_i = Vec3::Zero();
+    // When true, the filter computes onboard disturbance torque this step
+    // and adds the resulting angular acceleration to the predict step.
+    // Requires r_orbit_i to be non-zero for a meaningful result.
+    bool disturbance_enabled = false;
 };
 
 struct QraUkfOutput {

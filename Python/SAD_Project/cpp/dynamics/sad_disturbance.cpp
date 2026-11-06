@@ -39,6 +39,29 @@ Vec3 gravity_gradient_torque_b(const DisturbanceInput& u,
 }
 
 // ---------------------------------------------------------------------------
+// Gravity gradient -- simplified onboard model.
+//
+// Same structural formula as the truth model but evaluated with the filter's
+// estimated attitude and a deliberately wrong nominal inertia (scale of the
+// true inertia).  The caller must populate u.q_bi with q_hat, u.r_i with the
+// onboard orbit-position input, and u.inertia with the wrong nominal inertia.
+// No altitude lookup or environmental variation: the position comes from the
+// onboard ephemeris/GPS input, not from the filter's own propagation.
+// ---------------------------------------------------------------------------
+Vec3 gravity_gradient_torque_b_onboard(const DisturbanceInput& u,
+                                       const GravityGradientDisturbanceParams& p) {
+    if (!p.enabled) return Vec3::Zero();
+
+    double rn = u.r_i.norm();
+    if (rn < 1e3) rn = 1e3;
+
+    const Vec3 rb = quat_to_dcm(u.q_bi) * u.r_i;
+    const double inv_r5 = 1.0 / (rn * rn * rn * rn * rn);
+    const double k = 3.0 * u.mu * inv_r5;
+    return k * rb.cross(u.inertia * rb);
+}
+
+// ---------------------------------------------------------------------------
 // Aerodynamic drag -- cannonball, with an exponential-atmosphere fallback.
 //
 // The caller can supply a density from NRLMSISE-00 / JB2008 in
@@ -75,6 +98,40 @@ void drag_wrench_b(const DisturbanceInput& u, const DragDisturbanceParams& p,
     const Mat3 R_bi = quat_to_dcm(u.q_bi);
     force_b = R_bi * force_i;
     torque_b = p.cp_offset_b.cross(force_b);
+}
+
+// ---------------------------------------------------------------------------
+// Aerodynamic drag -- simplified onboard model.
+//
+// Fixed nominal density (no altitude lookup, no exponential atmosphere), the
+// filter's estimated attitude for the body-frame rotation, and nominal
+// area / drag coefficient.  No centre-of-pressure offset torque (cp_offset_b
+// is ignored): the onboard model only contributes a body force whose reaction
+// torque about the CoM is neglected.  This is the deliberate simplification:
+// the filter does not need the torque, only the force-driven angular
+// acceleration through the (wrong) inertia.
+// ---------------------------------------------------------------------------
+void drag_wrench_b_onboard(const DisturbanceInput& u,
+                           const DragDisturbanceParams& p,
+                           Vec3& force_b, Vec3& torque_b) {
+    force_b.setZero();
+    torque_b.setZero();
+    if (!p.enabled || p.area <= 0.0 || p.cd <= 0.0) return;
+
+    // Fixed nominal density: no altitude dependence, no atmospheric model.
+    const double rho = p.rho_ref;
+    if (!(rho > 0.0)) return;
+
+    // Nominal relative velocity: ignore co-rotation and v_rel_i input.
+    const Vec3 v_rel = u.v_i;
+    const double v = v_rel.norm();
+    if (!(v > 0.0)) return;
+
+    const Vec3 force_i = -0.5 * rho * v * p.cd * p.area * v_rel;
+    const Mat3 R_bi = quat_to_dcm(u.q_bi);
+    force_b = R_bi * force_i;
+    // No CoP offset torque: the onboard model neglects the torque arm.
+    torque_b.setZero();
 }
 
 // ---------------------------------------------------------------------------
@@ -139,6 +196,27 @@ void magnetic_torque_b(const DisturbanceInput& u, const MagneticDisturbanceParam
 }
 
 // ---------------------------------------------------------------------------
+// Residual magnetic dipole -- simplified onboard model.
+//
+// Uses a fixed nominal magnetic-field vector expressed in body axes
+// (u.b_field_i, supplied by the onboard ephemeris or a constant), the
+// filter's estimated attitude for the body-frame rotation, and the nominal
+// residual dipole.  No tilted-dipole evaluation, no ECEF/ECI rotation:
+// the field is taken as given.
+// ---------------------------------------------------------------------------
+void magnetic_torque_b_onboard(const DisturbanceInput& u,
+                               const MagneticDisturbanceParams& p,
+                               Vec3& torque_b) {
+    torque_b.setZero();
+    if (!p.enabled || p.dipole_b.squaredNorm() <= 0.0) return;
+
+    const Vec3 b_b = (u.b_field_i.squaredNorm() > 0.0)
+                         ? u.b_field_i
+                         : Vec3(2.94e-5, 0.0, 0.0);  // nominal fallback field
+    torque_b = p.dipole_b.cross(b_b);
+}
+
+// ---------------------------------------------------------------------------
 // Third body (Sun/Moon) -- orbit perturbation only.
 //
 //   a_k = mu_k [ (r_k - r)/|r_k - r|^3 - r_k/|r_k|^3 ]
@@ -169,6 +247,23 @@ void third_body_wrench_b(const DisturbanceInput& u,
     add_body(u.r_moon_i, u.mu_moon, p.moon);
 
     force_b = u.mass * (R_bi * accel_i);
+}
+
+// ---------------------------------------------------------------------------
+// Third body (Sun/Moon) -- simplified onboard model.
+//
+// Same as the complete model: force only, no attitude torque.  The filter's
+// process model does not use third-body force (it produces no torque), so the
+// onboard version is a no-op for torque.  Kept for interface symmetry.
+// ---------------------------------------------------------------------------
+void third_body_wrench_b_onboard(const DisturbanceInput& u,
+                                 const ThirdBodyDisturbanceParams& p,
+                                 Vec3& force_b, Vec3& torque_b) {
+    force_b.setZero();
+    torque_b.setZero();
+    if (!p.enabled || !(u.mass > 0.0)) return;
+    // Third body produces no attitude torque in either version; the onboard
+    // model returns zero force and zero torque.
 }
 
 // ---------------------------------------------------------------------------
@@ -249,6 +344,39 @@ void solar_radiation_wrench_b(const DisturbanceInput& u,
     const Mat3 R_bi = quat_to_dcm(u.q_bi);
     force_b = R_bi * force_i;
     torque_b = p.cp_offset_b.cross(force_b);
+}
+
+// ---------------------------------------------------------------------------
+// Solar radiation pressure -- simplified onboard model.
+//
+// Fixed sun direction (orbit-normal or a constant supplied through
+// u.sun_dir_i), no Earth/Moon shadow model, the filter's estimated attitude
+// for the body-frame rotation, and nominal area / reflectivity.  No
+// conical-shadow evaluation: illumination is always 1 unless u.eclipse is set.
+// ---------------------------------------------------------------------------
+void solar_radiation_wrench_b_onboard(const DisturbanceInput& u,
+                                      const SolarRadiationDisturbanceParams& p,
+                                      Vec3& force_b, Vec3& torque_b) {
+    force_b.setZero();
+    torque_b.setZero();
+    if (!p.enabled || p.area <= 0.0 || p.cr <= 0.0) return;
+
+    Vec3 sun_i = (u.r_sun_i.squaredNorm() > 0.0)
+                     ? (u.r_sun_i - u.r_i)
+                     : u.sun_dir_i;
+    const double illumination = u.eclipse ? 0.0 : 1.0;
+    if (illumination <= 0.0 || sun_i.squaredNorm() <= 0.0) return;
+    sun_i.normalize();
+
+    constexpr double kDefaultSpeedOfLight = 299792458.0;  // [m/s]
+    const double flux = (u.solar_flux > 0.0) ? u.solar_flux : p.solar_flux;
+    const double c_light = (p.c_light > 0.0) ? p.c_light : kDefaultSpeedOfLight;
+    const double pressure = flux / c_light;
+    const Vec3 force_i = pressure * p.cr * p.area * illumination * sun_i;
+    const Mat3 R_bi = quat_to_dcm(u.q_bi);
+    force_b = R_bi * force_i;
+    // No CoP offset torque: the onboard model neglects the torque arm.
+    torque_b.setZero();
 }
 
 namespace {
