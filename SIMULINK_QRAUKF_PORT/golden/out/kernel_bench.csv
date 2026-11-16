@@ -1,0 +1,10 @@
+scenario,steps,samples,us_per_step
+imu_adapt,320,625,1.034877
+actuator_fixed,300,666,1.165932
+hybrid_gated,300,666,1.170592
+reject_storm,200,1000,1.087515
+disturbance_ff,200,1000,1.180139
+jae_open,220,909,1.134968
+disabled,40,5000,0.009171
+tight_gate,160,1250,1.138230
+huber_band,180,1111,1.141173

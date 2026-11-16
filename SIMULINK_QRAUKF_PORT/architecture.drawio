@@ -1,0 +1,338 @@
+<mxfile host="app.diagrams.net" modified="2026-11-15T17:31:00Z" agent="5.0 (Macintosh)" version="23.5.5" type="device">
+  <diagram name="QRAUKF Simulink Port Architecture" id="qraukf-simulink-port">
+    <mxGraphModel dx="1422" dy="793" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <!-- Title -->
+        <mxCell id="title" value="QRAUKF &#8212; Simulink Base-Blocks Port (bit-parity roadmap)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="50" y="20" width="1069" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="One C++ kernel (sad_qraukf.cpp) &#8594; one Simulink subsystem per part; parity gate between every part" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=12;fontColor=#666666" vertex="1" parent="1">
+          <mxGeometry x="50" y="55" width="1069" height="25" as="geometry" />
+        </mxCell>
+
+        <!-- ============ INPUTS (left) ============ -->
+        <mxCell id="inputs" value="Inputs (QraUkfInput)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1f5fe;strokeColor=#01579b;strokeWidth=2;align=center;verticalAlign=middle;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="20" y="120" width="260" height="120" as="geometry" />
+        </mxCell>
+        <mxCell value="q_meas (4)&lt;br&gt;omega_meas (3)&lt;br&gt;torque_cmd (3)&lt;br&gt;q_valid, dt&lt;br&gt;st_rate, sun_dir_b, meas_sigma&lt;br&gt;r_orbit_i, disturbance_enabled" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#333333" vertex="1" parent="inputs">
+          <mxGeometry x="10" y="35" width="240" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- ============ PARAMETER BUS (top) ============ -->
+        <mxCell id="params" value="Parameters (QraUkfParams)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff3e0;strokeColor=#e65100;strokeWidth=2;align=center;verticalAlign=middle;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="120" width="340" height="70" as="geometry" />
+        </mxCell>
+        <mxCell value="alpha, beta, kappa, gamma, q_obs&lt;br&gt;q_gyro/q_bias (IMU) / q_rate/q_att (Actuator/Hybrid)&lt;br&gt;r_rate, p0_att, p0_bias, p0_rate, q0&lt;br&gt;gate_sigma, gate_bias_sigma, huber_delta&lt;br&gt;adapt, rho, r_min, r_max, q_factor_min/max&lt;br&gt;coast_inflate, coast_cap&lt;br&gt;jae_fault_detect, jae_chi2_threshold&lt;br&gt;ca_model, enabled&lt;br&gt;disturbance_feedforward, inertia_error_pct&lt;br&gt;rate_source, inertia" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#333333" vertex="1" parent="params">
+          <mxGeometry x="10" y="20" width="320" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- ============ PARTS (center vertical stack) ============ -->
+        <!-- Part 0 -->
+        <mxCell id="part0" value="Part 0 &#8212; Bus scaffolding" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="210" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="Bus Creator/Selector: QraUkfParams, QraUkfState, QraUkfInput, QraUkfOutput&lt;br&gt;C++: sad_qraukf.h:46-211 (structs)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part0">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 1 -->
+        <mxCell id="part1" value="Part 1 &#8212; Quaternion helpers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="264" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: qmul, qconj, qnormalize, quat_from_rotvec, quat_to_rotvec&lt;br&gt;C++: sad_qraukf.cpp:26-41" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part1">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 2 -->
+        <mxCell id="part2" value="Part 2 &#8212; Sigma points (build_sigma)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="318" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: chol/LLT, psd_clamp, build_sigma (13 sigma points)&lt;br&gt;C++: sad_qraukf.cpp:56-100" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part2">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 3 -->
+        <mxCell id="part3" value="Part 3 &#8212; Scaled-UKF weights" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="372" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: lambda, c, wM[0..12], wC[0..12] (Basilisk)&lt;br&gt;C++: sad_qraukf.cpp:196-206" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part3">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 4 -->
+        <mxCell id="part4" value="Part 4 &#8212; Measurement update (gate+Huber)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9c4;strokeColor=#f9a825;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="426" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: sigma pass, zbar, S0, Pxz, R0, innov, hard gate, Huber weight, bias gate&lt;br&gt;C++: sad_qraukf.cpp:227-364" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part4">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 5 -->
+        <mxCell id="part5" value="Part 5 &#8212; On-line R adaptation (EWMA)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9c4;strokeColor=#f9a825;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="480" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: r_diag EWMA, clamp [r_min, r_max]&lt;br&gt;C++: sad_qraukf.cpp:353-363" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part5">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 6 -->
+        <mxCell id="part6" value="Part 6 &#8212; Time update (predict)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="534" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: sigma propagation, rotvec integration, process-noise Q, P reassembly&lt;br&gt;C++: sad_qraukf.cpp:396-489" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part6">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 7 -->
+        <mxCell id="part7" value="Part 7 &#8212; Dropout coast" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="588" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: P inflation, coast counter, coasting flag&lt;br&gt;C++: sad_qraukf.cpp:491-502" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part7">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 8 -->
+        <mxCell id="part8" value="Part 8 &#8212; Nominal rate (torque model)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="642" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: sub-stepped Euler, gyroscopic term, rate bound&lt;br&gt;C++: sad_qraukf.cpp:504-528" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part8">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 9 -->
+        <mxCell id="part9" value="Part 9 &#8212; qraukf_step orchestrator" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffcdd2;strokeColor=#c62828;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="696" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: update-then-predict order, ties parts 1-8 together&lt;br&gt;C++: sad_qraukf.cpp:155-539" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part9">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 10 -->
+        <mxCell id="part10" value="Part 10 &#8212; qraukf_init / qraukf_reset" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="750" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: one-time init, reset to init state&lt;br&gt;C++: sad_qraukf.cpp:122-153" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part10">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 11 -->
+        <mxCell id="part11" value="Part 11 &#8212; NEES / consistency diagnostics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="804" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: qraukf_nees, qraukf_nees_att&lt;br&gt;C++: sad_qraukf.cpp:541-566" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part11">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 12 -->
+        <mxCell id="part12" value="Part 12 &#8212; Rate-source switch (IMU/Act/Hyb)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#2e7d32;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="858" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="Switch/MATLAB Function: omega_hat per rate source&lt;br&gt;C++: sad_qraukf.h:67-68, cpp:161-163, 368-394" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part12">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 13 -->
+        <mxCell id="part13" value="Part 13 &#8212; Terma T1 failure modes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9c4;strokeColor=#f9a825;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="912" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: sun exclusion, rate-dependent R band, meas_sigma override&lt;br&gt;C++: sad_qraukf.cpp:173-193" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part13">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Part 14 -->
+        <mxCell id="part14" value="Part 14 &#8212; Disturbance feedforward" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff9c4;strokeColor=#f9a825;strokeWidth=2;align=center;verticalAlign=middle;fontSize=11;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="966" width="340" height="42" as="geometry" />
+        </mxCell>
+        <mxCell value="MATLAB Function: onboard gravity-gradient torque, wrong inertia&lt;br&gt;C++: sad_qraukf.cpp:405-450, dynamics/sad_disturbance.h" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#555555" vertex="1" parent="part14">
+          <mxGeometry x="8" y="18" width="324" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- ============ PARITY GATES (between parts) ============ -->
+        <mxCell id="gate1" value="Parity gate 1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="231" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate2" value="Parity gate 2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="285" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate3" value="Parity gate 3" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="339" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate4" value="Parity gate 4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="393" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate5" value="Parity gate 5" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="447" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate6" value="Parity gate 6" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="501" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate7" value="Parity gate 7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="555" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate8" value="Parity gate 8" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="609" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate9" value="Parity gate 9" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="663" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate10" value="Parity gate 10" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="717" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate11" value="Parity gate 11" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="771" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate12" value="Parity gate 12" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="825" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate13" value="Parity gate 13" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="879" width="70" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="gate14" value="Parity gate 14" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce4ec;strokeColor=#880e4f;strokeWidth=1;dashed=1;align=center;verticalAlign=middle;fontSize=9" vertex="1" parent="1">
+          <mxGeometry x="660" y="933" width="70" height="20" as="geometry" />
+        </mxCell>
+
+        <!-- ============ C++ REFERENCE COLUMN (right of gates) ============ -->
+        <mxCell id="cppref" value="C++ kernel reference&lt;br&gt;sad_qraukf.cpp / .h line ranges" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e5f5;strokeColor=#4a148c;strokeWidth=1;align=center;verticalAlign=middle;fontSize=10;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="745" y="120" width="260" height="900" as="geometry" />
+        </mxCell>
+        <mxCell value="Part 0: structs sad_qraukf.h:46-211&lt;br&gt;Part 1: quat helpers cpp:26-41&lt;br&gt;Part 2: build_sigma cpp:56-100&lt;br&gt;Part 3: weights cpp:196-206&lt;br&gt;Part 4: meas update cpp:227-364&lt;br&gt;Part 5: R adapt cpp:353-363&lt;br&gt;Part 6: time update cpp:396-489&lt;br&gt;Part 7: coast cpp:491-502&lt;br&gt;Part 8: nominal rate cpp:504-528&lt;br&gt;Part 9: qraukf_step cpp:155-539&lt;br&gt;Part 10: init/reset cpp:122-153&lt;br&gt;Part 11: NEES cpp:541-566&lt;br&gt;Part 12: rate source h:67-68, cpp:161-163, 368-394&lt;br&gt;Part 13: Terma T1 cpp:173-193&lt;br&gt;Part 14: disturbance cpp:405-450" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=9;fontColor=#333333" vertex="1" parent="cppref">
+          <mxGeometry x="10" y="25" width="240" height="870" as="geometry" />
+        </mxCell>
+
+        <!-- ============ OUTPUTS (right) ============ -->
+        <mxCell id="outputs" value="Outputs (QraUkfOutput)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1f5fe;strokeColor=#01579b;strokeWidth=2;align=center;verticalAlign=middle;fontSize=12;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="1025" y="480" width="240" height="120" as="geometry" />
+        </mxCell>
+        <mxCell value="q_hat (4), bias_hat (3), omega_hat (3)&lt;br&gt;updated, rejected, downweighted, coasting&lt;br&gt;coast_steps, jae_fault, jae_beta&lt;br&gt;innov_valid, innov (3), r_diag (3), S (3x3), nis" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#333333" vertex="1" parent="outputs">
+          <mxGeometry x="10" y="30" width="220" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- ============ OFFLINE/ONLINE SWITCH ============ -->
+        <mxCell id="mode" value="Mode switch&lt;br&gt;QraUkfParams.adapt&lt;br&gt;false = offline/fixed&lt;br&gt;true = online/adaptive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffebee;strokeColor=#b71c1c;strokeWidth=2;align=center;verticalAlign=middle;fontSize=10;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="1025" y="640" width="240" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- ============ CONNECTORS ============ -->
+        <!-- inputs -> part0 -->
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="inputs" target="part0">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="340" y="180" as="sourcePoint" />
+            <mxPoint x="340" y="231" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- params -> part0 -->
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="params" target="part0">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="480" y="155" as="sourcePoint" />
+            <mxPoint x="480" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- part0 -> part1 ... part13 -> part14, each via gate -->
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part0" target="part1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="231" as="sourcePoint" />
+            <mxPoint x="480" y="285" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part1" target="part2">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="285" as="sourcePoint" />
+            <mxPoint x="480" y="339" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part2" target="part3">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="339" as="sourcePoint" />
+            <mxPoint x="480" y="393" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part3" target="part4">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="393" as="sourcePoint" />
+            <mxPoint x="480" y="447" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part4" target="part5">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="447" as="sourcePoint" />
+            <mxPoint x="480" y="501" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part5" target="part6">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="501" as="sourcePoint" />
+            <mxPoint x="480" y="555" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part6" target="part7">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="555" as="sourcePoint" />
+            <mxPoint x="480" y="609" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part7" target="part8">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="609" as="sourcePoint" />
+            <mxPoint x="480" y="663" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part8" target="part9">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="663" as="sourcePoint" />
+            <mxPoint x="480" y="717" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part9" target="part10">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="717" as="sourcePoint" />
+            <mxPoint x="480" y="771" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part10" target="part11">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="771" as="sourcePoint" />
+            <mxPoint x="480" y="825" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part11" target="part12">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="825" as="sourcePoint" />
+            <mxPoint x="480" y="879" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part12" target="part13">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="879" as="sourcePoint" />
+            <mxPoint x="480" y="933" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part13" target="part14">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="933" as="sourcePoint" />
+            <mxPoint x="480" y="987" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- part14 -> outputs -->
+        <mxCell style="endArrow=classic;html=1;strokeColor=#666666;strokeWidth=2" edge="1" parent="1" source="part14" target="outputs">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="650" y="987" as="sourcePoint" />
+            <mxPoint x="1025" y="540" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- mode -> part9 (adapt flag feeds adaptation) -->
+        <mxCell style="endArrow=classic;html=1;strokeColor=#b71c1c;strokeWidth=2;dashed=1" edge="1" parent="1" source="mode" target="part9">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1145" y="700" as="sourcePoint" />
+            <mxPoint x="650" y="717" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <!-- cppref note -->
+        <mxCell value="Bit parity per part: bit-exact for quaternion/sigma math; rel_tol=1e-12 for Cholesky/inverse/eigen paths. Freeze part N before starting N+1." style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=10;fontColor=#666666;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="1015" width="680" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -44,7 +44,7 @@ function sad_setup(varargin)
     end
     fprintf('  lib  : %s\n', lib);
     if exist(fullfile(lib, 'sad_lib.slx'), 'file')
-        fprintf('         sad_lib.slx (7 blocks: SAD Plant + ACS and the 6 components)\n');
+        fprintf('         sad_lib.slx (9 blocks: SAD Plant + ACS and the 8 components)\n');
     else
         fprintf('         sad_lib.slx MISSING: run make_library (cd %s)\n', lib);
     end

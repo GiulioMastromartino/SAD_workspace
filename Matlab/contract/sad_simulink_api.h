@@ -27,7 +27,7 @@
 extern "C" {
 #endif
 
-#define SAD_SL_ABI_VERSION 5
+#define SAD_SL_ABI_VERSION 6
 #define SAD_SL_ERR_LEN     512
 #define SAD_SL_MAX_THRUSTERS 12
 
@@ -376,6 +376,48 @@ typedef struct sad_sl_config {
     double sun_year;                        /* [s]                         */
     double sun_phase0;                      /* [rad]                       */
     double sun_roll_ref[3];                 /* initial roll reference      */
+
+    /* ---- ABI 6: capabilities from the newer kernel ---------------- */
+    /* sensor models */
+    int    imu_model;                       /* 0 = Basilisk, 1 = Safran STIM277H */
+    int    star_tracker_model;              /* 0 = Basilisk, 1 = Terma T1 */
+    /* pointing target (point_mode 0 = sun, 1 = Earth) */
+    int    point_mode;                      /* 0 = sun, 1 = Earth */
+    int    earth_pointing_zenith;           /* 1 = zenith instead of nadir */
+    double earth_target_lon_deg;            /* Earth target longitude [deg] */
+    double earth_target_lat_deg;            /* Earth target latitude  [deg] */
+    /* estimator / controller options */
+    int    qraukf;                          /* 1 = use QRAUKF instead of att_ukf */
+    /* QRAUKF tuning (mirror of the scaled-UKF block above) */
+    double qraukf_alpha;
+    double qraukf_beta;
+    double qraukf_kappa;
+    double qraukf_gamma;
+    double qraukf_q_obs;
+    double qraukf_q_gyro;
+    double qraukf_q_bias;
+    double qraukf_p0_att;
+    double qraukf_p0_bias;
+    double qraukf_gate_sigma;
+    double qraukf_gate_bias_sigma;
+    int    qraukf_rate_source;              /* 0 = IMU, 1 = actuator, 2 = both */
+    int    qraukf_adapt;                    /* 1 = on-line adaptation */
+    int    ctrl_use_est;                    /* 1 = controller uses q_hat */
+    int    ctrl_predict;                    /* 1 = predict q_hat forward */
+    int    lqg_ordering;                    /* 1 = filter before controller */
+    int    ctrl_use_est_rate;               /* 1 = use omega_hat */
+    int    ctrl_delay;                      /* 1 = delay controller input */
+    int    feedforward_mag;                 /* 1 = magnetic feedforward torque */
+    /* disturbance sources (gravity_gradient is already exposed above) */
+    int    disturbance_drag;                /* 1 = aerodynamic drag */
+    int    disturbance_magnetic;            /* 1 = magnetic dipole */
+    int    disturbance_third_body;          /* 1 = third body (Sun/Moon) */
+    int    disturbance_solar_radiation;     /* 1 = solar radiation pressure */
+    /* live environment (NRLMSISE-00 + IGRF-13) */
+    int    external_environment;            /* 1 = install the provider */
+    int    external_environment_epoch_year; /* UTC year of t = 0 */
+    int    external_environment_epoch_doy;  /* day of year of t = 0 */
+    double external_environment_epoch_sec;  /* seconds of day of t = 0 */
 } sad_sl_config;
 
 /* ------------------------------------------------------------------ */

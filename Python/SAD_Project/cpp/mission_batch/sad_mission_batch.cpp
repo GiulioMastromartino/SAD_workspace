@@ -68,8 +68,37 @@ BatchParams prefire_batch_params() {
     return bp;
 }
 
-void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
-                       const TunerHook &hook) {
+// ---------------------------------------------------------------------------
+// "Complete" 6U batch preset: all five disturbance sources active, with the
+// atmosphere and magnetic field reference values taken from NRLMSISE-00/JB2008
+// and IGRF-13.  The orbit/spacecraft/thruster numbers come from the PREFIRE
+// reference (sad_disturbance_config.h); only the disturbance budget changes.
+// ---------------------------------------------------------------------------
+BatchParams complete_batch_params() {
+    BatchParams bp = prefire_batch_params();
+
+    // All five sources active.
+    bp.disturbance.gravity_gradient.enabled = true;
+    bp.disturbance.drag.enabled       = true;
+    bp.disturbance.magnetic.enabled   = true;
+    bp.disturbance.third_body.enabled = true;
+    bp.disturbance.solar_radiation.enabled = true;
+
+    // NRLMSISE-00 / JB2008 representative total mass density at 520 km,
+    // high solar activity (PREFIRE RHO_SOLAR_MAX).  The exponential fallback
+    // uses this as rho_ref; a caller may inject a live NRLMSISE-00/JB2008
+    // evaluation through DisturbanceInput::rho (sad_single_run.cpp).
+    bp.disturbance.drag.rho_ref = prefire::RHO_SOLAR_MAX;
+
+    // IGRF-13 representative equatorial surface field.
+    bp.disturbance.magnetic.b0 = 3.12e-5;
+
+    return bp;
+}
+
+static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
+                                   BatchResult &out, const TunerHook &hook,
+                                   const EnvironmentProvider &env) {
     out.final_rate.assign(N, 0.0);
     out.fuel_used.assign(N, 0.0);
     out.detumble_settle.assign(N, 0.0);
@@ -125,6 +154,14 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
     double _batch_t0 = timing ? sad_now_ns() : 0.0;
 
     const bool cached_alloc = bp.cached_alloc;
+
+    // Native environment provider built once: it only carries the model
+    // configuration, so every run can share it.  An explicit provider passed
+    // to run_mission_batch takes precedence.
+    const EnvironmentProvider native_env =
+        (!env && bp.external_environment.enabled)
+            ? make_nrlmsise_igrf_environment(bp.external_environment)
+            : EnvironmentProvider{};
 
 #ifdef SAD_WITH_HEYOKA
     // One compiled Taylor system is reused across all runs and optimizer calls.
@@ -388,7 +425,11 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
 
         spec.star = stp;
         spec.star_tracker_model = bp.star_tracker_model;
-        spec.seed = seed + run;
+        spec.imu_model = bp.imu_model;
+        spec.point_mode = bp.point_mode;
+        spec.earth_pointing_zenith = bp.earth_pointing_zenith;
+        spec.earth_target_lon_deg = bp.earth_target_lon_deg;
+        spec.earth_target_lat_deg = bp.earth_target_lat_deg;        spec.seed = seed + run;
 
         spec.sun.distance = 1.496e11;
         spec.sun.year     = 365.25 * 86400.0;
@@ -418,6 +459,11 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
         if (hey) sim.set_integrator(&hey_adapter);
 #endif
         sim.init(spec);
+        // Live environment provider (NRLMSISE-00/JB2008 density, IGRF-13
+        // field, ...).  Installed after init so the spec stays serialisable;
+        // it is a runtime input, not configuration.
+        if (env) sim.set_environment_provider(env);
+        else if (native_env) sim.set_environment_provider(native_env);
         if (bp.online_tune) {
             OnlineTuneCfg tc;
             tc.enabled     = true;
@@ -659,7 +705,22 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
 }
 
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out) {
-    run_mission_batch(N, seed, bp, out, TunerHook{});
+    run_mission_batch_impl(N, seed, bp, out, TunerHook{}, EnvironmentProvider{});
+}
+
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const TunerHook &hook) {
+    run_mission_batch_impl(N, seed, bp, out, hook, EnvironmentProvider{});
+}
+
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const EnvironmentProvider &env) {
+    run_mission_batch_impl(N, seed, bp, out, TunerHook{}, env);
+}
+
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const TunerHook &hook, const EnvironmentProvider &env) {
+    run_mission_batch_impl(N, seed, bp, out, hook, env);
 }
 
 bool heyoka_available() {

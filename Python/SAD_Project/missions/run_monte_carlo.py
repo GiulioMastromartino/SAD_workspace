@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import sad_py
 from SAD_Project.core import config as C
 from SAD_Project.core import dynamics as D
+from SAD_Project.core import sun_model as SM
 
 def run_one(rng, Nsteps=None, tau_max=None):
     if tau_max is None:
@@ -122,7 +123,15 @@ def run_one(rng, Nsteps=None, tau_max=None):
         si = sad_py.SunInput(); si.t = t
         so = sad_py.SunOutput()
         sad_py.sun_step(si, ss, so, dt)
-
+        if getattr(C, 'POINT_MODE', 0) == 1:
+            lon = getattr(C, 'EARTH_TARGET_LON_DEG', 0.0)
+            lat = getattr(C, 'EARTH_TARGET_LAT_DEG', 0.0)
+            if lon == 0.0 and lat == 0.0:
+                d = SM.earth_direction(t)
+            else:
+                d = SM.earth_target_direction(t, lon, lat)
+            so.q_sun_pointing = SM.earth_pointing_quaternion(
+                d, zenith=getattr(C, 'EARTH_POINTING_ZENITH', False))
         sti = sad_py.StarTrackerInput()
         sti.q_true = st.q.copy()
         sti.omega_body = st.w.copy()

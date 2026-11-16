@@ -62,8 +62,13 @@ function run_mission(varargin)
     phase = Y(end, 16);
     fprintf('  final      : t = %.6f s, fuel = %.6f g, phase = %g\n', ...
             Y(end, 1), fuel * 1e3, phase);
+    % The reference numbers come from the golden manifest, not from a constant
+    % here: a hard-coded "golden" line once printed values from an older
+    % scenario while the comparison below used the CSV, which is worse than no
+    % line at all.
+    g = golden_manifest(fullfile(root, 'Matlab', 'tests', 'golden', 'manifest.txt'));
     fprintf('  golden     : fuel = %.6f g, track max = %.6f deg, settle = %.2f/%.2f s\n', ...
-            0.00043559411364522401 * 1e3, 0.88305240978629795, 2.0, 4.9);
+            g.fuel * 1e3, g.track_max, g.detumble_settle, g.slew_settle);
 
     if rel > opt.RelTol
         error('sad:mission:mismatch', ...
@@ -74,4 +79,28 @@ function run_mission(varargin)
     end
 
     fprintf('PASS: the full mission runs in Simulink and matches the kernel.\n\n');
+end
+
+% ---------------------------------------------------------------------------
+function g = golden_manifest(file)
+%GOLDEN_MANIFEST  The few manifest fields this gate reports.
+    txt = fileread(file);
+    g = struct('fuel', NaN, 'track_max', NaN, 'detumble_settle', NaN, ...
+               'slew_settle', NaN);
+    keys = {'fuel_used_kg', 'fuel'; 'track_ang_max', 'track_max'; ...
+            'detumble_settle', 'detumble_settle'; 'slew_settle', 'slew_settle'};
+    for i = 1:size(keys, 1)
+        % No '^': MATLAB's regexp anchors it at the start of the string only,
+        % not at the start of each line.
+        tok = regexp(txt, [keys{i, 1} '\s+(\S+)'], 'tokens', 'once');
+        if ~isempty(tok)
+            t = tok{1};
+            if iscell(t); t = t{1}; end
+            g.(keys{i, 2}) = str2double(t);
+        end
+    end
+    if isnan(g.fuel) || isnan(g.track_max)
+        error('sad:mission:manifest', ...
+              'cannot read the golden manifest at %s', file);
+    end
 end

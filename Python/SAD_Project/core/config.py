@@ -235,5 +235,10 @@ OMEGA0_BODY = np.radians(np.array([1.0,0.5,-0.5]))
 HEYOKA_TOL = 1e-12
 DT = 0.1
 TRACK_DT = 1.0  # integration step during the track phase (s); implicit PD keeps it stable
+# Pointing target mode: 0 = sun (default), 1 = Earth (nadir/zenith).
+POINT_MODE = 1
+EARTH_POINTING_ZENITH = False
+EARTH_TARGET_LON_DEG = 50.19364744483815
+EARTH_TARGET_LAT_DEG = -56.998709373279965
 TS = 278.2200065567522  # time budget for detumble+slew (seconds)
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track

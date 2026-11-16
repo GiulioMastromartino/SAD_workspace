@@ -72,6 +72,7 @@ Matlab/
 | P5 — Tier B blocks | **done**: ABI 2, five component blocks + plant, per-kind masks and validation, module-reference goldens |
 | P6 — the loop | **done**: ABI 3, direct-feedthrough components, sun roll reference as a signal, `examples/sad_loop.slx` reproduces the ACS to 2.4e-15 |
 | P6b — the binary codec | **done**: the eval/commit rollback copies a fixed-size snapshot instead of formatting the SimState blob; `examples/sad_binary_loop.slx`, 2.8x faster, same numbers |
+| P7 — Simulink vs the C++ plant | **done**: ABI 6, L1 allocator by default, 100 Hz settle, orbit hold, estimator, production gains, capability switches (imu/star-tracker models, pointing, disturbance sources, QRAUKF, external environment); `MC-001_MONTE_CARLO.md` |
 
 Evidence and decisions: **`P0_P1_REPORT.md`** (contract and kernel),
 **`P2_REPORT.md`** (the block), **`P3_P4_REPORT.md`** (the product gates),
@@ -308,7 +309,7 @@ gates on an M1, and it exits non-zero on the first failure.
 Individually:
 
 ```bash
-Matlab/tests/run_abi_tests.sh     # 630 checks: the C ABI, from a C program
+Matlab/tests/run_abi_tests.sh     # 783 checks: the C ABI, from a C program
 Matlab/tests/run_cpp_tests.sh     #  31 checks: the kernel, determinism, save/restore
 Matlab/tests/run_tierb_golden.sh  # regenerate the Tier B reference traces
 Matlab/tests/make_golden.sh       # regenerate goldens + print the linkage
@@ -316,12 +317,13 @@ Matlab/tests/make_golden.sh       # regenerate goldens + print the linkage
 
 ```matlab
 cd Matlab/tests
-run_all                 % all nine model gates (~30 s)
+run_all                 % all ten model gates (~32 s)
 smoke_simulink          % 20 s: the raw S-function vs the golden trace, 1e-12
 test_library            % the ACS mask, the labels, the numbers
 test_tierb              % the component blocks vs their module references
 test_loop               % examples/sad_loop.slx == SAD Plant + ACS
 test_binary_loop        % the binary codec: same numbers, faster
+test_mc                 % the Monte-Carlo model vs the batch law
 test_negative           % bad config, NaN input, two instances
 test_simstate           % save at 5 s, resume to 10 s, bit-identical
 test_sim_modes          % Accelerator refusal, Fast Restart

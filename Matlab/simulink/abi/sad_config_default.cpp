@@ -158,5 +158,41 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
     add_double(m, "ukf_gate_sigma", cfg.ukf_gate_sigma);
     add_double(m, "ukf_gate_bias_sigma", cfg.ukf_gate_bias_sigma);
 
+    /* ABI 6 capabilities */
+    add_int(m, "imu_model", cfg.imu_model);
+    add_int(m, "star_tracker_model", cfg.star_tracker_model);
+    add_int(m, "point_mode", cfg.point_mode);
+    add_int(m, "earth_pointing_zenith", cfg.earth_pointing_zenith);
+    add_double(m, "earth_target_lon_deg", cfg.earth_target_lon_deg);
+    add_double(m, "earth_target_lat_deg", cfg.earth_target_lat_deg);
+    add_int(m, "qraukf", cfg.qraukf);
+    add_double(m, "qraukf_alpha", cfg.qraukf_alpha);
+    add_double(m, "qraukf_beta", cfg.qraukf_beta);
+    add_double(m, "qraukf_kappa", cfg.qraukf_kappa);
+    add_double(m, "qraukf_gamma", cfg.qraukf_gamma);
+    add_double(m, "qraukf_q_obs", cfg.qraukf_q_obs);
+    add_double(m, "qraukf_q_gyro", cfg.qraukf_q_gyro);
+    add_double(m, "qraukf_q_bias", cfg.qraukf_q_bias);
+    add_double(m, "qraukf_p0_att", cfg.qraukf_p0_att);
+    add_double(m, "qraukf_p0_bias", cfg.qraukf_p0_bias);
+    add_double(m, "qraukf_gate_sigma", cfg.qraukf_gate_sigma);
+    add_double(m, "qraukf_gate_bias_sigma", cfg.qraukf_gate_bias_sigma);
+    add_int(m, "qraukf_rate_source", cfg.qraukf_rate_source);
+    add_int(m, "qraukf_adapt", cfg.qraukf_adapt);
+    add_int(m, "ctrl_use_est", cfg.ctrl_use_est);
+    add_int(m, "ctrl_predict", cfg.ctrl_predict);
+    add_int(m, "lqg_ordering", cfg.lqg_ordering);
+    add_int(m, "ctrl_use_est_rate", cfg.ctrl_use_est_rate);
+    add_int(m, "ctrl_delay", cfg.ctrl_delay);
+    add_int(m, "feedforward_mag", cfg.feedforward_mag);
+    add_int(m, "disturbance_drag", cfg.disturbance_drag);
+    add_int(m, "disturbance_magnetic", cfg.disturbance_magnetic);
+    add_int(m, "disturbance_third_body", cfg.disturbance_third_body);
+    add_int(m, "disturbance_solar_radiation", cfg.disturbance_solar_radiation);
+    add_int(m, "external_environment", cfg.external_environment);
+    add_int(m, "external_environment_epoch_year", cfg.external_environment_epoch_year);
+    add_int(m, "external_environment_epoch_doy", cfg.external_environment_epoch_doy);
+    add_double(m, "external_environment_epoch_sec", cfg.external_environment_epoch_sec);
+
     plhs[0] = m;
 }

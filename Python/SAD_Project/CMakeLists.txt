@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(SAD_Project LANGUAGES CXX)
+project(SAD_Project LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,6 +83,8 @@ endif()
 
 # Submodules
 add_subdirectory(cpp/dynamics)
+# Native NRLMSISE-00 + IGRF-13 environment models (public-domain C + C++ port).
+add_subdirectory(cpp/external_environment)
 add_subdirectory(cpp/actuators)
 add_subdirectory(cpp/sensors)
 add_subdirectory(cpp/environment)

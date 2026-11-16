@@ -22,6 +22,7 @@
 #include "sad_dispersion.h"
 #include "sad_single_run.h"
 #include "sad_est_kernel.h"
+#include "external_environment/sad_external_environment.h"
 
 namespace py = pybind11;
 using namespace sad;
@@ -531,6 +532,45 @@ PYBIND11_MODULE(sad_py, m) {
           "PREFIRE-like 6U five-source budget (sad_disturbance_config.h)");
     m.def("prefire_moon_position", &prefire::moon_position_i, py::arg("t"));
 
+    // Native NRLMSISE-00 / IGRF-13 environment models.
+    py::class_<ExternalEnvironmentParams>(m, "ExternalEnvironmentParams")
+        .def(py::init<>())
+        .def_readwrite("enabled", &ExternalEnvironmentParams::enabled)
+        .def_readwrite("epoch_year", &ExternalEnvironmentParams::epoch_year)
+        .def_readwrite("epoch_doy", &ExternalEnvironmentParams::epoch_doy)
+        .def_readwrite("epoch_sec", &ExternalEnvironmentParams::epoch_sec)
+        .def_readwrite("gmst0", &ExternalEnvironmentParams::gmst0)
+        .def_readwrite("use_msis", &ExternalEnvironmentParams::use_msis)
+        .def_readwrite("f107", &ExternalEnvironmentParams::f107)
+        .def_readwrite("f107a", &ExternalEnvironmentParams::f107a)
+        .def_readwrite("ap", &ExternalEnvironmentParams::ap)
+        .def_readwrite("use_igrf", &ExternalEnvironmentParams::use_igrf)
+        .def_readwrite("igrf_year", &ExternalEnvironmentParams::igrf_year)
+        .def_readwrite("earth_flattening", &ExternalEnvironmentParams::earth_flattening);
+    m.def("nrlmsise00_density", &nrlmsise00_density,
+          py::arg("alt_km"), py::arg("g_lat_deg"), py::arg("g_lon_deg"),
+          py::arg("lst_hours"), py::arg("doy"), py::arg("sec"),
+          py::arg("f107a"), py::arg("f107"), py::arg("ap"),
+          "NRLMSISE-00 total mass density [kg/m^3]");
+    m.def("igrf13_field_ecef", &igrf13_field_ecef,
+          py::arg("year"), py::arg("r_ecef"),
+          "IGRF-13 field in Earth-fixed axes [T]");
+    m.def("igrf13_field_i", &igrf13_field_i,
+          py::arg("year"), py::arg("gmst"), py::arg("r_i"),
+          "IGRF-13 field in inertial axes [T]");
+    m.def("external_environment_sample",
+          [](const ExternalEnvironmentParams& p, double t, const Vec3& r_i) {
+              DisturbanceInput u;
+              u.t = t;
+              u.r_i = r_i;
+              const EnvironmentProvider provider =
+                  make_nrlmsise_igrf_environment(p);
+              provider(u);
+              return py::make_tuple(u.rho, u.b_field_i);
+          },
+          py::arg("params"), py::arg("t"), py::arg("r_i"),
+          "Evaluate the native provider once: returns (rho [kg/m^3], B [T])");
+
     py::class_<BatchParams>(m, "BatchParams")
         .def(py::init<>())
         .def_readwrite("detumble_K", &BatchParams::detumble_K)
@@ -580,7 +620,12 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("heyoka_compact", &BatchParams::heyoka_compact)
         .def_readwrite("star_tracker_model", &BatchParams::star_tracker_model)
         .def_readwrite("imu_model", &BatchParams::imu_model)
+  .def_readwrite("point_mode", &BatchParams::point_mode)
+  .def_readwrite("earth_pointing_zenith", &BatchParams::earth_pointing_zenith)
+  .def_readwrite("earth_target_lon_deg", &BatchParams::earth_target_lon_deg)
+  .def_readwrite("earth_target_lat_deg", &BatchParams::earth_target_lat_deg)
         .def_readwrite("record_history", &BatchParams::record_history)
+        .def_readwrite("external_environment", &BatchParams::external_environment)
         .def_readwrite("history_run", &BatchParams::history_run)
         .def_readwrite("thruster_mode", &BatchParams::thruster_mode)
         .def_readwrite("orbit_hold", &BatchParams::orbit_hold)
@@ -647,6 +692,9 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("timing", &BatchParams::timing);
     m.def("prefire_batch_params", &prefire_batch_params,
           "PREFIRE-like 6U batch preset; parameters live in sad_disturbance_config.h");
+    m.def("complete_batch_params", &complete_batch_params,
+          "Complete 6U batch preset: all five disturbances active, NRLMSISE-00/JB2008 "
+          "density reference and IGRF-13 magnetic-field reference.");
     m.def("heyoka_available", &heyoka_available);
 
     // The Monte-Carlo dispersion ensemble.  Exposed so that every Monte Carlo
@@ -736,20 +784,21 @@ PYBIND11_MODULE(sad_py, m) {
         return d;
     });
 
-    m.def("run_mission_batch", [](int N, unsigned seed, const BatchParams &bp,
-                                  py::object hook_obj) {
+    m.def("run_mission_batch",
+          [](int N, unsigned seed, const BatchParams &bp, py::object hook_obj,
+             py::object env_obj) {
         BatchResult out;
-        if (hook_obj.is_none()) {
-            py::gil_scoped_release release;
-            run_mission_batch(N, seed, bp, out);
-        } else {
-            // QRAUKF-002: the on-line hook.  The GIL is released for the
-            // bulk of the batch and re-acquired only at the horizon
-            // boundaries, which are a handful per mission.
-            py::function hook = hook_obj.cast<py::function>();
-            TunerHook cpp_hook = [&hook](int run, double t,
-                                         const std::vector<double> &rows,
-                                         const QraUkfParams &cur) {
+
+        // QRAUKF-002: the on-line tuning hook.  The GIL is released for the
+        // bulk of the batch and re-acquired only at the horizon boundaries,
+        // which are a handful per mission.
+        py::function hook;
+        TunerHook cpp_hook;
+        if (!hook_obj.is_none()) {
+            hook = hook_obj.cast<py::function>();
+            cpp_hook = [&hook](int run, double t,
+                               const std::vector<double> &rows,
+                               const QraUkfParams &cur) {
                 py::gil_scoped_acquire gil;
                 const py::ssize_t n = static_cast<py::ssize_t>(rows.size() / 13);
                 py::array_t<double> arr({n, static_cast<py::ssize_t>(13)});
@@ -759,8 +808,63 @@ PYBIND11_MODULE(sad_py, m) {
                 py::object res = hook(run, t, arr, pobj);
                 return res.cast<QraUkfParams>();
             };
+        }
+
+        // Live environment provider:
+        //     env(t, r_i, v_i) -> (rho, b_field_i[, solar_flux[, eclipse]])
+        // Any entry may be None to keep the built-in fallback, and the
+        // callable may instead return a DisturbanceInput.  Intended for
+        // model-fidelity runs (NRLMSISE-00/JB2008 density, IGRF-13 field),
+        // not for 1000-case sweeps: the Python callable is invoked once per
+        // control interval.
+        EnvironmentProvider env;
+        if (!env_obj.is_none()) {
+            py::function env_fn = env_obj.cast<py::function>();
+            env = [env_fn](DisturbanceInput &io) {
+                py::gil_scoped_acquire gil;
+                py::object res = env_fn(io.t, io.r_i, io.v_i);
+                if (res.is_none()) return;
+                if (py::isinstance<DisturbanceInput>(res)) {
+                    const DisturbanceInput u = res.cast<DisturbanceInput>();
+                    if (u.rho > 0.0) io.rho = u.rho;
+                    if (!u.b_field_i.isZero()) io.b_field_i = u.b_field_i;
+                    if (u.solar_flux > 0.0) io.solar_flux = u.solar_flux;
+                    io.eclipse = u.eclipse;
+                    return;
+                }
+                if (!py::isinstance<py::tuple>(res) &&
+                    !py::isinstance<py::list>(res)) {
+                    throw py::type_error(
+                        "environment provider must return None, a 2..4-tuple "
+                        "(rho, b_field_i[, solar_flux[, eclipse]]) or a "
+                        "DisturbanceInput");
+                }
+                const py::sequence seq = res.cast<py::sequence>();
+                const py::ssize_t n = static_cast<py::ssize_t>(seq.size());
+                if (n < 2 || n > 4) {
+                    throw py::value_error(
+                        "environment provider tuple must have 2 to 4 entries");
+                }
+                if (!seq[0].is_none()) io.rho = seq[0].cast<double>();
+                if (!seq[1].is_none()) io.b_field_i = seq[1].cast<Vec3>();
+                if (n > 2 && !seq[2].is_none())
+                    io.solar_flux = seq[2].cast<double>();
+                if (n > 3 && !seq[3].is_none())
+                    io.eclipse = seq[3].cast<bool>();
+            };
+        }
+
+        if (env_obj.is_none()) {
             py::gil_scoped_release release;
-            run_mission_batch(N, seed, bp, out, cpp_hook);
+            if (cpp_hook) run_mission_batch(N, seed, bp, out, cpp_hook);
+            else          run_mission_batch(N, seed, bp, out);
+        } else {
+            // Keep the GIL: the provider is copied into every SingleRun and
+            // destroyed inside the batch, and destroying a py::function
+            // without the GIL is unsafe.  The callback needs it at every step
+            // anyway, so a Python provider serialises the batch.
+            if (cpp_hook) run_mission_batch(N, seed, bp, out, cpp_hook, env);
+            else          run_mission_batch(N, seed, bp, out, env);
         }
         py::dict d;
         d["final_rate"] = out.final_rate;
@@ -853,7 +957,8 @@ PYBIND11_MODULE(sad_py, m) {
         t["phase_calls"] = phase_calls_map;
         d["timing"] = t;
         return d;
-    }, py::arg("N"), py::arg("seed"), py::arg("bp"), py::arg("hook") = py::none());
+    }, py::arg("N"), py::arg("seed"), py::arg("bp"), py::arg("hook") = py::none(),
+       py::arg("env") = py::none());
 
     // ---- QRAUKF-002: fast replay scorer --------------------------------
     // Replays a recorded track-phase stream through the *flight* filter and

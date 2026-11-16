@@ -8,6 +8,7 @@
 #include "sad_env_sun.h"
 #include "sad_controller_quat_pd.h"
 #include "sad_mission_sequencer.h"
+#include "external_environment/sad_external_environment.h"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -189,8 +190,18 @@ struct BatchParams {
     int star_tracker_model = 0;
     // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
     int imu_model = 0;
+    // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/zenith).
+    int point_mode = 0;
+    // Earth pointing direction: false = nadir (toward Earth), true = zenith.
+    bool earth_pointing_zenith = false;
+    double earth_target_lon_deg = 0.0;
+    double earth_target_lat_deg = 0.0;
     // record full trajectory history (for Vizard playback)
     bool record_history = false;
+    // Optional live NRLMSISE-00 + IGRF-13 environment, evaluated in C++ once
+    // per control interval.  When enabled, run_mission_batch installs the
+    // provider on every run; an explicit EnvironmentProvider argument wins.
+    ExternalEnvironmentParams external_environment;
     // which run's history to record when record_history is set (0 = first run)
     int history_run = 0;
 };
@@ -286,6 +297,14 @@ using TunerHook = std::function<QraUkfParams(
 // sad_disturbance_config.h.
 BatchParams prefire_batch_params();
 
+// "Complete" 6U batch preset: all five disturbance sources active, with the
+// atmosphere and magnetic field reference values taken from NRLMSISE-00/JB2008
+// and IGRF-13 (represented by their reference density/field at the 520 km
+// orbit).  To use the real models instead of the reference values, install an
+// EnvironmentProvider (sad_disturbance.h) through the run_mission_batch
+// overloads below.
+BatchParams complete_batch_params();
+
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out);
 
 // As above, with the QRAUKF-002 on-line tuning hook.  Requires
@@ -293,6 +312,19 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
 // bit-identical to the two-argument form.
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
                        const TunerHook &hook);
+
+// As above, with a live environment provider installed on every run.  The
+// provider is called once per control interval and may inject a
+// NRLMSISE-00/JB2008 density, an IGRF-13 field, the solar flux or the eclipse
+// flag (see EnvironmentProvider in sad_disturbance.h).  Without a provider the
+// built-in fallbacks are used and the result is bit-identical to the call
+// without one.
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const EnvironmentProvider &env);
+
+// As above, with both hooks.
+void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
+                       const TunerHook &hook, const EnvironmentProvider &env);
 
 // True when the library was compiled with the optional Heyoka backend.
 bool heyoka_available();

@@ -1,4 +1,4 @@
-# SAD Simulink block contract — ABI 5
+# SAD Simulink block contract — ABI 6
 
 Status: **frozen for ABI 5** (P7 added the in-flight orbit hold, the attitude
 estimator and the 100 Hz settle phase; MC-001 added the plant's initial
@@ -643,6 +643,28 @@ viewer.
 Inertia positivity is checked by attempting a Cholesky factorisation; a
 singular matrix must not reach `Eigen::inverse()`.
 
+### ABI 6 additions
+
+The capability switches added in ABI 6 (all default 0 unless noted) are
+validated as follows. They apply to the `PLANT_ACS` kind only; Tier B blocks
+neither read nor validate them.
+
+| Field | Rule |
+|---|---|
+| `imu_model`, `star_tracker_model`, `point_mode` | `0` or `1` |
+| `qraukf_rate_source` | `0`, `1` or `2` |
+| `earth_pointing_zenith`, `qraukf`, `ctrl_use_est`, `ctrl_predict`, `lqg_ordering`, `ctrl_use_est_rate`, `ctrl_delay`, `feedforward_mag`, `disturbance_drag`, `disturbance_magnetic`, `disturbance_third_body`, `disturbance_solar_radiation`, `external_environment`, `qraukf_adapt` | `0` or `1` |
+| `earth_target_lon_deg`, `earth_target_lat_deg` | finite |
+| `external_environment_epoch_year` | `>= 1900` (only when `external_environment = 1`) |
+| `external_environment_epoch_doy` | `1..366` (only when `external_environment = 1`) |
+| `external_environment_epoch_sec` | `0..86400` (only when `external_environment = 1`) |
+
+`external_environment = 1` installs the live NRLMSISE-00 + IGRF-13 provider at
+init time using the epoch above; the provider runs once per control interval
+and may be overridden by a caller-supplied one. The QRAUKF tuning scalars
+mirror the scaled-UKF block above; the disturbance physical constants (drag
+area, `cd`, magnetic dipole, ...) keep their preset values.
+
 ---
 
 ## 9. Status codes
@@ -693,7 +715,7 @@ run without changing the physics.
 
 ---
 
-## 11. What is deliberately *not* in ABI 5
+## 11. What is deliberately *not* in ABI 6
 
 | Excluded | Why |
 |---|---|

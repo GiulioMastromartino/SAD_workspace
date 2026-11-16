@@ -18,6 +18,7 @@
 
 #include "sad_simulink_api.h"
 #include "sad_single_run.h"
+#include "external_environment/sad_external_environment.h"
 
 #include <Eigen/Dense>
 
@@ -312,6 +313,52 @@ int check_config(const sad_sl_config& c, char* err, std::size_t errlen) {
     if (needs_star     && (rc = check_star(c, err, errlen))        != SAD_SL_OK) return rc;
     if (needs_sun      && (rc = check_sun(c, err, errlen))         != SAD_SL_OK) return rc;
 
+    if (acs) {
+        if (c.imu_model != 0 && c.imu_model != 1)
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "imu_model = %d must be 0 (Basilisk) or 1 (Safran)", c.imu_model);
+        if (c.star_tracker_model != 0 && c.star_tracker_model != 1)
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "star_tracker_model = %d must be 0 (Basilisk) or 1 (Terma)", c.star_tracker_model);
+        if (c.point_mode != 0 && c.point_mode != 1)
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "point_mode = %d must be 0 (sun) or 1 (Earth)", c.point_mode);
+        const int bools[] = { c.qraukf, c.ctrl_use_est, c.ctrl_predict, c.lqg_ordering,
+                              c.ctrl_use_est_rate, c.ctrl_delay, c.feedforward_mag,
+                              c.disturbance_drag, c.disturbance_magnetic,
+                              c.disturbance_third_body, c.disturbance_solar_radiation,
+                              c.external_environment, c.earth_pointing_zenith };
+        static const char* const bnames[] = { "qraukf", "ctrl_use_est", "ctrl_predict",
+            "lqg_ordering", "ctrl_use_est_rate", "ctrl_delay", "feedforward_mag",
+            "disturbance_drag", "disturbance_magnetic", "disturbance_third_body",
+            "disturbance_solar_radiation", "external_environment", "earth_pointing_zenith" };
+        for (int i = 0; i < 13; ++i) {
+            if (bools[i] != 0 && bools[i] != 1)
+                return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                            "%s = %d must be 0 or 1", bnames[i], bools[i]);
+        }
+        if (!std::isfinite(c.earth_target_lon_deg) || !std::isfinite(c.earth_target_lat_deg))
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "earth_target_lon_deg / lat_deg must be finite");
+        if (c.qraukf_rate_source < 0 || c.qraukf_rate_source > 2)
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "qraukf_rate_source = %d must be 0, 1 or 2", c.qraukf_rate_source);
+        if (c.external_environment) {
+                return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                            "external_environment_epoch_year = %d must be >= 1900",
+                            c.external_environment_epoch_year);
+            if (c.external_environment_epoch_doy < 1 || c.external_environment_epoch_doy > 366)
+                return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                            "external_environment_epoch_doy = %d must be in [1, 366]",
+                            c.external_environment_epoch_doy);
+            if (!(c.external_environment_epoch_sec >= 0.0 && c.external_environment_epoch_sec <= 86400.0))
+                return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                            "external_environment_epoch_sec = %.17g must be in [0, 86400]",
+                            c.external_environment_epoch_sec);
+        }
+
+    }
+
     return ok(err, errlen);
 }
 
@@ -461,6 +508,51 @@ sad::ScenarioSpec spec_from_config(const sad_sl_config& c) {
 
     s.star = star_from(c);
     s.imu  = imu_from(c);      // the kernel's estimator uses the same gyro
+    s.star_tracker_model = c.star_tracker_model;
+    s.imu_model          = c.imu_model;
+
+    // pointing target
+    s.point_mode            = c.point_mode;
+    s.earth_pointing_zenith = (c.earth_pointing_zenith != 0);
+    s.earth_target_lon_deg  = c.earth_target_lon_deg;
+    s.earth_target_lat_deg  = c.earth_target_lat_deg;
+
+    // QRAUKF: selected when enabled; tuning comes from the mask (or preset).
+    s.qraukf.enabled = (c.qraukf != 0);
+    s.qraukf.alpha   = c.qraukf_alpha;
+    s.qraukf.beta    = c.qraukf_beta;
+    s.qraukf.kappa   = c.qraukf_kappa;
+    s.qraukf.gamma   = c.qraukf_gamma;
+    s.qraukf.q_obs   = c.qraukf_q_obs;
+    s.qraukf.q_gyro  = c.qraukf_q_gyro;
+    s.qraukf.q_bias  = c.qraukf_q_bias;
+    s.qraukf.p0_att  = c.qraukf_p0_att;
+    s.qraukf.p0_bias = c.qraukf_p0_bias;
+    s.qraukf.gate_sigma      = c.qraukf_gate_sigma;
+    s.qraukf.gate_bias_sigma = c.qraukf_gate_bias_sigma;
+    s.qraukf.rate_source = (c.qraukf_rate_source == 1)
+        ? sad::QraUkfParams::RateSource::Actuator
+        : (c.qraukf_rate_source == 2)
+            ? sad::QraUkfParams::RateSource::ImuAndActuator
+            : sad::QraUkfParams::RateSource::Imu;
+    s.qraukf.adapt = (c.qraukf_adapt != 0);
+
+    // controller options
+    s.ctrl_use_est      = (c.ctrl_use_est != 0);
+    s.ctrl_predict      = (c.ctrl_predict != 0);
+    s.lqg_ordering      = (c.lqg_ordering != 0);
+    s.ctrl_use_est_rate = (c.ctrl_use_est_rate != 0);
+    s.ctrl_delay        = (c.ctrl_delay != 0);
+    s.feedforward_mag   = (c.feedforward_mag != 0);
+
+    // disturbance sources (gravity_gradient is already mapped above)
+    s.disturbance.drag.enabled            = (c.disturbance_drag != 0);
+    s.disturbance.magnetic.enabled        = (c.disturbance_magnetic != 0);
+    s.disturbance.third_body.enabled      = (c.disturbance_third_body != 0);
+    s.disturbance.solar_radiation.enabled = (c.disturbance_solar_radiation != 0);
+    s.disturbance.gravity_gradient.enabled =
+        s.disturbance.gravity_gradient.enabled && s.gravity_gradient;
+
     s.seed = c.seed;
 
     s.sun = sun_from(c);
@@ -884,6 +976,42 @@ extern "C" void sad_sl_config_default(sad_sl_config* cfg) {
     cfg->ukf_p0_bias         = s.att_ukf.p0_bias;
     cfg->ukf_gate_sigma      = s.att_ukf.gate_sigma;
     cfg->ukf_gate_bias_sigma = s.att_ukf.gate_bias_sigma;
+
+    /* ABI 6 capabilities */
+    cfg->imu_model              = s.imu_model;
+    cfg->star_tracker_model     = s.star_tracker_model;
+    cfg->point_mode             = s.point_mode;
+    cfg->earth_pointing_zenith  = s.earth_pointing_zenith ? 1 : 0;
+    cfg->earth_target_lon_deg   = s.earth_target_lon_deg;
+    cfg->earth_target_lat_deg   = s.earth_target_lat_deg;
+    cfg->qraukf                 = s.qraukf.enabled ? 1 : 0;
+    cfg->qraukf_alpha           = s.qraukf.alpha;
+    cfg->qraukf_beta            = s.qraukf.beta;
+    cfg->qraukf_kappa          = s.qraukf.kappa;
+    cfg->qraukf_gamma          = s.qraukf.gamma;
+    cfg->qraukf_q_obs          = s.qraukf.q_obs;
+    cfg->qraukf_q_gyro         = s.qraukf.q_gyro;
+    cfg->qraukf_q_bias         = s.qraukf.q_bias;
+    cfg->qraukf_p0_att         = s.qraukf.p0_att;
+    cfg->qraukf_p0_bias        = s.qraukf.p0_bias;
+    cfg->qraukf_gate_sigma     = s.qraukf.gate_sigma;
+    cfg->qraukf_gate_bias_sigma = s.qraukf.gate_bias_sigma;
+    cfg->qraukf_rate_source    = static_cast<int>(s.qraukf.rate_source);
+    cfg->qraukf_adapt          = s.qraukf.adapt ? 1 : 0;
+    cfg->ctrl_use_est           = s.ctrl_use_est ? 1 : 0;
+    cfg->ctrl_predict           = s.ctrl_predict ? 1 : 0;
+    cfg->lqg_ordering           = s.lqg_ordering ? 1 : 0;
+    cfg->ctrl_use_est_rate      = s.ctrl_use_est_rate ? 1 : 0;
+    cfg->ctrl_delay             = s.ctrl_delay ? 1 : 0;
+    cfg->feedforward_mag        = s.feedforward_mag ? 1 : 0;
+    cfg->disturbance_drag       = s.disturbance.drag.enabled ? 1 : 0;
+    cfg->disturbance_magnetic   = s.disturbance.magnetic.enabled ? 1 : 0;
+    cfg->disturbance_third_body = s.disturbance.third_body.enabled ? 1 : 0;
+    cfg->disturbance_solar_radiation = s.disturbance.solar_radiation.enabled ? 1 : 0;
+    cfg->external_environment    = 0;   // off by default, matching the kernel
+    cfg->external_environment_epoch_year = 2026;
+    cfg->external_environment_epoch_doy  = 200;
+    cfg->external_environment_epoch_sec  = 0.0;
 }
 
 extern "C" int sad_sl_config_validate(const sad_sl_config* cfg, char* err,
@@ -1069,6 +1197,15 @@ void init_kind(sad_sl_handle& h, const sad_sl_config& c) {
 
         default:
             h.run.init(spec_from_config(c));
+            if (c.external_environment) {
+                sad::ExternalEnvironmentParams ep;
+                ep.enabled = true;
+                ep.epoch_year = c.external_environment_epoch_year;
+                ep.epoch_doy  = c.external_environment_epoch_doy;
+                ep.epoch_sec  = c.external_environment_epoch_sec;
+                h.run.set_environment_provider(
+                    sad::make_nrlmsise_igrf_environment(ep));
+            }
             break;
     }
 }

@@ -53,3 +53,7 @@ Matlab/examples/*.slx
 # examples/run_mc.m (the driver and the parity check are the committed sources)
 Matlab/examples/mc_results.mat
 QRAUKF_ONLINE_INVESTIGATION_REFERENCE.txt
+
+# --- Simulink build artefacts ---
+slprj/
+*.slxc

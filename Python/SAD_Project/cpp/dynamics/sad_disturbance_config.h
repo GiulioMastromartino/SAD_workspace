@@ -11,7 +11,8 @@
 //
 // The models are deliberately first-order and self-contained:
 //   * drag: cannonball, exponential atmosphere at 520 km (MSISE/JB2008 can
-//     override through DisturbanceInput::rho)
+//     override through DisturbanceInput::rho, normally via the live
+//     EnvironmentProvider in sad_disturbance.h)
 //   * magnetic: tilted dipole (IGRF-13 can override through b_field_i)
 //   * third body: analytic Sun/Moon positions, tidal force only
 //   * SRP: cannonball, conical Earth/Moon shadow

@@ -530,12 +530,18 @@ void SingleRun::init(const ScenarioSpec& s) {
     est_nees_att_n_ = est_nees_att_track_n_ = est_nees_att_cover95_ = 0;
 
     // --- disturbance budget -------------------------------------------------
-    // The module owns all five sources.  The legacy `gravity_gradient` flag
-    // stays the master switch so existing callers cannot accidentally turn
-    // the term back on through the new struct alone.
+    // The module owns drag, magnetic, third body and SRP.  Gravity gradient is
+    // integrated by the plant itself: it is the only source that must follow
+    // the RK4 stages, because dynamics_step() evaluates it from each stage's
+    // attitude.  Held constant over the step (as the aggregator must, since it
+    // samples once per control interval) it no longer matches the Tier B PLANT
+    // block and the component loop stops being a decomposition of this kernel
+    // (tests/test_loop.m, 1e-10 rad/s per step).  The legacy `gravity_gradient`
+    // flag stays the master switch, and the struct switch can still veto it.
+    const bool gg_on = spec_.gravity_gradient &&
+                       spec_.disturbance.gravity_gradient.enabled;
     DisturbanceParams dist_params = spec_.disturbance;
-    dist_params.gravity_gradient.enabled =
-        dist_params.gravity_gradient.enabled && spec_.gravity_gradient;
+    dist_params.gravity_gradient.enabled = false;
     disturbance_init(dist_, dist_params);
     // Magnetic-only params for the feedforward path.
     DisturbanceParams mag_params = spec_.disturbance;
@@ -552,7 +558,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     DynamicsParams dp;
     dp.mass = spec_.mass;
     dp.mu = spec_.mu;
-    dp.gravity_gradient = false;   // applied by the disturbance aggregator
+    dp.gravity_gradient = gg_on;   // integrated here, stage by stage
     dp.inertia = spec_.inertia;
     dp.inv_inertia = spec_.inertia.inverse();
     dp.r0 = spec_.r0.isZero() ? Vec3(spec_.R_orbit, 0.0, 0.0) : spec_.r0;
@@ -822,6 +828,34 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
     }
 }
 
+void SingleRun::fill_environment_() {
+    dist_in_.t        = t_;
+    dist_in_.r_i      = dyn_.r;
+    dist_in_.v_i      = dyn_.v;
+    dist_in_.q_bi     = dyn_.q;
+    dist_in_.w_b      = dyn_.w;
+    dist_in_.inertia  = dyn_.params.inertia;
+    dist_in_.mass     = dyn_.params.mass;
+    dist_in_.mu       = dyn_.params.mu;
+    dist_in_.sun_dir_i = so_.sun_n;
+    dist_in_.v_rel_i  = Vec3::Zero();   // module subtracts the Earth co-rotation
+    dist_in_.r_sun_i  = so_.sun_n * spec_.sun.distance;
+    dist_in_.r_moon_i = prefire::moon_position_i(t_);
+    prefire::apply_environment(dist_in_);
+
+    // The injectable fields start at their fallback values every interval, so
+    // a provider that only sets the density cannot inherit a stale field, and
+    // a provider that sets nothing at all reproduces the built-in models.
+    dist_in_.rho        = 0.0;
+    dist_in_.b_field_i  = Vec3::Zero();
+    dist_in_.solar_flux = 0.0;
+    dist_in_.eclipse    = false;
+
+    // Live overrides last: the provider sees the fully populated sample and
+    // may overwrite any field (rho, b_field_i, solar_flux, eclipse, ...).
+    if (env_provider_) env_provider_(dist_in_);
+}
+
 void SingleRun::step() {
     if (done()) return;
 
@@ -888,7 +922,25 @@ void SingleRun::step() {
     sun_.params.roll_ref = quat_to_dcm(dyn_.q).transpose() * Vec3(0.0, 1.0, 0.0);
     si_.t = t_;
     sun_step(si_, sun_, so_, dt);
-
+    // Earth-pointing override (point_mode == 1).
+    if (spec_.point_mode == 1) {
+        Vec3 target;
+        if (spec_.earth_target_lon_deg == 0.0 && spec_.earth_target_lat_deg == 0.0) {
+            target = (-dyn_.r).normalized(); // nadir
+        } else {
+            const double omega_e = 7.2921159e-5;
+            const double theta = omega_e * t_;
+            const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
+            const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
+            const double r_e = 6378137.0;
+            Vec3 p_ecef(r_e*cos(lat)*cos(lon), r_e*cos(lat)*sin(lon), r_e*sin(lat));
+            Mat3 Rz; Rz << cos(theta), -sin(theta), 0, sin(theta), cos(theta), 0, 0,0,1;
+            Vec3 p_eci = Rz * p_ecef;
+            target = (p_eci - dyn_.r).normalized();
+        }
+        if (spec_.earth_pointing_zenith) target = -target;
+        so_.q_sun_pointing = sun_pointing_quaternion(target, sun_.params.roll_ref);
+    }
     // ---- mission sequencer ------------------------------------------------
     mi_.q = dyn_.q;
     mi_.omega = dyn_.w;
@@ -983,21 +1035,16 @@ void SingleRun::step() {
         }
     }
 
+    // ---- environment sample (once per control interval) -------------------
+    // Populates dist_in_ from the state at the top of the interval and lets
+    // the live provider inject rho / b_field_i / solar_flux / eclipse.  The
+    // magnetic feedforward below and the disturbance aggregator after the
+    // plant both consume this one sample.
+    fill_environment_();
+
     // ---- magnetic feedforward (behind a flag) -----------------------------
     Vec3 mag_ff = Vec3::Zero();
     if (spec_.feedforward_mag) {
-        dist_in_.t        = t_;
-        dist_in_.r_i      = dyn_.r;
-        dist_in_.v_i      = dyn_.v;
-        dist_in_.q_bi     = dyn_.q;
-        dist_in_.w_b      = dyn_.w;
-        dist_in_.inertia  = dyn_.params.inertia;
-        dist_in_.mass     = dyn_.params.mass;
-        dist_in_.mu       = dyn_.params.mu;
-        dist_in_.sun_dir_i = so_.sun_n;
-        dist_in_.v_rel_i  = Vec3::Zero();
-        dist_in_.r_sun_i  = so_.sun_n * spec_.sun.distance;
-        dist_in_.r_moon_i = prefire::moon_position_i(t_);
         disturbance_step(dist_in_, mag_dist_, mag_dist_out_, dt);
         mag_ff = mag_dist_out_.torque_b;
     }
@@ -1144,24 +1191,10 @@ void SingleRun::step() {
     if (!ext_.torque_b.isZero()) ui_.torque_b += ext_.torque_b;
 
     // ---- environmental disturbances ---------------------------------------
-    // One sample per control interval, from the state at the top of it.  With
-    // only gravity gradient enabled this reproduces the term the plant used
-    // to integrate itself.  The atmosphere, magnetic field and Sun/Moon
-    // ephemeris use the PREFIRE fallbacks unless the caller injects external
-    // values through DisturbanceInput.
-    dist_in_.t        = t_;
-    dist_in_.r_i      = dyn_.r;
-    dist_in_.v_i      = dyn_.v;
-    dist_in_.q_bi     = dyn_.q;
-    dist_in_.w_b      = dyn_.w;
-    dist_in_.inertia  = dyn_.params.inertia;
-    dist_in_.mass     = dyn_.params.mass;
-    dist_in_.mu       = dyn_.params.mu;
-    dist_in_.sun_dir_i = so_.sun_n;
-    dist_in_.v_rel_i  = Vec3::Zero();   // module subtracts the Earth co-rotation
-    dist_in_.r_sun_i  = so_.sun_n * spec_.sun.distance;
-    dist_in_.r_moon_i = prefire::moon_position_i(t_);
-    prefire::apply_environment(dist_in_);
+    // dist_in_ was populated once for this control interval by
+    // fill_environment_(), including any live NRLMSISE-00/JB2008 density or
+    // IGRF-13 field the provider injected.  With only gravity gradient
+    // enabled this reproduces the term the plant used to integrate itself.
     disturbance_step(dist_in_, dist_, dist_out_, dt);
     ui_.force_b  += dist_out_.force_b;
     ui_.torque_b += dist_out_.torque_b;

@@ -35,6 +35,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 
 namespace sad {
 
@@ -147,6 +148,29 @@ struct DisturbanceInput {
     double sun_radius       = 696.0e6;      // [m]
     double moon_radius      = 1.7374e6;     // [m]
 };
+
+// ---------------------------------------------------------------------------
+// Live environment provider.
+//
+// The plant samples its environment once per control interval, immediately
+// before the disturbance aggregator.  A provider receives a fully populated
+// DisturbanceInput (time, inertial position/velocity, attitude, body rate,
+// Sun/Moon ephemeris and the reference constants) and may overwrite any
+// field.  The fields that matter for the environment models are
+//
+//   rho         atmospheric density from NRLMSISE-00 / JB2008  [kg/m^3]
+//   b_field_i   geomagnetic field from IGRF-13                 [T]
+//   solar_flux  irradiance for the current epoch               [W/m^2]
+//   eclipse     Sun-shadow flag                                [-]
+//   r_moon_i    lunar ephemeris, if a better one is available  [m]
+//
+// A field left zero (rho, b_field_i, solar_flux) or false (eclipse) keeps the
+// built-in fallback model: exponential atmosphere, tilted dipole and the
+// configured SRP flux.  A provider therefore only has to supply what it
+// actually knows.  SingleRun::set_environment_provider() installs one; it is
+// a runtime input, not configuration (not hashed, not serialised).
+// ---------------------------------------------------------------------------
+using EnvironmentProvider = std::function<void(DisturbanceInput& io)>;
 
 // Per-source and total wrench.  The breakdown is what makes the budget
 // observable: a caller can log one row per contributor without re-running the

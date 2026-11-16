@@ -33,7 +33,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 
 namespace sad {
 
@@ -105,6 +107,11 @@ struct ScenarioSpec {
     bool record_history = false;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
+    // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).
+    int point_mode = 0;
+    bool earth_pointing_zenith = false;
+    double earth_target_lon_deg = 0.0;
+    double earth_target_lat_deg = 0.0;
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
     // parameterisation).  Disabled by default: it is a sensor chain, not part
     // of the control loop.
@@ -158,7 +165,6 @@ struct ScenarioSpec {
 
     // environment
     SunParams sun;
-
     // mission
     MissionParams mission;
     Vec4 q_slew = Vec4(0, 0, std::sin(3.141592653589793 / 4.0),
@@ -212,6 +218,14 @@ struct ExternalInput {
     Vec4 q_cmd          = Vec4(0, 0, 0, 1);
     bool q_cmd_enable   = false;          // replace the sequencer reference
 };
+
+// ---------------------------------------------------------------------------
+// Live environment provider: defined next to DisturbanceInput in
+// sad_disturbance.h (rho from NRLMSISE-00/JB2008, b_field_i from IGRF-13,
+// solar_flux, eclipse, ...).  It is a runtime input, not configuration: not
+// part of config_hash(), not serialised by save()/restore(), and preserved by
+// reset().  Install it before the first step; the batch installs one per run.
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Per-step telemetry: exactly the information the ABI exposes.
@@ -314,6 +328,15 @@ public:
     // Passing nullptr restores the built-in RK4.
     void set_integrator(PlantIntegrator* integ);
 
+    // Install (or clear, with an empty function) the live environment
+    // provider.  See EnvironmentProvider above.
+    void set_environment_provider(EnvironmentProvider p) {
+        env_provider_ = std::move(p);
+    }
+    const EnvironmentProvider& environment_provider() const {
+        return env_provider_;
+    }
+
     // Throws std::invalid_argument on an inconsistent spec (e.g. non-SPD
     // inertia, n_thr out of range).  Throws nothing else.
     void init(const ScenarioSpec& spec);
@@ -411,6 +434,11 @@ public:
 private:
     void preview_telemetry();
     void fill_telemetry();
+    // Populate dist_in_ from the live plant/sun state and the reference
+    // constants, reset the injectable environment fields, then call the
+    // environment provider (if any).  Must run once per control interval,
+    // before both the magnetic feedforward and the disturbance aggregator.
+    void fill_environment_();
     // Fold the active filter's consistency (NIS/NEES) and truth-vs-estimate
     // attitude/bias errors into the run summary.  Must be called at filter
     // time, i.e. while dyn_ still holds the truth state the measurement came
@@ -471,6 +499,7 @@ private:
     std::array<double, kMaxThrusters> thr_buf_{};
 
     ExternalInput ext_;
+    EnvironmentProvider env_provider_;
     DisturbanceState  dist_;
     DisturbanceInput  dist_in_;
     DisturbanceOutput dist_out_;

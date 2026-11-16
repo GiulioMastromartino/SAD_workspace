@@ -37,13 +37,17 @@ $CXX -std=c++17 -O3 -DNDEBUG -DSAD_TIMING_DISABLE=1 -DSAD_SIMULINK=1 \
     -I"$root/Matlab/contract" -I"$eigen" \
     "$cpp/simulation/sad_single_run.cpp" \
     "$cpp/dynamics/sad_dynamics.cpp" \
+    "$cpp/dynamics/sad_disturbance.cpp" \
     "$cpp/actuators/sad_actuator_thruster.cpp" \
     "$cpp/sensors/sad_sensor_startracker.cpp" \
+    "$cpp/sensors/sad_sensor_terma_startracker.cpp" \
+    "$cpp/sensors/sad_sensor_safran_imu.cpp" \
     "$cpp/sensors/sad_sensor_imu.cpp" \
     "$cpp/environment/sad_env_sun.cpp" \
     "$cpp/control/sad_controller_quat_pd.cpp" \
     "$cpp/guidance/sad_orbit_hold.cpp" \
     "$cpp/estimation/sad_att_ukf.cpp" \
+    "$cpp/estimation/sad_qraukf.cpp" \
     "$cpp/mission/sad_mission_sequencer.cpp" \
     "$here/make_golden.cpp" \
     -o "$bin/make_golden"

@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>QRAUKF — Simulink Base-Blocks Port (bit parity roadmap)</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"; line-height: 1.5; color: #24292e; max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 2em; margin-bottom: 8px; }
+  h2 { font-size: 1.4em; margin-top: 32px; border-bottom: 1px solid #eaecef; padding-bottom: 4px; }
+  h3 { font-size: 1.2em; margin-top: 24px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0 16px 24px; }
+  li { margin: 4px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.9em; }
+  th, td { border: 1px solid #dfe2e5; padding: 6px 8px; text-align: left; }
+  th { background: #f6f8fa; font-weight: 600; }
+  code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.85em; padding: 2px 4px; background: #f3f4f6; border-radius: 3px; }
+  pre { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.85em; background: #f6f8fa; border: 1px solid #dfe2e5; border-radius: 4px; padding: 12px; overflow-x: auto; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 0.75em; font-weight: 600; background: #e1f5fe; color: #01579b; margin-left: 6px; }
+  .note { background: #fffaf0; border-left: 4px solid #e65100; padding: 10px 14px; margin: 14px 0; }
+  .ok { background: #e8f5e9; border-left: 4px solid #2e7d32; padding: 10px 14px; margin: 14px 0; }
+  .files { font-size: 0.9em; }
+  .files li { margin: 5px 0; }
+  .toc { background: #f6f8fa; border: 1px solid #dfe2e5; border-radius: 4px; padding: 12px 16px; margin: 16px 0; }
+  .toc ul { margin: 8px 0 0 20px; padding: 0; }
+</style>
+</head>
+<body>
+<h1 id="qraukf-simulink-base-blocks-port-bit-parity-roadmap">QRAUKF — Simulink Base-Blocks Port (bit parity roadmap)</h1>
+<p>This folder holds the specification for porting the C++ QRAUKF attitude
+estimator to Simulink using <strong>base blocks only</strong> (no Aerospace Blockset, no
+Stateflow, no custom S-functions unless stated), structured as ordered parts an
+agent can add one at a time, each part integrated against the C++ kernel and
+checked for bit parity before the next part starts.</p>
+<h2 id="source-of-truth-the-golden-model">Source of truth (the golden model)</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Python/SAD_Project/cpp/estimation/sad_qraukf.h</code></td>
+<td>C++ header: params, state, input/output structs</td>
+</tr>
+<tr>
+<td><code>Python/SAD_Project/cpp/estimation/sad_qraukf.cpp</code></td>
+<td>C++ implementation: <code>qraukf_init</code>, <code>qraukf_reset</code>, <code>qraukf_step</code></td>
+</tr>
+<tr>
+<td><code>Python/SAD_Project/Embedded/include/sad_qraukf.h</code></td>
+<td>Embedded mirror header (must stay in sync)</td>
+</tr>
+<tr>
+<td><code>Python/SAD_Project/optimization/qraukf_params.py</code></td>
+<td>Parameter space, bounds, defaults, tuned points</td>
+</tr>
+<tr>
+<td><code>Python/SAD_Project/optimization/online_qraukf.py</code></td>
+<td>NumPy flight-side port (<code>NumpyQraUkf</code> + <code>OnlineQraUkf</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>C++ entry points (the Simulink subsystem must reproduce these exactly):</p>
+<ul>
+<li><code>qraukf_init(QraUkfState&amp;, const QraUkfParams&amp;)</code> — one-time init</li>
+<li><code>qraukf_reset(QraUkfState&amp;)</code> — reset to init state</li>
+<li><code>qraukf_step(const QraUkfInput&amp; u, QraUkfState&amp; s, QraUkfOutput&amp; y, double dt)</code> — per-step</li>
+</ul>
+<p>See the header <code>sad_qraukf.h:1-226</code> for the exact struct layouts.</p>
+<h2 id="offline-vs-online-mode">Offline vs Online mode</h2>
+<p>There is <strong>no separate <code>offline_qraukf.py</code></strong>. One C++ kernel serves both modes,
+gated by a single flag:</p>
+<ul>
+<li><code>QraUkfParams::adapt</code> (<code>sad_qraukf.h:81</code>, default <code>true</code>)</li>
+<li><strong><code>false</code> → offline / fixed</strong>: R and Q are fixed (Q from the Safran STIM277H
+    gyro spec, Farrenkopf form). No on-line adaptation. Driven by
+    <code>optimization/qraukf_optimizer.py:48</code> (<code>qraukf_adapt=True</code> → online;
+    <code>False</code> → offline fixed).</li>
+<li><strong><code>true</code> → online / adaptive</strong>: R is adapted step-by-step via an NIS-driven
+    EWMA (<code>sad_qraukf.cpp:353-363</code>), only on clean samples
+    (<code>w &gt; 0.999</code>, not bias-gated); Q factor is held at 1.0 (decoupled from R).
+    Python flight-side port: <code>optimization/online_qraukf.py</code>
+    (<code>OnlineQraUkf</code> + <code>OnlineCMAES</code>, truth-free search in the
+    <code>[TUNED/kappa, TUNED*kappa]</code> trust region).</li>
+</ul>
+<p>Result artifacts: <code>Python/SAD_Project/results_opt/qraukf_result_*.json</code> (fixed
+= offline, <code>*_fixed.json</code>), <code>qraukf_validation_offline_online_*.json</code>.</p>
+<h2 id="simulink-bit-parity-strategy">Simulink bit-parity strategy</h2>
+<p>The Simulink model is <strong>not</strong> a rewrite of the math; it is a block-diagram
+trace of the C++ source, line by line. Every Simulink block maps to a C++
+function or line range.</p>
+<ul>
+<li><strong>Golden traces come from the kernel itself.</strong> <code>golden/make_qraukf_golden.cpp</code>
+  links the real <code>Python/SAD_Project/cpp/estimation/sad_qraukf.cpp</code> (built by
+  <code>golden/build_golden.sh</code>) and records nine scenarios, each chosen to exercise
+  a different branch of <code>qraukf_step</code>: <code>imu_adapt</code>, <code>actuator_fixed</code>,
+  <code>hybrid_gated</code>, <code>reject_storm</code>, <code>disturbance_ff</code>, <code>jae_open</code>, <code>disabled</code>,
+  <code>tight_gate</code>, <code>huber_band</code>. Disturbances come from a deterministic
+  xorshift64* generator and every number is written with <code>%.17g</code>, so the CSVs
+  reproduce the same doubles on any machine.</li>
+<li><strong>Four groups, because one tolerance cannot serve them all</strong>
+  (<code>matlab/qraukf_parity.m</code>):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>group</th>
+<th>covers</th>
+<th>tolerance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>flags / counters</td>
+<td><code>updated</code>, <code>rejected</code>, <code>downweighted</code>, <code>coasting</code>, <code>jae_*</code>, <code>initialized</code>, <code>nees_valid</code>, counters</td>
+<td>exact</td>
+</tr>
+<tr>
+<td>first step</td>
+<td>every continuous field at step 1 (no recursion upstream)</td>
+<td><code>1e-13</code> relative</td>
+</tr>
+<tr>
+<td>vectors</td>
+<td>quaternion, bias, rates, <code>r_diag</code>, innovations, NIS, <code>omega_nom</code></td>
+<td><code>1e-8</code> relative to the column scale</td>
+</tr>
+<tr>
+<td>matrices</td>
+<td><code>P</code> (6x6), <code>S</code> (3x3)</td>
+<td><code>1e-10</code> Frobenius relative</td>
+</tr>
+</tbody>
+</table>
+<p>A single number cannot gate a flag, a covariance off-diagonal that is
+  near zero by construction, and a NEES that is a ratio of traces.
+* <strong>Regression</strong>: both gates are re-run for all nine scenarios:
+  <code>qraukf_parity</code> (block level) and <code>qraukf_model_parity_all</code> (the <code>.slx</code>).</p>
+<h2 id="incremental-parts-order-an-agent-should-add-them">Incremental parts (order an agent should add them)</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Simulink base blocks</th>
+<th>C++ kernel reference</th>
+<th>Bit-parity target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Bus Creator, Bus Selector, Constant, MATLAB Function (struct I/O)</td>
+<td><code>QraUkfParams</code>, <code>QraUkfState</code>, <code>QraUkfInput</code>, <code>QraUkfOutput</code> (<code>sad_qraukf.h:46-211</code>)</td>
+<td>Bus layout matches header field-for-field</td>
+</tr>
+<tr>
+<td>1</td>
+<td>MATLAB Function (qmul, qconj, qnormalize, quat_from_rotvec, quat_to_rotvec)</td>
+<td><code>sad_qraukf.cpp:26-41</code>, <code>qraukf.cpp:109-111</code></td>
+<td>Bit-exact quaternion math</td>
+</tr>
+<tr>
+<td>2</td>
+<td>MATLAB Function (right-looking LLT factorisation with <code>psd_clamp</code> / <code>1e-12</code> fallbacks), Matrix Concatenate</td>
+<td><code>sad_qraukf.cpp:56-100</code> (<code>build_sigma</code>, <code>psd_clamp</code>)</td>
+<td>Sigma points match C++ LLT path</td>
+</tr>
+<tr>
+<td>3</td>
+<td>MATLAB Function (weights lambda/c, wM/wC), Gain, Sum</td>
+<td><code>sad_qraukf.cpp:196-206</code> (scaled-UKF weights)</td>
+<td>Weights match Basilisk convention</td>
+</tr>
+<tr>
+<td>4</td>
+<td>MATLAB Function (measurement update: sigma pass, zbar, S0, Pxz, R0, innov, hard gate, Huber weight, bias gate)</td>
+<td><code>sad_qraukf.cpp:227-364</code></td>
+<td>Innov, NIS, downweighted, rejected, updated match</td>
+</tr>
+<tr>
+<td>5</td>
+<td>MATLAB Function (R adaptation EWMA, clamps r_min/r_max)</td>
+<td><code>sad_qraukf.cpp:353-363</code></td>
+<td><code>r_diag</code> trace matches C++</td>
+</tr>
+<tr>
+<td>6</td>
+<td>MATLAB Function (time update: predict sigma propagation, rotvec integration, process noise Q, covariance reassembly)</td>
+<td><code>sad_qraukf.cpp:396-489</code></td>
+<td><code>q_hat</code>, <code>bias_hat</code>, P match C++</td>
+</tr>
+<tr>
+<td>7</td>
+<td>MATLAB Function (dropout coast: P inflation, coast counter)</td>
+<td><code>sad_qraukf.cpp:491-502</code></td>
+<td><code>coasting</code>, <code>coast_steps</code> match</td>
+</tr>
+<tr>
+<td>8</td>
+<td>MATLAB Function (nominal rate: torque model, sub-stepped Euler, rate bound)</td>
+<td><code>sad_qraukf.cpp:504-528</code></td>
+<td><code>omega_nom</code> matches C++ (incl. sub-steps)</td>
+</tr>
+<tr>
+<td>9</td>
+<td>MATLAB Function (orchestrator <code>qraukf_step</code>: update-then-predict order)</td>
+<td><code>sad_qraukf.cpp:155-539</code></td>
+<td>Full <code>qraukf_step</code> output matches</td>
+</tr>
+<tr>
+<td>10</td>
+<td>MATLAB Function (<code>qraukf_init</code>, <code>qraukf_reset</code>)</td>
+<td><code>sad_qraukf.cpp:122-153</code></td>
+<td>Init state matches C++</td>
+</tr>
+<tr>
+<td>11</td>
+<td>MATLAB Function (NEES / consistency diagnostics)</td>
+<td><code>sad_qraukf.cpp:541-566</code></td>
+<td><code>qraukf_nees</code> / <code>qraukf_nees_att</code> match</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Switch / MATLAB Function (rate-source selection: IMU / Actuator / Hybrid)</td>
+<td><code>sad_qraukf.h:67-68</code>, <code>cpp:161-163,368-394</code></td>
+<td><code>omega_hat</code> per rate source matches</td>
+</tr>
+<tr>
+<td>13</td>
+<td>MATLAB Function (Terma T1 failure modes: sun exclusion, rate-dependent R band, meas_sigma override)</td>
+<td><code>sad_qraukf.cpp:173-193</code></td>
+<td><code>q_valid_eff</code>, <code>r_base</code> match C++</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Disturbance feedforward (onboard gravity-gradient torque)</td>
+<td><code>sad_qraukf.cpp:405-450</code>, <code>dynamics/sad_disturbance.h</code></td>
+<td><code>tau_dist</code>, <code>inv_I_wrong</code> match C++</td>
+</tr>
+</tbody>
+</table>
+<p>Each part is a Simulink subsystem (or referenced model) whose inputs/outputs
+are the C++ struct fields. The agent verifies parity for part N before starting
+part N+1.</p>
+<h2 id="drawio-architecture">draw.io architecture</h2>
+<p><code>architecture.drawio</code> shows the block diagram with every part numbered and the
+C++ line ranges each part traces. Open it in draw.io (app.diagrams.net) or the
+desktop app.</p>
+<h2 id="verification-loop-as-implemented">Verification loop (as implemented)</h2>
+<ol>
+<li><code>golden/build_golden.sh</code> builds <code>make_qraukf_golden</code> against the real kernel and
+   writes the nine trace sets to <code>golden/out/</code>.</li>
+<li><code>qraukf_parity</code> replays them through the parts (init → step → NEES) and gates
+   flags exactly, step 1 at <code>1e-13</code>, vectors at <code>1e-8</code>, matrices at <code>1e-10</code>.</li>
+<li><code>qraukf_model_parity_all</code> replays the same traces through <code>qraukf_port.slx</code>
+   with the same gate, so the <code>.slx</code> is proven to add wiring, not behaviour.</li>
+<li>A change is kept only when both gates pass on all nine scenarios.</li>
+</ol>
+<p>Latest run, block level (<code>qraukf_parity</code>):</p>
+<table>
+<thead>
+<tr>
+<th>scenario</th>
+<th>steps</th>
+<th>step 1</th>
+<th>vec</th>
+<th>mat</th>
+<th>nees</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actuator_fixed</td>
+<td>300</td>
+<td>0</td>
+<td>2.2e-09</td>
+<td>5.4e-11</td>
+<td>1.2e-08</td>
+</tr>
+<tr>
+<td>disabled</td>
+<td>40</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>disturbance_ff</td>
+<td>200</td>
+<td>1.1e-16</td>
+<td>8.4e-10</td>
+<td>2.1e-12</td>
+<td>4.3e-10</td>
+</tr>
+<tr>
+<td>huber_band</td>
+<td>180</td>
+<td>2.7e-20</td>
+<td>7.4e-11</td>
+<td>7.0e-12</td>
+<td>3.7e-10</td>
+</tr>
+<tr>
+<td>hybrid_gated</td>
+<td>300</td>
+<td>1.1e-16</td>
+<td>9.5e-11</td>
+<td>7.8e-11</td>
+<td>6.4e-09</td>
+</tr>
+<tr>
+<td>imu_adapt</td>
+<td>320</td>
+<td>2.7e-20</td>
+<td>9.2e-10</td>
+<td>4.2e-12</td>
+<td>1.0e-09</td>
+</tr>
+<tr>
+<td>jae_open</td>
+<td>220</td>
+<td>2.7e-20</td>
+<td>2.2e-11</td>
+<td>2.2e-12</td>
+<td>3.9e-10</td>
+</tr>
+<tr>
+<td>reject_storm</td>
+<td>200</td>
+<td>7.9e-15</td>
+<td>3.6e-10</td>
+<td>2.0e-12</td>
+<td>8.5e-10</td>
+</tr>
+<tr>
+<td>tight_gate</td>
+<td>160</td>
+<td>0</td>
+<td>2.5e-10</td>
+<td>1.8e-12</td>
+<td>2.8e-10</td>
+</tr>
+</tbody>
+</table>
+<p>Model level (<code>qraukf_model_parity_all</code>) reaches the same order: worst vector
+deviation <code>2.6e-09</code> (<code>actuator_fixed</code>), worst covariance block <code>7.3e-11</code>
+(<code>hybrid_gated</code>), and flags/counters identical on every scenario.</p>
+<p>Nothing here is bit-exact against Eigen, and the README does not claim it is: the
+remaining difference is library summation order in <code>chol</code>/<code>eig</code>/<code>inv</code>
+amplified by the recursion, which is what the <code>1e-8</code> / <code>1e-10</code> gates bound.</p>
+<h2 id="files">Files</h2>
+<ul>
+<li><code>README.md</code> — this specification</li>
+<li><code>architecture.drawio</code> — Simulink base-blocks architecture diagram (parts 0–14)</li>
+<li><code>macro_blocks.drawio</code> — 17-page macro-block decomposition with per-block detail pages</li>
+<li><code>qraukf_port.slx</code> — the built model (generated, not hand-edited; rebuild it with
+  <code>build_qraukf_model</code>)</li>
+<li><code>parts/</code> — <code>part0_bus</code> … <code>part14_dist</code>, the port itself, one file per part plus a
+  <code>*_test.m</code> for the leaf parts. <code>part9_orch.m</code> is the orchestrator: it inlines the
+  quaternion helpers, the sigma builder, the PSD clamp and the disturbance
+  feedforward, because a MATLAB Function block cannot call sibling files. It is the
+  script that becomes the model's <code>QRAUKF_STEP</code> block, verbatim.</li>
+<li><code>golden/</code> — <code>make_qraukf_golden.cpp</code> (the generator), <code>build_golden.sh</code> (builds it
+  against the real kernel + Eigen) and <code>out/</code> (nine <code>_params.m</code>, <code>_in.csv</code>,
+  <code>_truth.csv</code>, <code>_out.csv</code>, <code>_state.csv</code>, <code>_init.csv</code> sets)</li>
+<li><code>matlab/</code> — the harness and the model builder:</li>
+<li><code>qraukf_buses.m</code> — the four <code>Simulink.Bus</code> objects (run before using the model)</li>
+<li><code>build_qraukf_model.m</code> — builds <code>qraukf_port.slx</code> from <code>parts/</code> and <code>qraukf_unpack.m</code></li>
+<li><code>qraukf_unpack.m</code> — trace row → <code>QraUkfInput</code> bus (the model's input boundary)</li>
+<li><code>qraukf_initial_state.m</code> — the Unit Delay initial condition (part 10)</li>
+<li><code>qraukf_parity.m</code>, <code>qraukf_parity_detail.m</code> — block-level gate and its
+    per-column drill-down</li>
+<li><code>qraukf_model_parity.m</code>, <code>qraukf_model_parity_all.m</code> — model-level gate, one
+    scenario or all nine</li>
+</ul>
+<h2 id="building-and-running-the-model">Building and running the model</h2>
+<pre><code class="language-matlab">cd SIMULINK_QRAUKF_PORT/matlab
+qraukf_buses();                     % bus objects -&gt; base workspace
+build_qraukf_model();               % writes ../qraukf_port.slx (dt = 0.1 s)
+qraukf_model_parity_all();          % replay all nine golden traces
+</code></pre>
+<p><code>build_qraukf_model('Dt', dt, 'Params', par)</code> builds with a scenario's tuning
+struct as the initial condition; the harness uses that once, then swaps
+<code>qraukf_s0</code> per scenario so one model serves all nine traces.</p>
+<p><code>build_qraukf_model</code> ends with <code>set_param(mdl, 'SimulationCommand', 'update')</code>,
+so a chart that is not codegen-clean fails at build time. That is the only
+code-generation gate available here: <code>codegen</code> itself is not installed in this
+environment (<code>ver</code> lists no MATLAB Coder, only MATLAB/Simulink/Compiler), so the
+chart's restrictions are enforced by the block compile, not by a standalone
+build. <code>build_qraukf_model('Update', false)</code> skips that step when you want to
+inspect a half-built model.</p>
+<p>The diagram is three blocks plus the state loop:</p>
+<pre><code>u_raw --&gt; [U_UNPACK] --&gt; u --&gt; [QRAUKF_STEP] --y--&gt; y
+                                     |    ^
+                                     s    | s_prev
+                                     v    |
+                                 [Unit Delay]   (IC = qraukf_s0)
+</code></pre>
+<p>Two deliberate departures from "everything is a bus", both forced by the base
+block set:</p>
+<ul>
+<li><strong>The input boundary is numeric.</strong> A root Inport typed with a <code>Simulink.Bus</code>
+  object cannot be fed from the MATLAB workspace in R2026b — the external-input
+  loader rejects the struct array a bus needs. <code>u_raw</code> therefore carries one
+  recorded trace row (<code>[1 22]</code>, the golden CSV minus its step index) and
+  <code>U_UNPACK</code> assembles <code>QraUkfInput</code> inside the diagram. Output buses log fine
+  (<code>SaveFormat = Dataset</code>).</li>
+<li><strong>Bus vectors are columns</strong> (<code>[3 1]</code>, <code>[4 1]</code>) and C++ <code>int</code>/<code>long long</code> fields
+  are <code>double</code> in the buses. Columns match Eigen and keep the algorithmic layer
+  free of transposes; the counters stay exact in a double far below <code>2^53</code>, which
+  saves every <code>int32</code>/<code>int64</code> cast in the chart. Both are documented in
+  <code>qraukf_buses.m</code> and <code>parts/part0_bus.m</code>.</li>
+</ul>
+<h2 id="matlab-2026b-compatibility-current-release">MATLAB 2026b compatibility (current release)</h2>
+<p>The model targets <strong>MATLAB R2026b</strong> (Simulink) using base blocks only, so it runs on a
+standard Simulink license with no blockset add-ons. R2026b (version 26.2) was released
+September 23/24, 2026 and is the current release as of this writing.</p>
+<table>
+<thead>
+<tr>
+<th>Guideline</th>
+<th>Rationale / 2026b note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MATLAB Function blocks</strong> for all math</td>
+<td>Supported in 2026b; use <code>#codegen</code> pragma so the block is codegen-ready for Simulink Coder / Embedded Coder if deployed to flight hardware.</td>
+</tr>
+<tr>
+<td><strong><code>chol</code>, <code>eig</code>, <code>inv</code> inside MATLAB Function</strong></td>
+<td>Supported for code generation in 2026b, but <strong><code>try/catch</code> is not</strong>. <code>part9_orch.m</code> therefore implements the Cholesky fallback chain as <code>chol_llt_once</code> returning a success flag (same right-looking algorithm and same "pivot must be positive" test as Eigen's LLT), and takes <code>real()</code> of the eigen reconstruction because <code>eig</code> is complex-typed for codegen even on a symmetric matrix.</td>
+</tr>
+<tr>
+<td><strong>Bus objects</strong> (<code>Simulink.Bus</code>)</td>
+<td>Define one bus object per C++ struct (<code>QraUkfParams</code>, <code>QraUkfState</code>, <code>QraUkfInput</code>, <code>QraUkfOutput</code>) with field names/types matching <code>sad_qraukf.h</code> exactly.</td>
+</tr>
+<tr>
+<td><strong>Sample time</strong></td>
+<td>Inherited (<code>-1</code>) or fixed <code>dt</code> from <code>QraUkfInput.dt</code>; do not hard-code <code>0.1</code> — read it from the input bus so the filter runs at the simulation step.</td>
+</tr>
+<tr>
+<td><strong>Fixed-point vs double</strong></td>
+<td>Keep everything <code>double</code> for bit parity with C++; add fixed-point only in a later, separate part if flight code requires it.</td>
+</tr>
+<tr>
+<td><strong>No Stateflow / no S-functions</strong></td>
+<td>Keeps the model portable across 2026b and onward; branching inside MATLAB Function blocks (<code>if/else</code>) replaces Stateflow transitions (rate-source switch, coast, adapt gate).</td>
+</tr>
+<tr>
+<td><strong>Code generation</strong></td>
+<td>Enable <code>Simulink Coder</code> / <code>Embedded Coder</code> with <code>ert.tlc</code>; verify generated C matches the hand-written C++ kernel numerically (rel_tol 1e-12).</td>
+</tr>
+<tr>
+<td><strong>Parity harness</strong></td>
+<td>Run the Simulink model and the C++ kernel on the same golden input trajectory; log every output/trace and compare per part.</td>
+</tr>
+</tbody>
+</table>
+<p>Add a <code>MATLAB 2026b</code> note block on each detail page when you fill in the base blocks, recording any version-specific block choices.</p>
+</body>
+</html>

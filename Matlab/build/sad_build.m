@@ -66,14 +66,19 @@ function sad_build(varargin)
     lib = { ...
         fullfile(cpp, 'simulation',  'sad_single_run.cpp'), ...
         fullfile(cpp, 'dynamics',    'sad_dynamics.cpp'), ...
+        fullfile(cpp, 'dynamics',    'sad_disturbance.cpp'), ...
         fullfile(cpp, 'actuators',   'sad_actuator_thruster.cpp'), ...
         fullfile(cpp, 'sensors',     'sad_sensor_startracker.cpp'), ...
+        fullfile(cpp, 'sensors',     'sad_sensor_terma_startracker.cpp'), ...
+        fullfile(cpp, 'sensors',     'sad_sensor_safran_imu.cpp'), ...
         fullfile(cpp, 'sensors',     'sad_sensor_imu.cpp'), ...
         fullfile(cpp, 'environment', 'sad_env_sun.cpp'), ...
         fullfile(cpp, 'control',     'sad_controller_quat_pd.cpp'), ...
         fullfile(cpp, 'guidance',    'sad_orbit_hold.cpp'), ...
         fullfile(cpp, 'estimation',  'sad_att_ukf.cpp'), ...
-        fullfile(cpp, 'mission',     'sad_mission_sequencer.cpp') };
+        fullfile(cpp, 'estimation',  'sad_qraukf.cpp'), ...
+        fullfile(cpp, 'mission',     'sad_mission_sequencer.cpp'), ...
+        fullfile(cpp, 'external_environment', 'sad_external_environment.cpp') };
 
     missing = lib(~cellfun(@exist, lib));
     if ~isempty(missing)
@@ -97,6 +102,33 @@ function sad_build(varargin)
     objdir = fullfile(root, 'Matlab', 'build', 'obj');
     if ~exist(objdir, 'dir'); mkdir(objdir); end
 
+    % ---- nrlmsise-00 (C, compiled separately so it stays C89) -------
+    % sad_external_environment.cpp pulls in the public-domain C reference;
+    % it must not be compiled as C++.
+    nrl_c = { fullfile(cpp, 'external_environment', 'nrlmsise00', 'nrlmsise-00.c'), ...
+              fullfile(cpp, 'external_environment', 'nrlmsise00', 'nrlmsise-00_data.c') };
+    c_lib = {};
+    for ci = 1:numel(nrl_c)
+        [~, bname, ~] = fileparts(nrl_c{ci});
+        cname = [bname '.o'];
+        cexist = fullfile(objdir, cname);
+        if force || ~exist(cexist, 'file') || sad_needs_rebuild(cexist, {nrl_c{ci}}, inc)
+            cargs = {'-c', '-O', cflags};
+            for i = 1:numel(inc); cargs{end+1} = ['-I' inc{i}]; end %#ok<AGROW>
+            cargs{end+1} = ['-I' fullfile(cpp, 'external_environment')];
+            cargs{end+1} = ['-I' fullfile(cpp, 'external_environment', 'nrlmsise00')];
+            fprintf('  cc      : nrlmsise-00 (C89)\n');
+            here = cd(objdir);
+            restore = onCleanup(@() cd(here));
+            mex(cargs{:}, nrl_c{ci});
+            clear restore;
+            if ~exist(cexist, 'file')
+                error('sad:build:noObject', 'mex -c did not produce %s', cexist);
+            end
+        end
+        c_lib{end+1} = cexist; %#ok<AGROW>
+    end
+
     for k = 1:size(targets, 1)
         name    = targets{k, 1};
         gateway = targets{k, 2};
@@ -109,7 +141,7 @@ function sad_build(varargin)
 
         gwname  = [name '.o'];
         gwexist = fullfile(objdir, gwname);
-        sources = [lib, extra];
+        sources = [lib, extra, c_lib];
         sources = sources(cellfun(@exist, sources) > 0);
 
         % The gateway is compiled on its own, in C mode.  Compiling it as C++
@@ -159,7 +191,7 @@ function sad_build(varargin)
     if exist(helper, 'file')
         hname  = 'sad_config_default';
         hstamp = fullfile(out, [hname '.' mexext]);
-        hsrc   = [{helper, core}, lib];
+        hsrc   = [{helper, core}, lib, c_lib];
         if force || ~exist(hstamp, 'file') || sad_needs_rebuild(hstamp, hsrc, inc)
             hargs = [{'-output', hname, '-outdir', out, '-O', cxxflags}, defines];
             for i = 1:numel(inc); hargs{end+1} = ['-I' inc{i}]; end %#ok<AGROW>
@@ -178,7 +210,7 @@ function sad_build(varargin)
     if exist(disp_mex, 'file')
         dname  = 'sad_dispersion';
         dstamp = fullfile(out, [dname '.' mexext]);
-        dsrc   = [{disp_mex, core}, fullfile(cpp, 'simulation', 'sad_dispersion.cpp'), lib];
+        dsrc   = [{disp_mex, core}, fullfile(cpp, 'simulation', 'sad_dispersion.cpp'), lib, c_lib];
         if force || ~exist(dstamp, 'file') || sad_needs_rebuild(dstamp, dsrc, inc)
             dargs = [{'-output', dname, '-outdir', out, '-O', cxxflags}, defines];
             for i = 1:numel(inc); dargs{end+1} = ['-I' inc{i}]; end %#ok<AGROW>

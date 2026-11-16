@@ -1,0 +1,512 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{float}
+
+\definecolor{lightblue}{RGB}{230,240,255}
+\definecolor{lightorange}{RGB}{255,245,230}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    pdftitle={Environment Disturbance Models -- Mathematical Representation},
+    pdfauthor={SAD Project -- Attitude Design},
+    pdfsubject={Complete (truth) and simplified (onboard) disturbance models}
+}
+
+\title{\textbf{Environment Disturbance Models:\\Complete (truth) and Simplified (onboard)}}
+\author{SAD Project -- Attitude Design}
+\date{\today}
+
+\newcommand{\R}{\mathbf{r}}
+\newcommand{\V}{\mathbf{v}}
+\newcommand{\Q}{q_{bi}}
+\newcommand{\Rbi}{R_{bi}}
+\newcommand{\I}{\mathbf{I}}
+\newcommand{\mub}{\mu}
+\newcommand{\B}{\mathbf{B}}
+\newcommand{\F}{\mathbf{F}}
+\newcommand{\T}{\boldsymbol{\tau}}
+\newcommand{\cp}{\mathbf{cp}_b}
+\newcommand{\m}{\mathbf{m}}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Notation and frames}
+
+All vectors are expressed in the inertial frame unless a subscript $b$ denotes the body frame. The rotation matrix $\Rbi = \operatorname{quat\_to\_dcm}(\Q)$ maps inertial vectors into the body frame, consistent with \texttt{sad\_dynamics.cpp} ($\mathbf{r}_b = \Rbi\,\mathbf{r}_i$).
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Symbol & Meaning \\
+\midrule
+$\R_i$ & spacecraft inertial position [m] \\
+$\V_i$ & spacecraft inertial velocity [m/s] \\
+$\Q$ & quaternion, inertial $\to$ body \\
+$\Rbi$ & direction-cosine matrix, inertial $\to$ body \\
+$\V_b$ & body angular rate [rad/s] \\
+$\I$ & spacecraft inertia tensor [kg m$^2$] \\
+$m$ & spacecraft mass [kg] \\
+$\mub$ & central-body gravitational parameter [m$^3$/s$^2$] \\
+$\F_b$ & total disturbance force in body axes [N] \\
+$\T_b$ & total disturbance torque in body axes [N m] \\
+$\cp$ & centre-of-pressure offset, CoP $-$ CoM in body axes [m] \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The aggregator (\texttt{sad\_disturbance}) exposes five contributors behind a shared \texttt{init/step/reset} lifecycle and returns a per-source breakdown
+$(\F_b^{(k)},\T_b^{(k)},\text{applied}[k])$ so each source is independently observable. The plant integrates the \emph{complete/truth} models; the QRAUKF filter process model uses the \emph{simplified/onboard} models evaluated with estimated attitude and a deliberately wrong nominal inertia. The two versions never share state.
+
+\section{Gravity gradient}
+
+\subsection{Complete (truth) model}
+
+The gravity-gradient torque on a rigid body in a central gravity field is
+
+\begin{equation}
+\T_{gg,b} = \frac{3\,\mub}{\|\R_i\|^5}\,\bigl(\R_b \times (\I\,\R_b)\bigr),
+\qquad
+\R_b = \Rbi\,\R_i ,
+\label{eq:gg}
+\end{equation}
+
+with a 1 km floor on $\|\R_i\|$ to keep the expression finite at the origin. This is the expression formerly embedded in \texttt{sad\_dynamics.cpp}; moving the plant onto the aggregator does not change the physics. Force is zero.
+
+\subsection{Simplified (onboard) model}
+
+Same structural formula as \eqref{eq:gg}, evaluated with the filter's estimated attitude $\Q = \hat{q}$, the onboard orbit-position input $\R_i$ (from ephemeris/GPS, not the filter's own propagation), and a wrong nominal inertia $\I_{\rm nom} = \I\,(1+\epsilon_I)$:
+
+\begin{equation}
+\T^{\rm onboard}_{gg,b} = \frac{3\,\mub}{\|\R_i\|^5}\,\bigl(\R_b \times (\I_{\rm nom}\,\R_b)\bigr),
+\qquad
+\R_b = \Rbi\,\R_i .
+\label{eq:gg-onboard}
+\end{equation}
+
+No altitude lookup or environmental variation is applied. Force is zero in both versions.
+
+\section{Aerodynamic drag}
+
+\subsection{Complete (truth) model}
+
+Cannonball drag with an exponential-atmosphere fallback. The caller may supply a density $\rho$ from NRLMSISE-00/JB2008 via \texttt{DisturbanceInput::rho}; when $\rho \le 0$ the model uses
+
+\begin{equation}
+\rho(h) = \rho_{\rm ref}\,\exp\!\Bigl(-\frac{h - h_{\rm ref}}{H}\Bigr),
+\qquad
+h = \|\R_i\| - R_{\oplus},
+\label{eq:rho-fallback}
+\end{equation}
+
+with PREFIRE reference values $\rho_{\rm ref}=2.5\times10^{-13}\,\mathrm{kg/m^3}$, $h_{\rm ref}=520\,\mathrm{km}$, $H=60\,\mathrm{km}$.
+
+The relative velocity accounts for atmospheric co-rotation with Earth:
+
+\begin{equation}
+\V_{\rm rel} =
+\begin{cases}
+\V_{\rm rel,i} & \text{if supplied},\\
+\V_i - \boldsymbol{\omega}_{\oplus}\times\R_i & \text{otherwise},
+\end{cases}
+\label{eq:vrel}
+\end{equation}
+
+where $\boldsymbol{\omega}_{\oplus}$ is the Earth rotation rate. The inertial drag force is
+
+\begin{equation}
+\F_i = -\tfrac{1}{2}\,\rho\,\|\V_{\rm rel}\|\,C_D\,A\,\V_{\rm rel},
+\label{eq:drag-force}
+\end{equation}
+
+rotated into body axes $\F_b = \Rbi\,\F_i$, with torque about the CoM from the centre-of-pressure offset
+
+\begin{equation}
+\T_{\rm drag,b} = \cp \times \F_b .
+\label{eq:drag-torque}
+\end{equation}
+
+\subsection{Simplified (onboard) model}
+
+Fixed nominal density (no altitude dependence, no exponential atmosphere), nominal relative velocity taken as $\V_i$ (co-rotation and \texttt{v\_rel\_i} ignored), and the filter's estimated attitude for the body-frame rotation:
+
+\begin{equation}
+\F^{\rm onboard}_{i} = -\tfrac{1}{2}\,\rho_{\rm ref}\,\|\V_i\|\,C_D\,A\,\V_i,
+\qquad
+\F^{\rm onboard}_{b} = \Rbi\,\F^{\rm onboard}_{i}.
+\label{eq:drag-onboard-force}
+\end{equation}
+
+The centre-of-pressure torque arm is neglected ($\cp$ ignored), so
+
+\begin{equation}
+\T^{\rm onboard}_{{\rm drag},b} = \mathbf{0}.
+\label{eq:drag-onboard-torque}
+\end{equation}
+
+The onboard model contributes a body force whose reaction torque about the CoM is neglected; the angular acceleration enters through the (wrong) inertia only.
+
+\section{Magnetic dipole}
+
+\subsection{Complete (truth) model}
+
+Residual magnetic dipole torque
+
+\begin{equation}
+\T_{\rm mag,b} = \m_b \times \B_b,
+\qquad
+\B_b = \Rbi\,\B_i ,
+\label{eq:mag-torque}
+\end{equation}
+
+where $\m_b$ is the residual dipole in body axes. When the caller supplies an inertial geomagnetic field ($\|\B_i\| > 0$, e.g. IGRF-13), it is used directly. Otherwise a tilted-dipole fallback evaluates the field at the spacecraft position:
+
+\begin{equation}
+\B_{\rm ecef} = B_0\Bigl(\frac{R_{\oplus}}{r}\Bigr)^3
+\Bigl(3(\m\!\cdot\!\hat{\mathbf{r}})\,\hat{\mathbf{r}} - \m\Bigr),
+\qquad
+\hat{\mathbf{r}} = \frac{\mathbf{r}_{\rm ecef}}{\|\mathbf{r}_{\rm ecef}\|},
+\label{eq:dipole-field}
+\end{equation}
+
+with the geomagnetic moment $\m = -\mathbf{n}_{\rm north}$ pointing along the geomagnetic south axis (opposite the north magnetic pole at lat $80.6^\circ$, lon $-72.8^\circ$), rotated from ECEF to ECI by GMST ($ \theta = \mathrm{gmst}_0 + \omega_{\oplus} t $).
+
+\subsection{Simplified (onboard) model}
+
+Uses a fixed nominal magnetic-field vector taken as given (onboard ephemeris or constant), the filter's estimated attitude for the body-frame rotation, and the nominal residual dipole. No tilted-dipole evaluation, no ECEF/ECI rotation:
+
+\begin{equation}
+\B_b =
+\begin{cases}
+\B_i & \text{if }\|\B_i\| > 0,\\
+[2.94\times10^{-5},\,0,\,0]^T & \text{otherwise},
+\end{cases}
+\qquad
+\T^{\rm onboard}_{{\rm mag},b} = \m_b \times \B_b .
+\label{eq:mag-onboard}
+\end{equation}
+
+\section{Third body (Sun/Moon)}
+
+\subsection{Complete (truth) model}
+
+Third-body tidal acceleration (Sun and/or Moon):
+
+\begin{equation}
+\mathbf{a}_i = \sum_{k\in\{\odot,\mathrm{Moon}\}}
+\mu_k\left(
+\frac{\mathbf{r}_k - \R_i}{\|\mathbf{r}_k - \R_i\|^3}
+-
+\frac{\mathbf{r}_k}{\|\mathbf{r}_k\|^3}
+\right),
+\label{eq:thirdbody-accel}
+\end{equation}
+
+converted to a body-frame force
+
+\begin{equation}
+\F_{\rm tb,b} = m\,\Rbi\,\mathbf{a}_i ,
+\label{eq:thirdbody-force}
+\end{equation}
+
+and an exactly zero attitude torque:
+
+\begin{equation}
+\T_{\rm tb,b} = \mathbf{0}.
+\label{eq:thirdbody-torque}
+\end{equation}
+
+PREFIRE explicitly lists the third-body torque as none; the effect is an orbit perturbation, not an attitude torque.
+
+\subsection{Simplified (onboard) model}
+
+Kept for interface symmetry. The filter's process model does not use third-body force (it produces no torque), so the onboard version returns zero force and zero torque:
+
+\begin{equation}
+\F^{\rm onboard}_{{\rm tb},b} = \mathbf{0},
+\qquad
+\T^{\rm onboard}_{{\rm tb},b} = \mathbf{0}.
+\label{eq:thirdbody-onboard}
+\end{equation}
+
+\section{Solar radiation pressure}
+
+\subsection{Complete (truth) model}
+
+Cannonball SRP with a conical Earth/Moon shadow model:
+
+\begin{equation}
+P = \frac{\Phi}{c},
+\qquad
+\F_i = P\,C_r\,A\,\eta\,\hat{\mathbf{s}},
+\label{eq:srp-force}
+\end{equation}
+
+where $\Phi$ is the solar flux, $c$ the speed of light, $C_r$ the reflectivity coefficient, $A$ the illuminated area, $\eta$ the illumination (shadow) factor, and $\hat{\mathbf{s}}$ the Sun direction $\hat{\mathbf{s}} = (\mathbf{r}_{\odot} - \R_i)/\|\mathbf{r}_{\odot} - \R_i\|$ (or the caller-supplied $\texttt{sun\_dir\_i}$ when no Sun ephemeris is available).
+
+The conical shadow factor is $1$ outside the penumbra, $0$ in the umbra, and linear across the penumbra, evaluated for Earth and (optionally) Moon occultation; the caller may force a shadow through \texttt{eclipse}. Force and torque in body axes:
+
+\begin{equation}
+\F_b = \Rbi\,\F_i,
+\qquad
+\T_{{\rm srp},b} = \cp \times \F_b .
+\label{eq:srp-torque}
+\end{equation}
+
+\subsection{Simplified (onboard) model}
+
+Fixed Sun direction (orbit-normal or a constant supplied through \texttt{sun\_dir\_i}), no Earth/Moon conical-shadow model (illumination is always $1$ unless \texttt{eclipse} is set), the filter's estimated attitude for the body-frame rotation, and nominal area/reflectivity:
+
+\begin{equation}
+\F^{\rm onboard}_{i} = P\,C_r\,A\,\eta\,\hat{\mathbf{s}},
+\qquad
+\F^{\rm onboard}_{b} = \Rbi\,\F^{\rm onboard}_{i},
+\qquad
+\T^{\rm onboard}_{{\rm srp},b} = \mathbf{0},
+\label{eq:srp-onboard}
+\end{equation}
+
+where the centre-of-pressure torque arm is neglected.
+
+\section{Batch provision and fallback}
+
+The mission batch (\texttt{sad\_mission\_batch}) builds one \texttt{ScenarioSpec}
+per run and hands its \texttt{DisturbanceParams} to the aggregator.  The batch
+therefore controls, per source, whether a table row is produced at all.
+
+\subsection{Per-source breakdown provided by the aggregator}
+
+\texttt{disturbance\_step} returns, for every one of the five contributors, a
+per-source row in the output breakdown:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Array & Meaning \\
+\midrule
+\texttt{force\_b\_by\_source[k]} & force contributed by source $k$ [N] \\
+\texttt{torque\_b\_by\_source[k]} & torque contributed by source $k$ [N m] \\
+\texttt{applied[k]} & whether source $k$ is enabled this step \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These are summed into the totals \texttt{force\_b} / \texttt{torque\_b}, so a
+batch post-processing step can log one row per contributor without re-running
+the models, and a regression test can pin an individual source
+(\texttt{sad\_disturbance.cpp:457--471}).
+
+\subsection{Default provision (fallback)}
+
+The generic \texttt{DisturbanceParams} defaults are deliberately conservative:
+only gravity gradient is enabled; drag, magnetic, third body and SRP are
+disabled.  If the batch does not override a source, that source's table row is
+emitted with zero force/torque and \texttt{applied[k]=false} --- i.e. the
+batch falls back to a gravity-gradient-only disturbance budget.
+
+Each contributor also falls back to internal defaults when the caller leaves an
+environment field at zero, so the batch need not supply an ephemeris:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Caller field & Zero (batch) fallback & When supplied overrides \\
+\midrule
+\texttt{rho} & exponential atmosphere \eqref{eq:rho-fallback} & NRLMSISE-00/JB2008 density \\
+\texttt{b\_field\_i} & tilted-dipole field \eqref{eq:dipole-field} & IGRF-13 / external field \\
+\texttt{sun\_dir\_i} / \texttt{r\_sun\_i} & eclipse flag or unit Sun vector & Sun ephemeris \\
+\texttt{eclipse} & \texttt{false} (illumination $=1$) & forced shadow \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{PREFIRE-like preset (all five sources)}
+
+The reference preset (\texttt{sad\_disturbance\_config.h},
+\texttt{prefire::disturbance\_params()}) enables all five sources at Moderate
+solar activity ($\rho=2.5\times10^{-13}\,\mathrm{kg/m^3}$, $520\,\mathrm{km}$
+Sun-synchronous orbit, 6U CubeSat).  In that case every source row is active
+(\texttt{applied[k]=true}) and carries its complete-model output:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Source & Default (fallback) & PREFIRE preset \\
+\midrule
+Gravity gradient & enabled & enabled \\
+Drag & disabled & enabled \\
+Magnetic & disabled & enabled \\
+Third body & disabled & enabled \\
+SRP & disabled & enabled \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The batch driver (\texttt{prefire\_batch\_params}) maps these values onto
+\texttt{BatchParams::disturbance}; controller and thruster tuning are kept at
+the default 6U values (\texttt{sad\_mission\_batch.cpp:50--69}).
+
+\subsection{``Complete'' batch source (all five disturbances)}
+
+The \texttt{complete\_batch\_params()} source (\texttt{sad\_mission\_batch.h},
+\texttt{sad\_mission\_batch.cpp}) enables all five disturbance sources at once
+and sets the reference environment values to NRLMSISE-00/JB2008 density and
+IGRF-13 magnetic field:
+
+\begin{itemize}
+    \item all five \texttt{enabled} flags set to \texttt{true};
+    \item \texttt{drag.rho\_ref} = $1.2\times10^{-12}\,\mathrm{kg/m^3}$, the
+    NRLMSISE-00/JB2008 representative total mass density at $520\,\mathrm{km}$
+    (high solar activity);
+    \item \texttt{magnetic.b0} = $3.12\times10^{-5}\,\mathrm{T}$, the IGRF-13
+    representative equatorial surface field.
+\end{itemize}
+
+The orbit, spacecraft and thruster numbers are the PREFIRE 6U reference, so
+``complete'' is the same mission flown with the full disturbance budget instead
+of the gravity-gradient-only default.
+
+\subsection{Live environment injection (NRLMSISE-00/JB2008, IGRF-13)}
+
+The reference values above are constants.  To fly the same mission with a real
+density and a real field, the plant exposes an \emph{environment provider}
+(\texttt{EnvironmentProvider} in \texttt{sad\_disturbance.h}) that it calls
+once per control interval, immediately before the disturbance aggregator.  The
+provider receives the fully populated \texttt{DisturbanceInput} (time,
+inertial position and velocity, attitude, body rate, Sun/Moon ephemeris and the
+reference constants) and may overwrite any of
+\begin{itemize}
+    \item \texttt{rho} --- total mass density, e.g.\ NRLMSISE-00 or JB2008
+    $[\mathrm{kg/m^3}]$;
+    \item \texttt{b\_field\_i} --- inertial geomagnetic field, e.g.\ IGRF-13
+    $[\mathrm{T}]$;
+    \item \texttt{solar\_flux} --- irradiance for the epoch
+    $[\mathrm{W/m^2}]$;
+    \item \texttt{eclipse} --- Sun-shadow flag;
+    \item \texttt{r\_moon\_i} --- lunar ephemeris, if a better one is available.
+\end{itemize}
+Any field left at zero (or \texttt{false}) keeps the built-in fallback model of
+\texttt{sad\_disturbance.cpp}: exponential atmosphere, tilted dipole and the
+configured SRP flux.  The injected values therefore \emph{replace} the
+reference values for the interval; they do not have to reproduce the fallback.
+
+The provider is a runtime input, not configuration: it is not part of
+\texttt{config\_hash()}, it is not serialised by \texttt{save()} /
+\texttt{restore()}, and it survives \texttt{reset()}.  In C++ it is installed
+with \texttt{SingleRun::set\_environment\_provider()}; the batch installs it on
+every run through the extra \texttt{run\_mission\_batch} overloads.  From
+Python it is the optional \texttt{env} argument of
+\texttt{run\_mission\_batch}:
+\begin{verbatim}
+def env(t, r_i, v_i):
+    rho = nrlmsise_density(t, r_i)          # [kg/m^3]
+    b   = igrf13_field(t, r_i)              # [T]
+    return rho, b                           # None keeps the fallback
+
+out = sad_py.run_mission_batch(1, 2026, sad_py.complete_batch_params(),
+                               None, env)
+\end{verbatim}
+The callable is invoked once per control interval, so a Python provider is
+meant for model-fidelity runs (and small ensembles), not for thousand-case
+sweeps.  With no provider --- or a provider that returns \texttt{None} --- the
+run is bit-identical to the built-in fallback, which the test suite pins in
+\texttt{tests/test\_environment\_provider.py}.
+
+\subsection{Native NRLMSISE-00 and IGRF-13}
+
+Because a Python provider costs a GIL round-trip per control interval, the two
+models are also compiled into the kernel in
+\texttt{cpp/external\_environment/}.  Both are third-party, already-validated
+implementations, not re-derivations:
+
+\begin{itemize}
+    \item \textbf{NRLMSISE-00} --- Dominik Brodowski's public-domain C
+    reference implementation of the NRL / Picone--Hedin--Drob model
+    (\texttt{nrlmsise-00.c}, \texttt{nrlmsise-00\_data.c}).  The kernel calls
+    \texttt{gtd7d}, the drag variant that includes anomalous oxygen, with
+    switch~0 set so that \texttt{d[5]} is returned directly in
+    $\mathrm{kg/m^3}$.  The published reference case
+    (\texttt{doy}=172, 29000~UT, $400\,\mathrm{km}$, $60^\circ$N,
+    $70^\circ$W, $\mathrm{F10.7}=\mathrm{F10.7A}=150$, $\mathrm{Ap}=4$)
+    reproduces $4.0754219605216218\times10^{-12}\,\mathrm{kg/m^3}$ exactly.
+    \item \textbf{IGRF-13} --- the IAGA V-MOD 2020.0 main field advanced with
+    the 2020--2025 secular variation (official
+    \texttt{igrf13coeffs.txt}), synthesised with Schmidt
+    semi-normalised associated Legendre functions.  The synthesis is a C++
+    port of the algorithm in \texttt{ppigrf} (MIT), and matches the
+    IAGA/NCEI reference values to better than $0.1\,\mathrm{nT}$ (e.g.\
+    $r=6978.137\,\mathrm{km}$, colatitude $40^\circ$, longitude
+    $20^\circ$: $B_r=-34501.09\,\mathrm{nT}$,
+    $B_\theta=-15422.46\,\mathrm{nT}$, $B_\phi=1153.74\,\mathrm{nT}$).
+\end{itemize}
+
+Both are exposed as plain functions
+(\texttt{nrlmsise00\_density()}, \texttt{igrf13\_field\_ecef()},
+\texttt{igrf13\_field\_i()}) and as one C++ \texttt{EnvironmentProvider}
+built by \texttt{make\_nrlmsise\_igrf\_environment()}.  The provider converts
+the inertial position to WGS84 geodetic coordinates and Earth-fixed axes with
+the same GMST convention as the tilted-dipole fallback, then overrides
+\texttt{rho} and \texttt{b\_field\_i}; no Python object is involved.
+
+The epoch is configured explicitly, because the kernel clock starts at
+\texttt{t = 0}: \texttt{epoch\_year}, \texttt{epoch\_doy}, \texttt{epoch\_sec}
+and \texttt{gmst0} map it onto UTC, and \texttt{f107}, \texttt{f107a},
+\texttt{ap} are the NRLMSISE-00 drivers.  A batch run enables it with
+\begin{verbatim}
+bp = sad_py.complete_batch_params()
+bp.external_environment.enabled  = True
+bp.external_environment.epoch_doy = 100
+bp.external_environment.f107      = 150.0
+bp.external_environment.f107a     = 150.0
+bp.external_environment.igrf_year = 2026.0
+out = sad_py.run_mission_batch(1000, 2026, bp, None, None)
+\end{verbatim}
+Enabling the switch with \texttt{use\_msis} and \texttt{use\_igrf} both false
+is a no-op, so it cannot perturb the reference case.
+
+A 1000-case Monte Carlo with the native models reaches track in $1000/1000$ runs
+with zero failures, in about $49\,\mathrm{s}$ ($49\,\mathrm{ms}$ per run)
+against $13\,\mathrm{s}$ for the constant fallback; the density and field are
+therefore evaluated at every control interval without leaving the C++ kernel.
+The extra cost is the two point evaluations themselves
+($\approx1.8\,\mu\mathrm{s}$ for NRLMSISE-00 and
+$\approx1.5\,\mu\mathrm{s}$ for IGRF-13), not call overhead.
+
+\section{Aggregator summary}
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Source & Complete output & Onboard output & Torque? \\
+\midrule
+Gravity gradient & $\T_{gg,b}$ \eqref{eq:gg} & $\T^{\rm onboard}_{gg,b}$ \eqref{eq:gg-onboard} & yes \\
+Drag & $\F_b,\T_b$ \eqref{eq:drag-force}\eqref{eq:drag-torque} & $\F_b$ \eqref{eq:drag-onboard-force}, $\T=\mathbf{0}$ \eqref{eq:drag-onboard-torque} & yes (truth only) \\
+Magnetic & $\T_b$ \eqref{eq:mag-torque} & $\T_b$ \eqref{eq:mag-onboard} & yes \\
+Third body & $\F_b$ \eqref{eq:thirdbody-force}, $\T=\mathbf{0}$ & $\F=\mathbf{0},\T=\mathbf{0}$ \eqref{eq:thirdbody-onboard} & no \\
+SRP & $\F_b,\T_b$ \eqref{eq:srp-force}\eqref{eq:srp-torque} & $\F_b$ \eqref{eq:srp-onboard}, $\T=\mathbf{0}$ & yes (truth only) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The generic defaults leave only gravity gradient enabled. The PREFIRE-like reference preset (\texttt{sad\_disturbance\_config.h}) enables all five sources at Moderate solar activity on a 6U CubeSat in a $520\,\mathrm{km}$ Sun-synchronous orbit.
+
+\end{document}
