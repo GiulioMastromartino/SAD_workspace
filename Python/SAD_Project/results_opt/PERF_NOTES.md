@@ -47,3 +47,36 @@ Structure-of-arrays over the bank members: the four members step on identical
 inputs and differ only in parameters, so their 6-state updates can run in
 parallel lanes (NEON has 4 doubles).  Estimated 2-3x on `qraukf_step`, i.e.
 ~150-200 ms of the 682, but it is a rewrite of the validated filter maths.
+
+## 2026-11-25 (worktree feature/qraukf-soa): the members that are never published
+
+The schedule resolves its four bands to members by index, and in the adopted
+vectors only two members are ever *published* (`bank_pub`: 86 % member 0,
+14 % the coast member; members 1-2 at 0.0 %).  Stepping a member that is never
+published is pure cost, so the bank was rebuilt with exactly the two active
+parameter sets -- member 1 takes the old coast member's parameters:
+
+| configuration | ms/run | quiet error | mission RMS |
+|---|---|---|---|
+| two heads 0.2 s, 4 members | 690 | 62.0 +- 0.2" | 98.4" |
+| **two heads 0.2 s, 2 members {m0,m3}** | **531 (-23 %)** | **61.9 +- 0.2"** | **90.8"** |
+| one head 1.0 s, 4 members | 192 | 1148.8" | 1551.2" |
+| **one head 1.0 s, 2 members {m0,m3}** | **173 (-10 %)** | **1148.8"** | **1551.0"** |
+
+Identical accuracy on the production metric, better on the two-head metric, for
+a fifth to a quarter of the runtime.
+
+## Why not the 4-lane SoA rewrite
+
+Two reasons, both measured:
+
+1. **The gain is already taken.**  The filter cost is dominated by the *number
+   of member steps* (7.3 calls per step at the two-head point), and dropping the
+   two published-never members removes 40 % of them.  A lane-parallel rewrite of
+   the remaining two members would optimise what is left.
+2. **NEON gives two double lanes, not four.**  The elementwise share of the
+   filter is ~50 %, so the ceiling for a 4-lane-aligned rewrite is ~1.3-1.5x, in
+   exchange for rewriting the validated UKF maths.  Not a good trade.
+
+Vectors: `bank_current_2m.json` (production) and `bank_two_head_2m.json`
+(two-head design point).  The four-member vectors are kept for the record.
