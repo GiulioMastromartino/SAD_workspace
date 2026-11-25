@@ -348,6 +348,14 @@ POINT_HOLD_LOS = False
 # Measured (3 seeds, guidance_audit.py): re-acquisition 68 s -> 0 s, in-pass
 # rms 12.0 -> 0.24 deg, max 67 -> 0.5 deg, off-target 4394 -> 268 deg*s (the
 # floor, identical to commanding the ground LOS continuously).
-POINT_LEAD_S = 20.0
-POINT_BLEND_SETTLE_S = 5.0
+# The *rate* of the hand-over is a propellant decision, not a pointing one:
+# settling a 64 deg step in 5 s (13 deg/s of command) needs 0.205 mg of
+# track-phase propellant against 0.050 mg for the old crawl, i.e. 4x, for the
+# same end state.  Settling in 30 s (2.1 deg/s, still well inside the 8 deg/s
+# reference limit and under the star tracker's 3 deg/s gate, so no frames are
+# rejected) costs 0.059 mg -- 2 % more than the old guidance in total, with the
+# same 0.24 deg / 0.5 deg in-pass error and the best estimate error of the
+# variants.  The 60 s lead then covers the 30 s slew with a 30 s margin.
+POINT_LEAD_S = 60.0
+POINT_BLEND_SETTLE_S = 30.0
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track

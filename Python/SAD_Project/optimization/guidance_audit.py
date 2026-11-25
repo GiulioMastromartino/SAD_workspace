@@ -81,8 +81,8 @@ def audit(r):
                kpi_ang_rms=float(r['point_ang_rms'][0]) * 180.0 / np.pi,
                kpi_ang_max=float(r['point_ang_max'][0]) * 180.0 / np.pi,
                vis_frac=float(r['point_visible_frac'][0]),
-               est_track=float(r['est_att_rms_track'][0]),
-               est_quiet=float(r['est_att_rms_quiet'][0]),
+               est_track=3600.0 * float(r['est_att_rms_track'][0]),
+               est_quiet=3600.0 * float(r['est_att_rms_quiet'][0]),
                rate_max=float(wn.max()))
     # honest error over the visible samples only (no cone conditioning)
     m = vis & np.isfinite(raw)
@@ -109,11 +109,27 @@ def audit(r):
     out['win_worst_max'] = float(np.nanmax(worst)) if worst else np.nan
     # cost of the transient inside the pass, in degrees-seconds
     out['off_target_deg_s'] = float(np.sum(raw[m] * np.gradient(t)[m]))
+    # Propellant, and its track-phase share (the settle/detumble is identical
+    # across the guidance variants, so the share is what the guidance costs).
+    out['fuel_mg'] = 1e3 * float(r['fuel_used'][0])
+    thr = np.array(r['hist_thr'], float)
+    nthr = thr.size // len(t)
+    if nthr > 0:
+        on = thr.reshape(len(t), nthr).sum(axis=1)
+        share = on[t >= 20.0].sum() / on.sum() if on.sum() > 0 else np.nan
+        out['fuel_track_mg'] = out['fuel_mg'] * share
+    else:
+        out['fuel_track_mg'] = np.nan
     return out
 
 
-def figure(th, seed, out):
-    """Two panels: one pass, before and after the guidance fix."""
+def figure(th, seed, out, runs=8):
+    """Two panels: one pass, before and after the guidance fix.
+
+    Panel (a) is one seed (a trace needs one), panel (b) averages `runs` seeds,
+    because the propellant is dominated by the one-off detumble and a single
+    seed cannot resolve the difference between two guidance laws.
+    """
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -121,9 +137,12 @@ def figure(th, seed, out):
     cases = [('hold nadir, blend 1 deg/s (before)', dict(hold=True, lead=0.0,
                                                           blend=1.0, settle=0.0),
               '#c2302b'),
-             ('predictive lead 20 s, settle 5 s (adopted)',
-              dict(hold=True, lead=20.0, blend=1.0, settle=5.0), '#1e7f4f')]
-    fig, axs = plt.subplots(1, 2, figsize=(13.0, 4.4),
+             ('lead 60 s, settle 30 s (adopted)',
+              dict(hold=True, lead=60.0, blend=1.0, settle=30.0), '#1e7f4f')]
+    plt.rcParams.update({'font.size': 11.5, 'axes.titlesize': 12,
+                         'axes.labelsize': 11.5, 'xtick.labelsize': 10.5,
+                         'ytick.labelsize': 10.5, 'legend.fontsize': 10})
+    fig, axs = plt.subplots(1, 2, figsize=(12.6, 5.0),
                             gridspec_kw=dict(width_ratios=[1.65, 1.0]))
     ax = axs[0]
     stats = []
@@ -136,7 +155,8 @@ def figure(th, seed, out):
         i0, i1 = ws[0]
         seg = slice(i0, i1)
         ax.plot(t[seg] - t[i0], raw[seg], lw=1.1, color=col, label=lbl)
-        st = audit(r)
+        acc = [audit(run(th, seed + k, **kw)) for k in range(runs)]
+        st = {k: float(np.nanmean([x[k] for x in acc])) for k in acc[0]}
         stats.append((lbl, st))
     ax.set_yscale('log')
     ax.set_ylim(0.1, 90)
@@ -145,25 +165,25 @@ def figure(th, seed, out):
             color='#333333', transform=ax.get_yaxis_transform())
     ax.set_xlabel('time since the rise [s]')
     ax.set_ylabel('error to the raw target [deg] (log)')
-    ax.set_title('a — the first pass, from the rise', fontsize=10.5)
+    ax.set_title('a — the first pass, from the rise')
     ax.grid(alpha=0.22, which='both')
-    ax.legend(fontsize=8.5, loc='upper right')
+    ax.legend(fontsize=9.5, loc='upper right')
 
     ax = axs[1]
     x = np.arange(len(stats))
     vals = [st['off_target_deg_s'] for _, st in stats]
     ax.bar(x, vals, 0.55, color=[c for _, _, c in cases])
     for xi, v, (lbl, st) in zip(x, vals, stats):
-        ax.annotate('%.0f deg s' % v, (xi, v), ha='center', va='bottom', fontsize=9)
-        ax.annotate('rms %.2f deg\nmax %.1f deg\n%.0f %% of the pass > 1 deg'
-                    % (st['pass_rms'], st['pass_max'], 100.0 * st['frac_gt_1.0']),
-                    (xi, 0.62 * max(vals)), ha='center', va='center', fontsize=8.5,
+        ax.annotate('%.0f deg s' % v, (xi, v), ha='center', va='bottom', fontsize=10)
+        ax.annotate('rms %.2f deg\nmax %.1f deg\ntrack fuel %.3f mg'
+                    % (st['pass_rms'], st['pass_max'], st['fuel_track_mg']),
+                    (xi, 0.62 * max(vals)), ha='center', va='center', fontsize=9.5,
                     color='#333333',
                     bbox=dict(fc='white', ec='none', alpha=0.75, pad=1.5))
     ax.set_xticks(x)
     ax.set_xticklabels(['before', 'adopted'], fontsize=9)
     ax.set_ylabel('off-target error inside the passes [deg s]')
-    ax.set_title('b — what a pass costs in pointing', fontsize=10.5)
+    ax.set_title('b — what a pass costs in pointing')
     ax.grid(axis='y', alpha=0.22)
 
     fig.suptitle('Guidance hand-over into a pass (canonical SSO, seed %d)' % seed,
@@ -173,8 +193,9 @@ def figure(th, seed, out):
     print('wrote %s' % out)
     for lbl, st in stats:
         print('%-46s in-pass rms %6.2f deg  max %5.1f  acq %5.1f s  off-target %7.0f deg s'
+              '  fuel %.3f mg (track %.3f, %d seeds)'
               % (lbl, st['pass_rms'], st['pass_max'], st['acq_med'],
-                 st['off_target_deg_s']))
+                 st['off_target_deg_s'], st['fuel_mg'], st['fuel_track_mg'], runs))
 
 
 def main():
@@ -190,18 +211,21 @@ def main():
 
     th = theta(a.vector)
     if a.figure:
-        figure(th, a.seed, a.figure)
+        figure(th, a.seed, a.figure, runs=a.runs)
         return
     variants = [('flight (config)', dict()),
-                ('hold   (blend 1)', dict(hold=True, lead=0.0, blend=1.0)),
-                ('hard   (blend 0)', dict(hold=True, lead=0.0, blend=0.0)),
-                ('lead 5 (blend 1)', dict(hold=True, lead=5.0, blend=1.0)),
-                ('lead 10 (blend 1)', dict(hold=True, lead=10.0, blend=1.0)),
-                ('lead 30 (blend 1)', dict(hold=True, lead=30.0, blend=1.0)),
-                ('lead 60 (blend 1)', dict(hold=True, lead=60.0, blend=1.0)),
-                ('settle 5, lead 0', dict(hold=True, lead=0.0, blend=1.0, settle=5.0)),
-                ('settle 5, lead 20', dict(hold=True, lead=20.0, blend=1.0, settle=5.0)),
-                ('follow (no hold)', dict(hold=False, lead=0.0, blend=1.0))]
+                # every variant states all three knobs: omitting one silently
+                # inherits the configuration, which is how an earlier version of
+                # this table ended up measuring 'no lead but settle 30'.
+                ('hold nadir, no lead', dict(hold=True, lead=0.0, blend=1.0,
+                                             settle=0.0)),
+                ('no blend, no lead', dict(hold=True, lead=0.0, blend=0.0,
+                                           settle=0.0)),
+                ('lead 60, blend 1', dict(hold=True, lead=60.0, blend=1.0)),
+                ('lead 20, settle 5', dict(hold=True, lead=20.0, blend=1.0, settle=5.0)),
+                ('lead 30, settle 15', dict(hold=True, lead=30.0, blend=1.0, settle=15.0)),
+                ('follow (no hold)', dict(hold=False, lead=0.0, blend=1.0,
+                                          settle=0.0))]
 
     rows = {}
     for name, kw in variants:
@@ -211,23 +235,23 @@ def main():
         keys = acc[0].keys()
         rows[name] = {k: float(np.nanmean([x[k] for x in acc])) for k in keys}
 
-    hdr = ('variant', 'pass rms', 'med', 'max', '>0.2%', '>1%', 'acq med',
-           'acq max', 'est quiet', 'rate max')
-    print('\n%-18s %8s %7s %7s %6s %6s %7s %7s %9s %8s'
+    hdr = ('variant', 'pass rms', 'max', 'acq', 'off', 'fuel', 'fuel track',
+           'est track')
+    print('\n%-22s %8s %7s %6s %7s %8s %10s %9s'
           % hdr)
-    print('-' * 94)
+    print('-' * 84)
     for name, r in rows.items():
-        print('%-18s %8.2f %7.2f %7.1f %6.1f %6.1f %7.1f %7.1f %9.1f %8.2f'
-              % (name, r['pass_rms'], r['pass_med'], r['pass_max'],
-                 100 * r['frac_gt_0.2'], 100 * r['frac_gt_1.0'],
-                 r['acq_med'], r['acq_max'], r['est_quiet'], r['rate_max']))
-    print('\n%-18s %9s %9s %9s %9s %8s'
-          % ('variant', 'KPI raw', 'KPI blend', 'windows', 'win dur', 'deg*s'))
-    print('-' * 70)
+        print('%-22s %8.2f %7.1f %6.1f %7.0f %7.3f %10.3f %8.0f"'
+              % (name, r['pass_rms'], r['pass_max'], r['acq_med'],
+                 r['off_target_deg_s'], r['fuel_mg'], r['fuel_track_mg'],
+                 r['est_track']))
+    print('\n%-22s %9s %9s %9s %9s'
+          % ('variant', 'KPI raw', 'KPI blend', 'windows', 'win dur'))
+    print('-' * 72)
     for name, r in rows.items():
-        print('%-18s %9.2f %9.3f %9d %9.0f %8.1f'
+        print('%-22s %9.2f %9.3f %9d %9.0f'
               % (name, r['kpi_raw_rms'], r['kpi_ang_rms'], r['win_n'],
-                 r['win_dur_med'], r['off_target_deg_s']))
+                 r['win_dur_med']))
     print('\n(acq = seconds from the rise until the raw error is below 0.2 deg;'
           '  deg*s = integral of the off-target error inside the visible windows)')
     if a.json:

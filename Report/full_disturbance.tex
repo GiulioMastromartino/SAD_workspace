@@ -244,7 +244,7 @@ Cadence & 1.0\,s & 0.2\,s \\
 Guidance & reference 8\,$^\circ$/s, blend 1\,$^\circ$/s, 20\,s lead & same \\
 Status & flight & testing flags (\texttt{st\_secondary = 2}), not flown \\
 \midrule
-Mission attitude RMS & $0.2869^\circ$ (1033$''$) & $0.0249^\circ$ (90$''$) \\
+Mission attitude RMS & $0.2670^\circ$ (961$''$) & $0.0249^\circ$ (90$''$) \\
 Quiet-band median & 252$''$ & 52--60$''$ \\
 Longest tracker gap & 432\,s & 21\,s \\
 \bottomrule
@@ -431,21 +431,25 @@ picture:
 \centering
 \small
 \caption{Guidance hand-over into a pass, measured on the raw target over the
-visibility windows (3 seeds).  The reported KPI is blind to the first three
-columns by construction.}
+visibility windows (40 seeds).  The reported KPI is blind to the pointing columns
+by construction.  Propellant is split at $t=20$\,s, past the detumble, so the
+``track'' column is what the guidance costs; the total is dominated by the
+one-off detumble whose seed-to-seed spread ($\pm0.03$\,mg between seed blocks)
+exceeds the guidance difference, so it is shown only for scale.}
 \label{tab:handover}
-\begin{tabular}{lccccc}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcccccc}
 \toprule
-variant & in-pass rms & worst & $>1^\circ$ & re-acquisition & off-target \\
-        & [$^\circ$]  & [$\circ$] & [\%] & [s] & [deg\,s] \\
+variant & in-pass rms & worst & re-acq. & off-target & prop. & of which \\
+        & [$^\circ$]  & [$\circ$] & [s] & [deg\,s] & [mg] & track [mg] \\
 \midrule
-hold nadir, blend 1\,$^\circ$/s (was)      & 12.04 & 67.1 & 10.1 & 68 & 4394 \\
-hold nadir, no blend                       &  5.30 & 65.9 &  1.8 & 13 & 1005 \\
-lead 10\,s, blend 1\,$^\circ$/s             &  9.31 & 57.5 &  8.5 & 58 & 3189 \\
-lead 60\,s, blend 1\,$^\circ$/s             &  0.25 &  1.7 &  0.1 & 1.5 & 271 \\
+hold nadir, blend 1\,$^\circ$/s (was) & 12.05 & 67 & 68 & 4395 & 1.289 & 0.050 \\
+hold nadir, no blend                  &  5.30 & 66 & 13 & 1005 & 1.770 & 0.230 \\
+lead 20\,s + settle 5\,s              &  0.24 & 0.5 & 0 &  268 & 1.720 & 0.209 \\
+lead 30\,s + settle 15\,s             &  0.40 & 6.6 & 6 &  299 & 1.494 & 0.120 \\
 \rowcolor{black!4}
-lead 20\,s + settle 5\,s (adopted)          & \textbf{0.24} & \textbf{0.5} & \textbf{0.0} & \textbf{0} & \textbf{268} \\
-command the ground LOS continuously         &  0.24 &  0.5 &  0.0 & 0 & 268 \\
+lead 60\,s + settle 30\,s (adopted)   & \textbf{0.24} & \textbf{0.5} & \textbf{0} & \textbf{268} & \textbf{1.318} & \textbf{0.060} \\
+command the ground LOS continuously   &  0.24 & 0.5 & 0 &  268 & 1.182 & 0.004 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -462,16 +466,18 @@ is predictable, so the slew does not have to wait for the rise.  Two changes,
 both in the guidance and both cheap:
 
 \begin{enumerate}
-  \item \textbf{Predictive lead} (\texttt{POINT\_LEAD\_S} $=20$\,s): if the
+  \item \textbf{Predictive lead} (\texttt{POINT\_LEAD\_S} $=60$\,s): if the
   target will be visible after the lead window, it is commanded \emph{now}.  The
   visibility test is evaluated on a straight-line propagation of the orbit,
-  $\mathbf r+\mathbf v\Delta t$; over 20\,s the Earth rotates $0.08^\circ$ and the
-  orbit is straight to better than a milliradian, so no propagator is needed.
-  \item \textbf{Bounded hand-over} (\texttt{POINT\_BLEND\_SETTLE\_S} $=5$\,s): for
-  large steps only, the blend rate is raised to $\text{angle}/5\,\text{s}$, so a
-  64$^\circ$ command arrives in 5\,s rather than 64\,s.  The reference limiter
-  still caps the \emph{attitude} at 8\,$^\circ$/s, so the command is smooth and
-  the lead does the real work.
+  $\mathbf r+\mathbf v\Delta t$; over 60\,s the Earth rotates $0.25^\circ$ and the
+  orbit deviates from a straight line by $\sim$10\,km in a 7000\,km range, i.e.
+  under $0.1^\circ$ of apparent target motion, so no propagator is needed.
+  \item \textbf{Bounded hand-over} (\texttt{POINT\_BLEND\_SETTLE\_S} $=30$\,s): for
+  large steps only, the blend rate is raised to $\text{angle}/30\,\text{s}$, so a
+  64$^\circ$ command is covered in 30\,s rather than 64\,s --- at
+  2.1\,$^\circ$/s, below both the 8\,$^\circ$/s reference limit and the star
+  tracker's 3\,$^\circ$/s gate, so no frames are rejected on the way and the
+  estimator does not pay for the hand-over at all.
 \end{enumerate}
 
 \noindent
@@ -479,7 +485,9 @@ The pass is then a pass: re-acquisition 0\,s, in-pass rms 0.24$^\circ$, worst ca
 0.5$^\circ$, and 268\,deg\,s of off-target error --- identical to the lower
 bound of commanding the ground line of sight continuously (last row), while
 still holding nadir through the occultation, which is what the payload and the
-power budget want.
+power budget wants.  The lead must exceed the settle time by a margin: at
+$30/15$\,s the arrival is marginal and the worst case jumps to 6.6$^\circ$,
+which is why the adopted pair is $60/30$.
 
 \begin{figure}[H]
 \centering
@@ -488,19 +496,61 @@ power budget want.
 target from the rise, on a log scale: the old guidance starts at 64$^\circ$ and
 needs 68\,s to cross the 1$^\circ$ line; the adopted one is at 0.1$^\circ$ from the
 first second and peaks at 0.35$^\circ$ mid-pass, which is the limb sweep, not the
-hand-over.  (b) the cost per run: 4394 against 268\,deg\,s of off-target error.}
+hand-over.  (b) the cost per run: 4394 against 268\,deg\,s of off-target error,
+with the track-phase propellant annotated (40-seed means: 0.050 against
+0.060\,mg).}
 \label{fig:handover}
 \end{figure}
 
-\paragraph{Cost.}  Twenty runs per variant: the quiet-band estimate error is
-unchanged (245$''$ against 246$''$), the track-phase rms moves from
-$1602\pm95''$ to $1775\pm128''$ --- inside one standard error, i.e. not
-resolved --- and the fuel doubles from 0.001 to 0.002.  At mission level the
-audited RMS goes from $948''$ to $1033''$, and it is worth seeing where that
-lives: 86.5\,\% of the squared error comes from the 409\,s tracker gap, 6.8\,\%
-from the quiet band and 6.1\,\% from the slewing band.  The hand-over shows up
-as a few extra slewing samples, not as a shift of the floor.  A pointing error
-of twelve degrees during the pass was being traded for nothing.
+\paragraph{Propellant: the hand-over \emph{rate} is the whole cost, and it is
+small.}  It is not the lead that costs propellant, it is how fast the step is
+covered.  Settling a 64$^\circ$ step in 5\,s needs \textbf{0.209\,mg} of
+track-phase propellant --- four times the adopted one --- because a
+13\,$^\circ$/s command ramps the jets hard, for exactly the same end state.
+Settling in 30\,s costs \textbf{0.060\,mg} against 0.050\,mg for the old
+1\,$^\circ$/s crawl: ten micrograms per mission, 2\,\% of the 1.3\,mg the mission
+burns (1.28\,mg of which is the one-off detumble and 0.06\,mg two orbits of
+tracking).  At 14.5 orbits/day that is $0.03$\,g per year.
+
+Against the continuous-ground-LOS variant --- the pointing lower bound in the
+table --- the adopted guidance pays 0.056\,mg per mission (0.060 against
+0.004\,mg in track, 1.318 against 1.182\,mg total, i.e. $0.15$\,g per year).
+That variant is however not flyable: following a target through the Earth keeps
+the body moving all orbit, and the estimate degrades from 1601$''$ to
+12127$''$ ($7.6\times$), so it is a bound, not a design.
+
+\noindent
+The twelve degrees of pointing error during the pass were being carried for
+free: the hand-over that removes them costs 10\,$\mu$g per mission above the old
+crawl.
+
+\paragraph{Cost to the estimate.}  The adopted hand-over is neutral.  Quiet-band
+median 244$''$ against 243$''$; track-phase rms 1582$''$ against 1568$''$ (12
+seeds, inside one standard error); audited mission RMS 961$''$ against $948''$.
+The regime decomposition is the interesting part, because it shows \emph{why}:
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+variant & mission rms & quiet [\%] & slewing [\%] & tracker gap [\%] \\
+\midrule
+hold nadir, no lead (was)     & $948''$  & 7.2 & 35.3 & 55.2 \\
+lead 20\,s + settle 5\,s      & $1033''$ & 6.8 &  6.1 & 86.5 \\
+lead 60\,s + settle 30\,s (adopted) & $\mathbf{961''}$ & 7.3 & 43.7 & \textbf{46.4} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The fast hand-over is the one that hurts ($1033''$): arriving at 13\,$^\circ$/s
+leaves the body still settling when the 409\,s limb outage begins at $t\approx
+7950$\,s, so the dead-reckoning drift starts from a disturbed state and the gap's
+share of the variance rises to 86.5\,\%.  Settling in 30\,s fixes that as well
+--- the gap share falls \emph{below} the old value (46.4\,\% against 55.2\,\%)
+because the outage no longer starts in the middle of a hand-over --- and the
+slewing share rises only because the hand-over is now a tracked 2.1\,$^\circ$/s
+slew inside the pass window rather than a 1\,$^\circ$/s crawl that ends after it.
 
 \paragraph{What is left.}  The residual 0.3--0.5$^\circ$ hump in the middle of
 each pass is the geometry, not the guidance: near the limb the line of sight to
@@ -791,7 +841,7 @@ three things that set it.
 Every panel shows the median and the 68.3 / 95.5 / 99.7 percentile bands, i.e. the
 spread of the campaign and not one trajectory.  \textbf{A}: estimate error against
 time (log) with the one-frame median underneath, the settle/acquisition marked and
-the two passes of the track phase shaded; the per-pass medians are 241$''$ and
+the two passes of the track phase shaded; the per-pass medians are 242$''$ and
 245$''$.  \textbf{B}: pointing error to the command, \emph{unconditioned} --- every
 sample is plotted, including the ones outside the cone that the KPI discards, so
 the pass hand-over of \S\ref{sec:guidance} would be visible here if it came back;
@@ -809,7 +859,7 @@ Reading the panels:
 
 \begin{itemize}
   \item \textbf{The passes are stable and equal.}  The quiet-band median is
-  241$''$ in the first pass and 245$''$ in the second, and the run-to-run spread is
+  242$''$ in the first pass and 245$''$ in the second, and the run-to-run spread is
   only 6$''$: the estimator is stationary and the dispersion barely moves it.  The
   pass-2 band is wider above the median because that pass contains the limb-outage
   recovery.
