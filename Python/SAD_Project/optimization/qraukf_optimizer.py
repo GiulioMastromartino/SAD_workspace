@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import cma
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from SAD_Project.optimization import st_mounting
 from SAD_Project.optimization.qraukf_params import space, VARIANT_CODE
 from SAD_Project.optimization.objective import VIOLATION_COST, build_batch_params
 from SAD_Project.optimization.params import DEFAULTS as MISSION_DEFAULTS
@@ -63,6 +64,7 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
         bp.qraukf_q_rate = p['q_rate']
         bp.qraukf_q_att = p['q_att']
         bp.qraukf_r_rate = p['r_rate']
+    st_mounting.apply(bp, p)
     return bp
 
 
@@ -110,6 +112,12 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
             return score_val, score_val, float(np.mean(bias)), track, settle
         return score_val, score_val, float(np.mean(bias))
 
+    # Star-tracker mounting cost: a geometric duty cycle below 98 % is
+    # penalised (linear 98-100 %, quadratic 90-98 %, exponential below 90 %).
+    # Inert (0) unless the catalogue sensor runs, and skipped in the
+    # ctrl_use_est branch, whose cost already contains the estimate quality.
+    pen = st_mounting.cost(res)
+
     arr = None
     if score == 'track':
         arr = track
@@ -126,15 +134,15 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         mean_err = 0.5 * (float(np.mean(track)) + float(np.mean(settle)))
     if not np.isfinite(mean_err):
         if return_runs:
-            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), track, settle
-        return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias))
+            return VIOLATION_COST + 1e3 + pen, mean_err, float(np.mean(bias)), track, settle
+        return VIOLATION_COST + 1e3 + pen, mean_err, float(np.mean(bias))
     if mean_err > EST_MAX_ERR_DEG:
         if return_runs:
-            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), track, settle
-        return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
+            return VIOLATION_COST + mean_err + pen, mean_err, float(np.mean(bias)), track, settle
+        return VIOLATION_COST + mean_err + pen, mean_err, float(np.mean(bias))
     if return_runs:
-        return mean_err, mean_err, float(np.mean(bias)), track, settle
-    return mean_err, mean_err, float(np.mean(bias))
+        return mean_err + pen, mean_err, float(np.mean(bias)), track, settle
+    return mean_err + pen, mean_err, float(np.mean(bias))
 
 
 def sad_py_run(N, seed, bp):

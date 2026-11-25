@@ -165,33 +165,10 @@ inline DisturbanceParams disturbance_params(
 
     p.gravity_gradient.enabled = true;
 
-    p.drag.enabled       = true;
-    p.drag.area          = DRAG_AREA_M2;
-    p.drag.cd            = DRAG_CD;
-    p.drag.cp_offset_b   = Vec3(DRAG_CP_OFFSET_M, 0.0, 0.0);
-    p.drag.rho_ref       = density_for(activity);
-    p.drag.h_ref         = ALTITUDE_M;
-    p.drag.scale_height  = ATMOS_SCALE_HEIGHT_M;
-
-    p.magnetic.enabled       = true;
-    p.magnetic.dipole_b      = Vec3(DIPOLE_B_X, DIPOLE_B_Y, DIPOLE_B_Z);
-    p.magnetic.b0            = B0_T;
-    p.magnetic.pole_lat_deg  = POLE_LAT_DEG;
-    p.magnetic.pole_lon_deg  = POLE_LON_DEG;
-    p.magnetic.gmst0         = 0.0;
-
-    p.third_body.enabled = true;
-    p.third_body.sun     = true;
-    p.third_body.moon    = true;
-
-    p.solar_radiation.enabled      = true;
-    p.solar_radiation.area         = SRP_AREA_M2;
-    p.solar_radiation.cr           = SRP_CR;
-    p.solar_radiation.cp_offset_b  = Vec3(SRP_CP_OFFSET_M, 0.0, 0.0);
-    p.solar_radiation.solar_flux   = SOLAR_FLUX_W_M2;
-    p.solar_radiation.c_light      = C_LIGHT_M_S;
-    p.solar_radiation.shadow_earth = true;
-    p.solar_radiation.shadow_moon  = true;
+    p.drag.enabled       = false;
+    p.magnetic.enabled   = false;
+    p.third_body.enabled = false;
+    p.solar_radiation.enabled = false;
 
     return p;
 }

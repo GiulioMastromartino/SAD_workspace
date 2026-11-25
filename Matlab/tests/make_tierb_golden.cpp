@@ -92,8 +92,9 @@ void write_startracker(const std::string& dir) {
     sad::StarTrackerOutput out;
 
     Csv csv(dir + "/tierb_startracker.csv",
-            "t,q_x,q_y,q_z,q_w,w_x,w_y,w_z,qm_x,qm_y,qm_z,qm_w,valid");
-    double u[7];
+            "t,q_x,q_y,q_z,q_w,w_x,w_y,w_z,r_x,r_y,r_z,sun_x,sun_y,sun_z,"
+            "qm_x,qm_y,qm_z,qm_w,valid");
+    double u[13];   // q, w, r_i, sun_n (the last two feed star_tracker_model = 2)
     double y[5];
     for (int k = 0; k <= kSteps; ++k) {
         const double t = k * kDt;
@@ -104,6 +105,12 @@ void write_startracker(const std::string& dir) {
                                             std::sin(th), std::cos(th)));
         const sad::Vec3 w(0.05, 0.02, 0.01);
 
+        // the catalogue model would need a real orbit/Sun; this golden only
+        // replays the legacy models, so r and the Sun are zero (they are
+        // ignored by models 0 and 1)
+        const sad::Vec3 r_i = sad::Vec3::Zero();
+        const sad::Vec3 sun_n = sad::Vec3::Zero();
+
         in.q_true = q;
         in.omega_body = w;
         in.sun_dir_b.setZero();
@@ -111,9 +118,11 @@ void write_startracker(const std::string& dir) {
 
         for (int i = 0; i < 4; ++i) u[i] = q[i];
         for (int i = 0; i < 3; ++i) u[4 + i] = w[i];
+        for (int i = 0; i < 3; ++i) u[7 + i] = r_i[i];
+        for (int i = 0; i < 3; ++i) u[10 + i] = sun_n[i];
         for (int i = 0; i < 4; ++i) y[i] = out.q_meas[i];
         y[4] = out.valid ? 1.0 : 0.0;
-        csv.row(t, u, 7, y, 5);
+        csv.row(t, u, 13, y, 5);
     }
 }
 
@@ -256,11 +265,11 @@ void write_thruster(const std::string& dir) {
 void write_estimator(const std::string& dir) {
     const sad::ScenarioSpec spec = sad::default_scenario();
 
-    // The block owns its gyro and seeds it with the mask's `seed`, exactly as
-    // the ABI does (att_ukf_from / imu_from in simulink/abi/sad_simulink_core).
-    // The tracker below is only an input generator: its measurement stream is
-    // written to the CSV, so the replay feeds the block the numbers, not the
-    // tracker.
+    // The IMU is its own block now, so this generator plays its part: the
+    // measured rate is written to the CSV and the replay feeds it to the
+    // filter.  The tracker below is an input generator for the same reason --
+    // its measurement stream is written out, so the replay feeds the block the
+    // numbers, not the models.
     sad::StarTrackerParams tsp = spec.star;
     tsp.seed = spec.seed;
     sad::StarTrackerState tst;
@@ -283,10 +292,10 @@ void write_estimator(const std::string& dir) {
     sad::AttUkfOutput out;
 
     Csv csv(dir + "/tierb_estimator.csv",
-            "t,qm_x,qm_y,qm_z,qm_w,valid,w_x,w_y,w_z,tau_x,tau_y,tau_z,"
-            "qh_x,qh_y,qh_z,qh_w,ev,bx,by,bz");
+            "t,qm_x,qm_y,qm_z,qm_w,valid,om_x,om_y,om_z,tau_x,tau_y,tau_z,"
+            "qh_x,qh_y,qh_z,qh_w,ev,bx,by,bz,oh_x,oh_y,oh_z,member");
     double u[11];
-    double y[8];
+    double y[12];
 
     const sad::Vec3 axis = sad::Vec3(0.36, 0.48, 0.8).normalized();
     const int n_steps = 40;
@@ -330,12 +339,43 @@ void write_estimator(const std::string& dir) {
 
         for (int i = 0; i < 4; ++i) u[i] = qm[i];
         u[4] = valid;
-        for (int i = 0; i < 3; ++i) u[5 + i] = w[i];
+        for (int i = 0; i < 3; ++i) u[5 + i] = imu_out.omega_meas[i];
         for (int i = 0; i < 3; ++i) u[8 + i] = in.torque_cmd[i];
         for (int i = 0; i < 4; ++i) y[i] = out.q_hat[i];
         y[4] = st.initialized ? 1.0 : 0.0;
         for (int i = 0; i < 3; ++i) y[5 + i] = out.bias_hat[i];
-        csv.row(t, u, 11, y, 8);
+        for (int i = 0; i < 3; ++i) y[8 + i] = out.omega_hat[i];
+        y[11] = 0.0;    // published bank member: the single filter is member 0
+        csv.row(t, u, 11, y, 12);
+    }
+}
+
+// ---------------------------------------------------------------------------
+void write_imu(const std::string& dir) {
+    const sad::ScenarioSpec spec = sad::default_scenario();
+
+    sad::IMUParams ip;                 // module defaults, the kernel's gyro
+    ip.seed = spec.seed;
+    sad::IMUState imu;
+    sad::imu_init(imu, ip);
+    sad::IMUInput in;
+    sad::IMUOutput out;
+
+    Csv csv(dir + "/tierb_imu.csv", "t,w_x,w_y,w_z,om_x,om_y,om_z,bx,by,bz");
+    double u[3];
+    double y[6];
+
+    const sad::Vec3 axis = sad::Vec3(0.36, 0.48, 0.8).normalized();
+    const int n_steps = 40;
+    for (int k = 0; k <= n_steps; ++k) {
+        const double t = k * kDt;
+        const sad::Vec3 w = axis * (0.3 * std::cos(0.6 * t) + 0.05);
+        in.omega_true = w;
+        sad::imu_step(in, imu, out, kDt);
+        for (int i = 0; i < 3; ++i) u[i] = w[i];
+        for (int i = 0; i < 3; ++i) y[i] = out.omega_meas[i];
+        for (int i = 0; i < 3; ++i) y[3 + i] = imu.bias[i];
+        csv.row(t, u, 3, y, 6);
     }
 }
 
@@ -349,6 +389,7 @@ int main(int argc, char** argv) {
     write_controller(dir);
     write_thruster(dir);
     write_estimator(dir);
+    write_imu(dir);
     std::printf("wrote Tier B golden traces to %s\n", dir.c_str());
     return 0;
 }

@@ -117,14 +117,17 @@ NSTATE = len(NAMES)
 
 
 def _qerr(qd, qc):
-    """Vector part of qc * conj(qd), shortest path (matches sad::quat_error_vec)."""
+    """Vector part of conj(qd) * qc, shortest path (matches sad::quat_error_vec).
+
+    dcm(qe) = dcm(qc)*dcm(qd)^T, i.e. the error is expressed in the body frame.
+    """
     dx, dy, dz, dw = qd
     cx, cy, cz, cw = qc
     # conj(qd) = (-dx,-dy,-dz,dw)
-    ex = cw * (-dx) + cx * dw + cy * (-dz) - cz * (-dy)
-    ey = cw * (-dy) - cx * (-dz) + cy * dw + cz * (-dx)
-    ez = cw * (-dz) + cx * (-dy) - cy * (-dx) + cz * dw
-    ew = cw * dw - cx * (-dx) - cy * (-dy) - cz * (-dz)
+    ex = dw * cx + (-dx) * cw + (-dy) * cz - (-dz) * cy
+    ey = dw * cy - (-dx) * cz + (-dy) * cw + (-dz) * cx
+    ez = dw * cz + (-dx) * cy - (-dy) * cx + (-dz) * cw
+    ew = dw * cw - (-dx) * cx - (-dy) * cy - (-dz) * cz
     s = heyoka.select(heyoka.lt(ew, 0.0), -1.0, 1.0)
     return s * ex, s * ey, s * ez
 

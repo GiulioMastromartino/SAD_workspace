@@ -13,9 +13,11 @@ function make_loop(varargin)
 %    |          +---------------- q, w -----------------+     |
 %    +------------- roll reference (body +Y) <---------------+ 
 %
-% plus the star tracker on the plant attitude and, downstream of it, the
-% attitude filter of EST-001 (both telemetry only: the validated controller
-% uses the true attitude, exactly like the kernel).
+% plus the star tracker on the plant attitude and, downstream of it, the IMU
+% and the attitude filter of EST-001 (all three telemetry only: the validated
+% controller uses the true attitude, exactly like the kernel).  The filter
+% takes the gyro's measured rate, not the truth rate: the IMU is its own
+% block, as it is in the kernel.
 %
 % Timing is the kernel's: every component is a direct-feedthrough block, so at
 % time t the plant publishes its state at t and the components publish the
@@ -91,13 +93,18 @@ function make_loop(varargin)
               'Position', [960  60 1110 260]);
     add_block('sad_lib/SAD Star Tracker', [mdl '/SAD Star Tracker'], ...
               'Position', [960 340 1110 460]);
-    % The star-tracker + IMU attitude filter of EST-001.  Its inputs are the
-    % tracker measurement, the truth rate (the gyro it owns measures it) and
-    % the controller's torque command; the production rate source uses the
-    % gyro, so the torque port is wired but unused -- it is there so the
-    % actuator / hybrid sources of EST-001 section 7 can be tried without
-    % re-wiring the model.  It feeds nothing back: the controller stays on the
-    % true attitude, so the loop is the kernel's and the estimate is telemetry.
+    % The gyro, as its own component: truth rate in, measured rate and the
+    % injected bias out.  The filter takes the *measured* rate, so the two
+    % blocks together are exactly what the kernel's internal gyro did.
+    add_block('sad_lib/SAD IMU', [mdl '/SAD IMU'], ...
+              'Position', [780 420 900 520]);
+    % The star-tracker attitude filter of EST-001.  Its inputs are the tracker
+    % measurement, the measured rate (SAD IMU), and the controller's torque
+    % command; the production rate source uses the gyro, so the torque port is
+    % wired but unused -- it is there so the actuator / hybrid sources of
+    % EST-001 section 7 can be tried without re-wiring the model.  It feeds
+    % nothing back: the controller stays on the true attitude, so the loop is
+    % the kernel's and the estimate is telemetry.
     add_block('sad_lib/SAD Attitude Filter', [mdl '/SAD Attitude Filter'], ...
               'Position', [960 500 1110 640]);
 
@@ -110,7 +117,7 @@ function make_loop(varargin)
     if strcmpi(opt.Codec, 'binary')
         names = {'SAD Sun', 'SAD Sequencer', 'SAD Controller', ...
                  'SAD Thruster Set', 'SAD Plant', 'SAD Star Tracker', ...
-                 'SAD Orbit Hold', 'SAD Attitude Filter'};
+                 'SAD Orbit Hold', 'SAD Attitude Filter', 'SAD IMU'};
         for i = 1:numel(names)
             set_param([mdl '/' names{i}], 'codec', 'binary');
         end
@@ -177,11 +184,18 @@ function make_loop(varargin)
     add_line(mdl, 'SumT/1', 'SAD Plant/2', 'autorouting', 'on');
     add_line(mdl, 'SAD Plant/3', 'SAD Star Tracker/1', 'autorouting', 'on');
     add_line(mdl, 'SAD Plant/4', 'SAD Star Tracker/2', 'autorouting', 'on');
-    % the attitude filter: tracker measurement in, gyro truth rate in, torque
-    % command in (used only by the actuator rate source), estimate out
+    % the truth geometry the catalogue sensor (star_tracker_model = 2) needs:
+    % the orbit position for the Earth-limb clearance and the Sun for its
+    % exclusion cone.  Models 0 and 1 ignore both.
+    add_line(mdl, 'SAD Plant/1', 'SAD Star Tracker/3', 'autorouting', 'on');
+    add_line(mdl, 'SAD Sun/1',   'SAD Star Tracker/4', 'autorouting', 'on');
+    % the attitude filter: tracker measurement in, measured rate in (from the
+    % IMU block), torque command in (used only by the actuator rate source),
+    % estimate out
     add_line(mdl, 'SAD Star Tracker/1', 'SAD Attitude Filter/1', 'autorouting', 'on');
     add_line(mdl, 'SAD Star Tracker/2', 'SAD Attitude Filter/2', 'autorouting', 'on');
-    add_line(mdl, 'SAD Plant/4', 'SAD Attitude Filter/3', 'autorouting', 'on');
+    add_line(mdl, 'SAD Plant/4', 'SAD IMU/1', 'autorouting', 'on');
+    add_line(mdl, 'SAD IMU/1', 'SAD Attitude Filter/3', 'autorouting', 'on');
     add_line(mdl, 'SAD Controller/1', 'SAD Attitude Filter/4', 'autorouting', 'on');
 
     add_line(mdl, 'SAD Plant/3', 'roll_x/1', 'autorouting', 'on');
@@ -215,7 +229,10 @@ function make_loop(varargin)
             'a_err',     'SAD Orbit Hold', 3;
             'q_hat',     'SAD Attitude Filter', 1;
             'est_valid', 'SAD Attitude Filter', 2;
-            'bias_hat',  'SAD Attitude Filter', 3};
+            'bias_hat',  'SAD Attitude Filter', 3;
+            'omega_hat', 'SAD Attitude Filter', 4;
+            'omega_meas', 'SAD IMU', 1;
+            'gyro_bias',  'SAD IMU', 2};
     y = 40;
     for i = 1:size(outs, 1)
         add_block('simulink/Sinks/Out1', [mdl '/' outs{i, 1}], ...
@@ -242,13 +259,13 @@ function make_loop(varargin)
 
     % ---- a note for whoever opens the model ------------------------------
     note = Simulink.Annotation([mdl '/note']);
-    note.Text = sprintf(['SAD Tier B loop  (sfun_sad_block, ABI 6)\n' ...
+    note.Text = sprintf(['SAD Tier B loop  (sfun_sad_block, ABI 7)\n' ...
         'Same step order as SAD Plant + ACS: sun, sequencer, controller,\n' ...
         'thrusters, plant.  Components evaluate y(t) = f(u(t), state).\n' ...
         'At time t the plant shows its state at t; the commands show the\n' ...
         'step that acts during [t, t+dt) (fuel includes that step).\n' ...
-        'The star tracker and the attitude filter are telemetry only: the\n' ...
-        'controller uses truth, as in the validated kernel.\n' ...
+        'The star tracker, the IMU and the attitude filter are telemetry\n' ...
+        'only: the controller uses truth, as in the validated kernel.\n' ...
         'Sun roll = body +Y (three Fcn blocks).\n' ...
         'Codec: %s (%s).'], opt.Codec, codec_note(opt.Codec));
     note.Position = [160 540];
@@ -269,11 +286,11 @@ function make_loop(varargin)
     fprintf('wrote %s\n', file);
     fprintf(['  blocks    : SAD Sun, SAD Sequencer, SAD Controller, ' ...
              'SAD Thruster Set, SAD Plant, SAD Star Tracker, SAD Orbit Hold, ' ...
-             'SAD Attitude Filter\n']);
+             'SAD Attitude Filter, SAD IMU\n']);
     fprintf('  step      : %g s at 0.1 s  (%d steps)\n', opt.StopTime, round(opt.StopTime/0.1));
     fprintf(['  outputs   : t r v q w fuel_kg phase q_des mode tau F_b T_b thr ' ...
              'q_meas valid sun_n q_sun f_hold rad_err a_err q_hat est_valid ' ...
-             'bias_hat\n']);
+             'bias_hat omega_hat omega_meas gyro_bias\n']);
     fprintf('  codec     : %s\n', opt.Codec);
 
     if opt.Open

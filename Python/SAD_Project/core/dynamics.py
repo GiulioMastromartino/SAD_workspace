@@ -59,7 +59,8 @@ def quat_derivative(q,omega):
     return dq
 
 def quat_error_vec(qd,qc):
-    qe=quat_mul(qc,quat_conj(qd))
+    # dcm(qe) = dcm(qc)*dcm(qd)^T, i.e. the error is expressed in the body frame
+    qe=quat_mul(quat_conj(qd),qc)
     if qe[3]<0: qe=-qe
     return qe[:3]
 

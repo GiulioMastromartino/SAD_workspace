@@ -17,6 +17,22 @@
 #include "sad_qraukf.h"
 
 namespace sad {
+// One extra bank member, as the optimiser sees it: the QRAUKF knobs that
+// actually move the estimate (the rest keep their preset).  kind: 1 = AttUkf,
+// 2 = QRAUKF.
+struct BankMemberBatch {
+    int    kind = 2;
+    double alpha = 0.005654771079971104;
+    double gamma = 37.28870631160345;
+    double q_obs = 1.225e-11;
+    double q_gyro = 1.90096e-09;
+    double q_bias = 1.6e-11;
+    double rho = 0.1;
+    double delta = 3.0;          // Huber threshold
+    double gate_sigma = 5.0;
+    int    rate_source = 0;      // 0 = IMU, 1 = actuator, 2 = both
+};
+
 struct BatchParams {
     // control gains
     double detumble_K=0.5, detumble_P=2.0, detumble_Ki=0.0;
@@ -30,6 +46,10 @@ struct BatchParams {
     double mass = 8.0;
     // initial orbit inclination [deg]; 0 = the legacy equatorial setup
     double inclination_deg = 0.0;
+    // orbit eccentricity; 0 = circular
+    double eccentricity = 0.0;
+    // right ascension of the ascending node [deg]; 0 = legacy setup
+    double raan_deg = 0.0;
     // body box [m]; used for the legacy inertia derivation.  Set to the
     // PREFIRE 6U envelope by prefire_batch_params().
     double box_x = 0.10, box_y = 0.20, box_z = 0.30;
@@ -54,6 +74,26 @@ struct BatchParams {
     // than the control loop: the attitude loop runs at 8-13 rad/s, which at
     // dt=0.1 s is 0.8-1.3 rad of phase advance per sample.
     int settle_substeps   = 10;   // plant sub-steps per control interval (100 Hz)
+    // Reference rate limit in track [rad/s]; 0 = off (lab/ABI default)
+    double track_ref_rate_max = 0.0;
+    // Guidance blend of the commanded target [rad/s]; 0 disables
+    double point_blend_rate = 0.0;
+    // Retarget look-ahead threshold [rad/s]; 0 disables
+    double track_fine_rate = 0.0;
+    // Manoeuvre gate for the filter's mean-rate (midpoint) predict [rad/s]
+    double est_torque_midpoint_rate = 0.0;   // off: no measured gain, see ScenarioSpec
+    bool est_update_then_predict = false;    // fuse at the frame epoch, then propagate
+    // TESTING ONLY: second independently mounted catalogue tracker
+    int    st_secondary = 0;
+    // Per-frame dropout of the project tracker (model 0/2).  It interacts with
+    // the 10 s *consecutive*-frame acquisition: at 5 % the expected wait for a
+    // clean 50-frame run is ~1 min, which is what the residual "85 s gap" is.
+    double st_dropout_prob = 0.05;
+    double st2_mount_cant_deg = 90.0;
+    double st2_mount_azim_deg = 180.0;
+    // QRAUKF process-model options (see QraUkfParams)
+    int qraukf_torque_midpoint   = 0;   // mean-rate predict with the commanded torque
+    int qraukf_reset_consistent  = 3;   // agreeing rejects before a divergence reset
     int settle_ctrl_decim = 10;   // plant sub-steps between control updates
     // step-aware (backward-Euler equivalent) PD gains; false = legacy explicit PD
     bool implicit_pd = true;
@@ -65,6 +105,9 @@ struct BatchParams {
     double rw_tau_max = 0.1;
     double rw_momentum_max = 0.1;
     bool feedforward_mag = false;
+    // Analytic feedforward: tau_ff = I*alpha_ref + omega_ref x I*omega_ref
+    // computed from the analytically known target LOS trajectory.
+    bool feedforward_analytic = false;
     // Integral clamp for the MRP feedback (Basilisk mrpFeedback integralLimit).
     double pd_integral_limit = 0.5;
     // Track-KPI entry gate (diagnostic): accumulate the pointing-cone KPI only
@@ -186,8 +229,26 @@ struct BatchParams {
     bool track_embedded = false;
     double track_sample_dt = 10.0;
     bool heyoka_compact = false;
-    // star tracker model: 0 = Basilisk starTracker, 1 = Terma T1
+    // ---- attitude filter bank (Lab 2 Task 6 architecture) ----------------
+    // est_bank_n = 1 is the single filter of today; > 1 adds members 1..3,
+    // scheduled on the *measured rate* (deg/s) and the age of the last fused
+    // frame (s).  Every number here is an optimiser free variable.
+    int    est_bank_n = 1;
+    double bank_w_lo = 0.5;      // full tracker performance below [deg/s]
+    double bank_w_hi = 3.0;      // tracker blind above           [deg/s]
+    double bank_coast_enter = 0.5;   // s since the last fused frame
+    double bank_coast_exit  = 0.2;   // hysteresis
+    bool   bank_handover = true;
+    BankMemberBatch bank1, bank2, bank3;
+
+    // star tracker model: 0 = Basilisk starTracker, 1 = Terma T1,
+    // 2 = catalogue (pseudo-realistic: star vectors + Wahba)
     int star_tracker_model = 0;
+    // catalogue sensor mounting, the knobs optimization/st_mounting.py tunes:
+    // boresight cant from body +Z and azimuth about +Z, both in degrees
+    // (45, 0) = the lab mounting z_S = [1 0 1]/sqrt(2)
+    double st_mount_cant_deg = 45.0;
+    double st_mount_azim_deg = 0.0;
     // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
     int imu_model = 0;
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/zenith).
@@ -196,6 +257,11 @@ struct BatchParams {
     bool earth_pointing_zenith = false;
     double earth_target_lon_deg = 0.0;
     double earth_target_lat_deg = 0.0;
+    // Pointing-error KPI: requirement half-cone [deg] and whether to hold
+    // nadir while the ground target is below the horizon.
+    double point_cone_deg = 15.0;
+    bool point_hold_nadir = true;
+    bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;
     // Optional live NRLMSISE-00 + IGRF-13 environment, evaluated in C++ once
@@ -238,17 +304,73 @@ struct BatchResult {
     // track pointing: body +X angle to the sun, degrees, over the track phase
     std::vector<double> track_ang_mean;
     std::vector<double> track_ang_max;
+    // pointing error against the commanded track target (Sun in point_mode 0,
+    // Earth ground point in point_mode 1), degrees.  NaN when there is no
+    // visible-target sample.
+    std::vector<double> point_ang_rms;
+    std::vector<double> point_raw_rms_deg;
+    std::vector<double> point_raw_max_deg;
+
+    std::vector<double> point_ang_mean;
+    std::vector<double> point_ang_max;
+    std::vector<double> point_cone_rms;
+    std::vector<double> point_cone_max;
+    std::vector<double> point_cone_frac;
+    std::vector<double> point_visible_frac;
     // attitude-estimation error (the UKF estimate against the truth)
     std::vector<double> est_att_rms;
     std::vector<double> est_att_max;
     std::vector<double> est_att_rms_track;
     std::vector<double> est_att_rms_settle;
+    // measurement-availability split (see SingleRun::Diagnostics)
+    std::vector<double> est_att_rms_obs;
+    std::vector<double> est_att_rms_quiet;
+
+    std::vector<double> est_att_rms_coast;
+    std::vector<double> est_t_first_fix;
+    std::vector<double> est_t_max;
+    std::vector<double> st_meas_rms;
+    std::vector<double> st_meas_max;
+    // in-band frames only: what the mounting actually buys
+    std::vector<double> st_meas_rms_band;
+    std::vector<double> st_meas_max_band;
+    // control smoothness (see SingleRun::RunSummary)
+    std::vector<double> ctrl_accel_rms_settle_deg_s2;
+    std::vector<double> ctrl_accel_rms_track_deg_s2;
+    std::vector<double> ctrl_accel_max_settle_deg_s2;
+    std::vector<double> ctrl_accel_max_track_deg_s2;
+    std::vector<double> ctrl_rate_max_settle_deg_s;
+    std::vector<double> ctrl_rate_max_track_deg_s;
+    std::vector<double> thr_fire_frac_settle;
+    std::vector<double> thr_fire_frac_track;
+    std::vector<double> thr_switch_per_s_settle;
+    std::vector<double> thr_switch_per_s_track;
+    std::vector<double> ctrl_jerk_rms_settle_deg_s3;
+    std::vector<double> ctrl_jerk_rms_track_deg_s3;
+    std::vector<double> settle_blind_frac;
+    std::vector<double> st_max_outage_s;
+    std::vector<double> st_frames_total;
+    std::vector<double> st_frames_valid;
+    std::vector<double> st_bad_rate;
+    std::vector<double> st_bad_stars;
+    std::vector<double> st_bad_sun;
+    std::vector<double> st_bad_earth;
+    std::vector<double> st_unacquired;
+    std::vector<double> st_dropout;
+    std::vector<double> st_failed;
+
+
+
     std::vector<double> est_att_rms_detumble;
     std::vector<double> est_att_rms_slew;
     std::vector<double> est_att_max_detumble;
     std::vector<double> est_att_max_slew;
     std::vector<double> est_att_max_track;
     std::vector<double> est_bias_rms;
+    std::vector<double> st_geom_frac;   // catalogue tracker geometric duty
+    // filter bank, N x 4 row-major: per-member RMS/worst error [deg] and the
+    // fraction of steps each member was the published estimate
+    std::vector<double> bank_rms, bank_max, bank_pub;
     // consistency diagnostics, one value per run (NaN when unavailable)
     std::vector<double> est_nis_mean;
     std::vector<double> est_nis_track_mean;
@@ -262,6 +384,11 @@ struct BatchResult {
     std::vector<long long> jae_faults;
     std::vector<int> reached_track;
     std::vector<int> failed;
+    // Gate state: whether the settled-tracking entry gate opened, and how many
+    // settled samples accumulated after it opened.
+    std::vector<int> track_gate_open;
+    std::vector<long long> track_gate_count;
+    std::vector<double> track_gate_ang_max;
     BatchTiming timing;
 
     // optional full trajectory history (populated only when
@@ -278,6 +405,9 @@ struct BatchResult {
     std::vector<double> hist_bias_hat;  // 3 per step: estimated rate error (QRAUKF)
     std::vector<int> hist_est_valid; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
+    std::vector<double> hist_st_err_deg;  // 1 per step: tracker frame error (NaN if none)
+    std::vector<double> hist_st_valid;    // 1 per step: the frame's valid flag
+    std::vector<double> hist_point_ang_deg; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_cons_t;      // measurement-time timestamps
     std::vector<double> hist_nis;         // 1 per filter sample
     std::vector<double> hist_nees;        // 1 per filter sample (6-DOF)

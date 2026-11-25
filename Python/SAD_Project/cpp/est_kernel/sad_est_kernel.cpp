@@ -258,7 +258,9 @@ void run_estimator_kernel_segmented(
     const BatchParams& bp0 = segments.front().bp;
     const int hist_run = std::max(0, std::min(opt.history_run, N - 1));
     const bool use_qra = bp0.est_qraukf;
-    const bool use_terma = (bp0.star_tracker_model == 1);
+    const bool use_terma = (bp0.star_tracker_model >= 1);   // 2 (catalogue) has no
+                                                            // orbit in this bench:
+                                                            // use the closest model
     const bool use_safran = (bp0.imu_model == 1);
     const bool has_imu = (bp0.est_variant != 2);
     const Vec3 I_model = (use_qra && bp0.est_variant == 2)
@@ -430,7 +432,7 @@ void run_estimator_kernel_segmented(
                     SafranIMUOutput uo;
                     safran_imu_step(ui, safran, uo, dt);
                     omega_meas = uo.omega_meas;
-                    true_bias = safran.bias;
+                    true_bias = safran_imu_true_bias(safran);
                 } else {
                     IMUInput ui;
                     ui.omega_true = w;

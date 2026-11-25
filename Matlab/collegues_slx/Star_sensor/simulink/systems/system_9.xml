@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <Block BlockType="Inport" Name="y" SID="10">
+    <P Name="Position">[1370, 123, 1400, 137]</P>
+    <P Name="ZOrder">32</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Inport" Name="omega_B" SID="11">
+    <P Name="Position">[-1075, 23, -1045, 37]</P>
+    <P Name="ZOrder">16</P>
+    <P Name="Port">2</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">omega_B</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Reference" Name="0.5" SID="12">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[-745, -45, -660, -5]</P>
+    <P Name="ZOrder">21</P>
+    <P Name="LibraryVersion">10.1</P>
+    <P Name="SourceBlock">simulink/Logic and Bit
+Operations/Compare
+To Constant</P>
+    <P Name="SourceType">Compare To Constant</P>
+    <InstanceData>
+      <P Name="RTWMemSecFuncInitTerm">Inherit from model</P>
+      <P Name="RTWMemSecFuncExecute">Inherit from model</P>
+      <P Name="RTWMemSecDataConstants">Inherit from model</P>
+      <P Name="RTWMemSecDataInternal">Inherit from model</P>
+      <P Name="RTWMemSecDataParameters">Inherit from model</P>
+      <P Name="ContentPreviewEnabled">on</P>
+      <P Name="relop">&gt;=</P>
+      <P Name="const">0.5 * pi/180</P>
+      <P Name="OutDataTypeStr">boolean</P>
+      <P Name="ZeroCross">on</P>
+    </InstanceData>
+  </Block>
+  <Block BlockType="Reference" Name="1.5" SID="13">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[-745, 51, -660, 89]</P>
+    <P Name="ZOrder">22</P>
+    <P Name="LibraryVersion">10.1</P>
+    <P Name="SourceBlock">simulink/Logic and Bit
+Operations/Compare
+To Constant</P>
+    <P Name="SourceType">Compare To Constant</P>
+    <InstanceData>
+      <P Name="RTWMemSecFuncInitTerm">Inherit from model</P>
+      <P Name="RTWMemSecFuncExecute">Inherit from model</P>
+      <P Name="RTWMemSecDataConstants">Inherit from model</P>
+      <P Name="RTWMemSecDataInternal">Inherit from model</P>
+      <P Name="RTWMemSecDataParameters">Inherit from model</P>
+      <P Name="ContentPreviewEnabled">on</P>
+      <P Name="relop">&gt;=</P>
+      <P Name="const">1.5 * pi/180</P>
+      <P Name="OutDataTypeStr">boolean</P>
+      <P Name="ZeroCross">on</P>
+    </InstanceData>
+  </Block>
+  <Block BlockType="Constant" Name="Constant1" SID="14">
+    <P Name="Position">[-625, 15, -595, 45]</P>
+    <P Name="ZOrder">24</P>
+  </Block>
+  <Block BlockType="Constant" Name="Constant2" SID="15">
+    <P Name="Position">[-365, 70, -335, 100]</P>
+    <P Name="ZOrder">25</P>
+    <P Name="Value">[gain_cross_05, gain_cross_05, gain_bore_05]</P>
+  </Block>
+  <Block BlockType="Constant" Name="Constant3" SID="16">
+    <P Name="Position">[-365, 125, -335, 155]</P>
+    <P Name="ZOrder">26</P>
+    <P Name="Value">[gain_cross_15, gain_cross_15, gain_bore_15]</P>
+  </Block>
+  <Block BlockType="Constant" Name="Constant4" SID="17">
+    <P Name="Position">[-365, 181, -335, 209]</P>
+    <P Name="ZOrder">27</P>
+    <P Name="Value">[gain_cross_30, gain_cross_30, gain_bore_30]</P>
+  </Block>
+  <Block BlockType="Demux" Name="Demux" SID="18">
+    <PortCounts in="1" out="3"/>
+    <P Name="Position">[50, 96, 55, 134]</P>
+    <P Name="ZOrder">28</P>
+    <P Name="Outputs">3</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="MATLAB Function" SID="19">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[1520, 119, 1590, 166]</P>
+    <P Name="ZOrder">292</P>
+    <P Name="ErrorFcn">Stateflow.Translate.translate</P>
+    <P Name="PermitHierarchicalResolution">ExplicitOnly</P>
+    <P Name="TreatAsAtomicUnit">on</P>
+    <P Name="SFBlockType">MATLAB Function</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+    <System Ref="system_19"/>
+  </Block>
+  <Block BlockType="MultiPortSwitch" Name="Multiport&#xA;Switch" SID="20">
+    <PortCounts in="4" out="1"/>
+    <P Name="Position">[-195, -3, -95, 228]</P>
+    <P Name="ZOrder">20</P>
+    <P Name="InputSameDT">off</P>
+    <P Name="SaturateOnIntegerOverflow">off</P>
+  </Block>
+  <Block BlockType="Mux" Name="Mux" SID="21">
+    <PortCounts in="3" out="1"/>
+    <P Name="Position">[605, 159, 615, 241]</P>
+    <P Name="ZOrder">33</P>
+    <P Name="Inputs">3</P>
+    <P Name="DisplayOption">bar</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="Norm of the vector" SID="22">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[-960, 9, -860, 51]</P>
+    <P Name="ZOrder">17</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <System Ref="system_22"/>
+  </Block>
+  <Block BlockType="SubSystem" Name="Norm of the vector1" SID="31">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[745, 179, 845, 221]</P>
+    <P Name="ZOrder">34</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <System Ref="system_31"/>
+  </Block>
+  <Block BlockType="Product" Name="Product" SID="40">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[265, 52, 295, 83]</P>
+    <P Name="ZOrder">29</P>
+  </Block>
+  <Block BlockType="Product" Name="Product1" SID="41">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[265, 182, 295, 213]</P>
+    <P Name="ZOrder">30</P>
+  </Block>
+  <Block BlockType="Product" Name="Product2" SID="42">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[265, 272, 295, 303]</P>
+    <P Name="ZOrder">31</P>
+  </Block>
+  <Block BlockType="RandomNumber" Name="Random&#xA;Number" SID="43">
+    <P Name="Position">[130, 56, 170, 94]</P>
+    <P Name="ZOrder">8</P>
+    <P Name="Seed">233</P>
+    <P Name="SampleTime">0.1</P>
+  </Block>
+  <Block BlockType="RandomNumber" Name="Random&#xA;Number1" SID="44">
+    <P Name="Position">[130, 186, 170, 224]</P>
+    <P Name="ZOrder">9</P>
+    <P Name="Seed">457</P>
+    <P Name="SampleTime">0.1</P>
+  </Block>
+  <Block BlockType="RandomNumber" Name="Random&#xA;Number2" SID="45">
+    <P Name="Position">[130, 276, 170, 314]</P>
+    <P Name="ZOrder">10</P>
+    <P Name="Seed">578</P>
+    <P Name="SampleTime">0.1</P>
+  </Block>
+  <Block BlockType="Sum" Name="Sum" SID="46">
+    <PortCounts in="3" out="1"/>
+    <P Name="Position">[-525, 20, -505, 40]</P>
+    <P Name="ZOrder">23</P>
+    <P Name="Inputs">+++</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="delta_q_noise" SID="47">
+    <PortCounts in="4" out="1"/>
+    <P Name="Position">[1065, -22, 1345, 332]</P>
+    <P Name="ZOrder">293</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <System Ref="system_47"/>
+  </Block>
+  <Block BlockType="Outport" Name="q_meas" SID="63">
+    <P Name="Position">[1780, 138, 1810, 152]</P>
+    <P Name="ZOrder">-2</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">1</P>
+    <P Name="Src">40#out:1</P>
+    <P Name="Points">[145, 0; 0, 105; 145, 0]</P>
+    <Branch>
+      <P Name="ZOrder">2</P>
+      <P Name="Points">[0, -155]</P>
+      <P Name="Dst">47#in:1</P>
+    </Branch>
+    <Branch>
+      <P Name="ZOrder">3</P>
+      <P Name="Dst">21#in:1</P>
+    </Branch>
+  </Line>
+  <Line>
+    <P Name="ZOrder">4</P>
+    <P Name="Src">41#out:1</P>
+    <P Name="Points">[0, 0; 259, 0]</P>
+    <Branch>
+      <P Name="ZOrder">5</P>
+      <P Name="Points">[0, -90]</P>
+      <P Name="Dst">47#in:2</P>
+    </Branch>
+    <Branch>
+      <P Name="ZOrder">6</P>
+      <P Name="Dst">21#in:2</P>
+    </Branch>
+  </Line>
+  <Line>
+    <P Name="ZOrder">7</P>
+    <P Name="Src">43#out:1</P>
+    <P Name="Dst">40#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">8</P>
+    <P Name="Src">42#out:1</P>
+    <P Name="Points">[135, 0; 0, -60; 155, 0]</P>
+    <Branch>
+      <P Name="ZOrder">9</P>
+      <P Name="Points">[0, 60]</P>
+      <P Name="Dst">47#in:4</P>
+    </Branch>
+    <Branch>
+      <P Name="ZOrder">10</P>
+      <P Name="Dst">21#in:3</P>
+    </Branch>
+  </Line>
+  <Line>
+    <P Name="ZOrder">11</P>
+    <P Name="Src">11#out:1</P>
+    <P Name="Dst">22#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">12</P>
+    <P Name="Src">14#out:1</P>
+    <P Name="Dst">46#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">13</P>
+    <P Name="Src">12#out:1</P>
+    <P Name="Points">[140, 0]</P>
+    <P Name="Dst">46#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">14</P>
+    <P Name="Src">13#out:1</P>
+    <P Name="Points">[140, 0]</P>
+    <P Name="Dst">46#in:3</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">15</P>
+    <P Name="Src">46#out:1</P>
+    <P Name="Dst">20#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">16</P>
+    <P Name="Src">17#out:1</P>
+    <P Name="Dst">20#in:4</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">17</P>
+    <P Name="Src">16#out:1</P>
+    <P Name="Dst">20#in:3</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">18</P>
+    <P Name="Src">15#out:1</P>
+    <P Name="Dst">20#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">19</P>
+    <P Name="Src">20#out:1</P>
+    <P Name="Dst">18#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">20</P>
+    <P Name="Src">18#out:1</P>
+    <P Name="Points">[19, 0; 0, -85; 146, 0; 0, 40]</P>
+    <P Name="Dst">40#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">21</P>
+    <P Name="Src">44#out:1</P>
+    <P Name="Dst">41#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">22</P>
+    <P Name="Src">18#out:2</P>
+    <P Name="Points">[158, 0; 0, 75]</P>
+    <P Name="Dst">41#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">23</P>
+    <P Name="Src">18#out:3</P>
+    <P Name="Points">[19, 0; 0, 139; 171, 0]</P>
+    <P Name="Dst">42#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">24</P>
+    <P Name="Src">45#out:1</P>
+    <P Name="Dst">42#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">25</P>
+    <P Name="Src">22#out:1</P>
+    <P Name="Points">[47, 0]</P>
+    <Branch>
+      <P Name="ZOrder">26</P>
+      <P Name="Points">[0, 40]</P>
+      <P Name="Dst">13#in:1</P>
+    </Branch>
+    <Branch>
+      <P Name="ZOrder">27</P>
+      <P Name="Points">[0, -55]</P>
+      <P Name="Dst">12#in:1</P>
+    </Branch>
+  </Line>
+  <Line>
+    <P Name="ZOrder">28</P>
+    <P Name="Src">21#out:1</P>
+    <P Name="Dst">31#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">29</P>
+    <P Name="Src">10#out:1</P>
+    <P Name="Dst">19#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">30</P>
+    <P Name="Src">19#out:1</P>
+    <P Name="Dst">63#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">31</P>
+    <P Name="Src">31#out:1</P>
+    <P Name="Dst">47#in:3</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">32</P>
+    <P Name="Src">47#out:1</P>
+    <P Name="Dst">19#in:2</P>
+  </Line>
+</System>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <P Name="ReportName">simulink-default.rpt</P>
+  <P Name="SIDHighWatermark">75</P>
+  <Block BlockType="SubSystem" Name="Star Sensor" SID="1">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[395, 192, 540, 268]</P>
+    <P Name="ZOrder">657</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <System Ref="system_1"/>
+  </Block>
+</System>

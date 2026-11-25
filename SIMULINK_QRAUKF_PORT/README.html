@@ -346,12 +346,47 @@ desktop app.</p>
 </tr>
 </tbody>
 </table>
-<p>Model level (<code>qraukf_model_parity_all</code>) reaches the same order: worst vector
-deviation <code>2.6e-09</code> (<code>actuator_fixed</code>), worst covariance block <code>7.3e-11</code>
-(<code>hybrid_gated</code>), and flags/counters identical on every scenario.</p>
+<p>Model level (<code>qraukf_model_parity_all</code>) reaches the same order on every scenario:</p>
+<table>
+<thead><tr><th>scenario</th><th>steps</th><th>vec</th><th>mat</th></tr></thead>
+<tbody>
+<tr><td>imu_adapt</td><td>320</td><td>1.2e-09</td><td>3.9e-12</td></tr>
+<tr><td>actuator_fixed</td><td>300</td><td>2.6e-09</td><td>4.2e-11</td></tr>
+<tr><td>hybrid_gated</td><td>300</td><td>1.2e-10</td><td>7.3e-11</td></tr>
+<tr><td>reject_storm</td><td>200</td><td>4.5e-10</td><td>2.3e-12</td></tr>
+<tr><td>disturbance_ff</td><td>200</td><td>7.7e-10</td><td>2.6e-12</td></tr>
+<tr><td>jae_open</td><td>220</td><td>2.0e-11</td><td>2.2e-12</td></tr>
+<tr><td>disabled</td><td>40</td><td>0</td><td>0</td></tr>
+<tr><td>tight_gate</td><td>160</td><td>2.7e-10</td><td>2.0e-12</td></tr>
+<tr><td>huber_band</td><td>180</td><td>8.7e-11</td><td>5.1e-12</td></tr>
+</tbody>
+</table>
+<p>Flags and counters are identical on every scenario (exact match).</p>
 <p>Nothing here is bit-exact against Eigen, and the README does not claim it is: the
 remaining difference is library summation order in <code>chol</code>/<code>eig</code>/<code>inv</code>
 amplified by the recursion, which is what the <code>1e-8</code> / <code>1e-10</code> gates bound.</p>
+<h2 id="speed">Speed (us/step, steady state, MATLAB R2026b)</h2>
+<p><code>qraukf_speed</code> measures three numbers for the same work: the parts interpreted,
+the <code>.slx</code> simulated (marginal cost per step, two run lengths), and the C++
+kernel from <code>golden/out/kernel_bench.csv</code>.</p>
+<table>
+<thead><tr><th>scenario</th><th>steps</th><th>parts (interpreted)</th><th>model (sim)</th><th>cpp kernel</th><th>model / cpp</th></tr></thead>
+<tbody>
+<tr><td>imu_adapt</td><td>320</td><td>202 us</td><td>6.6 us</td><td>1.0 us</td><td>6.4x</td></tr>
+<tr><td>actuator_fixed</td><td>300</td><td>130 us</td><td>8.6 us</td><td>1.2 us</td><td>7.4x</td></tr>
+<tr><td>hybrid_gated</td><td>300</td><td>147 us</td><td>7.8 us</td><td>1.2 us</td><td>6.7x</td></tr>
+<tr><td>reject_storm</td><td>200</td><td>110 us</td><td>10.5 us</td><td>1.1 us</td><td>9.6x</td></tr>
+<tr><td>disturbance_ff</td><td>200</td><td>125 us</td><td>14.6 us</td><td>1.2 us</td><td>12.4x</td></tr>
+<tr><td>jae_open</td><td>220</td><td>221 us</td><td>10.7 us</td><td>1.1 us</td><td>9.4x</td></tr>
+<tr><td>disabled</td><td>40</td><td>10 us</td><td>2.3 us</td><td>0.01 us</td><td>254.7x</td></tr>
+<tr><td>tight_gate</td><td>160</td><td>150 us</td><td>15.9 us</td><td>1.1 us</td><td>14.0x</td></tr>
+<tr><td>huber_band</td><td>180</td><td>118 us</td><td>9.8 us</td><td>1.1 us</td><td>8.6x</td></tr>
+</tbody>
+</table>
+<p>The model runs at 6–14x the C++ kernel per step. The parts interpreted are
+100–200x slower — expected for interpreted MATLAB versus compiled C++. The
+<code>disabled</code> scenario is cheap everywhere because the kernel returns immediately
+when <code>enabled == false</code>.</p>
 <h2 id="files">Files</h2>
 <ul>
 <li><code>README.md</code> — this specification</li>

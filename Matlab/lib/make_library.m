@@ -14,6 +14,8 @@ function make_library(varargin)
 %   SAD Controller (quat PD)  quaternion PD, three gain sets
 %   SAD Thruster Set          wrench -> jet throttles + fuel
 %   SAD Plant                 body wrench -> orbital state
+%   SAD Quaternion Error      two quaternions -> ZYX Euler difference [arcsec]
+%   SAD IMU                   truth rate -> gyro measurement + bias
 %
 % Every block is built the same way:
 %
@@ -145,16 +147,26 @@ function h = build_block(mdl, kind, fields, defaults, ins, outs, y, verbose)
     % that references a missing parameter is a warning on every open, and it
     % is the kind of thing that hides a real error.
     hasDt = any(strcmp({fields.name}, 'dt'));
+    abi = abi_version(fileparts(fileparts(fileparts(mfilename('fullpath')))));
     hasQuat = ~strcmp(kind.key, 'thruster');   % only the thruster has no attitude
-    if hasDt
-        midLine = sprintf('text(0.5, 0.40, sprintf(''ABI 6, dt = %%g s'', dt), ''horizontalAlignment'', ''center'');\n', '');
+    if strcmp(kind.key, 'quaterr')
+        % A converter, not a physics model: say what it takes and gives.
+        midLine = 'text(0.5, 0.40, ''q_ref, q in'', ''horizontalAlignment'', ''center'');\n';
+        lowLine = 'text(0.5, 0.14, ''ZYX Euler diff [arcsec]'', ''horizontalAlignment'', ''center'');';
+    elseif strcmp(kind.key, 'imu')
+        midLine = 'text(0.5, 0.40, ''gyro model'', ''horizontalAlignment'', ''center'');\n';
+        lowLine = 'text(0.5, 0.14, ''w -> omega_meas, bias'', ''horizontalAlignment'', ''center'');';
+    elseif hasDt
+        midLine = sprintf('text(0.5, 0.40, sprintf(''ABI %d, dt = %%g s'', dt), ''horizontalAlignment'', ''center'');\n', abi);
     else
-        midLine = 'text(0.5, 0.40, ''ABI 6'', ''horizontalAlignment'', ''center'');\n';
+        midLine = sprintf('text(0.5, 0.40, ''ABI %d'', ''horizontalAlignment'', ''center'');\n', abi);
     end
-    if hasQuat
-        lowLine = 'text(0.5, 0.14, ''q: b<-i, scalar last'', ''horizontalAlignment'', ''center'');';
-    else
-        lowLine = 'text(0.5, 0.14, ''wrench in, wrench out'', ''horizontalAlignment'', ''center'');';
+    if ~strcmp(kind.key, 'quaterr') && ~strcmp(kind.key, 'imu')
+        if hasQuat
+            lowLine = 'text(0.5, 0.14, ''q: b<-i, scalar last'', ''horizontalAlignment'', ''center'');';
+        else
+            lowLine = 'text(0.5, 0.14, ''wrench in, wrench out'', ''horizontalAlignment'', ''center'');';
+        end
     end
     mask.Display = sprintf([ ...
         'text(0.5, 0.66, ''%s'', ''horizontalAlignment'', ''center'');\n' ...
@@ -175,8 +187,22 @@ function h = build_block(mdl, kind, fields, defaults, ins, outs, y, verbose)
     inHelp = strjoin(inLines, newline);
     outHelp = strjoin(outLines, newline);
 
+    % The converter needs its convention spelled out; the physics blocks below
+    % already state theirs in the shared block.
+    if strcmp(kind.key, 'quaterr')
+        special = [ ...
+            'q_err = q (x) conj(q_ref): the rotation that takes q_ref to q,\n' ...
+            'shortest path (qw >= 0).  The three outputs are its ZYX Euler\n' ...
+            'angles yaw, pitch and roll, wrapped to (-180, 180] deg and\n' ...
+            'scaled to arcseconds (1 arcsec = 4.8481e-6 rad), i.e. q - q_ref.\n' ...
+            'Equivalent to the columns of\n' ...
+            'quat2eul(quatmultiply(q, quatconj(q_ref)), ''ZYX'') * 180/pi * 3600.\n\n'];
+    else
+        special = '';
+    end
+
     mask.Help = sprintf([ ...
-        '%s (SAD, ABI 6)\n\n%s\n\n' ...
+        '%s (SAD, ABI %d)\n\n%s\n\n%s' ...
         'How to use\n' ...
         '  1. Drag the block from lib/sad_lib.slx (or add_block(''sad_lib/%s'', ...)).\n' ...
         '  2. Double-click to edit; defaults are the validated preset.\n' ...
@@ -187,7 +213,7 @@ function h = build_block(mdl, kind, fields, defaults, ins, outs, y, verbose)
         'Outputs (%d)\n%s\n\n' ...
         'Conventions\n' ...
         '  quaternions  scalar last [qx qy qz qw], body-from-inertial\n' ...
-        '  angles       rad, except the outputs suffixed _deg\n' ...
+        '  angles       rad, except the outputs suffixed _deg and _arcsec\n' ...
         '  sample time  cfg.dt, default 0.1 s; the block is discrete\n\n' ...
         'Outputs are a function of the input at this sample and of the state\n' ...
         'left by the previous one (direct feedthrough since ABI 3), so a closed\n' ...
@@ -200,7 +226,7 @@ function h = build_block(mdl, kind, fields, defaults, ins, outs, y, verbose)
         'the Simulink output pass: text (default, the SimState blob) or binary\n' ...
         '(fixed-size snapshot, same numbers, much faster in a wired loop).\n' ...
         'Run Matlab/sad_setup.m once per MATLAB session before using the block.\n'], ...
-        name, kind.tag, name, numel(ins), inHelp, numel(outs), outHelp);
+        name, abi, kind.tag, special, name, numel(ins), inHelp, numel(outs), outHelp);
 
     % header + parameters, in spec order, grouped
     group = '';
@@ -340,5 +366,23 @@ function code = init_code(fields, kind)
         lines{end + 1, 1} = sprintf('cfg.%s = %s;', f.name, rhs); %#ok<AGROW>
     end
 
+    % The QRAUKF block is the estimator with qraukf forced on: the mask
+    % exposes qraukf (default 0) but this block must always run QRAUKF.
+    if strcmp(kind.key, 'qraukf')
+        lines{end + 1, 1} = 'cfg.qraukf = 1;'; %#ok<AGROW>
+    end
+
     code = strjoin(lines', newline);
+end
+
+% ---------------------------------------------------------------------------
+function abi = abi_version(root)
+% The ABI number the library is built against, read from the frozen header so
+% the block icon and the help text cannot drift from the C contract.
+    hdr  = fileread(fullfile(root, 'Matlab', 'contract', 'sad_simulink_api.h'));
+    tok  = regexp(hdr, '#define\s+SAD_SL_ABI_VERSION\s+(\d+)', 'tokens', 'once');
+    if isempty(tok)
+        error('sad:lib:abi', 'SAD_SL_ABI_VERSION not found in sad_simulink_api.h');
+    end
+    abi = str2double(tok{1});
 end

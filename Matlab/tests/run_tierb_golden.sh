@@ -39,6 +39,7 @@ $CXX -std=c++17 -O2 -DNDEBUG -DSAD_TIMING_DISABLE=1 $inc \
     "$cpp/actuators/sad_actuator_thruster.cpp" \
     "$cpp/sensors/sad_sensor_startracker.cpp" \
     "$cpp/sensors/sad_sensor_terma_startracker.cpp" \
+    "$cpp/sensors/sad_sensor_catalogue_startracker.cpp" \
     "$cpp/sensors/sad_sensor_safran_imu.cpp" \
     "$cpp/sensors/sad_sensor_imu.cpp" \
     "$cpp/environment/sad_env_sun.cpp" \
@@ -46,6 +47,7 @@ $CXX -std=c++17 -O2 -DNDEBUG -DSAD_TIMING_DISABLE=1 $inc \
     "$cpp/guidance/sad_orbit_hold.cpp" \
     "$cpp/estimation/sad_att_ukf.cpp" \
     "$cpp/estimation/sad_qraukf.cpp" \
+    "$cpp/estimation/sad_filter_bank.cpp" \
     "$cpp/mission/sad_mission_sequencer.cpp" \
     -o "$build/make_tierb_golden"
 

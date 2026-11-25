@@ -72,6 +72,7 @@ struct QuatPDState {
 struct QuatPDInput {
     Vec4 q_current = Vec4(0,0,0,1);
     Vec3 omega = Vec3::Zero();
+    Vec3 omega_ref = Vec3::Zero();   // reference body rate (rate feedforward)
     Vec4 q_desired = Vec4(0,0,0,1);
     CtrlMode mode = CtrlMode::Detumble;
 };

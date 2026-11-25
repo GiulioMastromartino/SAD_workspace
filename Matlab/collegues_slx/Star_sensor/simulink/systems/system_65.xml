@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <Block BlockType="Inport" Name="q" SID="66">
+    <P Name="Position">[20, 23, 50, 37]</P>
+    <P Name="ZOrder">414</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Product" Name="Product" SID="67">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[575, 297, 605, 328]</P>
+    <P Name="ZOrder">413</P>
+    <P Name="Inputs">*/</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="norm of q" SID="68">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[220, 211, 460, 339]</P>
+    <P Name="ZOrder">412</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <System Ref="system_68"/>
+  </Block>
+  <Block BlockType="Outport" Name="q_n" SID="74">
+    <P Name="Position">[625, 308, 655, 322]</P>
+    <P Name="ZOrder">416</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">1</P>
+    <P Name="Src">68#out:1</P>
+    <P Name="Points">[53, 0; 0, 45]</P>
+    <P Name="Dst">67#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">2</P>
+    <P Name="Src">66#out:1</P>
+    <P Name="Points">[50, 0]</P>
+    <Branch>
+      <P Name="ZOrder">3</P>
+      <P Name="Points">[0, 245]</P>
+      <P Name="Dst">68#in:1</P>
+    </Branch>
+    <Branch>
+      <P Name="ZOrder">4</P>
+      <P Name="Points">[384, 0; 0, 275]</P>
+      <P Name="Dst">67#in:1</P>
+    </Branch>
+  </Line>
+  <Line>
+    <P Name="ZOrder">5</P>
+    <P Name="Src">67#out:1</P>
+    <P Name="Dst">74#in:1</P>
+  </Line>
+</System>

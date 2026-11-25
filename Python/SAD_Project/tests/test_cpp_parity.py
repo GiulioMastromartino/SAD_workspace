@@ -81,6 +81,72 @@ def test_terma_startracker_rate_cap():
     sad_py.terma_startracker_step(inp,st,out,0.1)
     assert not out.valid
 
+def test_terma_startracker_acquisition_rate():
+    sp=sad_py.TermaStarTrackerParams(); sp.dropout_prob=0.0; sp.seed=42
+    sp.acquisition_time=0.0
+    sp.acquisition_rate=5.0  # 5 Hz -> one valid measurement every 0.2 s
+    sp.acquisition_rate_sigma=0.0
+    st=sad_py.TermaStarTrackerState(); sad_py.terma_startracker_init(st,sp)
+    inp=sad_py.TermaStarTrackerInput(); inp.q_true=np.array([0,0,0,1.0]); inp.omega_body=np.array([0,0,0])
+    dt=0.1
+    valid_count=0
+    for _ in range(20):
+        out=sad_py.TermaStarTrackerOutput()
+        sad_py.terma_startracker_step(inp,st,out,dt)
+        if out.valid:
+            valid_count+=1
+    # With rate=5 Hz (0.2 s interval) and dt=0.1 s, ~every other step is valid
+    assert valid_count>=8, valid_count
+    assert valid_count<=12, valid_count
+
+def test_terma_startracker_failure_recovery():
+    sp=sad_py.TermaStarTrackerParams(); sp.dropout_prob=0.0; sp.seed=7
+    sp.acquisition_time=0.0
+    sp.acquisition_rate=100.0  # high rate so operational steps emit
+    sp.acquisition_rate_sigma=0.0
+    sp.failure_rate=10.0  # high hazard -> likely to fail quickly
+    sp.reacquisition_time=0.5
+    sp.reacquisition_time_sigma=0.0
+    st=sad_py.TermaStarTrackerState(); sad_py.terma_startracker_init(st,sp)
+    inp=sad_py.TermaStarTrackerInput(); inp.q_true=np.array([0,0,0,1.0]); inp.omega_body=np.array([0,0,0])
+    dt=0.1
+    saw_invalid=False
+    saw_recovery=False
+    for _ in range(100):
+        out=sad_py.TermaStarTrackerOutput()
+        sad_py.terma_startracker_step(inp,st,out,dt)
+        if not out.valid:
+            saw_invalid=True
+        if saw_invalid and out.valid:
+            saw_recovery=True
+            break
+    assert saw_invalid, "expected at least one invalid (failure) step"
+    assert saw_recovery, "expected recovery after failure"
+
+def test_terma_startracker_jitter_3sigma():
+    sp=sad_py.TermaStarTrackerParams(); sp.dropout_prob=0.0; sp.seed=99
+    sp.acquisition_time=0.0
+    sp.acquisition_rate=1.0  # 1 Hz -> nominal interval 1.0 s
+    sp.acquisition_rate_sigma=0.6  # 3-sigma jitter -> 1-sigma = 0.2 s
+    sp.failure_rate=0.0
+    st=sad_py.TermaStarTrackerState(); sad_py.terma_startracker_init(st,sp)
+    inp=sad_py.TermaStarTrackerInput(); inp.q_true=np.array([0,0,0,1.0]); inp.omega_body=np.array([0,0,0])
+    dt=0.05
+    intervals=[]
+    last_acq=0.0
+    for i in range(200):
+        out=sad_py.TermaStarTrackerOutput()
+        sad_py.terma_startracker_step(inp,st,out,dt)
+        if out.valid:
+            intervals.append(st.t_since_init - last_acq)
+            last_acq=st.t_since_init
+    assert len(intervals)>=5, len(intervals)
+    # All intervals should be within 3-sigma of nominal (>=0 and <= nominal+3sigma)
+    for iv in intervals:
+        assert iv>=0.0, iv
+        assert iv<=1.0+0.6+1e-9, iv
+
+
 def test_mission_sequence():
     mp=sad_py.MissionParams()
     ms=sad_py.MissionState(); sad_py.mission_init(ms,mp)

@@ -127,13 +127,49 @@ Latest run, block level (`qraukf_parity`):
 | reject_storm | 200 | 7.9e-15 | 3.6e-10 | 2.0e-12 | 8.5e-10 |
 | tight_gate | 160 | 0 | 2.5e-10 | 1.8e-12 | 2.8e-10 |
 
-Model level (`qraukf_model_parity_all`) reaches the same order: worst vector
-deviation `2.6e-09` (`actuator_fixed`), worst covariance block `7.3e-11`
-(`hybrid_gated`), and flags/counters identical on every scenario.
+Model level (`qraukf_model_parity_all`) reaches the same order on every scenario:
+
+| scenario | steps | vec | mat |
+|----------|-------|-----|-----|
+| imu_adapt | 320 | 1.2e-09 | 3.9e-12 |
+| actuator_fixed | 300 | 2.6e-09 | 4.2e-11 |
+| hybrid_gated | 300 | 1.2e-10 | 7.3e-11 |
+| reject_storm | 200 | 4.5e-10 | 2.3e-12 |
+| disturbance_ff | 200 | 7.7e-10 | 2.6e-12 |
+| jae_open | 220 | 2.0e-11 | 2.2e-12 |
+| disabled | 40 | 0 | 0 |
+| tight_gate | 160 | 2.7e-10 | 2.0e-12 |
+| huber_band | 180 | 8.7e-11 | 5.1e-12 |
+
+Flags and counters are identical on every scenario (exact match).
 
 Nothing here is bit-exact against Eigen, and the README does not claim it is: the
 remaining difference is library summation order in `chol`/`eig`/`inv`
 amplified by the recursion, which is what the `1e-8` / `1e-10` gates bound.
+
+## Speed (us/step, steady state, MATLAB R2026b)
+
+`qraukf_speed` measures three numbers for the same work: the parts interpreted,
+the `.slx` simulated (marginal cost per step, two run lengths), and the C++
+kernel from `golden/out/kernel_bench.csv`.
+
+| scenario | steps | parts (interpreted) | model (sim) | cpp kernel | model / cpp |
+|----------|-------|---------------------|-------------|------------|-------------|
+| imu_adapt | 320 | 202 us | 6.6 us | 1.0 us | 6.4x |
+| actuator_fixed | 300 | 130 us | 8.6 us | 1.2 us | 7.4x |
+| hybrid_gated | 300 | 147 us | 7.8 us | 1.2 us | 6.7x |
+| reject_storm | 200 | 110 us | 10.5 us | 1.1 us | 9.6x |
+| disturbance_ff | 200 | 125 us | 14.6 us | 1.2 us | 12.4x |
+| jae_open | 220 | 221 us | 10.7 us | 1.1 us | 9.4x |
+| disabled | 40 | 10 us | 2.3 us | 0.01 us | 254.7x |
+| tight_gate | 160 | 150 us | 15.9 us | 1.1 us | 14.0x |
+| huber_band | 180 | 118 us | 9.8 us | 1.1 us | 8.6x |
+
+The model runs at 6–14x the C++ kernel per step. The parts interpreted are
+100–200x slower — expected for interpreted MATLAB versus compiled C++. The
+`disabled` scenario is cheap everywhere because the kernel returns immediately
+when `enabled == false`.
+
 
 ## Files
 
@@ -206,7 +242,75 @@ block set:
   saves every `int32`/`int64` cast in the chart. Both are documented in
   `qraukf_buses.m` and `parts/part0_bus.m`.
 
-## MATLAB 2026b compatibility (current release)
+## Base-block decomposition (progressive)
+
+The monolithic `QRAUKF_STEP` MATLAB Function block is being progressively decomposed
+into base Simulink blocks. Two models exist:
+
+| Model | Description |
+|-------|-------------|
+| `qraukf_port.slx` | Baseline: single MATLAB Function block (all math) |
+| `qraukf_port_blocks.slx` | 6 base-block subsystems added alongside the MATLAB Function block |
+| `qraukf_port_decomposed.slx` | Full decomposition: smaller MATLAB Function block + base-block subsystems (build in progress) |
+
+### What has been done
+
+**Level 1 — Base-block subsystems added (verified parity on all 9 scenarios):**
+
+| Subsystem | Blocks used | What it computes |
+|-----------|-------------|------------------|
+| `UkfWeights` | Gain, Sum, Product | lambda, c, wM, wC (scaled-UKF weights) |
+| `RAdapt` | Product, Sum, MinMax | r_diag EWMA + clamp [r_min, r_max] |
+| `DropoutCoast` | Product, Sum, MinMax, Switch | P inflation + coast counter + cap |
+| `RateSourceSwitch` | Switch | omega_hat per rate source (IMU/Actuator/Hybrid) |
+| `TermaT1` | Switch, Constant | Sun exclusion cone + rate-band R selection |
+| `NomRate` | Integrator, Cross Product, Product, Sum | Sub-stepped Euler torque model |
+
+The script `matlab/decompose_qraukf_all.m` adds these subsystems to the baseline model.
+Parity verified: all 9 scenarios pass (vec ≤ 2.6e-09, mat ≤ 7.3e-11, flags exact).
+
+**Level 2 — Smaller MATLAB Function block (stage 1: weights externalised):**
+
+`matlab/build_qraukf_stage.m` builds `qraukf_port_stage<N>.slx` from scratch, adding
+one externalised group per stage. Stage 1 moves the scaled-UKF weights (cpp:196-206)
+out of the chart into a `UkfWeights` subsystem built from base blocks only
+(Constant / Sum / Product / Gain / Vector Concatenate) and feeds them back through a
+single numeric inport `v` = `[lambda, c, wM(13), wC(13)]` (28x1).
+
+Two R2026b API facts, both found by introspection and both previously wrong:
+
+* **Port numbers are per-direction.** For a MATLAB Function block, `add_line` reads a
+  *source* by its **outport** and a *destination* by its **inport**. With 2 outputs
+  there is no `/15` or `/16` — `QRAUKF_STEP/1` and `/2` as sources already are `y`
+  and `s`. The earlier "Invalid Simulink object name 'QRAUKF_STEP/15'" was this.
+* **`Stateflow.Data` has no `Size` property** in R2026b. The dimension lives on
+  `d.Props.Array.Size`; `d.Size = ...` throws
+  `Unrecognized property 'Size' for class 'Stateflow.Data'`.
+
+Charts must also be typed explicitly (`type_ports`): the state port feeds a Unit Delay
+that feeds it back, so inference is circular and silently degrades to
+`double (assumed)` — which produces `Property 'q' is not recognized as valid ...
+"s.q"` for every bus field.
+
+Status: stage 1 **builds and compiles** (`SimulationCommand = update` clean), but
+parity still **fails**: `imu_adapt` gives `vec 9.99e+00`, `mat 1.00e+00`, 1719
+exact-flag mismatches. That signature — every flag false and the covariance
+unrelated — is the chart taking its `if ~(c > 1e-12) return;` early exit on every
+step, so the next diagnostic is to log `v` at the `UkfWeights` output and compare it
+against the analytic values (`alpha=0.02, kN=6, kappa=0` →
+`lambda=-5.9976`, `c=2.4e-3`, `wM=(1)=-2499`, `wM(2:)=208.33`).
+
+`matlab/qraukf_stage_parity.m` is the stage-aware parity harness (same gate as
+`qraukf_model_parity_all`, model named `qraukf_port_stage<N>`, `Cases` parameter to
+run a subset).
+
+### Next steps
+
+1. Log `v` from `UkfWeights` and fix the value/packing mismatch (stage 1)
+2. Stage 2: TermaT1 (sun exclusion + rate bands) externalised
+3. Stage 3: RateSourceSwitch; stage 4: RAdapt; stage 5: NomRate; stage 6: DropoutCoast
+4. Re-run `qraukf_stage_parity` after every stage; keep `qraukf_port.slx` as the
+   known-good baseline
 
 The model targets **MATLAB R2026b** (Simulink) using base blocks only, so it runs on a
 standard Simulink license with no blockset add-ons. R2026b (version 26.2) was released

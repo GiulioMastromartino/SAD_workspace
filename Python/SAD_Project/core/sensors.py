@@ -82,14 +82,51 @@ def star_tracker_measure_for(model, q_true, omega_body, sun_dir_b, rng=None, **k
     return star_tracker_measure(q_true, omega_body, sun_dir_b, rng=rng)
 
 
-def safran_imu_measure(omega_true, bias, rng=None, dt=0.1):
-    """Safran STIM277H IMU mirror (Report/References/safran-...-stim277h-datasheet.pdf)."""
-    if rng is None: rng=np.random.default_rng(0)
-    from .config import SAFRAN_GYRO_ARW, SAFRAN_GYRO_BIAS_WALK
-    omega_true=np.asarray(omega_true,float)
-    bias=np.asarray(bias,float).copy()
-    noise=rng.normal(0,1,3)* (SAFRAN_GYRO_ARW/np.sqrt(dt))
-    # bias random walk
-    dw=rng.normal(0,1,3)* (SAFRAN_GYRO_BIAS_WALK/np.sqrt(dt))
-    bias = bias + dw*dt
-    return omega_true + bias + noise, bias
+def safran_imu_systematics(rng, bias0_max=None, misalign_max=None, scale_max=None):
+    """Draw the per-run systematic errors of the STIM277H gyro, once per run.
+
+    Mirrors safran_imu_init() in cpp/sensors/sad_sensor_safran_imu.cpp:
+    b0 ~ U(+-bias0_max), theta ~ U(+-misalign_max), SF ~ U(+-scale_max), and
+    GA = (I + diag(SF)) (I - [theta x])   (lab 8 p. 3, lecture 10 p. 63).
+    Returns (GA, b0).
+    """
+    from .config import (SAFRAN_GYRO_BIAS0_MAX, SAFRAN_GYRO_MISALIGN_MAX,
+                         SAFRAN_GYRO_SCALE_MAX)
+    if bias0_max is None: bias0_max = SAFRAN_GYRO_BIAS0_MAX
+    if misalign_max is None: misalign_max = SAFRAN_GYRO_MISALIGN_MAX
+    if scale_max is None: scale_max = SAFRAN_GYRO_SCALE_MAX
+    b0 = rng.uniform(-1.0, 1.0, 3) * bias0_max
+    th = rng.uniform(-1.0, 1.0, 3) * misalign_max
+    sf = rng.uniform(-1.0, 1.0, 3) * scale_max
+    S = np.array([[0.0, -th[2], th[1]],
+                  [th[2], 0.0, -th[0]],
+                  [-th[1], th[0], 0.0]])
+    GA = np.diag(1.0 + sf) @ (np.eye(3) - S)
+    return GA, b0
+
+
+def safran_imu_measure(omega_true, bias, rng=None, dt=0.1, GA=None, b0=None):
+    """Safran STIM277H gyro step, mirror of
+    cpp/sensors/sad_sensor_safran_imu.cpp:
+
+        omega_M = Q_lsb( sat_+-FSR( GA * omega_true + b0 + n_ARW + b_RRW ) )
+
+    `bias` is the random-walk part; `b0` and `GA` are the per-run systematics
+    from safran_imu_systematics() (None = ideal sensor).  Returns the new
+    measurement and the new walk.
+    """
+    from .config import (SAFRAN_GYRO_ARW, SAFRAN_GYRO_RRW, SAFRAN_GYRO_FSR,
+                         SAFRAN_GYRO_LSB)
+    if rng is None: rng = np.random.default_rng(0)
+    omega_true = np.asarray(omega_true, float)
+    bias = np.asarray(bias, float).copy()
+    if b0 is None: b0 = np.zeros(3)
+    if GA is None: GA = np.eye(3)
+    h = dt if dt > 1e-9 else 1e-9
+    # ARW then RRW, the same draw order as the C++ step
+    noise = rng.normal(0.0, 1.0, 3) * (SAFRAN_GYRO_ARW / np.sqrt(h))
+    bias = bias + rng.normal(0.0, 1.0, 3) * (SAFRAN_GYRO_RRW / np.sqrt(h)) * h
+    w = GA @ omega_true + np.asarray(b0, float) + bias + noise
+    w = np.clip(w, -SAFRAN_GYRO_FSR, SAFRAN_GYRO_FSR)
+    w = np.round(w / SAFRAN_GYRO_LSB) * SAFRAN_GYRO_LSB
+    return w, bias

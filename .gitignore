@@ -57,3 +57,11 @@ QRAUKF_ONLINE_INVESTIGATION_REFERENCE.txt
 # --- Simulink build artefacts ---
 slprj/
 *.slxc
+
+# --- vector snapshots and visualisation dumps (regenerable, kept locally) ---
+Python/SAD_Project/results_opt/vectors_backup_*/
+Python/SAD_Project/results_opt/vectors_backup_*.tar.gz
+Python/SAD_Project/results_opt/viz_*.bin
+Python/SAD_Project/results_opt/viz_*.csv
+*.slx.original
+nohup.out

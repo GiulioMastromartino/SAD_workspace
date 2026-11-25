@@ -59,9 +59,9 @@ function wall = test_loop(model, expected_codec)
     kinds = sad_block_kinds();
     names = {'SAD Sun', 'SAD Sequencer', 'SAD Controller', ...
              'SAD Thruster Set', 'SAD Plant', 'SAD Star Tracker', ...
-             'SAD Attitude Filter'};
+             'SAD Attitude Filter', 'SAD IMU'};
     keys  = {'sun', 'sequencer', 'controller', 'thruster', 'plant', ...
-             'startracker', 'estimator'};
+             'startracker', 'estimator', 'imu'};
 
     total = 0;
     for i = 1:numel(names)

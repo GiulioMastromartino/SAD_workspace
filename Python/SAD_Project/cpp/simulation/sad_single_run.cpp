@@ -297,6 +297,11 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.tau_max > 0.0))                  bad("tau_max must be > 0");
     if (!(s.dt_settle > 0.0 && s.dt_settle <= 10.0)) bad("dt_settle must be in (0, 10]");
     if (!(s.dt_track  > 0.0 && s.dt_track  <= 10.0)) bad("dt_track must be in (0, 10]");
+    if (!(s.track_ref_rate_max >= 0.0))              bad("track_ref_rate_max must be >= 0");
+    if (!(s.track_fine_rate >= 0.0))                 bad("track_fine_rate must be >= 0");
+    if (!(s.point_blend_rate >= 0.0))                bad("point_blend_rate must be >= 0");
+    if (!(s.st_secondary >= 0 && s.st_secondary <= 2))
+        bad("st_secondary must be 0 (off), 1 (selection) or 2 (fusion)");
     if (!(s.t_settle_budget > 0.0))          bad("t_settle_budget must be > 0");
     if (!(s.t_track >= 0.0))                 bad("t_track must be >= 0");
     if (!(s.t_timeout_extra >= 0.0))         bad("t_timeout_extra must be >= 0");
@@ -340,6 +345,11 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.star.sigma >= 0.0))    bad("st_sigma must be >= 0");
     if (!(s.star.dropout_prob >= 0.0 && s.star.dropout_prob <= 1.0))
         bad("st_dropout must be in [0,1]");
+    if (!(s.st_acq_rate >= 0.0))    bad("st_acq_rate must be >= 0");
+    if (!(s.st_acq_rate_sigma >= 0.0))  bad("st_acq_rate_sigma must be >= 0");
+    if (!(s.st_failure_rate >= 0.0))    bad("st_failure_rate must be >= 0");
+    if (!(s.st_reacq_time >= 0.0))      bad("st_reacq_time must be >= 0");
+    if (!(s.st_reacq_time_sigma >= 0.0)) bad("st_reacq_time_sigma must be >= 0");
 
     // environment
     if (!(s.sun.distance > 0.0)) bad("sun_distance must be > 0");
@@ -423,9 +433,51 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.orbit_hold.k_xd);
     hash_value(h, spec_.orbit_hold.max_accel);
     hash_value(h, spec_.cached_alloc);
+    if (spec_.bank.n_total > 1) {
+        hash_value(h, spec_.bank.n_total);
+        hash_value(h, spec_.bank.w_lo);
+        hash_value(h, spec_.bank.w_hi);
+        hash_value(h, spec_.bank.coast_enter);
+        hash_value(h, spec_.bank.coast_exit);
+        hash_value(h, spec_.bank.idx_low);
+        hash_value(h, spec_.bank.idx_mid);
+        hash_value(h, spec_.bank.idx_high);
+        hash_value(h, spec_.bank.idx_coast);
+        hash_value(h, spec_.bank.handover_copy ? 1 : 0);
+        for (int k = 0; k < spec_.bank.n_total - 1 && k < kMaxBankExtras; ++k) {
+            const BankMemberParams& m = spec_.bank.extra[k];
+            hash_value(h, static_cast<int>(m.kind));
+            hash_value(h, m.qra.gamma);
+            hash_value(h, m.qra.alpha);
+            hash_value(h, m.qra.q_obs);
+            hash_value(h, m.qra.q_gyro);
+            hash_value(h, m.qra.q_bias);
+            hash_value(h, m.qra.rho);
+            hash_value(h, m.qra.huber_delta);
+            hash_value(h, m.qra.gate_sigma);
+            hash_value(h, static_cast<int>(m.qra.rate_source));
+        }
+    }
     hash_value(h, spec_.star.sigma);
     hash_value(h, spec_.star.rate_cap);
     hash_value(h, spec_.star.dropout_prob);
+    if (spec_.star_tracker_model == 2) {
+        // the catalogue/geometry knobs of the pseudo-realistic sensor
+        const CatalogueStarTrackerParams& c = spec_.catalogue_star;
+        hash_value(h, c.n_cat);
+        hash_value(h, c.n_max);
+        hash_value(h, c.n_min);
+        hash_value(h, c.fov_half);
+        hash_value(h, c.r_earth);
+        hash_value(h, c.sun_excl_deg);
+        hash_value(h, c.earth_excl_deg);
+        hash_value(h, c.t_acq);
+        hash_value(h, c.sensor_ts);
+        hash_value(h, c.bias_max);
+        hash_value(h, c.sigma_static);
+        hash_value(h, c.mount_cant_deg);
+        hash_value(h, c.mount_azim_deg);
+    }
     hash_value(h, spec_.imu.gyro_arw[0]);
     hash_value(h, spec_.imu.gyro_bias_walk[0]);
     hash_value(h, spec_.imu.bias_tau);
@@ -493,6 +545,14 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.track_entry_gate_deg);
     hash_value(h, spec_.track_entry_hold_s);
     hash_value(h, spec_.track_entry_rate_tol);
+    hash_value(h, spec_.track_ref_rate_max);
+    hash_value(h, spec_.track_fine_rate);
+    hash_value(h, spec_.point_blend_rate);
+    hash_value(h, spec_.point_hold_los);
+    hash_value(h, spec_.est_update_then_predict);
+    hash_value(h, spec_.st_secondary);
+    hash_value(h, spec_.st2_mount_cant_deg);
+    hash_value(h, spec_.st2_mount_azim_deg);
     hash_value(h, spec_.t_settle_budget);
     hash_value(h, spec_.t_track);
     hash_value(h, spec_.t_timeout_extra);
@@ -512,10 +572,35 @@ void SingleRun::init(const ScenarioSpec& s) {
     }
     att_ukf_init(ukf_, spec_.att_ukf);
     qraukf_init(qraukf_, spec_.qraukf);
+    filter_bank_init(bank_, spec_.bank);
+    est_pub_q_    = spec_.qraukf.enabled ? qraukf_.q : ukf_.q;
+    est_pub_bias_ = spec_.qraukf.enabled ? qraukf_.bias : ukf_.bias;
+    est_pub_init_ = false;
+    q_ref_lim_init_ = false;
+    q_ref_lim_ = Vec4(0, 0, 0, 1);
+    point_blend_init_ = false;
+    point_blend_dir_ = Vec3(1, 0, 0);
+    est_pub_member_ = 0;
     est_att_sq_ = 0.0; est_att_max_ = 0.0; est_bias_sq_ = 0.0;
     est_att_max_track_ = 0.0; est_att_max_detumble_ = 0.0; est_att_max_slew_ = 0.0;
     est_n_ = 0; est_bias_n_ = 0;
     est_att_sq_track_ = 0.0; est_att_max_track_ = 0.0; est_n_track_ = 0;
+    est_att_sq_obs_ = 0.0; est_att_sq_coast_ = 0.0;
+    est_att_sq_quiet_ = 0.0; est_n_quiet_ = 0;
+    est_n_obs_ = 0; est_n_coast_ = 0;
+    est_t_first_fix_ = -1.0; est_t_max_ = std::nan("1");
+    st_meas_sq_ = 0.0; st_meas_max_ = 0.0; st_meas_n_ = 0;
+    st_meas_last_deg_ = std::nan("1");
+    st_meas_band_sq_ = 0.0; st_meas_band_max_ = 0.0; st_meas_band_n_ = 0;
+    for (int k = 0; k < 2; ++k) {
+        ctrl_accel_sq_[k] = 0.0; ctrl_accel_max_sq_[k] = 0.0;
+        ctrl_jerk_sq_[k] = 0.0;
+        ctrl_rate_max_[k] = 0.0; ctrl_t_[k] = 0.0;
+        ctrl_n_[k] = 0; thr_fire_steps_[k] = 0; thr_switch_[k] = 0;
+    }
+    prev_tau_cmd_.setZero(); prev_n_thr_ = 0;
+    ctrl_blind_steps_ = 0; prev_w_start_.setZero();
+    st_bad_time_ = 0.0; st_max_outage_time_ = 0.0;
     est_att_sq_settle_ = 0.0; est_n_settle_ = 0;
     est_att_sq_detumble_ = 0.0; est_n_detumble_ = 0;
     est_att_sq_slew_ = 0.0; est_n_slew_ = 0;
@@ -584,12 +669,38 @@ void SingleRun::init(const ScenarioSpec& s) {
     mission_init(ms_, spec_.mission);
     ms_.q_slew = spec_.q_slew;
 
-    if (spec_.star_tracker_model == 1) {
+    if (spec_.star_tracker_model == 2) {
+        // Pseudo-realistic catalogue sensor: the lab defaults for the
+        // catalogue/geometry, the spec for everything the ABI also exposes.
+        CatalogueStarTrackerParams csp = spec_.catalogue_star;
+        csp.sigma_static    = spec_.star.sigma;
+        csp.w_max           = (spec_.star.rate_cap > 0.0) ? spec_.star.rate_cap : csp.w_max;
+        csp.dropout_prob    = spec_.star.dropout_prob;
+        csp.acq_rate        = spec_.st_acq_rate;
+        csp.acq_rate_sigma  = spec_.st_acq_rate_sigma;
+        csp.failure_rate    = spec_.st_failure_rate;
+        csp.reacq_time      = spec_.st_reacq_time;
+        csp.reacq_time_sigma = spec_.st_reacq_time_sigma;
+        csp.seed            = spec_.seed;
+        catalogue_startracker_init(catalogue_star_, csp);
+        if (spec_.st_secondary) {
+            CatalogueStarTrackerParams c2 = csp;
+            c2.mount_cant_deg = spec_.st2_mount_cant_deg;
+            c2.mount_azim_deg = spec_.st2_mount_azim_deg;
+            c2.seed = spec_.seed + 7919u;      // independent noise stream
+            catalogue_startracker_init(catalogue_star2_, c2);
+        }
+    } else if (spec_.star_tracker_model == 1) {
         TermaStarTrackerParams tsp;
         tsp.sigma_static = spec_.star.sigma;
         tsp.rate_reduced = (spec_.star.rate_cap > 0.0) ? spec_.star.rate_cap : 0.0523599;
         tsp.dropout_prob = spec_.star.dropout_prob;
         tsp.seed = spec_.seed;
+        tsp.acquisition_rate = spec_.st_acq_rate;
+        tsp.acquisition_rate_sigma = spec_.st_acq_rate_sigma;
+        tsp.failure_rate = spec_.st_failure_rate;
+        tsp.reacquisition_time = spec_.st_reacq_time;
+        tsp.reacquisition_time_sigma = spec_.st_reacq_time_sigma;
         terma_startracker_init(terma_star_, tsp);
     } else {
         StarTrackerParams stp = spec_.star;
@@ -615,6 +726,15 @@ void SingleRun::init(const ScenarioSpec& s) {
     track_count_ = 0;
     track_ang_sum_ = 0.0;
     track_ang_max_ = 0.0;
+    point_dir_i_ = Vec3(1, 0, 0);
+    point_vis_ = true;
+    point_vis_n_ = 0;
+    point_ang_sum_ = 0.0;
+    point_ang_sq_ = 0.0;
+    point_ang_max_ = 0.0;
+    point_cone_n_ = 0;
+    point_cone_sq_ = 0.0;
+    point_cone_max_ = 0.0;
     track_gate_open_ = false;
     track_gate_timer_ = 0.0;
     track_gate_count_ = 0;
@@ -668,6 +788,10 @@ void SingleRun::preview_telemetry() {
     }
     so_ = so;
     mo_ = mo;
+    // The track-target direction is refined in step(); before the first step
+    // the telemetry reports the Sun direction, which is exact in point_mode 0.
+    point_dir_i_ = so.sun_n;
+    point_vis_ = true;
     last_tau_.setZero();
     fill_telemetry();
 }
@@ -687,6 +811,14 @@ void SingleRun::fill_telemetry() {
     if (c < -1.0) c = -1.0;
     tel_.sun_ang_deg = deg(std::acos(c));
 
+    // Boresight (+X) against the commanded track target.
+    const Vec3 tb = quat_to_dcm(dyn_.q) * point_dir_i_;
+    double ct = tb[0];
+    if (ct > 1.0) ct = 1.0;
+    if (ct < -1.0) ct = -1.0;
+    tel_.point_ang_deg = deg(std::acos(ct));
+    tel_.point_target_vis = point_vis_;
+
     Vec4 qe = quat_mul(mo_.q_desired, quat_conj(dyn_.q));
     if (qe[3] < 0.0) qe = -qe;
     const double vn = std::sqrt(qe[0] * qe[0] + qe[1] * qe[1] + qe[2] * qe[2]);
@@ -695,8 +827,8 @@ void SingleRun::fill_telemetry() {
     tel_.tau_cmd_b = last_tau_;
     tel_.tau_mag = last_tau_.norm();
     const bool use_qraukf = spec_.qraukf.enabled;
-    const Vec4 est_q = use_qraukf ? qraukf_.q : ukf_.q;
-    const bool est_init = use_qraukf ? qraukf_.initialized : ukf_.initialized;
+    const Vec4 est_q = est_pub_init_ ? est_pub_q_ : (use_qraukf ? qraukf_.q : ukf_.q);
+    const bool est_init = est_pub_init_ || (use_qraukf ? qraukf_.initialized : ukf_.initialized);
     tel_.est_q_hat = est_q;
     tel_.est_valid = est_init;
     tel_.est_att_err_deg = est_init
@@ -724,12 +856,60 @@ void SingleRun::record_tuner_row(double dt_filter) {
     else tune_nis_streak_ = 0;
 }
 
+void SingleRun::step_filter_bank_(const Vec3& omega_meas, const Vec3& tau, double dt,
+                                  bool use_qraukf, const Vec4& prim_qv,
+                                  const Vec3& prim_b, bool prim_i) {
+    (void)prim_qv; (void)prim_b; (void)prim_i;
+
+    sad::BankInput in;
+    in.q_meas               = sto_.q_meas;
+    in.q_valid              = sto_.valid && sto_.fresh;
+    in.omega_meas           = omega_meas;
+    in.tau                  = tau;
+    in.dt                   = dt;
+    // The bank members are defined by their own q_obs: no per-sample sigma,
+    // so the kernel and the Simulink block (which has no sigma port) feed the
+    // members exactly the same numbers.  The *primary* keeps its own path.
+    in.st_rate              = 0.0;
+    in.meas_sigma           = 0.0;
+    in.sun_dir_b            = sti_.sun_dir_b;
+    in.r_orbit_i            = dyn_.r;
+    in.disturbance_enabled  = spec_.qraukf.disturbance_feedforward;
+    in.torque_midpoint      = manoeuvre_interval_();
+    in.q_meas2              = catalogue_out2_.q_meas;
+    in.q_valid2             = (spec_.st_secondary == 2) && catalogue_out2_.valid &&
+                              catalogue_out2_.fresh;
+    in.meas_sigma2          = catalogue_out2_.sigma;
+
+    sad::FilterBankPrimary prim;
+    prim.kind    = use_qraukf ? 2 : 1;
+    prim.qra     = use_qraukf ? &qraukf_ : nullptr;
+    prim.qra_out = use_qraukf ? &qraukfo_ : nullptr;
+    prim.att     = use_qraukf ? nullptr : &ukf_;
+    prim.att_out = use_qraukf ? nullptr : &ukfo_;
+
+    sad::filter_bank_run(in, bank_, prim, &est_pub_q_, &est_pub_bias_,
+                         &est_pub_omega_, &est_pub_init_);
+    est_pub_member_ = bank_.published;
+
+    // per-member error, against the truth this measurement was taken from
+    for (int k = 0; k <= bank_.n_extra; ++k) {
+        if (!sad::filter_bank_member_initialized(bank_, k, prim_i)) continue;
+        sad::filter_bank_track_error(bank_, k,
+            sad::filter_bank_member_q(bank_, k, prim_qv), dyn_.q);
+    }
+}
+
 void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
     const bool use_qraukf = spec_.qraukf.enabled;
-    const Vec4   q_hat    = use_qraukf ? qraukfo_.q_hat    : ukfo_.q_hat;
-    const Vec3   bias_hat = use_qraukf ? qraukfo_.bias_hat : ukfo_.bias_hat;
-    const bool   initialized = use_qraukf ? qraukf_.initialized
-                                          : ukf_.initialized;
+    // The error metrics describe the estimate the mission would fly, i.e. the
+    // member the bank published (with one member this is the primary, exactly
+    // as before).  NIS/NEES stay the primary filter's: they are properties of
+    // a specific filter's recursion, not of the bank.
+    const Vec4   q_hat    = est_pub_init_ ? est_pub_q_    : (use_qraukf ? qraukfo_.q_hat    : ukfo_.q_hat);
+    const Vec3   bias_hat = est_pub_init_ ? est_pub_bias_ : (use_qraukf ? qraukfo_.bias_hat : ukfo_.bias_hat);
+    const bool   initialized = est_pub_init_ || (use_qraukf ? qraukf_.initialized
+                                                           : ukf_.initialized);
 
     // ---- consistency diagnostics (NIS/NEES) ------------------------------
     double nis = std::nan("1");
@@ -744,7 +924,8 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             : (spec_.att_ukf.rate_source == sad::AttUkfParams::RateSource::Imu);
         Vec3 slow_true;
         if (imu_source) {
-            slow_true = (spec_.imu_model == 1) ? safran_imu_.bias : imu_.bias;
+            slow_true = (spec_.imu_model == 1) ? safran_imu_true_bias(safran_imu_)
+                                                : imu_.bias;
         } else {
             const Vec3 wnom = use_qraukf ? qraukf_.nees_omega_nom
                                          : ukf_.nees_omega_nom;
@@ -799,8 +980,38 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
     if (initialized) {
         est_err_last_deg_ = e;
         est_att_sq_ += e * e;
-        if (e > est_att_max_) est_att_max_ = e;
+        if (e > est_att_max_) { est_att_max_ = e; est_t_max_ = t_; }
         est_n_++;
+        if (est_t_first_fix_ < 0.0) est_t_first_fix_ = t_;
+        // sensor side: the frame the filter is about to fuse, against the
+        // truth at this instant (valid frames only)
+        if (sto_.valid) {
+            const double em =
+                quat_to_rotvec(quat_mul(dyn_.q, quat_conj(sto_.q_meas))).norm() *
+                180.0 / kPi;
+            st_meas_sq_ += em * em;
+            if (em > st_meas_max_) st_meas_max_ = em;
+            st_meas_last_deg_ = em;
+            st_meas_n_++;
+            const double w_lim = (spec_.star_tracker_model == 2)
+                ? spec_.catalogue_star.w_max : 1e30;
+            if (dyn_.w.norm() <= w_lim) {
+                st_meas_band_sq_ += em * em;
+                if (em > st_meas_band_max_) st_meas_band_max_ = em;
+                st_meas_band_n_++;
+            }
+        }
+        st_valid_last_ = meas_valid_();
+        if (meas_valid_()) { est_att_sq_obs_ += e * e; est_n_obs_++; }
+        else               { est_att_sq_coast_ += e * e; est_n_coast_++; }
+        {
+            // w_lo is a *deg/s* threshold; dyn_.w is rad/s (the missing
+            // conversion made this admit everything up to 9 deg/s).
+            const double thr = (spec_.bank.n_total > 1 && spec_.bank.w_lo > 0.0)
+                ? spec_.bank.w_lo * 0.017453292519943295
+                : 0.008726646259971648;                     // 0.5 deg/s
+            if (dyn_.w.norm() < thr) { est_att_sq_quiet_ += e * e; est_n_quiet_++; }
+        }
         if (ms_.phase == MissionPhase::Track) {
             est_att_sq_track_ += e * e;
             if (e > est_att_max_track_) est_att_max_track_ = e;
@@ -820,7 +1031,7 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
         }
         if (bias_is_gyro) {
             const Vec3 bias_true =
-                (spec_.imu_model == 1) ? safran_imu_.bias : imu_.bias;
+                (spec_.imu_model == 1) ? safran_imu_true_bias(safran_imu_) : imu_.bias;
             const Vec3 be = bias_true - bias_hat;
             est_bias_sq_ += be.squaredNorm();
             est_bias_n_++;
@@ -856,6 +1067,25 @@ void SingleRun::fill_environment_() {
     if (env_provider_) env_provider_(dist_in_);
 }
 
+// Testing-only second head (ScenarioSpec::st_secondary).
+//   1 = selection: the valid frame with the smaller sigma replaces the primary;
+//   2 = fusion   : the second frame is handed to the filter as an extra
+//                  sequential update (the primary is left untouched), so both
+//                  measurements lower the covariance.
+void SingleRun::select_measurement_(double dt) {
+    if (!spec_.st_secondary) return;
+    catalogue_in2_ = catalogue_in_;            // same truth, own mounting/noise
+    catalogue_startracker_step(catalogue_in2_, catalogue_star2_, catalogue_out2_, dt);
+    if (spec_.st_secondary == 2) return;       // fusion: the caller reads sto2_
+    const bool v2 = catalogue_out2_.valid;
+    if (v2 && (!sto_.valid || catalogue_out2_.sigma < sto_.sigma)) {
+        sto_.valid = true;
+        sto_.q_meas = catalogue_out2_.q_meas;
+        sto_.sigma = catalogue_out2_.sigma;
+        sto_.n_st = catalogue_out2_.n_st;
+    }
+}
+
 void SingleRun::step() {
     if (done()) return;
 
@@ -879,10 +1109,10 @@ void SingleRun::step() {
     // filter) run at dt_settle / settle_substeps, the controller at
     // dt_settle / settle_ctrl_decim.
     const double dt_ctrl = settle_phase ? spec_.dt_settle : spec_.dt_track;
-    const int n_sub = settle_phase ? std::max(1, spec_.settle_substeps) : 1;
-    const int ctrl_decim = settle_phase ? std::max(1, spec_.settle_ctrl_decim) : 1;
+    int n_sub = settle_phase ? std::max(1, spec_.settle_substeps) : 1;
+    int ctrl_decim = settle_phase ? std::max(1, spec_.settle_ctrl_decim) : 1;
     const int n_ctrl = std::max(1, n_sub / ctrl_decim);
-    const double dt_plant = dt_ctrl / static_cast<double>(n_sub);
+    double dt_plant = dt_ctrl / static_cast<double>(n_sub);
 
     if (ms_.phase == MissionPhase::Track) {
         if (track_start_ < 0.0) track_start_ = t_;
@@ -915,6 +1145,7 @@ void SingleRun::step() {
     // (the plant sub-steps and the sensor chain live inside it)
     Vec3 tau = Vec3::Zero();
     Vec4 q_start = dyn_.q;   // save for prev_q_ update at end of step
+    const Vec3 w_start = dyn_.w;   // rate at the start of the control interval
     for (int c = 0; c < n_ctrl; ++c) {
     const double dt = dt_ctrl / static_cast<double>(n_ctrl);
 
@@ -922,12 +1153,16 @@ void SingleRun::step() {
     sun_.params.roll_ref = quat_to_dcm(dyn_.q).transpose() * Vec3(0.0, 1.0, 0.0);
     si_.t = t_;
     sun_step(si_, sun_, so_, dt);
+    // Active track target: the Sun by default, the Earth ground point (or
+    // nadir) in point_mode == 1.  point_dir_i_ is what the pointing-error KPI
+    // is measured against.
+    point_dir_i_ = so_.sun_n;
+    point_vis_ = true;
     // Earth-pointing override (point_mode == 1).
     if (spec_.point_mode == 1) {
-        Vec3 target;
-        if (spec_.earth_target_lon_deg == 0.0 && spec_.earth_target_lat_deg == 0.0) {
-            target = (-dyn_.r).normalized(); // nadir
-        } else {
+        const Vec3 nadir = (-dyn_.r).normalized();
+        Vec3 target = nadir;
+        if (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0) {
             const double omega_e = 7.2921159e-5;
             const double theta = omega_e * t_;
             const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
@@ -936,10 +1171,103 @@ void SingleRun::step() {
             Vec3 p_ecef(r_e*cos(lat)*cos(lon), r_e*cos(lat)*sin(lon), r_e*sin(lat));
             Mat3 Rz; Rz << cos(theta), -sin(theta), 0, sin(theta), cos(theta), 0, 0,0,1;
             Vec3 p_eci = Rz * p_ecef;
-            target = (p_eci - dyn_.r).normalized();
+            const Vec3 los = p_eci - dyn_.r;
+            const double d = los.norm();
+            const Vec3 los_n = los / d;
+            // Occlusion test: closest approach of the spacecraft -> target
+            // segment to the Earth centre.  Inside the Earth radius means the
+            // line of sight is blocked.  (A pure "off-nadir < horizon angle"
+            // test also accepts the target on the far side, where the LOS
+            // passes straight through the planet.)
+            double s = -dyn_.r.dot(los_n) / d;
+            if (s < 0.0) s = 0.0;
+            if (s > 1.0) s = 1.0;
+            const Vec3 closest = dyn_.r + s * los;
+            point_vis_ = closest.norm() >= r_e * (1.0 - 1e-9);
+            if (point_vis_) {
+                point_last_los_ = los_n;
+                point_last_los_valid_ = true;
+            }
+            if (point_vis_ || !spec_.point_hold_nadir) {
+                target = los_n;
+            } else if (spec_.point_hold_los && point_last_los_valid_) {
+                // Hold the last valid ground LOS through the occultation.
+                target = point_last_los_;
+            } else {
+                target = nadir;
+            }
         }
         if (spec_.earth_pointing_zenith) target = -target;
-        so_.q_sun_pointing = sun_pointing_quaternion(target, sun_.params.roll_ref);
+        // Guidance blend: move the *commanded* direction towards the raw target
+        // at a bounded rate, so a visibility toggle (ground point <-> nadir)
+        // becomes a 2-3 s sweep instead of an instant step.  Everything
+        // downstream -- the reference attitude, the pointing KPI, the control
+        // feedforward -- then sees a continuous trajectory.
+        point_raw_i_ = target;
+        if (spec_.point_blend_rate > 0.0) {
+            if (!point_blend_init_) {
+                point_blend_dir_ = target;
+                point_blend_init_ = true;
+            } else {
+                const double c = std::min(std::max(point_blend_dir_.dot(target), -1.0), 1.0);
+                const double ang = std::acos(c);
+                const double step = spec_.point_blend_rate * std::max(dt, 1e-9);
+                if (ang > step && ang > 1e-12) {
+                    Vec3 axis = target - point_blend_dir_ * c;
+                    if (axis.norm() > 1e-12) {
+                        axis.normalize();
+                        point_blend_dir_ = (point_blend_dir_ * std::cos(step) +
+                                            axis * std::sin(step)).normalized();
+                    } else {
+                        point_blend_dir_ = target;
+                    }
+                } else {
+                    point_blend_dir_ = target;
+                }
+            }
+            target = point_blend_dir_;
+        }
+        point_dir_i_ = target;
+        // Roll reference: the inertial velocity (body +Y along-track).  The
+        // legacy Sun path pins the roll to the *current* body +Y, which makes
+        // the target quaternion a function of the attitude; during a large
+        // Earth-acquisition slew that feedback is unstable.  A fixed inertial
+        // reference keeps the target a pure function of the state.
+        Vec3 roll_ref = dyn_.v.normalized();
+        so_.q_sun_pointing = sun_pointing_quaternion(target, roll_ref);
+        // Rate-limit the reference: a step in the commanded target becomes a
+        // bounded slew instead of a one-interval snap.
+        if (spec_.track_ref_rate_max > 0.0) {
+            const Vec4 raw = quat_normalize(so_.q_sun_pointing);
+            if (!q_ref_lim_init_) {
+                q_ref_lim_ = raw;
+                q_ref_lim_init_ = true;
+            } else {
+                Vec4 qs = quat_mul(quat_conj(q_ref_lim_), raw);
+                if (qs[3] < 0.0) qs = -qs;          // shortest path
+                const Vec3 v(qs[0], qs[1], qs[2]);
+                const double vn = v.norm();
+                const double ang = 2.0 * std::atan2(vn, qs[3]);
+                const double step = spec_.track_ref_rate_max * std::max(dt, 1e-9);
+                if (ang > step && vn > 1e-15) {
+                    const Vec3 axis = v / vn;
+                    const double ha = 0.5 * step;
+                    const Vec4 dq(axis[0] * std::sin(ha), axis[1] * std::sin(ha),
+                                  axis[2] * std::sin(ha), std::cos(ha));
+                    q_ref_lim_ = quat_normalize(quat_mul(q_ref_lim_, dq));
+                } else {
+                    q_ref_lim_ = raw;
+                }
+            }
+            so_.q_sun_pointing = q_ref_lim_;
+        }
+        // A ground-target mission acquires the track reference at the end of
+        // the slew, not the legacy 90 deg-about-Z attitude.  Otherwise track
+        // entry would start with a large, uncounted slew.
+        // (Disabled: the 180 deg Earth-acquisition from the identity attitude
+        // is singular for the slew controller; keep the legacy fixed slew and
+        // acquire the target in Track instead.)
+        // if (ms_.phase == MissionPhase::Slew) ms_.q_slew = so_.q_sun_pointing;
     }
     // ---- mission sequencer ------------------------------------------------
     mi_.q = dyn_.q;
@@ -961,7 +1289,21 @@ void SingleRun::step() {
     // this block, so it can never become true.
     if (spec_.lqg_ordering) {
         // Star tracker (previous plant state)
-        if (spec_.star_tracker_model == 1) {
+        if (spec_.star_tracker_model == 2) {
+            // pseudo-realistic catalogue sensor: needs the orbit position and the
+            // Sun in the inertial frame (Earth-limb and Sun exclusions)
+            catalogue_in_.q_true = dyn_.q;
+            catalogue_in_.omega_body = dyn_.w;
+            catalogue_in_.r_i = dyn_.r;
+            catalogue_in_.sun_dir_i = so_.sun_n;
+            catalogue_startracker_step(catalogue_in_, catalogue_star_, catalogue_out_, dt);
+            sto_.valid = catalogue_out_.valid;
+            sto_.q_meas = catalogue_out_.q_meas;
+            sto_.sigma = catalogue_out_.sigma;
+            sto_.n_st = catalogue_out_.n_st;
+            sto_.fresh = catalogue_out_.fresh;
+            select_measurement_(dt);            // testing: second head, if enabled
+        } else if (spec_.star_tracker_model == 1) {
             termai_.q_true = dyn_.q;
             termai_.omega_body = dyn_.w;
             termai_.sun_dir_b = Vec3::Zero();
@@ -969,11 +1311,13 @@ void SingleRun::step() {
             sto_.valid = termao_.valid;
             sto_.q_meas = termao_.q_meas;
             sto_.sigma = termao_.sigma;
+            sto_.n_st = 0;
         } else {
             sti_.q_true = dyn_.q;
             sti_.omega_body = dyn_.w;
             sti_.sun_dir_b = Vec3::Zero();
             startracker_step(sti_, star_, sto_, dt);
+            sto_.n_st = 0;
         }
         // IMU
         Vec3 omega_meas = Vec3::Zero();
@@ -1000,12 +1344,13 @@ void SingleRun::step() {
             if (use_qraukf) {
                 qraukfi_.omega_meas = omega_meas;
                 qraukfi_.q_meas = sto_.q_meas;
-                qraukfi_.q_valid = sto_.valid;
+                qraukfi_.q_valid = sto_.valid && sto_.fresh;
                 qraukfi_.torque_cmd = last_tau_;
                 qraukfi_.dt = dt;
                 qraukfi_.st_rate = dyn_.w.norm();
                 qraukfi_.meas_sigma = sto_.sigma;
                 qraukfi_.sun_dir_b = sti_.sun_dir_b;
+                qraukfi_.torque_midpoint = manoeuvre_interval_();
                 // Same optional disturbance feedforward inputs as the
                 // non-LQG path, so the filter behaves identically in both
                 // orderings when the option is enabled.
@@ -1019,12 +1364,18 @@ void SingleRun::step() {
             } else if (spec_.att_ukf.enabled) {
                 ukfi_.omega_meas = omega_meas;
                 ukfi_.q_meas = sto_.q_meas;
-                ukfi_.q_valid = sto_.valid;
+                ukfi_.q_valid = sto_.valid && sto_.fresh;
                 ukfi_.torque_cmd = last_tau_;
                 ukfi_.dt = dt;
                 att_ukf_step(ukfi_, ukf_, ukfo_, dt);
             }
-            est_initialized_ = use_qraukf ? qraukf_.initialized : ukf_.initialized;
+            {
+                const Vec4 pq = use_qraukf ? qraukfo_.q_hat    : ukfo_.q_hat;
+                const Vec3 pb = use_qraukf ? qraukfo_.bias_hat : ukfo_.bias_hat;
+                const bool pi = use_qraukf ? qraukf_.initialized : ukf_.initialized;
+                step_filter_bank_(omega_meas, last_tau_, dt, use_qraukf, pq, pb, pi);
+            }
+            est_initialized_ = est_pub_init_;
             // Diagnostics must run here, at filter time: dyn_ still holds the
             // truth state the measurement was taken from.  Running them after
             // the plant advance mixes q_hat(t) with truth(t+dt).
@@ -1064,7 +1415,10 @@ void SingleRun::step() {
         Vec4 q_pred = quat_normalize(quat_mul(q_est, dq));
         qi_.q_current = q_pred;
     } else if (spec_.ctrl_use_est && est_initialized_) {
-        const Vec4 q_est = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
+        // the estimate the mission would fly: the bank's published member
+        const Vec4 q_est = est_pub_init_
+            ? est_pub_q_
+            : (spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat);
         qi_.q_current = q_est;
     } else if (spec_.ctrl_delay) {
         qi_.q_current = prev_q_;
@@ -1073,11 +1427,36 @@ void SingleRun::step() {
     }
     qi_.omega = dyn_.w;
     if (spec_.ctrl_use_est_rate && est_initialized_) {
-        const Vec3 w_est = spec_.qraukf.enabled ? qraukfo_.omega_hat : ukfo_.omega_hat;
+        const Vec3 w_est = est_pub_init_
+            ? est_pub_omega_
+            : (spec_.qraukf.enabled ? qraukfo_.omega_hat : ukfo_.omega_hat);
         qi_.omega = w_est;
     }
     qi_.q_desired = mo_.q_desired;
     qi_.mode = mo_.ctrl_mode;
+
+    // ---- rate feedforward: omega_ref from analytic target LOS rate ---------
+    // omega_ref_b = Rbi * (n_i x n_dot_i), so the PD rate term uses
+    // (omega - omega_ref) instead of just omega.  Only active in track phase.
+    Vec3 omega_ref_b(0, 0, 0);
+    if (spec_.feedforward_analytic && point_vis_) {
+        const Mat3 Rbi = quat_to_dcm(dyn_.q);
+        const Vec3 n_i = point_dir_i_.normalized();
+        if (feedforward_analytic_initialized_ && last_dt_ > 0.0) {
+            const Vec3 n_dot_i = (n_i - prev_point_dir_i_) / last_dt_;
+            const Vec3 omega_ref_i = n_i.cross(n_dot_i);
+            omega_ref_b = Rbi * omega_ref_i;
+        }
+        prev_point_dir_i_ = n_i;
+        prev_omega_ref_ = omega_ref_b;
+        feedforward_analytic_initialized_ = true;
+    } else {
+        prev_point_dir_i_ = Vec3::Zero();
+        prev_omega_ref_ = Vec3::Zero();
+        feedforward_analytic_initialized_ = false;
+    }
+    qi_.omega_ref = omega_ref_b;
+
     quatpd_step(qi_, pd_, qo_, dt);
 
     tau = qo_.torque_b;
@@ -1089,6 +1468,9 @@ void SingleRun::step() {
         for (int i = 0; i < 3; ++i) tau[i] -= mag_ff[i];
     }
 
+    // ---- analytic feedforward (behind a flag) -------------------------------
+    // tau_ff = I*alpha_ref + omega_ref x (I*omega_ref), computed from the
+    // analytically known target LOS trajectory.  Cancels the nominal tracking
     // ---- reaction wheel (behind a flag) -----------------------------------
     if (spec_.use_rw) {
         ui_.force_b.setZero();
@@ -1199,6 +1581,23 @@ void SingleRun::step() {
     ui_.force_b  += dist_out_.force_b;
     ui_.torque_b += dist_out_.torque_b;
 
+    // ---- retarget look-ahead ---------------------------------------------
+    // The controller has produced this interval's torque, so the rate change it
+    // implies is known: if it will cross the tracker's rate gate, refine the
+    // plant/sensors/filter for this interval only (the controller keeps the
+    // control interval) and sample the gyro through the ramp.
+    if (!settle_phase && spec_.track_fine_rate > 0.0 &&
+        spec_.dt_track > 1.5 * spec_.dt_settle) {
+        const Vec3 accel = spec_.inertia.ldlt().solve(tau);
+        const double w_end = (dyn_.w + accel * dt_ctrl).norm();
+        if (w_end > spec_.track_fine_rate) {
+            n_sub = std::min(50, std::max(1, static_cast<int>(
+                std::lround(spec_.dt_track / spec_.dt_settle))));
+            ctrl_decim = n_sub;
+            dt_plant = dt_ctrl / static_cast<double>(n_sub);
+        }
+    }
+
     // ---- plant sub-steps (the sensor chain runs at the plant rate) --------
     for (int k = 0; k < ctrl_decim; ++k) {
         // Decimation: when enabled, run the star tracker + IMU + UKF only
@@ -1209,7 +1608,21 @@ void SingleRun::step() {
         if (!spec_.lqg_ordering && run_estimator) {
             // Non-LQG ordering: filter runs inside plant sub-steps
             // ---- star tracker (telemetry only; CONVENTIONS §7) ---------------
-            if (spec_.star_tracker_model == 1) {
+            if (spec_.star_tracker_model == 2) {
+                // pseudo-realistic catalogue sensor: needs the orbit position and the
+                // Sun in the inertial frame (Earth-limb and Sun exclusions)
+                catalogue_in_.q_true = dyn_.q;
+                catalogue_in_.omega_body = dyn_.w;
+                catalogue_in_.r_i = dyn_.r;
+                catalogue_in_.sun_dir_i = so_.sun_n;
+                catalogue_startracker_step(catalogue_in_, catalogue_star_, catalogue_out_, dt_plant);
+                sto_.valid = catalogue_out_.valid;
+                sto_.q_meas = catalogue_out_.q_meas;
+                sto_.sigma = catalogue_out_.sigma;
+                sto_.n_st = catalogue_out_.n_st;
+                sto_.fresh = catalogue_out_.fresh;
+                select_measurement_(dt_plant);   // testing: second head, if enabled
+            } else if (spec_.star_tracker_model == 1) {
                 termai_.q_true = dyn_.q;
                 termai_.omega_body = dyn_.w;
                 termai_.sun_dir_b = Vec3::Zero();
@@ -1217,11 +1630,13 @@ void SingleRun::step() {
                 sto_.valid = termao_.valid;
                 sto_.q_meas = termao_.q_meas;
                 sto_.sigma = termao_.sigma;
+                sto_.n_st = 0;
             } else {
                 sti_.q_true = dyn_.q;
                 sti_.omega_body = dyn_.w;
                 sti_.sun_dir_b = Vec3::Zero();
                 startracker_step(sti_, star_, sto_, dt_plant);
+                sto_.n_st = 0;
             }
 
             // ---- IMU + attitude estimator (sensor chain, not part of the loop) -
@@ -1261,7 +1676,7 @@ void SingleRun::step() {
                 if (use_qraukf) {
                     qraukfi_.omega_meas = omega_meas;
                     qraukfi_.q_meas     = sto_.q_meas;
-                    qraukfi_.q_valid    = sto_.valid;
+                    qraukfi_.q_valid    = sto_.valid && sto_.fresh;
                     qraukfi_.torque_cmd = tau;
                     qraukfi_.dt         = spec_.est_decimate ? dt_ctrl : dt_plant;
                     qraukfi_.st_rate    = dyn_.w.norm();
@@ -1275,7 +1690,26 @@ void SingleRun::step() {
                     qraukfi_.r_orbit_i         = dyn_.r;
                     qraukfi_.disturbance_enabled =
                         spec_.qraukf.disturbance_feedforward;
+                    if (spec_.est_update_then_predict) {
+                    // update at the frame epoch (dt = 0: no propagation), then
+                    // propagate without a measurement
+                    QraUkfInput i0 = qraukfi_;
+                    i0.dt = 0.0;
+                    qraukf_step(i0, qraukf_, qraukfo_, 0.0);
+                    QraUkfInput ip = qraukfi_;
+                    ip.q_valid = false;
+                    qraukf_step(ip, qraukf_, qraukfo_, dt_plant);
+                } else {
                     qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
+                }
+                if (spec_.st_secondary == 2 && catalogue_out2_.valid) {
+                    QraUkfInput i2 = qraukfi_;
+                    i2.q_meas = catalogue_out2_.q_meas;
+                    i2.q_valid = true;
+                    i2.meas_sigma = catalogue_out2_.sigma;
+                    i2.st_rate = 0.0;
+                    qraukf_step(i2, qraukf_, qraukfo_, 0.0);
+                }
                     // Whole mission: detumble, slew and track all feed the
                     // on-line objective.  Rows are recorded at filter rate in
                     // every phase where the filter is active.
@@ -1289,7 +1723,7 @@ void SingleRun::step() {
                 } else {
                     ukfi_.omega_meas = omega_meas;
                     ukfi_.q_meas     = sto_.q_meas;
-                    ukfi_.q_valid    = sto_.valid;
+                    ukfi_.q_valid    = sto_.valid && sto_.fresh;
                     ukfi_.torque_cmd = tau;
                     ukfi_.dt         = spec_.est_decimate ? dt_ctrl : dt_plant;
                     att_ukf_step(ukfi_, ukf_, ukfo_, dt_plant);
@@ -1299,6 +1733,11 @@ void SingleRun::step() {
                     bias_is_gyro = (spec_.att_ukf.rate_source ==
                                     sad::AttUkfParams::RateSource::Imu);
                 }
+                step_filter_bank_(omega_meas, tau, spec_.est_decimate ? dt_ctrl : dt_plant,
+                                   use_qraukf, q_hat, bias_hat, initialized);
+                q_hat       = est_pub_q_;
+                bias_hat    = est_pub_bias_;
+                initialized = est_pub_init_;
                 est_initialized_ = initialized;
                 accumulate_est_diagnostics(bias_is_gyro);
             } // end if (run_estimator)
@@ -1317,7 +1756,8 @@ void SingleRun::step() {
 
     // ---- track-phase KPIs -------------------------------------------------
     if (ms_.phase == MissionPhase::Track) {
-        const Vec3 sb = quat_to_dcm(dyn_.q) * so_.sun_n;
+        const Mat3 Rbi = quat_to_dcm(dyn_.q);
+        const Vec3 sb = Rbi * so_.sun_n;
         double c = sb[0];
         if (c > 1.0) c = 1.0;
         if (c < -1.0) c = -1.0;
@@ -1325,6 +1765,27 @@ void SingleRun::step() {
         track_count_++;
         track_ang_sum_ += ang;
         if (ang > track_ang_max_) track_ang_max_ = ang;
+
+        // Pointing error to the commanded track target (Sun or Earth ground point).
+        double pang = 0.0;
+        bool point_in_cone = false;
+        const Vec3 tb = Rbi * point_dir_i_;
+        double ct = tb[0];
+        if (ct > 1.0) ct = 1.0;
+        if (ct < -1.0) ct = -1.0;
+        pang = deg(std::acos(ct));
+        last_point_ang_deg_ = pang;
+        // Only while the spacecraft is actually tracking the command: during
+        // acquisition the raw error is the acquisition, not the blend lag.
+        if (spec_.point_raw_kpi && pang <= spec_.point_cone_deg) {
+            const Vec3 rb = Rbi * point_raw_i_;
+            const double cr = std::min(std::max(rb[0], -1.0), 1.0);
+            const double pr = deg(std::acos(cr));
+            point_raw_sq_ += pr * pr;
+            if (pr > point_raw_max_) point_raw_max_ = pr;
+            point_raw_n_++;
+        }
+        point_in_cone = (pang <= spec_.point_cone_deg);
 
         // Track-KPI entry gate: wait until the pointing error has stayed
         // inside the gate cone for the hold time, then start accumulating the
@@ -1336,7 +1797,7 @@ void SingleRun::step() {
             const bool rate_ok = (spec_.track_entry_rate_tol <= 0.0)
                                      ? true
                                      : (dyn_.w.norm() <= spec_.track_entry_rate_tol);
-            if (ang <= spec_.track_entry_gate_deg && rate_ok) {
+            if (pang <= spec_.track_entry_gate_deg && rate_ok) {
                 track_gate_timer_ += dt;
                 if (track_gate_timer_ >= spec_.track_entry_hold_s) {
                     track_gate_open_ = true;
@@ -1347,8 +1808,23 @@ void SingleRun::step() {
         }
         if (gate_enabled && track_gate_open_) {
             track_gate_count_++;
-            track_gate_ang_sum_ += ang;
-            if (ang > track_gate_ang_max_) track_gate_ang_max_ = ang;
+            track_gate_ang_sum_ += pang;
+            if (pang > track_gate_ang_max_) track_gate_ang_max_ = pang;
+        }
+
+        // Pointing error is accumulated only after the entry gate has opened
+        // (settled tracking) and only while the body +X axis is inside the
+        // 15 deg half-cone centred on the commanded track target.
+        if (point_vis_ && (!gate_enabled || track_gate_open_)) {
+            if (pang <= spec_.point_cone_deg) {
+                point_vis_n_++;
+                point_ang_sum_ += pang;
+                point_ang_sq_ += pang * pang;
+                if (pang > point_ang_max_) point_ang_max_ = pang;
+                point_cone_n_++;
+                point_cone_sq_ += pang * pang;
+                if (pang > point_cone_max_) point_cone_max_ = pang;
+            }
         }
 
         const double orbit_err = std::fabs(dyn_.r.norm() - spec_.R_orbit) / 1000.0;
@@ -1375,6 +1851,9 @@ void SingleRun::step() {
         hist_qhat_.push_back(qh[2]); hist_qhat_.push_back(qh[3]);
         hist_est_valid_.push_back(est_initialized_ ? 1 : 0);
         hist_est_err_deg_.push_back(est_err_last_deg_);
+        hist_st_err_deg_.push_back(st_meas_last_deg_);
+        hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
+        hist_point_ang_deg_.push_back(last_point_ang_deg_);
         // commanded torque and estimated rate error (for Δτ analysis)
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
@@ -1382,6 +1861,40 @@ void SingleRun::step() {
         const auto &thr = ti_.u;
         hist_n_thr_ = static_cast<int>(thr.size());
         hist_thr_.insert(hist_thr_.end(), thr.begin(), thr.end());
+    }
+
+    // ---- control smoothness (always accumulated, per phase) --------------
+    {
+        const int k = (ms_.phase == MissionPhase::Track) ? 1 : 0;
+        const Vec3 accel = (dyn_.w - w_start) / std::max(dt_ctrl, 1e-9);
+        const double a2 = accel.squaredNorm();
+        ctrl_accel_sq_[k] += a2;
+        if (a2 > ctrl_accel_max_sq_[k]) ctrl_accel_max_sq_[k] = a2;
+        const double wn = dyn_.w.norm();
+        if (wn > ctrl_rate_max_[k]) ctrl_rate_max_[k] = wn;
+        const Vec3 jerk = (dyn_.w - 2.0 * w_start + prev_w_start_) /
+                          std::max(dt_ctrl * dt_ctrl, 1e-12);
+        ctrl_jerk_sq_[k] += jerk.squaredNorm();
+        if (k == 0) {
+            const double rate_cap = (spec_.star.rate_cap > 0.0)
+                ? spec_.star.rate_cap : 0.05235987755982989;   // 3 deg/s
+            if (dyn_.w.norm() > rate_cap) ctrl_blind_steps_++;
+        }
+        // longest contiguous tracker outage (all phases, in control steps)
+        if (meas_valid_()) {
+            if (st_bad_time_ > st_max_outage_time_) st_max_outage_time_ = st_bad_time_;
+            st_bad_time_ = 0.0;
+        } else {
+            st_bad_time_ += dt_ctrl;
+        }
+        const int n_fired = static_cast<int>(ti_.u.size());
+        if (n_fired > 0) thr_fire_steps_[k]++;
+        if (n_fired != prev_n_thr_) thr_switch_[k]++;
+        ctrl_t_[k] += dt_ctrl;
+        ctrl_n_[k]++;
+        prev_tau_cmd_ = tau;
+        prev_n_thr_ = n_fired;
+        prev_w_start_ = w_start;
     }
 
     last_tau_ = tau;
@@ -1403,11 +1916,82 @@ void SingleRun::finish_summary() {
     sum_.est_att_rms_deg = (est_n_ > 0) ? std::sqrt(est_att_sq_ / (double)est_n_) : 0.0;
     sum_.est_att_max_deg = est_att_max_;
     sum_.est_bias_rms = (est_bias_n_ > 0) ? std::sqrt(est_bias_sq_ / (3.0 * (double)est_bias_n_)) : 0.0;
+    // geometric duty cycle of the catalogue star tracker (star_tracker_model 2)
+    // ---- filter bank -----------------------------------------------------
+    sum_.bank_n = bank_.n_extra + 1;
+    {
+        const long long pub_total = bank_.t_steps;
+        for (int k = 0; k <= bank_.n_extra && k < 4; ++k) {
+            const long long n = bank_.steps[k];
+            sum_.bank_rms_deg[k] = (n > 0)
+                ? std::sqrt(bank_.err_sq[k] / static_cast<double>(n)) * 180.0 / kPi : 0.0;
+            sum_.bank_max_deg[k] = bank_.err_max[k] * 180.0 / kPi;
+            sum_.bank_pub_frac[k] = (pub_total > 0)
+                ? static_cast<double>(bank_.pub_steps[k]) / static_cast<double>(pub_total) : 0.0;
+        }
+    }
+    sum_.st_geom_frac = (spec_.star_tracker_model == 2 && catalogue_star_.n_frames > 0)
+        ? static_cast<double>(catalogue_star_.n_geom_ok) /
+          static_cast<double>(catalogue_star_.n_frames)
+        : std::nan("1");
     sum_.est_att_rms_track_deg = (est_n_track_ > 0) ? std::sqrt(est_att_sq_track_ / (double)est_n_track_) : 0.0;
     sum_.est_att_max_track_deg = est_att_max_track_;
     sum_.est_att_rms_settle_deg = (est_n_settle_ > 0) ? std::sqrt(est_att_sq_settle_ / (double)est_n_settle_) : 0.0;
     sum_.est_att_rms_detumble_deg = (est_n_detumble_ > 0) ? std::sqrt(est_att_sq_detumble_ / (double)est_n_detumble_) : 0.0;
     sum_.est_att_rms_slew_deg = (est_n_slew_ > 0) ? std::sqrt(est_att_sq_slew_ / (double)est_n_slew_) : 0.0;
+    sum_.est_att_rms_quiet_deg = (est_n_quiet_ > 0)
+        ? std::sqrt(est_att_sq_quiet_ / (double)est_n_quiet_) : std::nan("1");
+    sum_.est_att_rms_obs_deg = (est_n_obs_ > 0) ? std::sqrt(est_att_sq_obs_ / (double)est_n_obs_) : std::nan("1");
+    sum_.est_att_rms_coast_deg = (est_n_coast_ > 0) ? std::sqrt(est_att_sq_coast_ / (double)est_n_coast_) : std::nan("1");
+    sum_.est_n_obs = est_n_obs_;
+    sum_.est_n_coast = est_n_coast_;
+    sum_.est_t_first_fix_s = (est_t_first_fix_ >= 0.0) ? est_t_first_fix_ : std::nan("1");
+    sum_.est_t_max_s = est_t_max_;
+    sum_.st_meas_rms_deg = (st_meas_n_ > 0) ? std::sqrt(st_meas_sq_ / (double)st_meas_n_)
+                                            : std::nan("1");
+    sum_.st_meas_max_deg = (st_meas_n_ > 0) ? st_meas_max_ : std::nan("1");
+    sum_.st_meas_last_deg = st_meas_last_deg_;
+    sum_.st_meas_n = st_meas_n_;
+    sum_.st_meas_rms_band_deg = (st_meas_band_n_ > 0)
+        ? std::sqrt(st_meas_band_sq_ / (double)st_meas_band_n_) : std::nan("1");
+    sum_.st_meas_max_band_deg = (st_meas_band_n_ > 0) ? st_meas_band_max_ : std::nan("1");
+    sum_.st_meas_band_n = st_meas_band_n_;
+    {
+        auto rms_deg = [&](int k, const double* sq) {
+            return (ctrl_n_[k] > 0) ? deg(std::sqrt(sq[k] / (double)ctrl_n_[k])) : 0.0;
+        };
+        sum_.ctrl_accel_rms_settle_deg_s2 = rms_deg(0, ctrl_accel_sq_);
+        sum_.ctrl_accel_rms_track_deg_s2  = rms_deg(1, ctrl_accel_sq_);
+        sum_.ctrl_accel_max_settle_deg_s2 = (ctrl_n_[0] > 0) ? deg(std::sqrt(ctrl_accel_max_sq_[0])) : 0.0;
+        sum_.ctrl_accel_max_track_deg_s2  = (ctrl_n_[1] > 0) ? deg(std::sqrt(ctrl_accel_max_sq_[1])) : 0.0;
+        sum_.ctrl_rate_max_settle_deg_s   = deg(ctrl_rate_max_[0]);
+        sum_.ctrl_rate_max_track_deg_s    = deg(ctrl_rate_max_[1]);
+        sum_.thr_fire_frac_settle = (ctrl_n_[0] > 0)
+            ? (double)thr_fire_steps_[0] / (double)ctrl_n_[0] : 0.0;
+        sum_.thr_fire_frac_track  = (ctrl_n_[1] > 0)
+            ? (double)thr_fire_steps_[1] / (double)ctrl_n_[1] : 0.0;
+        sum_.thr_switch_per_s_settle = (ctrl_t_[0] > 0.0)
+            ? (double)thr_switch_[0] / ctrl_t_[0] : 0.0;
+        sum_.thr_switch_per_s_track  = (ctrl_t_[1] > 0.0)
+            ? (double)thr_switch_[1] / ctrl_t_[1] : 0.0;
+        sum_.ctrl_jerk_rms_settle_deg_s3 = (ctrl_n_[0] > 0)
+            ? deg(std::sqrt(ctrl_jerk_sq_[0] / (double)ctrl_n_[0])) : 0.0;
+        sum_.ctrl_jerk_rms_track_deg_s3  = (ctrl_n_[1] > 0)
+            ? deg(std::sqrt(ctrl_jerk_sq_[1] / (double)ctrl_n_[1])) : 0.0;
+        sum_.settle_blind_frac = (ctrl_n_[0] > 0)
+            ? (double)ctrl_blind_steps_ / (double)ctrl_n_[0] : 0.0;
+        if (st_bad_time_ > st_max_outage_time_) st_max_outage_time_ = st_bad_time_;
+        sum_.st_max_outage_s = st_max_outage_time_;
+        sum_.st_frames_total = (double)catalogue_star_.n_frames;
+        sum_.st_frames_valid = (double)catalogue_star_.n_valid;
+        sum_.st_bad_rate  = (double)catalogue_star_.n_bad_rate;
+        sum_.st_bad_stars = (double)catalogue_star_.n_bad_stars;
+        sum_.st_bad_sun   = (double)catalogue_star_.n_bad_sun;
+        sum_.st_bad_earth = (double)catalogue_star_.n_bad_earth;
+        sum_.st_unacquired = (double)catalogue_star_.n_unacquired;
+        sum_.st_dropout   = (double)catalogue_star_.n_dropout;
+        sum_.st_failed    = (double)catalogue_star_.n_failed;
+    }
     sum_.est_att_max_detumble_deg = est_att_max_detumble_;
     sum_.est_att_max_slew_deg = est_att_max_slew_;
     auto mean_or_nan = [](double sum, long long n) {
@@ -1459,6 +2043,33 @@ void SingleRun::finish_summary() {
     sum_.orbit_err_mean = (orbit_n_ > 0)
                               ? (orbit_sum_ / static_cast<double>(orbit_n_))
                               : 0.0;
+    if (point_vis_n_ > 0) {
+        sum_.point_ang_rms_deg = std::sqrt(point_ang_sq_ /
+                                           static_cast<double>(point_vis_n_));
+        sum_.point_ang_mean_deg = point_ang_sum_ /
+                                  static_cast<double>(point_vis_n_);
+        sum_.point_ang_max_deg = point_ang_max_;
+        sum_.point_cone_frac = static_cast<double>(point_cone_n_) /
+                               static_cast<double>(point_vis_n_);
+        sum_.point_visible_frac = (track_count_ > 0)
+            ? static_cast<double>(point_vis_n_) /
+                  static_cast<double>(track_count_)
+            : 1.0;
+    }
+    if (point_raw_n_ > 0) {
+        sum_.point_raw_rms_deg = std::sqrt(point_raw_sq_ / (double)point_raw_n_);
+        sum_.point_raw_max_deg = point_raw_max_;
+    }
+    sum_.track_gate_open = track_gate_open_ ? 1 : 0;
+    sum_.track_gate_count = track_gate_count_;
+    sum_.track_gate_ang_max = (track_gate_count_ > 0)
+        ? track_gate_ang_max_
+        : std::nan("1");
+    if (point_cone_n_ > 0) {
+        sum_.point_cone_rms_deg = std::sqrt(point_cone_sq_ /
+                                            static_cast<double>(point_cone_n_));
+        sum_.point_cone_max_deg = point_cone_max_;
+    }
     sum_.failed = failed_ ? 1 : 0;
 }
 
@@ -1468,12 +2079,18 @@ void SingleRun::finish_summary() {
 std::string SingleRun::save() const {
     std::ostringstream os;
     os << std::setprecision(17);
-    os << "sad_single_run 2\n";
+    os << "sad_single_run 3\n";
     os << "cfg " << cfg_hash_ << "\n";
 
     os << "clock " << t_ << ' ' << last_dt_ << ' ' << track_start_ << ' '
        << track_count_ << ' ' << track_ang_sum_ << ' ' << orbit_sum_ << ' '
-       << orbit_n_ << ' ' << stepped_ << ' ' << failed_ << ' ' << finished_ << "\n";
+       << orbit_n_ << ' ' << stepped_ << ' ' << failed_ << ' ' << finished_
+       << ' ' << point_vis_n_ << ' ' << point_ang_sum_ << ' '
+       << point_ang_sq_ << ' ' << point_ang_max_ << ' '
+       << point_cone_n_ << ' ' << point_cone_sq_ << ' '
+       << point_cone_max_ << ' ' << point_dir_i_[0] << ' '
+       << point_dir_i_[1] << ' ' << point_dir_i_[2] << ' '
+       << point_vis_ << "\n";
 
     os << "sum " << sum_.final_rate << ' ' << sum_.fuel_used << ' '
        << sum_.detumble_settle << ' ' << sum_.slew_settle << ' '
@@ -1506,6 +2123,10 @@ std::string SingleRun::save() const {
     os << "sunout";
     for (int i = 0; i < 3; ++i) os << ' ' << so_.sun_n[i];
     for (int i = 0; i < 4; ++i) os << ' ' << so_.q_sun_pointing[i];
+    os << "\n";
+
+    os << "reflim " << (q_ref_lim_init_ ? 1 : 0);
+    for (int i = 0; i < 4; ++i) os << ' ' << q_ref_lim_[i];
     os << "\n";
 
     os << "ref";
@@ -1568,6 +2189,11 @@ std::string SingleRun::save() const {
 }
 
 bool SingleRun::restore(const std::string& blob, std::string* err) {
+    if (spec_.bank.n_total > 1) {
+        if (err) *err = "filter-bank snapshots are not supported yet: "
+                        "restore with est_bank_n = 1";
+        return false;
+    }
     auto fail = [&](const std::string& msg) {
         if (err) *err = msg;
         return false;
@@ -1580,7 +2206,7 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     int version = 0;
     if (!(is >> tag >> version) || tag != "sad_single_run")
         return fail("not a sad_single_run snapshot");
-    if (version != 2)
+    if (version != 3)
         return fail("unsupported snapshot version");
 
     std::uint64_t hash = 0;
@@ -1591,7 +2217,10 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
 
     if (!(is >> tag) || tag != "clock") return fail("malformed snapshot (clock)");
     is >> t_ >> last_dt_ >> track_start_ >> track_count_ >> track_ang_sum_
-       >> orbit_sum_ >> orbit_n_ >> stepped_ >> failed_ >> finished_;
+       >> orbit_sum_ >> orbit_n_ >> stepped_ >> failed_ >> finished_
+       >> point_vis_n_ >> point_ang_sum_ >> point_ang_sq_ >> point_ang_max_
+       >> point_cone_n_ >> point_cone_sq_ >> point_cone_max_
+       >> point_dir_i_[0] >> point_dir_i_[1] >> point_dir_i_[2] >> point_vis_;
 
     if (!(is >> tag) || tag != "sum") return fail("malformed snapshot (sum)");
     is >> sum_.final_rate >> sum_.fuel_used >> sum_.detumble_settle
@@ -1630,6 +2259,15 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     if (!(is >> tag) || tag != "sunout") return fail("malformed snapshot (sunout)");
     for (int i = 0; i < 3; ++i) is >> so_.sun_n[i];
     for (int i = 0; i < 4; ++i) is >> so_.q_sun_pointing[i];
+    if (!(is >> tag) || tag != "reflim") return fail("snapshot: missing reflim");
+    {
+        int init = 0;
+        if (!(is >> init)) return fail("snapshot: truncated reflim");
+        q_ref_lim_init_ = (init != 0);
+        for (int i = 0; i < 4; ++i) {
+            if (!(is >> q_ref_lim_[i])) return fail("snapshot: truncated reflim");
+        }
+    }
 
     if (!(is >> tag) || tag != "ref") return fail("malformed snapshot (ref)");
     for (int i = 0; i < 4; ++i) is >> mo_.q_desired[i];

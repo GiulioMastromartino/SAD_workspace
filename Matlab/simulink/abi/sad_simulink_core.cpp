@@ -18,6 +18,7 @@
 
 #include "sad_simulink_api.h"
 #include "sad_single_run.h"
+#include "sad_qraukf.h"
 #include "external_environment/sad_external_environment.h"
 
 #include <Eigen/Dense>
@@ -259,6 +260,21 @@ int check_star(const sad_sl_config& c, char* err, std::size_t errlen) {
     if (!(c.st_dropout >= 0.0 && c.st_dropout <= 1.0))
         return errf(SAD_SL_ERR_CONFIG, err, errlen,
                     "st_dropout = %.17g must be in [0, 1]", c.st_dropout);
+    if (!(c.st_acq_rate >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "st_acq_rate = %.17g Hz must be >= 0", c.st_acq_rate);
+    if (!(c.st_acq_rate_sigma >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "st_acq_rate_sigma = %.17g s must be >= 0", c.st_acq_rate_sigma);
+    if (!(c.st_failure_rate >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "st_failure_rate = %.17g 1/s must be >= 0", c.st_failure_rate);
+    if (!(c.st_reacq_time >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "st_reacq_time = %.17g s must be >= 0", c.st_reacq_time);
+    if (!(c.st_reacq_time_sigma >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "st_reacq_time_sigma = %.17g s must be >= 0", c.st_reacq_time_sigma);
     return ok(err, errlen);
 }
 
@@ -280,11 +296,12 @@ int check_config(const sad_sl_config& c, char* err, std::size_t errlen) {
                     "Rebuild the block with sad_build.",
                     c.abi_version, SAD_SL_ABI_VERSION);
 
-    if (c.block_kind < SAD_SL_BLOCK_PLANT_ACS || c.block_kind > SAD_SL_BLOCK_ESTIMATOR)
+    if (c.block_kind < SAD_SL_BLOCK_PLANT_ACS || c.block_kind > SAD_SL_BLOCK_IMU)
         return errf(SAD_SL_ERR_CONFIG, err, errlen,
                     "block_kind = %d is not a block kind (1 = PLANT_ACS, 2 = PLANT, "
                     "3 = THRUSTER, 4 = STARTRACKER, 5 = CONTROLLER, "
-                    "6 = SEQUENCER, 7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR)",
+                    "6 = SEQUENCER, 7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR, "
+                    "10 = QUAT_ERR, 11 = IMU)",
                     c.block_kind);
 
     // A block validates only what it consumes: closing your own loop around the
@@ -313,13 +330,17 @@ int check_config(const sad_sl_config& c, char* err, std::size_t errlen) {
     if (needs_star     && (rc = check_star(c, err, errlen))        != SAD_SL_OK) return rc;
     if (needs_sun      && (rc = check_sun(c, err, errlen))         != SAD_SL_OK) return rc;
 
+    // The gyro model is selected by the ACS kernel and by the IMU block.
+    if ((acs || c.block_kind == SAD_SL_BLOCK_IMU) &&
+        c.imu_model != 0 && c.imu_model != 1)
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "imu_model = %d must be 0 (Basilisk) or 1 (Safran)", c.imu_model);
+
     if (acs) {
-        if (c.imu_model != 0 && c.imu_model != 1)
+        if (c.star_tracker_model < 0 || c.star_tracker_model > 2)
             return errf(SAD_SL_ERR_CONFIG, err, errlen,
-                        "imu_model = %d must be 0 (Basilisk) or 1 (Safran)", c.imu_model);
-        if (c.star_tracker_model != 0 && c.star_tracker_model != 1)
-            return errf(SAD_SL_ERR_CONFIG, err, errlen,
-                        "star_tracker_model = %d must be 0 (Basilisk) or 1 (Terma)", c.star_tracker_model);
+                        "star_tracker_model = %d must be 0 (Basilisk), 1 (Terma) "
+                        "or 2 (catalogue)", c.star_tracker_model);
         if (c.point_mode != 0 && c.point_mode != 1)
             return errf(SAD_SL_ERR_CONFIG, err, errlen,
                         "point_mode = %d must be 0 (sun) or 1 (Earth)", c.point_mode);
@@ -410,14 +431,85 @@ sad::AttUkfParams att_ukf_from(const sad_sl_config& c) {
     return p;
 }
 
-// The gyro the estimator consumes (the block owns it, like the star tracker
-// owns its own model).  The noise shape is the module default -- the same
-// numbers the kernel's preset uses -- and the seed is the block's seed, so a
-// model reproduces the kernel's estimate sample for sample.
+sad::QraUkfParams qraukf_from(const sad_sl_config& c) {
+    sad::QraUkfParams p;
+    p.enabled              = (c.qraukf != 0);
+    p.alpha                = c.qraukf_alpha;
+    p.beta                 = c.qraukf_beta;
+    p.kappa                = c.qraukf_kappa;
+    p.gamma                = c.qraukf_gamma;
+    p.q_obs                = c.qraukf_q_obs;
+    p.q_gyro               = c.qraukf_q_gyro;
+    p.q_bias               = c.qraukf_q_bias;
+    p.p0_att               = c.qraukf_p0_att;
+    p.p0_bias              = c.qraukf_p0_bias;
+    p.gate_sigma           = c.qraukf_gate_sigma;
+    p.gate_bias_sigma      = c.qraukf_gate_bias_sigma;
+    if (c.qraukf_rho > 0.0)         p.rho = c.qraukf_rho;
+    if (c.qraukf_huber_delta > 0.0) p.huber_delta = c.qraukf_huber_delta;
+    p.rate_source          = static_cast<sad::QraUkfParams::RateSource>(c.qraukf_rate_source);
+    p.inertia              = Vec3(c.inertia[0], c.inertia[4], c.inertia[8]);
+    p.adapt                = (c.qraukf_adapt != 0);
+    return p;
+}
+
+// The gyro the IMU block consumes.  The noise shape is the module default --
+// the same numbers the kernel's preset uses -- and the seed is the block's
+// seed, so a model reproduces the kernel's gyro sample for sample.
 sad::IMUParams imu_from(const sad_sl_config& c) {
     sad::IMUParams p;
     p.seed = c.seed;
     return p;
+}
+
+// The same, for the flight gyro (imu_model = 1).
+sad::SafranIMUParams safran_from(const sad_sl_config& c) {
+    sad::SafranIMUParams p;
+    p.seed = c.seed;
+    return p;
+}
+
+sad::CatalogueStarTrackerParams catalogue_from(const sad_sl_config& c) {
+    sad::CatalogueStarTrackerParams p;
+    p.sigma_static     = c.st_sigma;
+    p.w_max            = (c.st_rate_cap > 0.0) ? c.st_rate_cap : p.w_max;
+    p.dropout_prob     = c.st_dropout;
+    p.acq_rate         = c.st_acq_rate;
+    p.acq_rate_sigma   = c.st_acq_rate_sigma;
+    p.failure_rate     = c.st_failure_rate;
+    p.reacq_time       = c.st_reacq_time;
+    p.reacq_time_sigma = c.st_reacq_time_sigma;
+    p.seed             = c.seed;
+    return p;
+}
+
+sad::FilterBankParams bank_from(const sad_sl_config& c) {
+    sad::FilterBankParams b;
+    b.n_total = (c.est_bank_n < 1) ? 1 : (c.est_bank_n > 4 ? 4 : c.est_bank_n);
+    b.w_lo = c.bank_w_lo;
+    b.w_hi = c.bank_w_hi;
+    b.coast_enter = c.bank_coast_enter;
+    b.coast_exit = c.bank_coast_exit;
+    b.handover_copy = (c.bank_handover != 0);
+    const double* m[3] = {&c.bank1_alpha, &c.bank2_alpha, &c.bank3_alpha};
+    for (int k = 0; k < 3; ++k) {
+        sad::QraUkfParams p;
+        p.enabled = true;
+        p.alpha   = m[k][0];
+        p.gamma   = m[k][1];
+        p.q_obs   = m[k][2];
+        p.q_gyro  = m[k][3];
+        p.q_bias  = m[k][4];
+        p.rho     = m[k][5];
+        p.huber_delta = m[k][6];
+        p.beta = 2.0;  p.kappa = 0.0;
+        p.gate_sigma = 5.0;  p.gate_bias_sigma = 3.0;
+        p.adapt = true;
+        p.rate_source = sad::QraUkfParams::RateSource::Imu;
+        b.extra[k].kind = sad::BankKind::QraUkf;
+        b.extra[k].qra = p;
+    }
+    return b;
 }
 
 sad::StarTrackerParams star_from(const sad_sl_config& c) {
@@ -508,8 +600,14 @@ sad::ScenarioSpec spec_from_config(const sad_sl_config& c) {
 
     s.star = star_from(c);
     s.imu  = imu_from(c);      // the kernel's estimator uses the same gyro
+    s.bank = bank_from(c);
     s.star_tracker_model = c.star_tracker_model;
     s.imu_model          = c.imu_model;
+    s.st_acq_rate          = c.st_acq_rate;
+    s.st_acq_rate_sigma    = c.st_acq_rate_sigma;
+    s.st_failure_rate      = c.st_failure_rate;
+    s.st_reacq_time        = c.st_reacq_time;
+    s.st_reacq_time_sigma  = c.st_reacq_time_sigma;
 
     // pointing target
     s.point_mode            = c.point_mode;
@@ -606,6 +704,8 @@ int kind_input_width(int kind) {
         case SAD_SL_BLOCK_SUN:         return SAD_SL_SUN_U_COUNT;
         case SAD_SL_BLOCK_ORBIT_HOLD:  return SAD_SL_OH_U_COUNT;
         case SAD_SL_BLOCK_ESTIMATOR:   return SAD_SL_EST_U_COUNT;
+        case SAD_SL_BLOCK_QUAT_ERR:    return SAD_SL_QE_U_COUNT;
+        case SAD_SL_BLOCK_IMU:         return SAD_SL_IMU_U_COUNT;
         default:                       return 0;
     }
 }
@@ -621,6 +721,8 @@ int kind_output_width(int kind) {
         case SAD_SL_BLOCK_SUN:         return SAD_SL_SUN_Y_COUNT;
         case SAD_SL_BLOCK_ORBIT_HOLD:  return SAD_SL_OH_Y_COUNT;
         case SAD_SL_BLOCK_ESTIMATOR:   return SAD_SL_EST_Y_COUNT;
+        case SAD_SL_BLOCK_QUAT_ERR:    return SAD_SL_QE_Y_COUNT;
+        case SAD_SL_BLOCK_IMU:         return SAD_SL_IMU_Y_COUNT;
         default:                       return 0;
     }
 }
@@ -671,6 +773,9 @@ struct BinSnapshot {
     double oh_rad_err = 0.0;
     double oh_a_err = 0.0;
 
+    // QUAT_ERR
+    double qe_out[3] = {0, 0, 0};
+
     // ESTIMATOR: the filter state, the gyro's bias and its RNG stream.  The
     // published outputs are derived from these, so they are not duplicated.
     int    est_initialized = 0;
@@ -683,7 +788,12 @@ struct BinSnapshot {
     long long est_used = 0;
     long long est_rejected = 0;
     int    est_streak = 0;
-    double est_imu_bias[3] = {0, 0, 0};
+    double est_omega_hat[3] = {0, 0, 0};
+
+    // IMU
+    int    imu_model = 0;
+    double imu_bias[3] = {0, 0, 0};
+    double imu_omega[3] = {0, 0, 0};
     std::mt19937 imu_rng;
 };
 
@@ -717,10 +827,15 @@ struct sad_sl_handle {
     double thr_t = 0.0;
 
     // STARTRACKER.
+    int st_model = 0;                          // star_tracker_model
     sad::StarTrackerParams st_params;
     sad::StarTrackerState  st_state;
     sad::StarTrackerInput  st_in;
     sad::StarTrackerOutput st_out;
+    sad::CatalogueStarTrackerParams cat_st_params;
+    sad::CatalogueStarTrackerState  cat_st_state;
+    sad::CatalogueStarTrackerInput  cat_st_in;
+    sad::CatalogueStarTrackerOutput cat_st_out;
     double st_t = 0.0;
 
     // CONTROLLER.
@@ -748,16 +863,37 @@ struct sad_sl_handle {
     double mass = 8.0;
     double mu = 3.986004418e14;
 
-    // ESTIMATOR: the flight filter plus the gyro it consumes.
+    // ESTIMATOR: the flight filter.  The gyro is the IMU block, not this one.
     sad::AttUkfParams est_params;
     sad::AttUkfState  est_state;
     sad::AttUkfInput  est_in;
     sad::AttUkfOutput est_out;
-    sad::IMUParams    est_imu_params;
-    sad::IMUState     est_imu_state;
-    sad::IMUInput     est_imu_in;
-    sad::IMUOutput    est_imu_out;
+    bool              est_use_qraukf = false;  // true => qraukf_* is active instead
+    sad::QraUkfParams qraukf_params;
+    sad::QraUkfState  qraukf_state;
+    sad::QraUkfInput  qraukf_in;
+    sad::QraUkfOutput qraukf_out;
     double est_t = 0.0;
+    // attitude filter bank (est_bank_n > 1): extras + the published estimate
+    sad::FilterBankParams bank_params;
+    sad::FilterBankState  bank;
+    Vec4 pub_q = Vec4(0, 0, 0, 1);
+    Vec3 pub_bias = Vec3::Zero();
+    Vec3 pub_omega = Vec3::Zero();
+    bool pub_init = false;
+    int  pub_member = 0;
+
+    // IMU: the gyro model, selectable (0 = project IMU, 1 = Safran STIM277H).
+    int imu_model = 0;
+    sad::IMUParams       imu_params;
+    sad::IMUState        imu_state;
+    sad::IMUInput        imu_in;
+    sad::IMUOutput       imu_out;
+    sad::SafranIMUParams safran_params;
+    sad::SafranIMUState  safran_state;
+    sad::SafranIMUInput  safran_in;
+    sad::SafranIMUOutput safran_out;
+    double imu_t = 0.0;
 
     // SUN.
     sad::SunParams sun_params;
@@ -765,6 +901,12 @@ struct sad_sl_handle {
     sad::SunInput  sun_in;
     sad::SunOutput sun_out;
     double sun_t = 0.0;
+
+    // QUAT_ERR: a memoryless attitude difference.  Only the clock and the
+    // published angles are kept, so the state codec round-trips the block like
+    // every other kind (eval/commit roll the step back through it).
+    double qe_out[3] = {0.0, 0.0, 0.0};
+    double qe_t = 0.0;
 
     // Last output, so that mdlOutputs is idempotent and needs no step.
     double y[SAD_SL_MAX_OUTPUTS] = {};
@@ -825,9 +967,31 @@ struct sad_sl_handle {
             }
 
             case SAD_SL_BLOCK_ESTIMATOR:
-                for (int i = 0; i < 4; ++i) out[SAD_SL_EST_Y_Q_HAT + i] = est_state.q[i];
-                out[SAD_SL_EST_Y_VALID] = est_state.initialized ? 1.0 : 0.0;
-                for (int i = 0; i < 3; ++i) out[SAD_SL_EST_Y_BIAS + i] = est_state.bias[i];
+                // the published member of the bank (with one filter: the
+                // primary, exactly as before)
+                for (int i = 0; i < 4; ++i) out[SAD_SL_EST_Y_Q_HAT + i] = pub_q[i];
+                out[SAD_SL_EST_Y_VALID] = pub_init ? 1.0 : 0.0;
+                for (int i = 0; i < 3; ++i) out[SAD_SL_EST_Y_BIAS + i] = pub_bias[i];
+                for (int i = 0; i < 3; ++i) out[SAD_SL_EST_Y_OMEGA_HAT + i] = pub_omega[i];
+                out[SAD_SL_EST_Y_MEMBER] = static_cast<double>(pub_member);
+                return;
+
+            case SAD_SL_BLOCK_IMU: {
+                const double* omega = (imu_model == 1) ? safran_out.omega_meas.data()
+                                                       : imu_out.omega_meas.data();
+                // The bias the filter has to estimate: the turn-on part plus
+                // the random walk (the STIM277H model keeps them apart).
+                const Vec3 bias = (imu_model == 1) ? safran_imu_true_bias(safran_state)
+                                                   : imu_state.bias;
+                for (int i = 0; i < 3; ++i) out[SAD_SL_IMU_Y_OMEGA_MEAS + i] = omega[i];
+                for (int i = 0; i < 3; ++i) out[SAD_SL_IMU_Y_BIAS + i] = bias[i];
+                return;
+            }
+
+            case SAD_SL_BLOCK_QUAT_ERR:
+                out[SAD_SL_QE_Y_YAW]   = qe_out[0];
+                out[SAD_SL_QE_Y_PITCH] = qe_out[1];
+                out[SAD_SL_QE_Y_ROLL]  = qe_out[2];
                 return;
 
             default:
@@ -859,7 +1023,7 @@ extern "C" int sad_sl_abi_version(void) { return SAD_SL_ABI_VERSION; }
 
 extern "C" const char* sad_sl_build_info(void) {
     static const char kInfo[] =
-        "0.3.0 abi3 "
+        "0.3.0 abi9 "
 #ifdef __clang__
         "clang-" __clang_version__
 #elif defined(__GNUC__)
@@ -935,6 +1099,11 @@ extern "C" void sad_sl_config_default(sad_sl_config* cfg) {
     cfg->st_sigma    = s.star.sigma;
     cfg->st_rate_cap = s.star.rate_cap;
     cfg->st_dropout  = s.star.dropout_prob;
+    cfg->st_acq_rate          = s.st_acq_rate;
+    cfg->st_acq_rate_sigma    = s.st_acq_rate_sigma;
+    cfg->st_failure_rate      = s.st_failure_rate;
+    cfg->st_reacq_time        = s.st_reacq_time;
+    cfg->st_reacq_time_sigma  = s.st_reacq_time_sigma;
     cfg->seed        = s.seed;
 
     cfg->sun_distance = s.sun.distance;
@@ -998,6 +1167,30 @@ extern "C" void sad_sl_config_default(sad_sl_config* cfg) {
     cfg->qraukf_gate_bias_sigma = s.qraukf.gate_bias_sigma;
     cfg->qraukf_rate_source    = static_cast<int>(s.qraukf.rate_source);
     cfg->qraukf_adapt          = s.qraukf.adapt ? 1 : 0;
+    cfg->qraukf_rho            = s.qraukf.rho;
+    cfg->qraukf_huber_delta    = s.qraukf.huber_delta;
+
+    // The filter bank is off by default; the members start from the published
+    // QRAUKF tuning so that turning it on is immediately meaningful.
+    cfg->est_bank_n      = s.bank.n_total;
+    cfg->bank_w_lo       = s.bank.w_lo;
+    cfg->bank_w_hi       = s.bank.w_hi;
+    cfg->bank_coast_enter = s.bank.coast_enter;
+    cfg->bank_coast_exit  = s.bank.coast_exit;
+    cfg->bank_handover    = s.bank.handover_copy ? 1 : 0;
+    for (int k = 0; k < 3; ++k) {
+        const sad::QraUkfParams& q = (k < 3 && s.bank.extra[k].kind == sad::BankKind::QraUkf)
+            ? s.bank.extra[k].qra : s.qraukf;
+        double* base = (k == 0) ? &cfg->bank1_alpha
+                     : (k == 1) ? &cfg->bank2_alpha : &cfg->bank3_alpha;
+        base[0] = q.alpha;
+        base[1] = q.gamma;
+        base[2] = q.q_obs;
+        base[3] = q.q_gyro;
+        base[4] = q.q_bias;
+        base[5] = q.rho;
+        base[6] = q.huber_delta;
+    }
     cfg->ctrl_use_est           = s.ctrl_use_est ? 1 : 0;
     cfg->ctrl_predict           = s.ctrl_predict ? 1 : 0;
     cfg->lqg_ordering           = s.lqg_ordering ? 1 : 0;
@@ -1053,6 +1246,8 @@ double clock_of(const sad_sl_handle& h) {
         case SAD_SL_BLOCK_SUN:         return h.sun_t;
         case SAD_SL_BLOCK_ORBIT_HOLD:  return h.oh_t;
         case SAD_SL_BLOCK_ESTIMATOR:   return h.est_t;
+        case SAD_SL_BLOCK_QUAT_ERR:    return h.qe_t;
+        case SAD_SL_BLOCK_IMU:         return h.imu_t;
         default:                       return h.run.t();
     }
 }
@@ -1068,8 +1263,38 @@ const char* kind_name(int kind) {
         case SAD_SL_BLOCK_SUN:         return "SUN";
         case SAD_SL_BLOCK_ORBIT_HOLD:  return "ORBIT_HOLD";
         case SAD_SL_BLOCK_ESTIMATOR:   return "ESTIMATOR";
+        case SAD_SL_BLOCK_QUAT_ERR:    return "QUAT_ERR";
+        case SAD_SL_BLOCK_IMU:         return "IMU";
         default:                       return "unknown";
     }
+}
+
+// ---------------------------------------------------------------------------
+// QUAT_ERR.  The three Euler angles of the rotation that takes q_ref to q.
+// ---------------------------------------------------------------------------
+constexpr double kRadToArcsec = 180.0 / 3.14159265358979323846 * 3600.0;
+
+// q_err = q (x) conj(q_ref): the rotation that takes q_ref to q.  Its ZYX
+// Euler triple is what MATLAB's quat2eul(q_err,'ZYX') returns (scalar-first
+// quatmultiply(q, quatconj(q_ref))), so an attitude that differs by +d reads
+// as +d on that axis.  quat_to_dcm() is body-from-inertial (passive) while
+// quat2eul() works from the active matrix, hence the transposed indices below.
+// Angles are wrapped to (-pi, pi] and returned in arcseconds.
+void quat_err_euler_arcsec(const Vec4& q_ref_in, const Vec4& q_in, double* out) {
+    const Vec4 q_ref = sad::quat_normalize(q_ref_in);
+    const Vec4 q     = sad::quat_normalize(q_in);
+
+    Vec4 qe = sad::quat_mul(q, sad::quat_conj(q_ref));
+    if (qe[3] < 0.0) qe = -qe;             // shortest path: same rotation
+
+    const Mat3 R = sad::quat_to_dcm(qe);   // R = Rz(yaw) * Ry(pitch) * Rx(roll)
+    double s = -R(0, 2);                   // -R_active(2,0), R_active = R^T
+    if (s >  1.0) s =  1.0;
+    if (s < -1.0) s = -1.0;
+
+    out[0] = std::atan2(R(0, 1), R(0, 0)) * kRadToArcsec;   // yaw
+    out[1] = std::asin(s)                 * kRadToArcsec;   // pitch
+    out[2] = std::atan2(R(1, 2), R(2, 2)) * kRadToArcsec;   // roll
 }
 
 // The 12-jet paired allocator of the flight kernel, reproduced here because it
@@ -1131,6 +1356,13 @@ void init_kind(sad_sl_handle& h, const sad_sl_config& c) {
             break;
 
         case SAD_SL_BLOCK_STARTRACKER:
+            h.st_model = c.star_tracker_model;
+            if (h.st_model == 2) {
+                h.cat_st_params = catalogue_from(c);
+                sad::catalogue_startracker_init(h.cat_st_state, h.cat_st_params);
+                h.cat_st_in  = sad::CatalogueStarTrackerInput();
+                h.cat_st_out = sad::CatalogueStarTrackerOutput();
+            }
             h.st_params = star_from(c);
             sad::startracker_init(h.st_state, h.st_params);
             h.st_in = sad::StarTrackerInput();
@@ -1172,16 +1404,44 @@ void init_kind(sad_sl_handle& h, const sad_sl_config& c) {
             break;
 
         case SAD_SL_BLOCK_ESTIMATOR:
-            h.est_params = att_ukf_from(c);
-            h.est_params.enabled = true;      // the block *is* the estimator
-            sad::att_ukf_init(h.est_state, h.est_params);
-            h.est_in  = sad::AttUkfInput();
-            h.est_out = sad::AttUkfOutput();
-            h.est_imu_params = imu_from(c);
-            sad::imu_init(h.est_imu_state, h.est_imu_params);
-            h.est_imu_in  = sad::IMUInput();
-            h.est_imu_out = sad::IMUOutput();
+            h.est_use_qraukf = (c.qraukf != 0);
+            if (h.est_use_qraukf) {
+                h.qraukf_params = qraukf_from(c);
+                h.qraukf_params.enabled = true;      // the block *is* the estimator
+                sad::qraukf_init(h.qraukf_state, h.qraukf_params);
+                h.qraukf_in  = sad::QraUkfInput();
+                h.qraukf_out = sad::QraUkfOutput();
+            } else {
+                h.est_params = att_ukf_from(c);
+                h.est_params.enabled = true;      // the block *is* the estimator
+                sad::att_ukf_init(h.est_state, h.est_params);
+                h.est_in  = sad::AttUkfInput();
+                h.est_out = sad::AttUkfOutput();
+            }
+            h.bank_params = bank_from(c);
+            sad::filter_bank_init(h.bank, h.bank_params);
+            h.pub_q = Vec4(0, 0, 0, 1);
+            h.pub_bias = Vec3::Zero();
+            h.pub_omega = Vec3::Zero();
+            h.pub_init = false;
+            h.pub_member = 0;
             h.est_t = 0.0;
+            break;
+
+        case SAD_SL_BLOCK_IMU:
+            h.imu_model = c.imu_model;
+            if (h.imu_model == 1) {
+                h.safran_params = safran_from(c);
+                sad::safran_imu_init(h.safran_state, h.safran_params);
+                h.safran_in  = sad::SafranIMUInput();
+                h.safran_out = sad::SafranIMUOutput();
+            } else {
+                h.imu_params = imu_from(c);
+                sad::imu_init(h.imu_state, h.imu_params);
+                h.imu_in  = sad::IMUInput();
+                h.imu_out = sad::IMUOutput();
+            }
+            h.imu_t = 0.0;
             break;
 
         case SAD_SL_BLOCK_SUN:
@@ -1193,6 +1453,13 @@ void init_kind(sad_sl_handle& h, const sad_sl_config& c) {
             // The sun is a pure function of time: fill the t = 0 output now so
             // that mdlOutputs has something valid before the first step.
             sad::sun_step(h.sun_in, h.sun_state, h.sun_out, 0.0);
+            break;
+
+        case SAD_SL_BLOCK_QUAT_ERR:
+            // Memoryless: the identity difference (zero angles) is the only
+            // meaningful t = 0 output.
+            for (int i = 0; i < 3; ++i) h.qe_out[i] = 0.0;
+            h.qe_t = 0.0;
             break;
 
         default:
@@ -1227,6 +1494,11 @@ void reset_kind(sad_sl_handle& h) {
 
         case SAD_SL_BLOCK_STARTRACKER:
             sad::startracker_init(h.st_state, h.st_params);
+            if (h.st_model == 2) {
+                sad::catalogue_startracker_reset(h.cat_st_state);
+                h.cat_st_in  = sad::CatalogueStarTrackerInput();
+                h.cat_st_out = sad::CatalogueStarTrackerOutput();
+            }
             h.st_in = sad::StarTrackerInput();
             h.st_out = sad::StarTrackerOutput();
             h.st_t = 0.0;
@@ -1248,13 +1520,35 @@ void reset_kind(sad_sl_handle& h) {
             break;
 
         case SAD_SL_BLOCK_ESTIMATOR:
-            sad::att_ukf_reset(h.est_state);
-            sad::imu_reset(h.est_imu_state);
-            h.est_in  = sad::AttUkfInput();
-            h.est_out = sad::AttUkfOutput();
-            h.est_imu_in  = sad::IMUInput();
-            h.est_imu_out = sad::IMUOutput();
+            if (h.est_use_qraukf) {
+                sad::qraukf_reset(h.qraukf_state);
+                h.qraukf_in  = sad::QraUkfInput();
+                h.qraukf_out = sad::QraUkfOutput();
+            } else {
+                sad::att_ukf_reset(h.est_state);
+                h.est_in  = sad::AttUkfInput();
+                h.est_out = sad::AttUkfOutput();
+            }
+            sad::filter_bank_reset(h.bank);
+            h.pub_q = Vec4(0, 0, 0, 1);
+            h.pub_bias = Vec3::Zero();
+            h.pub_omega = Vec3::Zero();
+            h.pub_init = false;
+            h.pub_member = 0;
             h.est_t = 0.0;
+            break;
+
+        case SAD_SL_BLOCK_IMU:
+            if (h.imu_model == 1) {
+                sad::safran_imu_reset(h.safran_state);
+                h.safran_in  = sad::SafranIMUInput();
+                h.safran_out = sad::SafranIMUOutput();
+            } else {
+                sad::imu_reset(h.imu_state);
+                h.imu_in  = sad::IMUInput();
+                h.imu_out = sad::IMUOutput();
+            }
+            h.imu_t = 0.0;
             break;
 
         case SAD_SL_BLOCK_SUN:
@@ -1263,6 +1557,11 @@ void reset_kind(sad_sl_handle& h) {
             h.sun_out = sad::SunOutput();
             h.sun_t = 0.0;
             sad::sun_step(h.sun_in, h.sun_state, h.sun_out, 0.0);
+            break;
+
+        case SAD_SL_BLOCK_QUAT_ERR:
+            for (int i = 0; i < 3; ++i) h.qe_out[i] = 0.0;
+            h.qe_t = 0.0;
             break;
 
         default:
@@ -1351,8 +1650,24 @@ int step_kind(sad_sl_handle& h, const double* u, char* err, std::size_t errlen) 
         case SAD_SL_BLOCK_STARTRACKER: {
             h.st_in.q_true = sad::quat_normalize(vec4_of(u + SAD_SL_ST_U_Q));
             h.st_in.omega_body = vec3_of(u + SAD_SL_ST_U_W);
-            h.st_in.sun_dir_b.setZero();
-            sad::startracker_step(h.st_in, h.st_state, h.st_out, h.dt);
+            h.st_in.sun_dir_b.setZero();      // legacy models: never enabled
+            h.st_in.r_i = vec3_of(u + SAD_SL_ST_U_R);
+            h.st_in.sun_dir_i = vec3_of(u + SAD_SL_ST_U_SUN_N);
+            if (h.st_model == 2) {
+                // pseudo-realistic catalogue sensor, same code as the kernel
+                h.cat_st_in.q_true = h.st_in.q_true;
+                h.cat_st_in.omega_body = h.st_in.omega_body;
+                h.cat_st_in.r_i = h.st_in.r_i;
+                h.cat_st_in.sun_dir_i = h.st_in.sun_dir_i;
+                sad::catalogue_startracker_step(h.cat_st_in, h.cat_st_state, h.cat_st_out, h.dt);
+                h.st_out.valid = h.cat_st_out.valid;
+                h.st_out.q_meas = h.cat_st_out.q_meas;
+                h.st_out.sigma = h.cat_st_out.sigma;
+                h.st_out.n_st = h.cat_st_out.n_st;
+            } else {
+                sad::startracker_step(h.st_in, h.st_state, h.st_out, h.dt);
+                h.st_out.n_st = 0;
+            }
             h.st_t += h.dt;
             break;
         }
@@ -1413,26 +1728,67 @@ int step_kind(sad_sl_handle& h, const double* u, char* err, std::size_t errlen) 
         }
 
         case SAD_SL_BLOCK_ESTIMATOR: {
-            // The gyro is part of the block: truth rate in, measurement to the
-            // filter.  Same order as the kernel: sense, then fuse.
-            h.est_imu_in.omega_true = vec3_of(u + SAD_SL_EST_U_W);
-            sad::imu_step(h.est_imu_in, h.est_imu_state, h.est_imu_out, h.dt);
+            // The gyro is the IMU block's output; the filter only corrects it.
+            if (h.est_use_qraukf) {
+                h.qraukf_in.omega_meas = vec3_of(u + SAD_SL_EST_U_OMEGA_MEAS);
+                h.qraukf_in.q_meas     = vec4_of(u + SAD_SL_EST_U_Q_MEAS);
+                h.qraukf_in.q_valid    = (u[SAD_SL_EST_U_VALID] >= 0.5);
+                h.qraukf_in.torque_cmd = vec3_of(u + SAD_SL_EST_U_TAU);
+                h.qraukf_in.dt         = h.dt;
+                sad::qraukf_step(h.qraukf_in, h.qraukf_state, h.qraukf_out, h.dt);
+                h.est_t += h.dt;
+                {
+                    sad::BankInput bin;
+                    bin.q_meas     = h.qraukf_in.q_meas;
+                    bin.q_valid    = h.qraukf_in.q_valid;
+                    bin.omega_meas = h.qraukf_in.omega_meas;
+                    bin.tau        = h.qraukf_in.torque_cmd;
+                    bin.dt         = h.dt;
+                    sad::FilterBankPrimary prim;
+                    prim.kind = 2; prim.qra = &h.qraukf_state; prim.qra_out = &h.qraukf_out;
+                    sad::filter_bank_run(bin, h.bank, prim, &h.pub_q, &h.pub_bias,
+                                         &h.pub_omega, &h.pub_init);
+                    h.pub_member = h.bank.published;
+                }
 
-            h.est_in.omega_meas = h.est_imu_out.omega_meas;
-            h.est_in.q_meas     = vec4_of(u + SAD_SL_EST_U_Q_MEAS);
-            h.est_in.q_valid    = (u[SAD_SL_EST_U_VALID] >= 0.5);
-            h.est_in.torque_cmd = vec3_of(u + SAD_SL_EST_U_TAU);
-            h.est_in.dt         = h.dt;
-            sad::att_ukf_step(h.est_in, h.est_state, h.est_out, h.dt);
-            h.est_t += h.dt;
+                if (!h.qraukf_state.q.allFinite() || !h.qraukf_state.bias.allFinite() ||
+                    !h.qraukf_state.P.allFinite()) {
+                    return errf(SAD_SL_ERR_NUMERIC, err, errlen,
+                                "non-finite estimator state at t = %.6f s "
+                                "(q_hat = [%g %g %g %g])", h.est_t,
+                                h.qraukf_state.q[0], h.qraukf_state.q[1],
+                                h.qraukf_state.q[2], h.qraukf_state.q[3]);
+                }
+            } else {
+                h.est_in.omega_meas = vec3_of(u + SAD_SL_EST_U_OMEGA_MEAS);
+                h.est_in.q_meas     = vec4_of(u + SAD_SL_EST_U_Q_MEAS);
+                h.est_in.q_valid    = (u[SAD_SL_EST_U_VALID] >= 0.5);
+                h.est_in.torque_cmd = vec3_of(u + SAD_SL_EST_U_TAU);
+                h.est_in.dt         = h.dt;
+                sad::att_ukf_step(h.est_in, h.est_state, h.est_out, h.dt);
+                h.est_t += h.dt;
+                {
+                    sad::BankInput bin;
+                    bin.q_meas     = h.est_in.q_meas;
+                    bin.q_valid    = h.est_in.q_valid;
+                    bin.omega_meas = h.est_in.omega_meas;
+                    bin.tau        = h.est_in.torque_cmd;
+                    bin.dt         = h.dt;
+                    sad::FilterBankPrimary prim;
+                    prim.kind = 1; prim.att = &h.est_state; prim.att_out = &h.est_out;
+                    sad::filter_bank_run(bin, h.bank, prim, &h.pub_q, &h.pub_bias,
+                                         &h.pub_omega, &h.pub_init);
+                    h.pub_member = h.bank.published;
+                }
 
-            if (!h.est_state.q.allFinite() || !h.est_state.bias.allFinite() ||
-                !h.est_state.P.allFinite()) {
-                return errf(SAD_SL_ERR_NUMERIC, err, errlen,
-                            "non-finite estimator state at t = %.6f s "
-                            "(q_hat = [%g %g %g %g])", h.est_t,
-                            h.est_state.q[0], h.est_state.q[1],
-                            h.est_state.q[2], h.est_state.q[3]);
+                if (!h.est_state.q.allFinite() || !h.est_state.bias.allFinite() ||
+                    !h.est_state.P.allFinite()) {
+                    return errf(SAD_SL_ERR_NUMERIC, err, errlen,
+                                "non-finite estimator state at t = %.6f s "
+                                "(q_hat = [%g %g %g %g])", h.est_t,
+                                h.est_state.q[0], h.est_state.q[1],
+                                h.est_state.q[2], h.est_state.q[3]);
+                }
             }
             break;
         }
@@ -1444,6 +1800,42 @@ int step_kind(sad_sl_handle& h, const double* u, char* err, std::size_t errlen) 
             h.sun_state.params.roll_ref = vec3_of(u + SAD_SL_SUN_U_ROLL_REF);
             sad::sun_step(h.sun_in, h.sun_state, h.sun_out, h.dt);
             h.sun_t = h.sun_in.t;
+            break;
+        }
+
+        case SAD_SL_BLOCK_QUAT_ERR: {
+            const Vec4 q_ref = vec4_of(u + SAD_SL_QE_U_Q_REF);
+            const Vec4 q     = vec4_of(u + SAD_SL_QE_U_Q);
+            // A zero quaternion is a wiring bug (an unconnected port reads as
+            // zeros), not an attitude: name the port instead of silently
+            // reporting the identity difference.
+            if (q_ref.norm() < 1e-9 || q.norm() < 1e-9) {
+                return errf(SAD_SL_ERR_NUMERIC, err, errlen,
+                            "QUAT_ERR block needs two non-zero quaternions at "
+                            "t = %.6f s (|q_ref| = %g, |q| = %g)",
+                            h.qe_t, q_ref.norm(), q.norm());
+            }
+            quat_err_euler_arcsec(q_ref, q, h.qe_out);
+            h.qe_t += h.dt;
+            break;
+        }
+
+        case SAD_SL_BLOCK_IMU: {
+            const Vec3 w = vec3_of(u + SAD_SL_IMU_U_W);
+            if (h.imu_model == 1) {
+                h.safran_in.omega_true = w;
+                sad::safran_imu_step(h.safran_in, h.safran_state, h.safran_out, h.dt);
+                if (!h.safran_out.omega_meas.allFinite())
+                    return errf(SAD_SL_ERR_NUMERIC, err, errlen,
+                                "non-finite Safran gyro output at t = %.6f s", h.imu_t);
+            } else {
+                h.imu_in.omega_true = w;
+                sad::imu_step(h.imu_in, h.imu_state, h.imu_out, h.dt);
+                if (!h.imu_out.omega_meas.allFinite())
+                    return errf(SAD_SL_ERR_NUMERIC, err, errlen,
+                                "non-finite gyro output at t = %.6f s", h.imu_t);
+            }
+            h.imu_t += h.dt;
             break;
         }
 
@@ -1496,10 +1888,24 @@ std::string save_kind(const sad_sl_handle& h) {
         case SAD_SL_BLOCK_STARTRACKER: {
             std::ostringstream os;
             os << std::setprecision(17);
-            os << "sad_sl_st 1\nclock " << h.st_t << ' ' << h.dt << "\nvalid "
-               << (h.st_out.valid ? 1 : 0) << "\nqmeas";
+            os << "sad_sl_st 2\nclock " << h.st_t << ' ' << h.dt
+               << "\nmodel " << h.st_model
+               << "\nvalid " << (h.st_out.valid ? 1 : 0) << "\nqmeas";
             for (int i = 0; i < 4; ++i) os << ' ' << h.st_out.q_meas[i];
-            os << "\nrng " << h.st_state.rng << "\n";
+            os << "\nsigma " << h.st_out.sigma << "\nnst " << h.st_out.n_st;
+            os << "\nrng " << h.st_state.rng;
+            if (h.st_model == 2) {
+                // the catalogue model keeps the bias matrix, the timers and its
+                // own RNG: they belong in the snapshot
+                os << "\ncat ";
+                for (int r = 0; r < 3; ++r)
+                    for (int k = 0; k < 3; ++k) os << h.cat_st_state.A_eps(r, k) << ' ';
+                os << h.cat_st_state.t << ' ' << h.cat_st_state.sub << ' '
+                   << h.cat_st_state.k_ok << ' ' << h.cat_st_state.t_next_acq << ' '
+                   << (h.cat_st_state.failed ? 1 : 0) << ' ' << h.cat_st_state.t_recover;
+                os << "\ncatrng " << h.cat_st_state.rng;
+            }
+            os << "\n";
             return os.str();
         }
 
@@ -1540,21 +1946,63 @@ std::string save_kind(const sad_sl_handle& h) {
         case SAD_SL_BLOCK_ESTIMATOR: {
             std::ostringstream os;
             os << std::setprecision(17);
-            os << "sad_sl_est 1\nclock " << h.est_t << ' ' << h.dt << "\nukf";
-            for (int i = 0; i < 4; ++i) os << ' ' << h.est_state.q[i];
-            for (int i = 0; i < 3; ++i) os << ' ' << h.est_state.bias[i];
-            for (int r = 0; r < 6; ++r)
-                for (int k = 0; k < 6; ++k) os << ' ' << h.est_state.P(r, k);
-            os << ' ' << (h.est_state.initialized ? 1 : 0)
-               << ' ' << h.est_state.measurements_used
-               << ' ' << h.est_state.measurements_rejected
-               << ' ' << h.est_state.reject_streak;
-            for (int i = 0; i < 3; ++i) os << ' ' << h.est_state.omega_prev[i];
-            os << ' ' << (h.est_state.have_prev ? 1 : 0);
-            for (int i = 0; i < 3; ++i) os << ' ' << h.est_state.omega_nom[i];
-            os << "\nimu";
-            for (int i = 0; i < 3; ++i) os << ' ' << h.est_imu_state.bias[i];
-            os << "\nrng " << h.est_imu_state.rng << "\n";
+            os << "sad_sl_est 2\nclock " << h.est_t << ' ' << h.dt << "\n"
+               << (h.est_use_qraukf ? "qraukf" : "ukf");
+            if (h.est_use_qraukf) {
+                for (int i = 0; i < 4; ++i) os << ' ' << h.qraukf_state.q[i];
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) os << ' ' << h.qraukf_state.P(r, k);
+                os << ' ' << (h.qraukf_state.initialized ? 1 : 0)
+                   << ' ' << h.qraukf_state.measurements_used
+                   << ' ' << h.qraukf_state.measurements_rejected
+                   << ' ' << h.qraukf_state.reject_streak;
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.omega_prev[i];
+                os << ' ' << (h.qraukf_state.have_prev ? 1 : 0);
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.omega_nom[i];
+                os << "\nomega";
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_out.omega_hat[i];
+            } else {
+                for (int i = 0; i < 4; ++i) os << ' ' << h.est_state.q[i];
+                for (int i = 0; i < 3; ++i) os << ' ' << h.est_state.bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) os << ' ' << h.est_state.P(r, k);
+                os << ' ' << (h.est_state.initialized ? 1 : 0)
+                   << ' ' << h.est_state.measurements_used
+                   << ' ' << h.est_state.measurements_rejected
+                   << ' ' << h.est_state.reject_streak;
+                for (int i = 0; i < 3; ++i) os << ' ' << h.est_state.omega_prev[i];
+                os << ' ' << (h.est_state.have_prev ? 1 : 0);
+                for (int i = 0; i < 3; ++i) os << ' ' << h.est_state.omega_nom[i];
+                os << "\nomega";
+                for (int i = 0; i < 3; ++i) os << ' ' << h.est_out.omega_hat[i];
+            }
+            os << "\n";
+            return os.str();
+        }
+
+        case SAD_SL_BLOCK_IMU: {
+            std::ostringstream os;
+            os << std::setprecision(17);
+            os << "sad_sl_imu 2\nclock " << h.imu_t << ' ' << h.dt
+               << "\nmodel " << h.imu_model << "\nbias";
+            const Vec3& b = (h.imu_model == 1) ? h.safran_state.bias : h.imu_state.bias;
+            for (int i = 0; i < 3; ++i) os << ' ' << b[i];
+            // The STIM277H model carries the turn-on bias and the gain matrix
+            // (scale factor * misalignment) as state, drawn once at init:
+            // they belong in the snapshot or a resumed run would lose them.
+            os << "\nb0";
+            for (int i = 0; i < 3; ++i) os << ' ' << h.safran_state.b0[i];
+            os << "\nga";
+            for (int r = 0; r < 3; ++r)
+                for (int k = 0; k < 3; ++k) os << ' ' << h.safran_state.GA(r, k);
+            os << "\nrng "
+               << ((h.imu_model == 1) ? h.safran_state.rng : h.imu_state.rng)
+               << "\nomega";
+            const Vec3& w = (h.imu_model == 1) ? h.safran_out.omega_meas
+                                               : h.imu_out.omega_meas;
+            for (int i = 0; i < 3; ++i) os << ' ' << w[i];
+            os << "\n";
             return os.str();
         }
 
@@ -1564,6 +2012,15 @@ std::string save_kind(const sad_sl_handle& h) {
             os << "sad_sl_sun 1\nclock " << h.sun_t << ' ' << h.dt << "\nstate";
             for (int i = 0; i < 3; ++i) os << ' ' << h.sun_out.sun_n[i];
             for (int i = 0; i < 4; ++i) os << ' ' << h.sun_out.q_sun_pointing[i];
+            os << "\n";
+            return os.str();
+        }
+
+        case SAD_SL_BLOCK_QUAT_ERR: {
+            std::ostringstream os;
+            os << std::setprecision(17);
+            os << "sad_sl_quaterr 1\nclock " << h.qe_t << ' ' << h.dt << "\nstate";
+            for (int i = 0; i < 3; ++i) os << ' ' << h.qe_out[i];
             os << "\n";
             return os.str();
         }
@@ -1660,16 +2117,47 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
 
         case SAD_SL_BLOCK_STARTRACKER: {
             int valid = 0;
-            if (version != 1 || blob_tag != "sad_sl_st")
-                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "state blob is not a SAD star-tracker snapshot");
+            int model = 0;
+            if (version != 2 || blob_tag != "sad_sl_st")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "state blob is not a SAD star-tracker snapshot (v2)");
+            if (!(is >> tag >> model) || tag != "model")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (model)");
+            if (model != h.st_model)
+                return errf(SAD_SL_ERR_STATE, err, errlen,
+                            "star-tracker snapshot is for star_tracker_model %d but the "
+                            "block runs model %d", model, h.st_model);
             if (!(is >> tag >> valid) || tag != "valid")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (valid)");
             if (!(is >> tag) || tag != "qmeas")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (qmeas)");
             for (int i = 0; i < 4; ++i) is >> h.st_out.q_meas[i];
+            if (!(is >> tag) || tag != "sigma")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (sigma)");
+            is >> h.st_out.sigma;
+            if (!(is >> tag) || tag != "nst")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (nst)");
+            is >> h.st_out.n_st;
             if (!(is >> tag) || tag != "rng")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (rng)");
             is >> h.st_state.rng;
+            if (h.st_model == 2) {
+                if (!(is >> tag) || tag != "cat")
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (cat)");
+                for (int r = 0; r < 3; ++r)
+                    for (int k = 0; k < 3; ++k) is >> h.cat_st_state.A_eps(r, k);
+                int failed = 0;
+                is >> h.cat_st_state.t >> h.cat_st_state.sub >> h.cat_st_state.k_ok
+                   >> h.cat_st_state.t_next_acq >> failed >> h.cat_st_state.t_recover;
+                h.cat_st_state.failed = (failed != 0);
+                if (!(is >> tag) || tag != "catrng")
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "malformed star-tracker snapshot (catrng)");
+                is >> h.cat_st_state.rng;
+                // the held outputs of the catalogue model come from its state
+                h.cat_st_state.valid = (valid != 0);
+                h.cat_st_state.q_meas = h.st_out.q_meas;
+                h.cat_st_state.sigma = h.st_out.sigma;
+                h.cat_st_state.n_st = h.st_out.n_st;
+            }
             if (is.fail())
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "star-tracker snapshot truncated");
             h.st_out.valid = (valid != 0);
@@ -1732,39 +2220,120 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
         }
 
         case SAD_SL_BLOCK_ESTIMATOR: {
-            if (version != 1 || blob_tag != "sad_sl_est")
+            if (version != 2 || blob_tag != "sad_sl_est")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
                             "state blob is not a SAD estimator snapshot");
-            if (!(is >> tag) || tag != "ukf")
+            if (h.est_use_qraukf) {
+                if (!(is >> tag) || tag != "qraukf")
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "malformed estimator snapshot (qraukf)");
+                for (int i = 0; i < 4; ++i) is >> h.qraukf_state.q[i];
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) is >> h.qraukf_state.P(r, k);
+                int init = 0, have_prev = 0;
+                is >> init >> h.qraukf_state.measurements_used
+                   >> h.qraukf_state.measurements_rejected >> h.qraukf_state.reject_streak;
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.omega_prev[i];
+                is >> have_prev;
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.omega_nom[i];
+                if (is.fail())
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "estimator snapshot truncated (qraukf)");
+                h.qraukf_state.initialized = (init != 0);
+                h.qraukf_state.have_prev   = (have_prev != 0);
+                if (!(is >> tag) || tag != "omega")
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "malformed estimator snapshot (omega)");
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_out.omega_hat[i];
+                if (is.fail())
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "estimator snapshot truncated (omega)");
+            } else {
+                if (!(is >> tag) || tag != "ukf")
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "malformed estimator snapshot (ukf)");
+                for (int i = 0; i < 4; ++i) is >> h.est_state.q[i];
+                for (int i = 0; i < 3; ++i) is >> h.est_state.bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) is >> h.est_state.P(r, k);
+                int init = 0, have_prev = 0;
+                is >> init >> h.est_state.measurements_used
+                   >> h.est_state.measurements_rejected >> h.est_state.reject_streak;
+                for (int i = 0; i < 3; ++i) is >> h.est_state.omega_prev[i];
+                is >> have_prev;
+                for (int i = 0; i < 3; ++i) is >> h.est_state.omega_nom[i];
+                if (is.fail())
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "estimator snapshot truncated (ukf)");
+                h.est_state.initialized = (init != 0);
+                h.est_state.have_prev   = (have_prev != 0);
+                if (!(is >> tag) || tag != "omega")
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "malformed estimator snapshot (omega)");
+                for (int i = 0; i < 3; ++i) is >> h.est_out.omega_hat[i];
+                if (is.fail())
+                    return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                                "estimator snapshot truncated (omega)");
+            }
+            // the published estimate is a copy of the primary while the bank
+            // is off; re-sync it so the first output after a restore matches
+            if (h.est_use_qraukf) {
+                h.pub_q = h.qraukf_state.q;
+                h.pub_bias = h.qraukf_state.bias;
+                h.pub_omega = h.qraukf_out.omega_hat;
+                h.pub_init = h.qraukf_state.initialized;
+            } else {
+                h.pub_q = h.est_state.q;
+                h.pub_bias = h.est_state.bias;
+                h.pub_omega = h.est_out.omega_hat;
+                h.pub_init = h.est_state.initialized;
+            }
+            h.pub_member = 0;
+            h.est_t = t;
+            return SAD_SL_OK;
+        }
+
+        case SAD_SL_BLOCK_IMU: {
+            if (version != 2 || blob_tag != "sad_sl_imu")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
-                            "malformed estimator snapshot (ukf)");
-            for (int i = 0; i < 4; ++i) is >> h.est_state.q[i];
-            for (int i = 0; i < 3; ++i) is >> h.est_state.bias[i];
-            for (int r = 0; r < 6; ++r)
-                for (int k = 0; k < 6; ++k) is >> h.est_state.P(r, k);
-            int init = 0, have_prev = 0;
-            is >> init >> h.est_state.measurements_used
-               >> h.est_state.measurements_rejected >> h.est_state.reject_streak;
-            for (int i = 0; i < 3; ++i) is >> h.est_state.omega_prev[i];
-            is >> have_prev;
-            for (int i = 0; i < 3; ++i) is >> h.est_state.omega_nom[i];
-            if (is.fail())
+                            "state blob is not a SAD IMU snapshot (v2)");
+            int model = 0;
+            if (!(is >> tag >> model) || tag != "model")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
-                            "estimator snapshot truncated (ukf)");
-            h.est_state.initialized = (init != 0);
-            h.est_state.have_prev   = (have_prev != 0);
-            if (!(is >> tag) || tag != "imu")
+                            "malformed IMU snapshot (model)");
+            if (model != h.imu_model)
+                return errf(SAD_SL_ERR_STATE, err, errlen,
+                            "IMU snapshot is for imu_model %d but the block runs "
+                            "imu_model %d", model, h.imu_model);
+            if (!(is >> tag) || tag != "bias")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
-                            "malformed estimator snapshot (imu)");
-            for (int i = 0; i < 3; ++i) is >> h.est_imu_state.bias[i];
+                            "malformed IMU snapshot (bias)");
+            Vec3& b = (h.imu_model == 1) ? h.safran_state.bias : h.imu_state.bias;
+            for (int i = 0; i < 3; ++i) is >> b[i];
+            if (!(is >> tag) || tag != "b0")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                            "malformed IMU snapshot (b0)");
+            for (int i = 0; i < 3; ++i) is >> h.safran_state.b0[i];
+            if (!(is >> tag) || tag != "ga")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                            "malformed IMU snapshot (ga)");
+            for (int r = 0; r < 3; ++r)
+                for (int k = 0; k < 3; ++k) is >> h.safran_state.GA(r, k);
             if (!(is >> tag) || tag != "rng")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
-                            "malformed estimator snapshot (rng)");
-            is >> h.est_imu_state.rng;
+                            "malformed IMU snapshot (rng)");
+            if (h.imu_model == 1) is >> h.safran_state.rng;
+            else                  is >> h.imu_state.rng;
+            if (!(is >> tag) || tag != "omega")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                            "malformed IMU snapshot (omega)");
+            Vec3& w = (h.imu_model == 1) ? h.safran_out.omega_meas : h.imu_out.omega_meas;
+            for (int i = 0; i < 3; ++i) is >> w[i];
             if (is.fail())
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
-                            "estimator snapshot truncated (imu/rng)");
-            h.est_t = t;
+                            "IMU snapshot truncated");
+            h.imu_t = t;
             return SAD_SL_OK;
         }
 
@@ -1778,6 +2347,21 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
             if (is.fail())
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "sun snapshot truncated");
             h.sun_t = t;
+            return SAD_SL_OK;
+        }
+
+        case SAD_SL_BLOCK_QUAT_ERR: {
+            if (version != 1 || blob_tag != "sad_sl_quaterr")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                            "state blob is not a SAD quaternion-error snapshot");
+            if (!(is >> tag) || tag != "state")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                            "malformed quaternion-error snapshot (state)");
+            for (int i = 0; i < 3; ++i) is >> h.qe_out[i];
+            if (is.fail())
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
+                            "quaternion-error snapshot truncated");
+            h.qe_t = t;
             return SAD_SL_OK;
         }
 
@@ -1841,6 +2425,12 @@ void snapshot_kind(const sad_sl_handle& h, BinSnapshot& s) {
             for (int i = 0; i < 4; ++i) s.q_sun[i] = h.sun_out.q_sun_pointing[i];
             break;
 
+        case SAD_SL_BLOCK_QUAT_ERR:
+            s.t = h.qe_t;
+            s.dt = h.dt;
+            for (int i = 0; i < 3; ++i) s.qe_out[i] = h.qe_out[i];
+            break;
+
         case SAD_SL_BLOCK_ORBIT_HOLD:
             s.t = h.oh_t;
             s.dt = h.dt;
@@ -1852,19 +2442,48 @@ void snapshot_kind(const sad_sl_handle& h, BinSnapshot& s) {
         case SAD_SL_BLOCK_ESTIMATOR:
             s.t = h.est_t;
             s.dt = h.dt;
-            s.est_initialized = h.est_state.initialized ? 1 : 0;
-            for (int i = 0; i < 4; ++i) s.est_q[i] = h.est_state.q[i];
-            for (int i = 0; i < 3; ++i) s.est_bias[i] = h.est_state.bias[i];
-            for (int r = 0; r < 6; ++r)
-                for (int k = 0; k < 6; ++k) s.est_P[6 * r + k] = h.est_state.P(r, k);
-            s.est_have_prev = h.est_state.have_prev ? 1 : 0;
-            for (int i = 0; i < 3; ++i) s.est_omega_prev[i] = h.est_state.omega_prev[i];
-            for (int i = 0; i < 3; ++i) s.est_omega_nom[i] = h.est_state.omega_nom[i];
-            s.est_used = h.est_state.measurements_used;
-            s.est_rejected = h.est_state.measurements_rejected;
-            s.est_streak = h.est_state.reject_streak;
-            for (int i = 0; i < 3; ++i) s.est_imu_bias[i] = h.est_imu_state.bias[i];
-            s.imu_rng = h.est_imu_state.rng;
+            if (h.est_use_qraukf) {
+                s.est_initialized = h.qraukf_state.initialized ? 1 : 0;
+                for (int i = 0; i < 4; ++i) s.est_q[i] = h.qraukf_state.q[i];
+                for (int i = 0; i < 3; ++i) s.est_bias[i] = h.qraukf_state.bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) s.est_P[6 * r + k] = h.qraukf_state.P(r, k);
+                s.est_have_prev = h.qraukf_state.have_prev ? 1 : 0;
+                for (int i = 0; i < 3; ++i) s.est_omega_prev[i] = h.qraukf_state.omega_prev[i];
+                for (int i = 0; i < 3; ++i) s.est_omega_nom[i] = h.qraukf_state.omega_nom[i];
+                s.est_used = h.qraukf_state.measurements_used;
+                s.est_rejected = h.qraukf_state.measurements_rejected;
+                s.est_streak = h.qraukf_state.reject_streak;
+                for (int i = 0; i < 3; ++i) s.est_omega_hat[i] = h.qraukf_out.omega_hat[i];
+            } else {
+                s.est_initialized = h.est_state.initialized ? 1 : 0;
+                for (int i = 0; i < 4; ++i) s.est_q[i] = h.est_state.q[i];
+                for (int i = 0; i < 3; ++i) s.est_bias[i] = h.est_state.bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) s.est_P[6 * r + k] = h.est_state.P(r, k);
+                s.est_have_prev = h.est_state.have_prev ? 1 : 0;
+                for (int i = 0; i < 3; ++i) s.est_omega_prev[i] = h.est_state.omega_prev[i];
+                for (int i = 0; i < 3; ++i) s.est_omega_nom[i] = h.est_state.omega_nom[i];
+                s.est_used = h.est_state.measurements_used;
+                s.est_rejected = h.est_state.measurements_rejected;
+                s.est_streak = h.est_state.reject_streak;
+                for (int i = 0; i < 3; ++i) s.est_omega_hat[i] = h.est_out.omega_hat[i];
+            }
+            break;
+
+        case SAD_SL_BLOCK_IMU:
+            s.t = h.imu_t;
+            s.dt = h.dt;
+            s.imu_model = h.imu_model;
+            if (h.imu_model == 1) {
+                for (int i = 0; i < 3; ++i) s.imu_bias[i] = h.safran_state.bias[i];
+                for (int i = 0; i < 3; ++i) s.imu_omega[i] = h.safran_out.omega_meas[i];
+                s.imu_rng = h.safran_state.rng;
+            } else {
+                for (int i = 0; i < 3; ++i) s.imu_bias[i] = h.imu_state.bias[i];
+                for (int i = 0; i < 3; ++i) s.imu_omega[i] = h.imu_out.omega_meas[i];
+                s.imu_rng = h.imu_state.rng;
+            }
             break;
 
         default:
@@ -1933,6 +2552,11 @@ int apply_kind(sad_sl_handle& h, const BinSnapshot& s, char* err, std::size_t er
             for (int i = 0; i < 4; ++i) h.sun_out.q_sun_pointing[i] = s.q_sun[i];
             return SAD_SL_OK;
 
+        case SAD_SL_BLOCK_QUAT_ERR:
+            h.qe_t = s.t;
+            for (int i = 0; i < 3; ++i) h.qe_out[i] = s.qe_out[i];
+            return SAD_SL_OK;
+
         case SAD_SL_BLOCK_ORBIT_HOLD:
             h.oh_t = s.t;
             for (int i = 0; i < 3; ++i) h.oh_force_b[i] = s.oh_f_b[i];
@@ -1942,19 +2566,50 @@ int apply_kind(sad_sl_handle& h, const BinSnapshot& s, char* err, std::size_t er
 
         case SAD_SL_BLOCK_ESTIMATOR:
             h.est_t = s.t;
-            h.est_state.initialized = (s.est_initialized != 0);
-            for (int i = 0; i < 4; ++i) h.est_state.q[i] = s.est_q[i];
-            for (int i = 0; i < 3; ++i) h.est_state.bias[i] = s.est_bias[i];
-            for (int r = 0; r < 6; ++r)
-                for (int k = 0; k < 6; ++k) h.est_state.P(r, k) = s.est_P[6 * r + k];
-            h.est_state.have_prev = (s.est_have_prev != 0);
-            for (int i = 0; i < 3; ++i) h.est_state.omega_prev[i] = s.est_omega_prev[i];
-            for (int i = 0; i < 3; ++i) h.est_state.omega_nom[i] = s.est_omega_nom[i];
-            h.est_state.measurements_used = s.est_used;
-            h.est_state.measurements_rejected = s.est_rejected;
-            h.est_state.reject_streak = s.est_streak;
-            for (int i = 0; i < 3; ++i) h.est_imu_state.bias[i] = s.est_imu_bias[i];
-            h.est_imu_state.rng = s.imu_rng;
+            if (h.est_use_qraukf) {
+                h.qraukf_state.initialized = (s.est_initialized != 0);
+                for (int i = 0; i < 4; ++i) h.qraukf_state.q[i] = s.est_q[i];
+                for (int i = 0; i < 3; ++i) h.qraukf_state.bias[i] = s.est_bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) h.qraukf_state.P(r, k) = s.est_P[6 * r + k];
+                h.qraukf_state.have_prev = (s.est_have_prev != 0);
+                for (int i = 0; i < 3; ++i) h.qraukf_state.omega_prev[i] = s.est_omega_prev[i];
+                for (int i = 0; i < 3; ++i) h.qraukf_state.omega_nom[i] = s.est_omega_nom[i];
+                h.qraukf_state.measurements_used = s.est_used;
+                h.qraukf_state.measurements_rejected = s.est_rejected;
+                h.qraukf_state.reject_streak = s.est_streak;
+                for (int i = 0; i < 3; ++i) h.qraukf_out.omega_hat[i] = s.est_omega_hat[i];
+            } else {
+                h.est_state.initialized = (s.est_initialized != 0);
+                for (int i = 0; i < 4; ++i) h.est_state.q[i] = s.est_q[i];
+                for (int i = 0; i < 3; ++i) h.est_state.bias[i] = s.est_bias[i];
+                for (int r = 0; r < 6; ++r)
+                    for (int k = 0; k < 6; ++k) h.est_state.P(r, k) = s.est_P[6 * r + k];
+                h.est_state.have_prev = (s.est_have_prev != 0);
+                for (int i = 0; i < 3; ++i) h.est_state.omega_prev[i] = s.est_omega_prev[i];
+                for (int i = 0; i < 3; ++i) h.est_state.omega_nom[i] = s.est_omega_nom[i];
+                h.est_state.measurements_used = s.est_used;
+                h.est_state.measurements_rejected = s.est_rejected;
+                h.est_state.reject_streak = s.est_streak;
+                for (int i = 0; i < 3; ++i) h.est_out.omega_hat[i] = s.est_omega_hat[i];
+            }
+            return SAD_SL_OK;
+
+        case SAD_SL_BLOCK_IMU:
+            if (s.imu_model != h.imu_model)
+                return errf(SAD_SL_ERR_STATE, err, errlen,
+                            "binary snapshot is for imu_model %d but the block runs "
+                            "imu_model %d", s.imu_model, h.imu_model);
+            h.imu_t = s.t;
+            if (h.imu_model == 1) {
+                for (int i = 0; i < 3; ++i) h.safran_state.bias[i] = s.imu_bias[i];
+                for (int i = 0; i < 3; ++i) h.safran_out.omega_meas[i] = s.imu_omega[i];
+                h.safran_state.rng = s.imu_rng;
+            } else {
+                for (int i = 0; i < 3; ++i) h.imu_state.bias[i] = s.imu_bias[i];
+                for (int i = 0; i < 3; ++i) h.imu_out.omega_meas[i] = s.imu_omega[i];
+                h.imu_state.rng = s.imu_rng;
+            }
             return SAD_SL_OK;
 
         default:
@@ -2077,6 +2732,8 @@ extern "C" int sad_sl_kind_feedthrough(int kind) {
         case SAD_SL_BLOCK_SUN:
         case SAD_SL_BLOCK_ORBIT_HOLD:
         case SAD_SL_BLOCK_ESTIMATOR:
+        case SAD_SL_BLOCK_QUAT_ERR:
+        case SAD_SL_BLOCK_IMU:
             return 1;
         default:
             return 0;
@@ -2105,8 +2762,8 @@ extern "C" int sad_sl_eval(sad_sl_handle* h, const double* u, double* y, char* e
     if (!sad_sl_kind_feedthrough(h->kind))
         return errf(SAD_SL_ERR_STATE, err, errlen,
                     "%s publishes its state; sad_sl_eval applies only to the "
-                    "feedthrough kinds (THRUSTER, STARTRACKER, CONTROLLER, "
-                    "SEQUENCER, SUN)", kind_name(h->kind));
+                    "feedthrough kinds (see sad_sl_kind_feedthrough())",
+                    kind_name(h->kind));
 
     try {
         if (h->codec == 1) {
@@ -2219,6 +2876,10 @@ extern "C" int sad_sl_commit(sad_sl_handle* h, char* err, std::size_t errlen) {
 extern "C" int sad_sl_save(const sad_sl_handle* h, char* buf, std::size_t* len) {
     if (h == nullptr || len == nullptr) return SAD_SL_ERR_ARGUMENT;
     if (!h->configured) return SAD_SL_ERR_STATE;
+    // A bank carries three extra filter states; the component snapshot format
+    // does not hold them yet, so refuse rather than write a lossy blob.
+    if (h->kind == SAD_SL_BLOCK_ESTIMATOR && h->bank.n_extra > 0)
+        return SAD_SL_ERR_STATE;
 
     std::string blob;
     try {

@@ -24,26 +24,39 @@ PARAM_NAMES = [
     'slew_K', 'slew_P', 'slew_Ki',
     'track_K', 'track_P', 'track_Ki',
     'TS',  # time budget for detumble+slew (seconds)
+    # Guidance: rate at which the commanded target is blended when it steps
+    # (ground point <-> nadir on a visibility toggle).  Fast enough to keep the
+    # hand-over short, slow enough that the body rate stays inside the star
+    # tracker's rate gate -- which is what removes the pointing jump and the
+    # estimator transient at the same time.  [deg/s]
+    'point_blend_deg_s',
 ]
 BOUNDS = [
     (1.6982, 20.0),    # detumble_K   (widened upper bound)
-    (0.19708, 2.5371), # detumble_P   feasible ~0.2 .. ~2.5
+    (1e-4, 2.5371),    # detumble_P   lowered lower bound
     (1e-6, 5.0),       # detumble_Ki  always feasible
     (0.019055, 8.3176),# slew_K       feasible ~0.02 .. ~8
     (0.05611, 50.0),   # slew_P       feasible above ~0.06
     (1e-6, 0.51389),   # slew_Ki      feasible below ~0.5
     (0.001, 20.0),     # track_K      (lowered for integral tuning)
     (0.01, 100.0),     # track_P      (widened upper bound)
-    (1e-6, 0.01),      # track_Ki     (widened for integral tuning)
-    (400.0, 600.0),    # TS: detumble+slew time budget (400-600)
+    (1e-8, 0.01),      # track_Ki     (widened for integral tuning)
+    (600.0, 800.0),    # TS: detumble+slew time budget (600-800)
+    (0.2, 5.0),        # point_blend_deg_s: measured knee around 1 deg/s
 ]
 # The production configuration: the P3 optimum on the 100 Hz settle plant.
 # It is also the starting point of the optimiser and the default in
 # core/config.py, so the three can never drift.
-DEFAULTS = [2.1217161824093567, 0.5141029108252019, 0.0073269124935009654,
-             2.8043225295862086, 0.833109326666984, 0.05673288244630313,
-             5.307858357166902, 46.84842683990454, 1.3419646575931495e-06,
-             76.89970754980303]
+# 2026-11 retune with the smoothness-augmented cost (chatter, not speed; see
+# optimization/objective.py::smooth_cost): settle jerk -77%, settle 4.7 -> 6.9 s,
+# pointing 0.382 -> 0.418 deg (still well inside the 1 deg Earth requirement),
+# estimator unchanged.  TS is kept at the production value because the settle
+# phase finishes in ~7 s and the budget is not binding.
+DEFAULTS = [1.841568586, 0.2381602312, 0.0009045354123,
+             0.06659400242, 0.05810896373, 0.007073240643,
+             9.138817887, 7.229520795, 6.002511933e-07,
+             278.2200065567522,
+             1.0]              # point_blend_deg_s (measured knee, see config.py)
 
 # The pre-P3 hand-tuned reference point.  The optimiser's held-out validation
 # is reported as a *paired* comparison against this, so the number in the
@@ -63,13 +76,16 @@ REFERENCE = [5.339150251994063, 0.8828143280025442, 0.027321708852311766,
 #   cone 0.079 deg, fuel 0.813 g, radius box max 2.15 km, 0 violations
 # (Before the 100 Hz settle plant the same optimiser returned 0.000321 +/-
 # 0.000178: the finer plant integration gives a cleaner signal.)
-OPTIMIZED = [2.1217161824093567, 0.5141029108252019, 0.0073269124935009654,
-             2.8043225295862086, 0.833109326666984, 0.05673288244630313,
-             5.307858357166902, 46.84842683990454, 1.3419646575931495e-06,
-             76.89970754980303]
+OPTIMIZED = DEFAULTS
 
 def theta_to_params(theta):
-    return dict(zip(PARAM_NAMES, [float(x) for x in theta]))
+    """Map a vector to a parameter dict, tolerating vectors stored before a
+    parameter was added (missing entries fall back to DEFAULTS)."""
+    vals = [float(x) for x in theta]
+    out = dict(zip(PARAM_NAMES, vals))
+    for i, n in enumerate(PARAM_NAMES):
+        out.setdefault(n, float(DEFAULTS[i]))
+    return {n: float(out[n]) for n in PARAM_NAMES}
 
 def params_to_theta(p):
     return np.array([p[n] for n in PARAM_NAMES], dtype=float)

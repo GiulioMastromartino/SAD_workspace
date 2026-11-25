@@ -29,11 +29,18 @@ and is *not* adapted on line (q_factor adaptation removed).
 """
 import numpy as np
 
+from SAD_Project.optimization import st_mounting
+
 # ---- Safran STIM277H gyro spec (Farrenkopf form) ----
 # ARW = 0.15 deg/sqrt(hr) = 4.36e-5 rad/sqrt(s)  -> q_gyro = ARW^2
 # bias_walk = 4.0e-6 rad/s/sqrt(s)               -> q_bias = bias_walk^2
 _Q_GYRO_SPEC = (4.36e-5) ** 2      # 1.90096e-9 rad^2/s
-_Q_BIAS_SPEC = (4.0e-6) ** 2       # 1.6e-11 rad^2/s^3
+# The Safran model in cpp/sensors/sad_sensor_safran_imu.{h,cpp} integrates a pure
+# RRW of 2.4241e-7 rad/s/sqrt(s), so the bias random walk the filter must assume
+# is 5.88e-14 variance/s -- not the 4.0e-6 rad/s/sqrt(s) datasheet figure
+# (1.6e-11) that was used here.  Assuming 270x too much bias motion is what let
+# the estimate drift ~2 deg through the 412 s Earth-limb outage.
+_Q_BIAS_SPEC = (2.4241e-7) ** 2    # 5.876e-14 rad^2/s^3
 # Terma T1 static spatial error (1-sigma) -> initial R
 _Q_OBS_SPEC = (3.5e-6) ** 2        # 1.225e-11 rad^2
 
@@ -53,9 +60,14 @@ PARAM_NAMES = [
 BOUNDS = [
     (0.1, 1.0e4),      # gamma
     (0.005, 1.0),      # alpha
-    (1e-12, 1e-7),     # q_obs (bounded around datasheet R ~1.2e-11)
+    (1e-12, 1e-4),     # q_obs (datasheet R ~1.2e-11 .. the tracker's real error)
     (1.9e-11, 1.9e-7), # q_gyro (bounded scale around ARW^2 ~1.9e-9)
-    (1.6e-13, 1.6e-9), # q_bias (bounded scale around bias_walk^2 ~1.6e-11)
+    (3.0e-14, 1.2e-12), # q_bias: the Safran's RRW is 2.42e-7 rad/s/sqrt(s), i.e.
+                        # 5.9e-14 variance/s.  This is a *measured hardware*
+                        # property, not a tuning knob: bound the search to +-5x
+                        # around it.  The old window (1.6e-13 .. 1.6e-9) sat
+                        # entirely above the hardware, so every vector drifted
+                        # ~2 deg through the 412 s Earth-limb outage.
     (0.01, 1.0),       # rho
     (1.0, 8.0),        # delta
 ]
@@ -71,7 +83,7 @@ ACTUATOR_PARAM_NAMES = [
 ACTUATOR_BOUNDS = [
     (0.1, 1.0e4),      # gamma
     (0.005, 1.0),      # alpha
-    (1e-10, 1e-6),     # q_obs
+    (1e-10, 1e-4),     # q_obs
     (1e-8, 1e-1),      # q_rate
     (1e-10, 1e-2),     # q_att
     (0.01, 1.0),       # rho
@@ -88,9 +100,9 @@ HYBRID_PARAM_NAMES = [
 HYBRID_BOUNDS = [
     (0.1, 1.0e4),      # gamma
     (0.005, 1.0),      # alpha
-    (1e-10, 1e-6),     # q_obs
+    (1e-10, 1e-4),     # q_obs
     (1e-8, 1e-1),      # q_rate
-    (1e-10, 1e-2),     # q_att
+    (1e-10, 1e-1),     # q_att  (wider upper bound for faster transient convergence)
     (1e-8, 1e-1),      # r_rate
     (0.01, 1.0),       # rho
     (1.0, 8.0),        # delta
@@ -164,12 +176,18 @@ def online_tuned_theta(variant='imu'):
 
 
 def space(variant):
-    """The (names, bounds, defaults) of a QRAUKF variant's tuning space."""
+    """The (names, bounds, defaults) of a QRAUKF variant's tuning space.
+
+    With ``STAR_TRACKER_MODEL = 'catalogue'`` the star-tracker mounting
+    (st_cant_deg, st_azim_deg) is appended: see optimization/st_mounting.py.
+    """
     if variant == 'actuator':
-        return ACTUATOR_PARAM_NAMES, ACTUATOR_BOUNDS, ACTUATOR_DEFAULTS
-    if variant in ('hybrid', 'imu+actuator'):
-        return HYBRID_PARAM_NAMES, HYBRID_BOUNDS, HYBRID_DEFAULTS
-    return PARAM_NAMES, BOUNDS, DEFAULTS
+        base = (ACTUATOR_PARAM_NAMES, ACTUATOR_BOUNDS, ACTUATOR_DEFAULTS)
+    elif variant in ('hybrid', 'imu+actuator'):
+        base = (HYBRID_PARAM_NAMES, HYBRID_BOUNDS, HYBRID_DEFAULTS)
+    else:
+        base = (PARAM_NAMES, BOUNDS, DEFAULTS)
+    return st_mounting.extend(*base)
 
 
 def theta_to_params(theta):

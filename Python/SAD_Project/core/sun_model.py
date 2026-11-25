@@ -1,13 +1,13 @@
 """Sun/Earth pointing model (reference)."""
 import numpy as np
-from .config import MU_EARTH, R_EARTH, ALTITUDE
+from .config import MU_EARTH, R_EARTH, ORBIT_PERIGEE_R_M
 
 def sun_direction(t, year=365.25*86400.0, phase0=0.5*np.pi):
     ang=2*np.pi*t/year + phase0
     return np.array([np.cos(ang), np.sin(ang), 0.0])
 
-def earth_direction(t, altitude=ALTITUDE, phase0=0.0):
-    r = R_EARTH + altitude
+def earth_direction(t, altitude=ORBIT_PERIGEE_R_M, phase0=0.0):
+    r = altitude
     n = float(np.sqrt(MU_EARTH / r**3))
     ang = n*t + phase0
     pos = np.array([r*np.cos(ang), r*np.sin(ang), 0.0])
@@ -30,8 +30,8 @@ def earth_target_direction(t, lon_deg=0.0, lat_deg=0.0, altitude=0.0):
                   [np.sin(theta),  np.cos(theta), 0],
                   [0, 0, 1]])
     p_eci = R @ p_ecef
-    # spacecraft position (circular orbit)
-    r = R_EARTH + ALTITUDE
+    # spacecraft position (elliptical orbit at perigee)
+    r = ORBIT_PERIGEE_R_M
     n = float(np.sqrt(MU_EARTH / r**3))
     ang = n * t
     sc = np.array([r*np.cos(ang), r*np.sin(ang), 0.0])

@@ -22,15 +22,17 @@ Matlab/
     sad_block_kinds.m          the published blocks: key, name, kind, port tables
     sad_mask_spec.m            the mask dialogs as data: field, group, unit, kinds
     sad_block_ports.m          port names/widths, read from the gateway's tables
-    make_library.m             builds lib/sad_lib.slx: all nine masked blocks
+    make_library.m             builds lib/sad_lib.slx: all eleven masked blocks
     sad_lib.slx                generated; the blocks users drag into a model
   examples/
     make_demo.m                builds examples/sad_demo.slx: our block, wired
     make_loop.m                builds examples/sad_loop.slx: the component blocks, looped
+    run_st_validation.m        runs the star-sensor harness and reports dq [arcsec]
     sad_demo.slx               generated; open it and press Run
     sad_loop.slx               generated; the Tier B loop, same trajectory
+    sad_loop_stValidation.slx  local working model: colleague sensor vs the tracker
   tests/
-    test_abi.c                 783 checks against the C ABI, no MATLAB needed
+    test_abi.c                 964 checks against the C ABI, no MATLAB needed
     run_abi_tests.sh
     test_single_run.cpp        31 kernel checks, no MATLAB needed
     run_cpp_tests.sh
@@ -107,8 +109,8 @@ validated `ACS_*` preset, not the untuned `BatchParams`.
 
 ## Block catalogue
 
-`lib/sad_lib.slx` holds nine blocks. The first runs the whole validated
-mission; the other eight are the same modules as separate components, for users
+`lib/sad_lib.slx` holds eleven blocks. The first runs the whole validated
+mission; the other ten are the same modules as separate components, for users
 who want to build their own loop.
 
 | Block | In → Out | What it does |
@@ -116,15 +118,17 @@ who want to build their own loop.
 | **SAD Plant + ACS** | 4 ports / 11 → 14 ports / 39 | The whole loop: sensors, sequencer, controller, thrusters, plant, the in-flight orbit hold and the attitude estimator. The supported way to run the mission |
 | **SAD Sun** | 2 → 2 | Sun direction and sun-pointing attitude vs (time, roll reference) |
 | **SAD Star Tracker** | 2 → 2 | Truth attitude/rate → noisy measurement + `valid` |
-| **SAD Attitude Filter** | 4 → 3 | Star-tracker + IMU attitude filter (EST-001): measurement, truth rate and the commanded torque in → `q_hat`, `est_valid`, `bias_hat` |
+| **SAD Attitude Filter** | 4 → 4 | Star-tracker attitude filter (EST-001): measurement, `valid`, measured rate and the commanded torque in → `q_hat`, `est_valid`, `bias_hat`, `omega_hat` |
+| **SAD IMU** | 1 → 2 | Gyro model: truth rate → measured rate + the injected bias. `imu_model` selects the project IMU or the Safran STIM277H |
 | **SAD Sequencer** | 4 → 3 | Detumble → slew → track; outputs `q_des`, controller mode, phase |
 | **SAD Controller (quat PD)** | 4 → 1 | Quaternion PD, three gain sets, torque saturated at `tau_max` |
 | **SAD Thruster Set** | 2 → 4 | Wrench → realised force/torque, 12 throttles, fuel. The default allocator is the L1 block allocator: propellant-optimal and it delivers the whole commanded wrench |
 | **SAD Orbit Hold** | 3 → 3 | In-flight orbit radius hold: state in → commanded body force out (REQ-001 option b) |
 | **SAD Plant** | 2 → 4 | Body wrench → orbital state (`r`, `v`, `q`, `w`) |
+| **SAD Quaternion Error** | 2 → 3 | Two attitudes → ZYX Euler difference on three ports, arcseconds |
 
 Every block is discrete at `dt` (default 0.1 s), so use a fixed-step discrete
-solver. The six component blocks are direct feedthrough: their output at step
+solver. The eight component blocks are direct feedthrough: their output at step
 *k* is a function of the input at *k* and their current state, which is the
 kernel's timing. `SAD Plant` and `SAD Plant + ACS` publish their state instead
 and are the only blocks that advance the dynamics; use them to break a loop.
@@ -166,14 +170,14 @@ and all three `.slx` artefacts are git-ignored: `make_library`, `make_demo` and
 
 ## The loop model
 
-`examples/make_loop.m` writes `examples/sad_loop.slx`: the eight component
+`examples/make_loop.m` writes `examples/sad_loop.slx`: the nine component
 blocks wired into the mission loop, with a Clock, a zero force, a zero torque,
 and the three `Fcn` blocks that compute the kernel's sun roll reference (body
-+Y in inertial). It has 23 named Outports (`t r v q w fuel_kg phase q_des mode
++Y in inertial). It has 26 named Outports (`t r v q w fuel_kg phase q_des mode
 tau F_b T_b thr q_meas valid sun_n q_sun f_hold rad_err a_err q_hat est_valid
-bias_hat`), a Scope on the phase, and the same `PreLoadFcn` path setup as the
-demo. The star tracker and the attitude filter are telemetry: the controller
-uses the true attitude, as the kernel does.
+bias_hat omega_hat omega_meas gyro_bias`), a Scope on the phase, and the same
+`PreLoadFcn` path setup as the demo. The star tracker, the IMU and the attitude
+filter are telemetry: the controller uses the true attitude, as the kernel does.
 
 ```matlab
 cd Matlab/examples
@@ -226,6 +230,32 @@ If a model of your own reports `S-Function 'sfun_sad_block' does not exist` (or
 ```matlab
 run('<repo>/Matlab/sad_setup.m')
 ```
+
+### The star-sensor validation harness
+
+`examples/sad_loop_stValidation.slx` runs the loop with an extra star-sensor
+model next to the library one. Both are fed the same truth attitude and body
+rate (`SAD Plant q`, `SAD Plant w`) at the loop's 0.1 s, and their difference is
+one `SAD Quaternion Error` block:
+
+```
+dq = q_sensor - q_tracker        ZYX = [yaw pitch roll], arcseconds
+```
+
+The three components are on the "dq [arcsec]" scope (one line each) and are
+logged as `dq_arcsec`. The numbers come from one command:
+
+```matlab
+cd Matlab/examples
+run_st_validation               % 120 s, prints mean / rms / max per axis
+run_st_validation('Plot',true)  % same, plus a figure
+```
+
+The harness is a characterisation, not a pass/fail gate: the two models carry
+independent bias and noise, and the tracker holds its last measurement while it
+reports `valid = 0`. The sensor's `S_b` / `R_b` inputs are unit stand-ins placed
+outside its sun and Earth exclusion cones; feed body-frame sun / nadir there to
+exercise that branch.
 
 ## What the mask guarantees
 

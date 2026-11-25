@@ -52,9 +52,22 @@ from SAD_Project.optimization.est_optimizer import EST_MAX_ERR_DEG
 
 
 def _space(filter_name, variant):
-    if filter_name == 'qraukf':
-        return qraukf_space(variant)
-    return ukf_space(variant)
+    """The tuning space of the estimator-only benchmark.
+
+    The mounting knobs (optimization/st_mounting.py) are dropped here: this
+    kernel scores a fixed rate profile with no orbit, no Sun and no planet, so
+    the boresight geometry has nothing to act on.  Tune them with the mission
+    drivers (est_optimizer.py, qraukf_optimizer*.py).
+    """
+    names, bounds, defaults = (qraukf_space(variant) if filter_name == 'qraukf'
+                               else ukf_space(variant))
+    # strip the mounting knobs (st_mounting appends them at the end for the
+    # mission drivers); this bench has no orbital geometry for them to act on
+    import SAD_Project.optimization.st_mounting as stm
+    if stm.NAMES[0] in names:
+        k = names.index(stm.NAMES[0])
+        return list(names[:k]), list(bounds[:k]), list(defaults[:k])
+    return names, bounds, defaults
 
 
 def _variant_code(variant):

@@ -13,6 +13,7 @@
 #include "sad_sensor_terma_startracker.h"
 #include "sad_sensor_imu.h"
 #include "sad_sensor_safran_imu.h"
+#include "sad_sensor_catalogue_startracker.h"
 #include "sad_env_sun.h"
 #include "sad_controller_quat_pd.h"
 #include "sad_mission_sequencer.h"
@@ -160,11 +161,19 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("sun_exclusion_deg", &TermaStarTrackerParams::sun_exclusion_deg)
         .def_readwrite("dropout_prob", &TermaStarTrackerParams::dropout_prob)
         .def_readwrite("acquisition_time", &TermaStarTrackerParams::acquisition_time)
+        .def_readwrite("acquisition_rate", &TermaStarTrackerParams::acquisition_rate)
+        .def_readwrite("acquisition_rate_sigma", &TermaStarTrackerParams::acquisition_rate_sigma)
+        .def_readwrite("failure_rate", &TermaStarTrackerParams::failure_rate)
+        .def_readwrite("reacquisition_time", &TermaStarTrackerParams::reacquisition_time)
+        .def_readwrite("reacquisition_time_sigma", &TermaStarTrackerParams::reacquisition_time_sigma)
         .def_readwrite("seed", &TermaStarTrackerParams::seed);
     py::class_<TermaStarTrackerState>(m, "TermaStarTrackerState").def(py::init<>())
         .def_readwrite("params", &TermaStarTrackerState::params)
         .def_readwrite("valid", &TermaStarTrackerState::valid)
-        .def_readwrite("t_since_init", &TermaStarTrackerState::t_since_init);
+        .def_readwrite("t_since_init", &TermaStarTrackerState::t_since_init)
+        .def_readwrite("t_next_acq", &TermaStarTrackerState::t_next_acq)
+        .def_readwrite("failed", &TermaStarTrackerState::failed)
+        .def_readwrite("t_recover", &TermaStarTrackerState::t_recover);
     py::class_<TermaStarTrackerInput>(m, "TermaStarTrackerInput").def(py::init<>())
         .def_readwrite("q_true", &TermaStarTrackerInput::q_true)
         .def_readwrite("omega_body", &TermaStarTrackerInput::omega_body)
@@ -194,15 +203,19 @@ PYBIND11_MODULE(sad_py, m) {
 
     // Safran STIM277H IMU
     py::class_<SafranIMUParams>(m, "SafranIMUParams").def(py::init<>())
-        .def_readwrite("bias_tau", &SafranIMUParams::bias_tau)
-        .def_readwrite("seed", &SafranIMUParams::seed)
-        .def_readwrite("bias_instability", &SafranIMUParams::bias_instability)
-        .def_readwrite("misalignment", &SafranIMUParams::misalignment)
-        .def_readwrite("accel_sensitivity", &SafranIMUParams::accel_sensitivity)
-        .def_readwrite("full_scale", &SafranIMUParams::full_scale);
+        .def_readwrite("arw", &SafranIMUParams::arw)
+        .def_readwrite("rrw", &SafranIMUParams::rrw)
+        .def_readwrite("bias0_max", &SafranIMUParams::bias0_max)
+        .def_readwrite("misalign_max", &SafranIMUParams::misalign_max)
+        .def_readwrite("scale_max", &SafranIMUParams::scale_max)
+        .def_readwrite("full_scale", &SafranIMUParams::full_scale)
+        .def_readwrite("lsb", &SafranIMUParams::lsb)
+        .def_readwrite("seed", &SafranIMUParams::seed);
     py::class_<SafranIMUState>(m, "SafranIMUState").def(py::init<>())
         .def_readwrite("params", &SafranIMUState::params)
-        .def_readwrite("bias", &SafranIMUState::bias);
+        .def_readwrite("bias", &SafranIMUState::bias)
+        .def_readwrite("b0", &SafranIMUState::b0)
+        .def_readwrite("GA", &SafranIMUState::GA);
     py::class_<SafranIMUInput>(m, "SafranIMUInput").def(py::init<>())
         .def_readwrite("omega_true", &SafranIMUInput::omega_true);
     py::class_<SafranIMUOutput>(m, "SafranIMUOutput").def(py::init<>())
@@ -210,6 +223,60 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("safran_imu_init", &safran_imu_init);
     m.def("safran_imu_step", &safran_imu_step);
     m.def("safran_imu_reset", &safran_imu_reset);
+    m.def("safran_imu_true_bias", &safran_imu_true_bias);
+
+    // Star tracker, pseudo-realistic catalogue model (star_tracker_model = 2)
+    py::class_<CatalogueStarTrackerParams>(m, "CatalogueStarTrackerParams").def(py::init<>())
+        .def_readwrite("n_cat", &CatalogueStarTrackerParams::n_cat)
+        .def_readwrite("n_max", &CatalogueStarTrackerParams::n_max)
+        .def_readwrite("n_min", &CatalogueStarTrackerParams::n_min)
+        .def_readwrite("fov_half", &CatalogueStarTrackerParams::fov_half)
+        .def_readwrite("r_earth", &CatalogueStarTrackerParams::r_earth)
+        .def_readwrite("cat_seed", &CatalogueStarTrackerParams::cat_seed)
+        .def_readwrite("mount_cant_deg", &CatalogueStarTrackerParams::mount_cant_deg)
+        .def_readwrite("mount_azim_deg", &CatalogueStarTrackerParams::mount_azim_deg)
+        .def_readwrite("rate_lo", &CatalogueStarTrackerParams::rate_lo)
+        .def_readwrite("rate_mid", &CatalogueStarTrackerParams::rate_mid)
+        .def_readwrite("sig3_low", &CatalogueStarTrackerParams::sig3_low)
+        .def_readwrite("sig3_mid", &CatalogueStarTrackerParams::sig3_mid)
+        .def_readwrite("sig3_high", &CatalogueStarTrackerParams::sig3_high)
+        .def_readwrite("w_max", &CatalogueStarTrackerParams::w_max)
+        .def_readwrite("sun_excl_deg", &CatalogueStarTrackerParams::sun_excl_deg)
+        .def_readwrite("earth_excl_deg", &CatalogueStarTrackerParams::earth_excl_deg)
+        .def_readwrite("t_acq", &CatalogueStarTrackerParams::t_acq)
+        .def_readwrite("sensor_ts", &CatalogueStarTrackerParams::sensor_ts)
+        .def_readwrite("bias_max", &CatalogueStarTrackerParams::bias_max)
+        .def_readwrite("dropout_prob", &CatalogueStarTrackerParams::dropout_prob)
+        .def_readwrite("acq_rate", &CatalogueStarTrackerParams::acq_rate)
+        .def_readwrite("acq_rate_sigma", &CatalogueStarTrackerParams::acq_rate_sigma)
+        .def_readwrite("failure_rate", &CatalogueStarTrackerParams::failure_rate)
+        .def_readwrite("reacq_time", &CatalogueStarTrackerParams::reacq_time)
+        .def_readwrite("reacq_time_sigma", &CatalogueStarTrackerParams::reacq_time_sigma)
+        .def_readwrite("sigma_static", &CatalogueStarTrackerParams::sigma_static)
+        .def_readwrite("seed", &CatalogueStarTrackerParams::seed);
+    py::class_<CatalogueStarTrackerState>(m, "CatalogueStarTrackerState").def(py::init<>())
+        .def_readwrite("params", &CatalogueStarTrackerState::params)
+        .def_readwrite("q_meas", &CatalogueStarTrackerState::q_meas)
+        .def_readwrite("valid", &CatalogueStarTrackerState::valid)
+        .def_readwrite("n_st", &CatalogueStarTrackerState::n_st)
+        .def_readwrite("sigma", &CatalogueStarTrackerState::sigma)
+        .def_readwrite("t", &CatalogueStarTrackerState::t)
+        .def_readwrite("k_ok", &CatalogueStarTrackerState::k_ok);
+    py::class_<CatalogueStarTrackerInput>(m, "CatalogueStarTrackerInput").def(py::init<>())
+        .def_readwrite("q_true", &CatalogueStarTrackerInput::q_true)
+        .def_readwrite("omega_body", &CatalogueStarTrackerInput::omega_body)
+        .def_readwrite("r_i", &CatalogueStarTrackerInput::r_i)
+        .def_readwrite("sun_dir_i", &CatalogueStarTrackerInput::sun_dir_i);
+    py::class_<CatalogueStarTrackerOutput>(m, "CatalogueStarTrackerOutput").def(py::init<>())
+        .def_readwrite("valid", &CatalogueStarTrackerOutput::valid)
+        .def_readwrite("q_meas", &CatalogueStarTrackerOutput::q_meas)
+        .def_readwrite("sigma", &CatalogueStarTrackerOutput::sigma)
+        .def_readwrite("n_st", &CatalogueStarTrackerOutput::n_st);
+    m.def("catalogue_startracker_init", &catalogue_startracker_init);
+    m.def("catalogue_startracker_step", &catalogue_startracker_step);
+    m.def("catalogue_startracker_reset", &catalogue_startracker_reset);
+    m.def("wahba_quat", &wahba_quat);
+    m.def("catalogue_ASB_from_angles", &catalogue_ASB_from_angles);
 
     // Sun
     py::class_<SunParams>(m, "SunParams").def(py::init<>())
@@ -571,6 +638,17 @@ PYBIND11_MODULE(sad_py, m) {
           py::arg("params"), py::arg("t"), py::arg("r_i"),
           "Evaluate the native provider once: returns (rho [kg/m^3], B [T])");
 
+    py::class_<BankMemberBatch>(m, "BankMemberBatch").def(py::init<>())
+        .def_readwrite("kind", &BankMemberBatch::kind)
+        .def_readwrite("alpha", &BankMemberBatch::alpha)
+        .def_readwrite("gamma", &BankMemberBatch::gamma)
+        .def_readwrite("q_obs", &BankMemberBatch::q_obs)
+        .def_readwrite("q_gyro", &BankMemberBatch::q_gyro)
+        .def_readwrite("q_bias", &BankMemberBatch::q_bias)
+        .def_readwrite("rho", &BankMemberBatch::rho)
+        .def_readwrite("delta", &BankMemberBatch::delta)
+        .def_readwrite("gate_sigma", &BankMemberBatch::gate_sigma)
+        .def_readwrite("rate_source", &BankMemberBatch::rate_source);
     py::class_<BatchParams>(m, "BatchParams")
         .def(py::init<>())
         .def_readwrite("detumble_K", &BatchParams::detumble_K)
@@ -587,6 +665,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("MU", &BatchParams::MU)
         .def_readwrite("mass", &BatchParams::mass)
         .def_readwrite("inclination_deg", &BatchParams::inclination_deg)
+        .def_readwrite("eccentricity", &BatchParams::eccentricity)
+        .def_readwrite("raan_deg", &BatchParams::raan_deg)
         .def_readwrite("box_x", &BatchParams::box_x)
         .def_readwrite("box_y", &BatchParams::box_y)
         .def_readwrite("box_z", &BatchParams::box_z)
@@ -599,6 +679,18 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("cached_alloc", &BatchParams::cached_alloc)
         .def_readwrite("track_dt", &BatchParams::track_dt)
         .def_readwrite("settle_substeps", &BatchParams::settle_substeps)
+        .def_readwrite("track_ref_rate_max", &BatchParams::track_ref_rate_max)
+        .def_readwrite("point_blend_rate", &BatchParams::point_blend_rate)
+        .def_readwrite("point_hold_los", &BatchParams::point_hold_los)
+        .def_readwrite("track_fine_rate", &BatchParams::track_fine_rate)
+        .def_readwrite("est_torque_midpoint_rate", &BatchParams::est_torque_midpoint_rate)
+        .def_readwrite("est_update_then_predict", &BatchParams::est_update_then_predict)
+        .def_readwrite("st_secondary", &BatchParams::st_secondary)
+        .def_readwrite("st_dropout_prob", &BatchParams::st_dropout_prob)
+        .def_readwrite("st2_mount_cant_deg", &BatchParams::st2_mount_cant_deg)
+        .def_readwrite("st2_mount_azim_deg", &BatchParams::st2_mount_azim_deg)
+        .def_readwrite("qraukf_torque_midpoint", &BatchParams::qraukf_torque_midpoint)
+        .def_readwrite("qraukf_reset_consistent", &BatchParams::qraukf_reset_consistent)
         .def_readwrite("settle_ctrl_decim", &BatchParams::settle_ctrl_decim)
         .def_readwrite("implicit_pd", &BatchParams::implicit_pd)
         .def_readwrite("att_error_form", &BatchParams::att_error_form)
@@ -607,6 +699,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("rw_tau_max", &BatchParams::rw_tau_max)
         .def_readwrite("rw_momentum_max", &BatchParams::rw_momentum_max)
         .def_readwrite("feedforward_mag", &BatchParams::feedforward_mag)
+        .def_readwrite("feedforward_analytic", &BatchParams::feedforward_analytic)
         .def_readwrite("track_entry_gate_deg", &BatchParams::track_entry_gate_deg)
         .def_readwrite("track_entry_hold_s", &BatchParams::track_entry_hold_s)
         .def_readwrite("track_entry_rate_tol", &BatchParams::track_entry_rate_tol)
@@ -618,12 +711,25 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("use_heyoka", &BatchParams::use_heyoka)
         .def_readwrite("heyoka_tol", &BatchParams::heyoka_tol)
         .def_readwrite("heyoka_compact", &BatchParams::heyoka_compact)
+        .def_readwrite("est_bank_n", &BatchParams::est_bank_n)
+        .def_readwrite("bank_w_lo", &BatchParams::bank_w_lo)
+        .def_readwrite("bank_w_hi", &BatchParams::bank_w_hi)
+        .def_readwrite("bank_coast_enter", &BatchParams::bank_coast_enter)
+        .def_readwrite("bank_coast_exit", &BatchParams::bank_coast_exit)
+        .def_readwrite("bank_handover", &BatchParams::bank_handover)
+        .def_readwrite("bank1", &BatchParams::bank1)
+        .def_readwrite("bank2", &BatchParams::bank2)
+        .def_readwrite("bank3", &BatchParams::bank3)
         .def_readwrite("star_tracker_model", &BatchParams::star_tracker_model)
+        .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
+        .def_readwrite("st_mount_azim_deg", &BatchParams::st_mount_azim_deg)
         .def_readwrite("imu_model", &BatchParams::imu_model)
   .def_readwrite("point_mode", &BatchParams::point_mode)
   .def_readwrite("earth_pointing_zenith", &BatchParams::earth_pointing_zenith)
   .def_readwrite("earth_target_lon_deg", &BatchParams::earth_target_lon_deg)
   .def_readwrite("earth_target_lat_deg", &BatchParams::earth_target_lat_deg)
+  .def_readwrite("point_cone_deg", &BatchParams::point_cone_deg)
+  .def_readwrite("point_hold_nadir", &BatchParams::point_hold_nadir)
         .def_readwrite("record_history", &BatchParams::record_history)
         .def_readwrite("external_environment", &BatchParams::external_environment)
         .def_readwrite("history_run", &BatchParams::history_run)
@@ -875,16 +981,69 @@ PYBIND11_MODULE(sad_py, m) {
         d["box_max"] = out.box_max;
         d["track_ang_mean"] = out.track_ang_mean;
         d["track_ang_max"] = out.track_ang_max;
+        d["point_ang_rms"] = out.point_ang_rms;
+        d["point_raw_rms_deg"] = out.point_raw_rms_deg;
+        d["point_raw_max_deg"] = out.point_raw_max_deg;
+
+        d["point_ang_mean"] = out.point_ang_mean;
+        d["point_ang_max"] = out.point_ang_max;
+        d["point_cone_rms"] = out.point_cone_rms;
+        d["point_cone_max"] = out.point_cone_max;
+        d["point_cone_frac"] = out.point_cone_frac;
+        d["point_visible_frac"] = out.point_visible_frac;
+        d["track_gate_open"] = out.track_gate_open;
+        d["track_gate_count"] = out.track_gate_count;
+        d["track_gate_ang_max"] = out.track_gate_ang_max;
         d["est_att_rms"] = out.est_att_rms;
         d["est_att_max"] = out.est_att_max;
         d["est_att_rms_track"] = out.est_att_rms_track;
         d["est_att_rms_settle"] = out.est_att_rms_settle;
         d["est_att_rms_detumble"] = out.est_att_rms_detumble;
         d["est_att_rms_slew"] = out.est_att_rms_slew;
+        d["est_att_rms_obs"] = out.est_att_rms_obs;
+        d["est_att_rms_quiet"] = out.est_att_rms_quiet;
+
+        d["est_att_rms_coast"] = out.est_att_rms_coast;
+        d["est_t_first_fix"] = out.est_t_first_fix;
+        d["est_t_max"] = out.est_t_max;
+        d["st_meas_rms"] = out.st_meas_rms;
+        d["st_meas_max"] = out.st_meas_max;
+        d["st_meas_rms_band"] = out.st_meas_rms_band;
+        d["st_meas_max_band"] = out.st_meas_max_band;
+        d["ctrl_accel_rms_settle_deg_s2"] = out.ctrl_accel_rms_settle_deg_s2;
+        d["ctrl_accel_rms_track_deg_s2"] = out.ctrl_accel_rms_track_deg_s2;
+        d["ctrl_accel_max_settle_deg_s2"] = out.ctrl_accel_max_settle_deg_s2;
+        d["ctrl_accel_max_track_deg_s2"] = out.ctrl_accel_max_track_deg_s2;
+        d["ctrl_rate_max_settle_deg_s"] = out.ctrl_rate_max_settle_deg_s;
+        d["ctrl_rate_max_track_deg_s"] = out.ctrl_rate_max_track_deg_s;
+        d["thr_fire_frac_settle"] = out.thr_fire_frac_settle;
+        d["thr_fire_frac_track"] = out.thr_fire_frac_track;
+        d["thr_switch_per_s_settle"] = out.thr_switch_per_s_settle;
+        d["thr_switch_per_s_track"] = out.thr_switch_per_s_track;
+        d["ctrl_jerk_rms_settle_deg_s3"] = out.ctrl_jerk_rms_settle_deg_s3;
+        d["ctrl_jerk_rms_track_deg_s3"] = out.ctrl_jerk_rms_track_deg_s3;
+        d["settle_blind_frac"] = out.settle_blind_frac;
+        d["st_max_outage_s"] = out.st_max_outage_s;
+        d["st_frames_total"] = out.st_frames_total;
+        d["st_frames_valid"] = out.st_frames_valid;
+        d["st_bad_rate"] = out.st_bad_rate;
+        d["st_bad_stars"] = out.st_bad_stars;
+        d["st_bad_sun"] = out.st_bad_sun;
+        d["st_bad_earth"] = out.st_bad_earth;
+        d["st_unacquired"] = out.st_unacquired;
+        d["st_dropout"] = out.st_dropout;
+        d["st_failed"] = out.st_failed;
+
+
+
         d["est_att_max_detumble"] = out.est_att_max_detumble;
         d["est_att_max_slew"] = out.est_att_max_slew;
         d["est_att_max_track"] = out.est_att_max_track;
         d["est_bias_rms"] = out.est_bias_rms;
+        d["st_geom_frac"] = out.st_geom_frac;
+        d["bank_rms"] = out.bank_rms;
+        d["bank_max"] = out.bank_max;
+        d["bank_pub"] = out.bank_pub;
         d["est_nis_mean"] = out.est_nis_mean;
         d["est_nis_track_mean"] = out.est_nis_track_mean;
         d["est_nis_cover95"] = out.est_nis_cover95;
@@ -912,6 +1071,9 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_bias_hat"] = out.hist_bias_hat;
             d["hist_est_valid"] = out.hist_est_valid;
             d["hist_est_err_deg"] = out.hist_est_err_deg;
+            d["hist_st_err_deg"] = out.hist_st_err_deg;
+            d["hist_st_valid"] = out.hist_st_valid;
+            d["hist_point_ang_deg"] = out.hist_point_ang_deg;
             d["hist_cons_t"] = out.hist_cons_t;
             d["hist_nis"] = out.hist_nis;
             d["hist_nees"] = out.hist_nees;

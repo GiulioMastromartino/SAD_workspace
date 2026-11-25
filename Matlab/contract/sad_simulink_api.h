@@ -1,9 +1,9 @@
 /*
  * sad_simulink_api.h — the only interface between the SAD C++ library and
- * Simulink (or any other C consumer).  ABI version 5 (P7: the production L1
- * allocator, the in-flight orbit hold, the attitude estimator and the 100 Hz
- * settle phase; the estimator is also published as a component block,
- * SAD_SL_BLOCK_ESTIMATOR = 9).
+ * Simulink (or any other C consumer).  ABI version 7: the IMU is its own
+ * component block (SAD_SL_BLOCK_IMU = 11), the attitude filter takes the
+ * measured rate instead of owning the gyro, and the filter publishes its
+ * bias-corrected rate estimate (`omega_hat`).
  *
  * Contract rules (see ../contract/BLOCKS.md for the prose version):
  *   - C99, no C++, no Eigen, no STL, no variable-length arrays.
@@ -27,13 +27,14 @@
 extern "C" {
 #endif
 
-#define SAD_SL_ABI_VERSION 6
+#define SAD_SL_ABI_VERSION 10
 #define SAD_SL_ERR_LEN     512
 #define SAD_SL_MAX_THRUSTERS 12
 
 /* Largest flat input/output vector over all block kinds.  A consumer may size
- * its staging buffers with these two constants instead of switching on kind. */
-#define SAD_SL_MAX_INPUTS  12
+ * its staging buffers with these two constants instead of switching on kind.
+ * 13 = the star tracker, which takes q, w, r_i and sun_n. */
+#define SAD_SL_MAX_INPUTS  13
 #define SAD_SL_MAX_OUTPUTS 39
 
 /* ------------------------------------------------------------------ */
@@ -66,7 +67,9 @@ enum sad_sl_block_kind {
     SAD_SL_BLOCK_SEQUENCER   = 6,  /* phase logic: detumble -> slew -> track       */
     SAD_SL_BLOCK_SUN         = 7,  /* time in, sun direction + pointing quaternion */
     SAD_SL_BLOCK_ORBIT_HOLD  = 8,  /* state in, commanded body force out       */
-    SAD_SL_BLOCK_ESTIMATOR   = 9   /* tracker + gyro in, attitude estimate out */
+    SAD_SL_BLOCK_ESTIMATOR   = 9,  /* tracker + measured rate in, estimate out */
+    SAD_SL_BLOCK_QUAT_ERR    = 10, /* two attitudes in, Euler difference out    */
+    SAD_SL_BLOCK_IMU         = 11  /* truth rate in, gyro measurement + bias    */
 };
 
 /* Mission phase encoding used by the `phase` output. */
@@ -88,8 +91,10 @@ enum sad_sl_phase {
 /* CONTROLLER:  u = 12 signals, y =  3 signals.                        */
 /* SEQUENCER:   u = 12 signals, y =  6 signals.                        */
 /* SUN:         u =  4 signals, y =  7 signals.                        */
+/* QUAT_ERR:    u =  8 signals, y =  3 signals.                        */
+/* IMU:         u =  3 signals, y =  6 signals.                        */
 /*                                                                     */
-/* Direct feedthrough: the component kinds (THRUSTER .. SUN) are        */
+/* Direct feedthrough: the component kinds (THRUSTER .. QUAT_ERR) are   */
 /* memoryless maps of (current input, state): y(k) uses u(k), and the   */
 /* ABI exposes that as eval/commit.  PLANT and PLANT_ACS publish their  */
 /* state, so y(k) is the state at the start of step k and uses the      */
@@ -160,7 +165,9 @@ enum sad_sl_thruster_output {
 enum sad_sl_startracker_input {
     SAD_SL_ST_U_Q        = 0,   /* [0..3]  true body-from-inertial attitude  */
     SAD_SL_ST_U_W        = 4,   /* [4..6]  true body rate            [rad/s] */
-    SAD_SL_ST_U_COUNT    = 7
+    SAD_SL_ST_U_R        = 7,   /* [7..9]  orbit position, N frame      [m]  */
+    SAD_SL_ST_U_SUN_N    = 10,  /* [10..12] Sun direction, N frame  (unit)   */
+    SAD_SL_ST_U_COUNT    = 13
 };
 
 enum sad_sl_startracker_output {
@@ -169,35 +176,59 @@ enum sad_sl_startracker_output {
     SAD_SL_ST_Y_COUNT    = 5
 };
 
-/* ESTIMATOR: the star-tracker + IMU attitude filter of EST-001 (scaled UKF).
+/* ESTIMATOR: the star-tracker attitude filter of EST-001 (scaled UKF).
  *
- * The block is a *component*, so it owns its gyro model exactly as the star
- * tracker block owns the tracker model: `w` is the true body rate and the
- * block applies the IMU's bias, angle random walk and bias random walk
- * (cfg.seed seeds its RNG) before feeding the filter.  That keeps the truth
- * out of the filter's inputs -- it never sees the attitude it is estimating.
+ * The IMU is *outside* the block, as its own component (SAD_SL_BLOCK_IMU):
+ * this block takes the gyro's measured rate, not the truth rate, so it never
+ * sees the truth it is estimating and the same filter can be fed a real
+ * gyro, a laboratory recording or a different IMU model.
  *
  * `tau` is the control output.  The IMU rate source (the production one)
  * ignores it; the actuator and hybrid sources of EST-001 §7 use it as the
- * rigid-body model's input.  `valid` is 0 until the first measurement has
- * been fused, and `bias_hat` holds the second state slot (the gyro bias with
- * the IMU source, the rate error with the actuator source).
+ * rigid-body model's input.  `est_valid` is 0 until the first measurement has
+ * been fused.  `bias_hat` holds the second state slot (the gyro bias with the
+ * IMU source, the rate error with the actuator source), and `omega_hat` is
+ * the bias-corrected rate the filter propagated with -- the rate estimate a
+ * control law would use when it runs on the estimate rather than on the gyro.
  *
  * The block is the always-on configuration (est_track_only = 0), one step
  * per sample at cfg.dt, i.e. the same order and rate as the ACS kernel. */
 enum sad_sl_estimator_input {
-    SAD_SL_EST_U_Q_MEAS  = 0,   /* [0..3]  tracker measurement, scalar-last  */
-    SAD_SL_EST_U_VALID   = 4,   /* [4]     1 = fresh measurement this step   */
-    SAD_SL_EST_U_W       = 5,   /* [5..7]  true body rate            [rad/s] */
-    SAD_SL_EST_U_TAU     = 8,   /* [8..10] commanded body torque      [N m]  */
-    SAD_SL_EST_U_COUNT   = 11
+    SAD_SL_EST_U_Q_MEAS     = 0,  /* [0..3]  tracker measurement, scalar-last  */
+    SAD_SL_EST_U_VALID      = 4,  /* [4]     1 = fresh measurement this step   */
+    SAD_SL_EST_U_OMEGA_MEAS = 5,  /* [5..7]  gyro measurement          [rad/s] */
+    SAD_SL_EST_U_TAU        = 8,  /* [8..10] commanded body torque      [N m]  */
+    SAD_SL_EST_U_COUNT      = 11
 };
 
 enum sad_sl_estimator_output {
-    SAD_SL_EST_Y_Q_HAT   = 0,   /* [0..3]  estimated attitude, scalar-last   */
-    SAD_SL_EST_Y_VALID   = 4,   /* [4]     1 = the filter is initialised     */
-    SAD_SL_EST_Y_BIAS    = 5,   /* [5..7]  second state slot (see above)     */
-    SAD_SL_EST_Y_COUNT   = 8
+    SAD_SL_EST_Y_Q_HAT      = 0,  /* [0..3]  estimated attitude, scalar-last   */
+    SAD_SL_EST_Y_VALID      = 4,  /* [4]     1 = the filter is initialised     */
+    SAD_SL_EST_Y_BIAS       = 5,  /* [5..7]  second state slot (see above)     */
+    SAD_SL_EST_Y_OMEGA_HAT  = 8,  /* [8..10] bias-corrected rate       [rad/s] */
+    SAD_SL_EST_Y_MEMBER     = 11, /* [11]    published bank member (0..3)      */
+    SAD_SL_EST_Y_COUNT      = 12
+};
+
+/* IMU: the gyro as its own component block.  `w` is the true body rate and
+ * the block applies the selected IMU model's turn-on bias, angle random walk
+ * and bias random walk (cfg.seed seeds its RNG, so the same seed reproduces a
+ * run and the same numbers the ACS kernel's internal gyro produces).
+ * `imu_model` selects 0 = the project IMU (Basilisk-style) or 1 = the Safran
+ * STIM277H of the flight hardware.
+ *
+ * `bias` is the true bias the model injected this step.  When the filter runs
+ * behind this block, bias_hat converges to it -- the pair is what a bias
+ * calibration or an estimator consistency check needs. */
+enum sad_sl_imu_input {
+    SAD_SL_IMU_U_W         = 0,   /* [0..2]  true body rate           [rad/s] */
+    SAD_SL_IMU_U_COUNT     = 3
+};
+
+enum sad_sl_imu_output {
+    SAD_SL_IMU_Y_OMEGA_MEAS = 0,  /* [0..2]  measured body rate       [rad/s] */
+    SAD_SL_IMU_Y_BIAS       = 3,  /* [3..5]  true bias this step      [rad/s] */
+    SAD_SL_IMU_Y_COUNT      = 6
 };
 
 /* CONTROLLER: quaternion PD, gain set chosen by `mode` (0 detumble, 1 slew,
@@ -263,6 +294,30 @@ enum sad_sl_orbit_hold_output {
     SAD_SL_OH_Y_RAD_ERR  = 3,   /* [3]     |r| - r_ref                    [m]  */
     SAD_SL_OH_Y_A_ERR    = 4,   /* [4]     a - r_ref (energy error)        [m]  */
     SAD_SL_OH_Y_COUNT    = 5
+};
+
+/* QUAT_ERR: the attitude difference between two quaternions, as the three
+ * Euler angles of the rotation that takes `q_ref` to `q`:
+ *
+ *     q_err = q (x) conj(q_ref)        shortest path (qw >= 0)
+ *
+ * The angles are the ZYX (yaw-pitch-roll) angles of q_err, i.e. the same
+ * triple MATLAB's quat2eul(q_err,'ZYX') returns, wrapped to (-pi, pi] and
+ * scaled to arcseconds.  An attitude that differs from the reference by +d on
+ * an axis reads as +d, so the output is q - q_ref.  The block is memoryless:
+ * no configuration beyond `dt`, no state, and therefore no latency in a
+ * validation loop. */
+enum sad_sl_quat_err_input {
+    SAD_SL_QE_U_Q_REF = 0,      /* [0..3]  reference attitude, scalar-last   */
+    SAD_SL_QE_U_Q     = 4,      /* [4..7]  measured attitude, scalar-last    */
+    SAD_SL_QE_U_COUNT = 8
+};
+
+enum sad_sl_quat_err_output {
+    SAD_SL_QE_Y_YAW   = 0,   /* yaw difference   [arcsec] */
+    SAD_SL_QE_Y_PITCH = 1,   /* pitch difference [arcsec] */
+    SAD_SL_QE_Y_ROLL  = 2,   /* roll difference  [arcsec] */
+    SAD_SL_QE_Y_COUNT = 3
 };
 
 /* ------------------------------------------------------------------ */
@@ -363,6 +418,12 @@ typedef struct sad_sl_config {
     double st_sigma;                        /* star tracker noise [rad]    */
     double st_rate_cap;                     /* [rad/s]                     */
     double st_dropout;                      /* probability [0..1]          */
+    /* Terma T1 acquisition/failure model (ABI 6 extension) */
+    double st_acq_rate;                     /* acquisition rate [Hz], 0 = off */
+    double st_acq_rate_sigma;               /* acquisition interval jitter [s], 3-sigma */
+    double st_failure_rate;                 /* failure hazard [1/s]        */
+    double st_reacq_time;                   /* reacquisition time [s]      */
+    double st_reacq_time_sigma;             /* reacquisition time jitter [s], 3-sigma */
     unsigned int seed;                      /* RNG seed (deterministic)    */
 
     /* ---- Monte-Carlo dispersion ------------------------------------ */
@@ -402,6 +463,26 @@ typedef struct sad_sl_config {
     double qraukf_gate_bias_sigma;
     int    qraukf_rate_source;              /* 0 = IMU, 1 = actuator, 2 = both */
     int    qraukf_adapt;                    /* 1 = on-line adaptation */
+    double qraukf_rho;                      /* adaptation forgetting factor */
+    double qraukf_huber_delta;              /* Huber threshold [sigma] */
+
+    /* ---- attitude filter bank (Lab 2 Task 6 pattern) ----------------------
+     * est_bank_n = 1 is the single filter above.  n > 1 adds members 1..3,
+     * scheduled on the measured rate (deg/s) and the age of the last fused
+     * frame (s).  A bank member is always a QRAUKF. */
+    int    est_bank_n;                      /* 1..4 total filters */
+    double bank_w_lo;                       /* full tracker performance [deg/s] */
+    double bank_w_hi;                       /* tracker blind above     [deg/s] */
+    double bank_coast_enter;                /* age of the last frame [s] */
+    double bank_coast_exit;                 /* hysteresis [s] */
+    int    bank_handover;                   /* 1 = copy into a cold member */
+    /* member k (k = 1..3): the QRAUKF knobs that move the estimate */
+    double bank1_alpha, bank1_gamma, bank1_q_obs, bank1_q_gyro, bank1_q_bias,
+           bank1_rho, bank1_delta;
+    double bank2_alpha, bank2_gamma, bank2_q_obs, bank2_q_gyro, bank2_q_bias,
+           bank2_rho, bank2_delta;
+    double bank3_alpha, bank3_gamma, bank3_q_obs, bank3_q_gyro, bank3_q_bias,
+           bank3_rho, bank3_delta;
     int    ctrl_use_est;                    /* 1 = controller uses q_hat */
     int    ctrl_predict;                    /* 1 = predict q_hat forward */
     int    lqg_ordering;                    /* 1 = filter before controller */

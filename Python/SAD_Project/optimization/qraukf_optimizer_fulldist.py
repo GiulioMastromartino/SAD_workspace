@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, '/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python')
 import cma
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from SAD_Project.optimization import st_mounting
 from SAD_Project.optimization.qraukf_params import space, VARIANT_CODE, TUNED, DEFAULTS as QRAUKF_DEFAULTS
 from SAD_Project.optimization.objective import VIOLATION_COST, build_batch_params
 from SAD_Project.optimization.params import DEFAULTS as MISSION_DEFAULTS
@@ -52,6 +53,7 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
         bp.qraukf_q_rate = p['q_rate']
         bp.qraukf_q_att = p['q_att']
         bp.qraukf_r_rate = p['r_rate']
+    st_mounting.apply(bp, p)
     return bp
 
 
@@ -111,6 +113,11 @@ def evaluate_qraukf_full_dist(theta, N=5, seed=123, variant='imu',
             return score_val, score_val, float(np.mean(bias)), track, settle, per_step
         return score_val, score_val, float(np.mean(bias))
 
+    # Star-tracker mounting cost (linear above 98 %, quadratic 90-98 %,
+    # exponential below 90 % of the geometric duty cycle); 0 unless the
+    # catalogue sensor runs, and skipped in the ctrl_use_est branch.
+    pen = st_mounting.cost(res)
+
     arr = None
     if score == 'track':
         arr = track
@@ -124,18 +131,21 @@ def evaluate_qraukf_full_dist(theta, N=5, seed=123, variant='imu',
     if arr is not None:
         mean_err = float(np.mean(arr))
     if score == 'both':
-        mean_err = 0.5 * (float(np.mean(track)) + float(np.mean(settle)))
+        # Score = mean track + mean settle + max-error penalty (targets
+        # acquisition transients and worst-case outliers).
+        max_err = float(np.max(track)) if track.size else 0.0
+        mean_err = 0.5 * mean_err + 0.5 * float(np.mean(settle)) + 0.25 * max_err
     if not np.isfinite(mean_err):
         if return_runs:
-            return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias)), track, settle, per_step
-        return VIOLATION_COST + 1e3, mean_err, float(np.mean(bias))
+            return VIOLATION_COST + 1e3 + pen, mean_err, float(np.mean(bias)), track, settle, per_step
+        return VIOLATION_COST + 1e3 + pen, mean_err, float(np.mean(bias))
     if mean_err > EST_MAX_ERR_DEG:
         if return_runs:
-            return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias)), track, settle, per_step
-        return VIOLATION_COST + mean_err, mean_err, float(np.mean(bias))
+            return VIOLATION_COST + mean_err + pen, mean_err, float(np.mean(bias)), track, settle, per_step
+        return VIOLATION_COST + mean_err + pen, mean_err, float(np.mean(bias))
     if return_runs:
-        return mean_err, mean_err, float(np.mean(bias)), track, settle, per_step
-    return mean_err, mean_err, float(np.mean(bias))
+        return mean_err + pen, mean_err, float(np.mean(bias)), track, settle, per_step
+    return mean_err + pen, mean_err, float(np.mean(bias))
 
 
 def run_retune(variant='imu', generations=60, popsize=8, sigma0=0.4, seed=7,

@@ -86,10 +86,14 @@ inline Vec4 quat_derivative(const Vec4& q, const Vec3& omega){
     return dq;
 }
 
-// quaternion error q_err = q_current * q_desired^{-1}; returns vector part (for PD)
-// (current relative to desired) so that tau = -K*e - P*w is stabilizing.
+// Quaternion error returned as the vector part of
+//     qe = q_desired^{-1} (x) q_current,
+// i.e. dcm(qe) = dcm(q_current) * dcm(q_desired)^T: the error is expressed in
+// the body frame (body-from-desired), which is the frame tau = -K*e - P*w acts
+// in.  The opposite order yields qc*qd^{-1} = qe^{-1}, the same angle on the
+// inverse axis, and is only stabilizing for near-identity references.
 inline Vec3 quat_error_vec(const Vec4& qd, const Vec4& qc){
-    Vec4 qe = quat_mul(qc, quat_conj(qd));
+    Vec4 qe = quat_mul(quat_conj(qd), qc);
     // shortest path: if qw<0 flip
     if (qe[3] < 0) { qe = -qe; }
     return Vec3(qe[0], qe[1], qe[2]);

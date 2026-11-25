@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <Block BlockType="Inport" Name="omega_B" SID="23">
+    <P Name="Position">[-95, 103, -65, 117]</P>
+    <P Name="ZOrder">-1</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">omega_B</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Demux" Name="Demux" SID="24">
+    <PortCounts in="1" out="3"/>
+    <P Name="Position">[30, 91, 35, 129]</P>
+    <P Name="ZOrder">1</P>
+    <P Name="Outputs">3</P>
+  </Block>
+  <Block BlockType="Math" Name="Math&#xA;Function" SID="25">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[95, 20, 125, 50]</P>
+    <P Name="ZOrder">2</P>
+    <P Name="Operator">square</P>
+  </Block>
+  <Block BlockType="Math" Name="Math&#xA;Function1" SID="26">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[95, 95, 125, 125]</P>
+    <P Name="ZOrder">3</P>
+    <P Name="Operator">square</P>
+  </Block>
+  <Block BlockType="Math" Name="Math&#xA;Function2" SID="27">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[95, 170, 125, 200]</P>
+    <P Name="ZOrder">265</P>
+    <P Name="Operator">square</P>
+  </Block>
+  <Block BlockType="Sqrt" Name="Sqrt" SID="28">
+    <P Name="Position">[255, 95, 285, 125]</P>
+    <P Name="ZOrder">267</P>
+  </Block>
+  <Block BlockType="Sum" Name="Sum of&#xA;Elements" SID="29">
+    <PortCounts in="3" out="1"/>
+    <P Name="Position">[185, 95, 215, 125]</P>
+    <P Name="ZOrder">266</P>
+    <P Name="IconShape">rectangular</P>
+    <P Name="Inputs">+++</P>
+  </Block>
+  <Block BlockType="Outport" Name="Out1" SID="30">
+    <P Name="Position">[360, 103, 390, 117]</P>
+    <P Name="ZOrder">-2</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">1</P>
+    <P Name="Src">23#out:1</P>
+    <P Name="Dst">24#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">2</P>
+    <P Name="Src">24#out:1</P>
+    <P Name="Points">[25, 0; 0, -65]</P>
+    <P Name="Dst">25#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">3</P>
+    <P Name="Src">24#out:2</P>
+    <P Name="Dst">26#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">4</P>
+    <P Name="Src">24#out:3</P>
+    <P Name="Points">[25, 0; 0, 65]</P>
+    <P Name="Dst">27#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">5</P>
+    <P Name="Src">27#out:1</P>
+    <P Name="Points">[25, 0; 0, -65]</P>
+    <P Name="Dst">29#in:3</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">6</P>
+    <P Name="Src">26#out:1</P>
+    <P Name="Dst">29#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">7</P>
+    <P Name="Src">25#out:1</P>
+    <P Name="Points">[25, 0; 0, 65]</P>
+    <P Name="Dst">29#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">8</P>
+    <P Name="Src">29#out:1</P>
+    <P Name="Dst">28#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">9</P>
+    <P Name="Src">28#out:1</P>
+    <P Name="Dst">30#in:1</P>
+  </Line>
+</System>

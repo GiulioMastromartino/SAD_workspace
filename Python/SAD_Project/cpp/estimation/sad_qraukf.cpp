@@ -146,6 +146,8 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.measurements_used = 0;
     s.measurements_rejected = 0;
     s.reject_streak = 0;
+    s.prev_reject_innov.setZero();
+    s.consistent_rejects = 0;
 }
 
 void qraukf_reset(QraUkfState& s) {
@@ -278,7 +280,20 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             // JAE chi-square: a hard-rejected measurement is also a fault.
             y.jae_beta = nis_raw;
             y.jae_fault = p.jae_fault_detect && (nis_raw > p.jae_chi2_threshold);
-            if (s.reject_streak > s.reset_after) {
+            // Do these rejects agree with one another?  If so the prediction
+            // is the thing that is wrong, and waiting reset_after samples only
+            // holds the error for that long.
+            const double mag = innov.norm();
+            const double agree_tol =
+                p.reset_consistent_tol * std::max(mag, s.prev_reject_innov.norm());
+            const bool agrees = (s.reject_streak > 1) &&
+                                ((innov - s.prev_reject_innov).norm() < agree_tol);
+            s.consistent_rejects = agrees ? (s.consistent_rejects + 1) : 0;
+            s.prev_reject_innov = innov;
+            const bool reset_now = (s.reject_streak > s.reset_after) ||
+                                   (p.reset_consistent_after > 0 &&
+                                    s.consistent_rejects >= p.reset_consistent_after);
+            if (reset_now) {
                 s.q = quat_normalize(u.q_meas);
                 s.P.setZero();
                 s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
@@ -288,11 +303,15 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
                 s.r_diag = Vec3::Constant(r_base);
                 s.q_factor = 1.0;
                 s.reject_streak = 0;
+                s.consistent_rejects = 0;
+                s.prev_reject_innov.setZero();
             }
         }
 
         if (!hard_reject) {
             s.reject_streak = 0;
+            s.consistent_rejects = 0;
+            s.prev_reject_innov.setZero();
             // Huber weight: moderate outliers are down-weighted, not dropped.
             double w = 1.0;
             if (p.huber_delta > 0.0 && nis_raw > p.huber_delta * p.huber_delta) {
@@ -442,6 +461,12 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
                     const Vec3 alpha = (u.omega_meas - s.omega_prev) / dt;
                     w += 0.5 * alpha * dt;
                 }
+                // Commanded-torque midpoint: the gyro difference above is zero
+                // on the very step where a retarget starts (both samples are
+                // pre-ramp), but the command is already known.
+                if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
+                    w += 0.5 * p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+                }
                 // Onboard disturbance angular acceleration: alpha = I^-1 * tau.
                 // Applied as the average over [t, t+dt], so add alpha*dt/2
                 // to the rate w (w is multiplied by dt in the rotvec).
@@ -490,11 +515,18 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
     // ---------------- dropout coast ----------------------------------------
     if (!q_valid_eff && s.initialized) {
-        s.coast_steps = std::min(s.coast_steps + 1, std::max(p.coast_cap, 1));
-        if (s.coast_steps <= std::max(p.coast_cap, 1) && p.coast_inflate > 1.0) {
-            s.P.topLeftCorner<3, 3>() *= p.coast_inflate;
-            s.P.bottomRightCorner<3, 3>() *= p.coast_inflate;
-            s.P = 0.5 * (s.P + s.P.transpose());
+        // Inflate for at most `coast_cap` steps: the covariance growth has to
+        // stop, otherwise a long dropout multiplies P by coast_inflate every
+        // step and P overflows (1.05^15000 > realmax), which is what the cap
+        // documented in the header is for.
+        const int cap = std::max(p.coast_cap, 1);
+        if (s.coast_steps < cap) {
+            s.coast_steps++;
+            if (p.coast_inflate > 1.0) {
+                s.P.topLeftCorner<3, 3>() *= p.coast_inflate;
+                s.P.bottomRightCorner<3, 3>() *= p.coast_inflate;
+                s.P = 0.5 * (s.P + s.P.transpose());
+            }
         }
         y.coasting = true;
     } else if (q_valid_eff) {

@@ -26,7 +26,7 @@
           <mxGeometry height="54" width="330" x="1090" y="170" as="geometry" />
         </mxCell>
         <mxCell id="truth-dtq" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#6C8EBF;strokeColor=#2E5FA3;fontColor=#FFFFFF;fontSize=10;" value="Truth disturbance&#xa;(complete model)&#xa;never shared with filter" vertex="1">
-          <mxGeometry height="64" width="200" x="860" y="20" as="geometry" />
+          <mxGeometry height="64" width="200" x="210" y="60" as="geometry" />
         </mxCell>
         <mxCell id="off-truth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3C3C3C;strokeColor=#1A1A1A;fontColor=#FFFFFF;fontSize=11;" value="Truth profile&#xa;detumble → slew → track" vertex="1">
           <mxGeometry height="56" width="200" x="90" y="250" as="geometry" />

@@ -19,6 +19,7 @@
 #include "sad_simulink_api.h"
 
 #include <cstring>
+#include <cstdio>
 
 namespace {
 
@@ -123,6 +124,11 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
     add_double(m, "st_sigma", cfg.st_sigma);
     add_double(m, "st_rate_cap", cfg.st_rate_cap);
     add_double(m, "st_dropout", cfg.st_dropout);
+    add_double(m, "st_acq_rate", cfg.st_acq_rate);
+    add_double(m, "st_acq_rate_sigma", cfg.st_acq_rate_sigma);
+    add_double(m, "st_failure_rate", cfg.st_failure_rate);
+    add_double(m, "st_reacq_time", cfg.st_reacq_time);
+    add_double(m, "st_reacq_time_sigma", cfg.st_reacq_time_sigma);
     add_double(m, "seed", static_cast<double>(cfg.seed));
 
     add_double(m, "disp_r_m", cfg.disp_r_m);
@@ -179,6 +185,26 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
     add_double(m, "qraukf_gate_bias_sigma", cfg.qraukf_gate_bias_sigma);
     add_int(m, "qraukf_rate_source", cfg.qraukf_rate_source);
     add_int(m, "qraukf_adapt", cfg.qraukf_adapt);
+    add_double(m, "qraukf_rho", cfg.qraukf_rho);
+    add_double(m, "qraukf_huber_delta", cfg.qraukf_huber_delta);
+
+    add_int(m, "est_bank_n", cfg.est_bank_n);
+    add_double(m, "bank_w_lo", cfg.bank_w_lo);
+    add_double(m, "bank_w_hi", cfg.bank_w_hi);
+    add_double(m, "bank_coast_enter", cfg.bank_coast_enter);
+    add_double(m, "bank_coast_exit", cfg.bank_coast_exit);
+    add_int(m, "bank_handover", cfg.bank_handover);
+    for (int k = 1; k <= 3; ++k) {
+        const double* base = (k == 1) ? &cfg.bank1_alpha
+                           : (k == 2) ? &cfg.bank2_alpha : &cfg.bank3_alpha;
+        static const char* names[7] = {"alpha", "gamma", "q_obs", "q_gyro",
+                                       "q_bias", "rho", "delta"};
+        for (int i = 0; i < 7; ++i) {
+            char field[32];
+            std::snprintf(field, sizeof(field), "bank%d_%s", k, names[i]);
+            add_double(m, field, base[i]);
+        }
+    }
     add_int(m, "ctrl_use_est", cfg.ctrl_use_est);
     add_int(m, "ctrl_predict", cfg.ctrl_predict);
     add_int(m, "lqg_ordering", cfg.lqg_ordering);

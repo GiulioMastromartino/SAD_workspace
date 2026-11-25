@@ -1,0 +1,20 @@
+{
+  "ExternalFileReferences":[
+    {
+      "Path":"$bdroot\/Star Sensor\/Noise\/0.5",
+      "Reference":"simulink\/Logic and Bit\nOperations\/Compare\nTo Constant",
+      "SID":"12",
+      "Type":"LIBRARY_BLOCK"
+    },
+    {
+      "Path":"$bdroot\/Star Sensor\/Noise\/1.5",
+      "Reference":"simulink\/Logic and Bit\nOperations\/Compare\nTo Constant",
+      "SID":"13",
+      "Type":"LIBRARY_BLOCK"
+    }
+  ],
+  "PreCompExecutionDomainType":"Unset",
+  "SimulinkSubDomainType":"Simulink",
+  "SolverName":"VariableStepAuto",
+  "_mw_element_name":"GraphicalInterface"
+}

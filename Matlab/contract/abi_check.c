@@ -23,7 +23,7 @@ typedef char assert_seq_in_width[   (SAD_SL_SEQ_U_COUNT   == 12) ? 1 : -1];
 typedef char assert_seq_out_width[  (SAD_SL_SEQ_Y_COUNT   == 6)  ? 1 : -1];
 typedef char assert_sun_in_width[   (SAD_SL_SUN_U_COUNT   == 4)  ? 1 : -1];
 typedef char assert_sun_out_width[  (SAD_SL_SUN_Y_COUNT   == 7)  ? 1 : -1];
-typedef char assert_abi[           (SAD_SL_ABI_VERSION    == 4)  ? 1 : -1];
+typedef char assert_abi[           (SAD_SL_ABI_VERSION    == 7)  ? 1 : -1];
 
 /* The staging maxima are part of the surface too. */
 typedef char assert_max_in[ (SAD_SL_MAX_INPUTS  >= SAD_SL_PD_U_COUNT) ? 1 : -1];

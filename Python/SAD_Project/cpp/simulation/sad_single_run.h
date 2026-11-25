@@ -21,6 +21,8 @@
 #include "sad_actuator_thruster.h"
 #include "sad_sensor_startracker.h"
 #include "sad_sensor_terma_startracker.h"
+#include "sad_sensor_catalogue_startracker.h"
+#include "sad_filter_bank.h"
 #include "sad_sensor_safran_imu.h"
 #include "sad_env_sun.h"
 #include "sad_controller_quat_pd.h"
@@ -101,9 +103,27 @@ struct ScenarioSpec {
     // duty so the radius requirement can be enforced in flight
     OrbitHoldParams orbit_hold;
 
+    // attitude filter bank (Lab 2 Task 6 architecture applied to the
+    // estimator): n_total = 1 is today's single filter; n_total > 1 adds
+    // extra members scheduled on |omega| and the age of the last fused frame
+    FilterBankParams bank;
+
     // sensors
     StarTrackerParams star;
-    int star_tracker_model = 0; // 0 = Basilisk, 1 = Terma T1
+    // 0 = Basilisk (simple), 1 = Terma T1 (rotation error), 2 = catalogue
+    // (pseudo-realistic: star vectors + Wahba, like the course Simulink model)
+    int star_tracker_model = 0;
+    // Geometry/noise of model 2 (catalogue).  The fields that overlap the
+    // Simulink ABI (sigma, rate_cap, dropout, acq/failure) are filled from the
+    // spec below; the catalogue-only numbers keep the lab defaults.
+    CatalogueStarTrackerParams catalogue_star;
+    // Terma T1 star tracker acquisition/failure model (mirrors
+    // TermaStarTrackerParams; 0 = disabled).
+    double st_acq_rate          = 0.0;  // acquisition rate [Hz]
+    double st_acq_rate_sigma    = 0.0;  // acquisition interval jitter [s], 3-sigma
+    double st_failure_rate      = 0.0;  // failure hazard [1/s]
+    double st_reacq_time        = 0.0;  // reacquisition time [s]
+    double st_reacq_time_sigma  = 0.0;  // reacquisition time jitter [s], 3-sigma
     bool record_history = false;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
@@ -112,6 +132,23 @@ struct ScenarioSpec {
     bool earth_pointing_zenith = false;
     double earth_target_lon_deg = 0.0;
     double earth_target_lat_deg = 0.0;
+    // Track pointing-error KPI (point_mode == 1 only):
+    //   * the visible-window error is accumulated while the ground target is
+    //     above the local horizon;
+    //   * the cone subset keeps only the samples inside `point_cone_deg`
+    //     (the 15 deg requirement half-cone, SUN_KEEP_IN_CONE_DEG).
+    // `point_hold_nadir` holds nadir while the target is occluded, instead of
+    // commanding the spacecraft through the Earth (which would demand a
+    // > 0.1 rad/s slew, above the star-tracker rate cap).
+    double point_cone_deg = 15.0;
+    bool   point_hold_nadir = true;
+    // When the ground target is occluded, keep the *last valid line of sight*
+    // instead of falling back to nadir.  The command then does not step at the
+    // occlusion (the step is what produces the pointing jump and the estimator
+    // transient); it only steps when the target reappears, which the target
+    // blend smooths.  Takes precedence over point_hold_nadir.
+    bool   point_hold_los = false;
+    bool   point_raw_kpi = true;      // also report the error to the raw target
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
     // parameterisation).  Disabled by default: it is a sensor chain, not part
     // of the control loop.
@@ -148,6 +185,9 @@ struct ScenarioSpec {
     // Magnetic-torque feedforward: subtract the expected magnetic torque from
     // the controller command before actuation.
     bool   feedforward_mag = false;
+    // Analytic feedforward: tau_ff = I*alpha_ref + omega_ref x I*omega_ref
+    // computed from the analytically known target LOS trajectory.
+    bool   feedforward_analytic = false;
     // Reaction-wheel actuator (behind a flag): when true, the commanded torque
     // is applied by a simple 3-axis wheel bank instead of the thrusters.
     bool   use_rw = false;
@@ -179,6 +219,51 @@ struct ScenarioSpec {
     double track_entry_hold_s   = 0.0;
     // Optional rate condition for the gate [rad/s].  Zero ignores the rate.
     double track_entry_rate_tol = 0.0;
+
+    // Rate limit on the *reference* attitude in track [rad/s].  The commanded
+    // target steps when the ground point becomes visible or is occluded (it
+    // switches to nadir), which asks the controller for ~45 deg/s in one
+    // control interval: the star tracker gates on rate, the attitude filter
+    // samples the gyro once per interval and therefore loses ~13 deg, and the
+    // structure sees the whole step.  Limiting the reference speed turns that
+    // into an ordinary slew.  0 = off (the lab/ABI default, bit-identical).
+    double track_ref_rate_max = 0.0;
+    // Guidance blend of the commanded target [rad/s].  The target direction
+    // steps when the ground point is occluded and the command falls back to
+    // nadir; that step *is* the pointing jump (and the estimator's transient).
+    // Slew the target direction at this rate instead, so the reference is a
+    // continuous trajectory.  0 = off (lab/ABI default, bit-identical).
+    double point_blend_rate = 0.0;
+    // Retarget look-ahead.  The controller runs before the plant, so when it
+    // commands a torque that will change the body rate above this threshold
+    // inside the current control interval, the plant/sensors/filter are refined
+    // to dt_settle for that interval.  Without it the gyro is sampled once at
+    // the start of the ramp and the estimate lags by |Dw|*dt (a 25 deg/s
+    // retarget inside a 1 s track step).  0 disables; inert when
+    // dt_track <= 1.5*dt_settle.
+    double track_fine_rate = 0.0;   // 0 = off; see the note in the header
+    // Manoeuvre gate for the filter's mean-rate prediction: when the commanded
+    // torque changes the body rate by more than this inside one control
+    // interval, the predict uses w + 0.5*J^-1*tau*dt (the interval's mean rate)
+    // instead of the start rate.  0 disables.
+    // Measured 2026-11: the gated mean-rate predict does not change the mission
+    // metric in this configuration (it fixes the local retarget lag but the
+    // episodes are then re-shaped elsewhere), so it ships off.  Keep it for
+    // experiments only.
+    double est_torque_midpoint_rate = 0.0;
+    // Fuse the frame at the epoch it was taken, then propagate: the measurement
+    // is sampled at the start of the interval while the state is carried at the
+    // end of it, and at the 0.06 deg/s track rate that one-step age is ~230",
+    // twice the frame noise, which no amount of averaging can remove.
+    bool est_update_then_predict = false;
+
+    // TESTING ONLY (default off): a second catalogue tracker mounted
+    // independently, fused by selection (the valid frame with the smaller
+    // reported sigma wins).  Used to answer "what would a second head buy"
+    // without touching the production configuration.
+    int    st_secondary = 0;
+    double st2_mount_cant_deg = 90.0;
+    double st2_mount_azim_deg = 180.0;
 
     // timing
     double dt_settle     = 0.1;   // detumble + slew *control* interval [s]
@@ -244,6 +329,12 @@ struct RunTelemetry {
     int    phase        = 0;
     double sun_ang_deg  = 0.0;
     double att_err_deg  = 0.0;
+    // angle between the boresight (body +X) and the commanded track target
+    // [deg].  For point_mode 1 this is the Earth ground point (or nadir while
+    // it is occluded); `point_target_vis` says whether the ground target is
+    // above the local horizon.
+    double point_ang_deg = 0.0;
+    bool   point_target_vis = false;
     Vec3   tau_cmd_b    = Vec3::Zero();
     double tau_mag      = 0.0;
     std::array<double, kMaxThrusters> thr{};
@@ -259,12 +350,46 @@ struct RunSummary {
     double slew_settle     = 0.0;
     double track_ang_mean  = 0.0;
     double track_ang_max   = 0.0;
+    // Pointing error of the boresight (body +X) against the *commanded track
+    // target*: the Sun in point_mode 0, the Earth ground point in point_mode 1.
+    // Only samples where the ground target is visible above the local horizon
+    // are accumulated (point_mode 1); the cone subset keeps the samples whose
+    // error is inside `point_cone_deg`.  NaN when there is nothing to report.
+    double point_ang_rms_deg   = std::nan("1");
+    double point_ang_mean_deg  = std::nan("1");
+    double point_ang_max_deg   = std::nan("1");
+    // Pointing error to the *raw* target (before any guidance blend).  With a
+    // blend the commanded reference is smooth by construction, so the KPI
+    // against it cannot tell a 12 s hand-over from a 60 s one; this is the
+    // physical error the blend actually costs.
+    double point_raw_rms_deg   = std::nan("1");
+    double point_raw_max_deg   = std::nan("1");
+    double point_cone_rms_deg  = std::nan("1");
+    double point_cone_max_deg  = std::nan("1");
+    double point_cone_frac     = std::nan("1");  // inside cone / visible
+    double point_visible_frac  = std::nan("1");  // visible / track samples
+    // Entry gate state: gate opens when pointing error has stayed inside
+    // `track_entry_gate_deg` for `track_entry_hold_s` continuous seconds.
+    // Once open, only post-gate samples accumulate into point_ang_*.
+    int    track_gate_open   = 0;   // 1 if the gate opened during the run
+    long long track_gate_count = 0; // number of settled (post-gate) samples
+    double track_gate_ang_max  = std::nan("1"); // max settled pointing error [deg]
     double orbit_err_mean  = 0.0;
     double orbit_box_max   = 0.0;
     // attitude estimation error (the UKF estimate against the truth)
     double est_att_rms_deg = 0.0;   // RMS over the run
     double est_att_max_deg = 0.0;   // worst over the run
     double est_bias_rms    = 0.0;   // RMS gyro-bias error [rad/s]
+    // Star-tracker duty cycle: fraction of the sensor frames where the geometry
+    // (rate limit, Sun cone, Earth limb, minimum star count) allows a
+    // measurement.  NaN when the run does not use the catalogue model.
+    double st_geom_frac    = std::nan("1");
+    // filter bank: per member (0 = the primary) the RMS/worst attitude error
+    // and the fraction of steps it was the published estimate
+    int    bank_n = 1;
+    double bank_rms_deg[4] = {0, 0, 0, 0};
+    double bank_max_deg[4] = {0, 0, 0, 0};
+    double bank_pub_frac[4] = {0, 0, 0, 0};
     long long jae_faults   = 0;     // JAE chi-square fault detections
     // The track phase is where the estimator is actually useful: during
     // detumble/slew the closed loop runs at 9 rad/s with dt=0.1, so the
@@ -277,6 +402,69 @@ struct RunSummary {
     double est_att_rms_settle_deg = 0.0;  // RMS over detumble + slew
     double est_att_rms_detumble_deg = 0.0; // RMS over detumble phase
     double est_att_rms_slew_deg = 0.0;     // RMS over slew phase
+    // Where that error actually lives.  The star tracker is blind during the
+    // detumble/slew envelope and while it re-acquires, so a single RMS over the
+    // mission is dominated by samples the flight software can only dead-reckon
+    // through.  These split it by measurement availability, and give the time
+    // of the worst sample and of the first accepted fix, so the numbers can be
+    // compared with the filter floor instead of with the mission geometry.
+    // Estimate error in *quiet* tracking: |w| below the bank's low band (or
+    // 0.5 deg/s with a single filter).  This is the steady-state figure the
+    // Monte-Carlo validation is about; the mission RMS is transient-dominated.
+    double est_att_rms_quiet_deg = std::nan("1");
+    double est_att_rms_obs_deg   = std::nan("1"); // fresh tracker frame
+    double est_att_rms_coast_deg = std::nan("1"); // coasting on the gyro
+    double est_t_first_fix_s     = std::nan("1");
+    double est_t_max_s           = std::nan("1");
+    long long est_n_obs          = 0;
+    long long est_n_coast        = 0;
+    // The sensor side of the same question: the attitude error of the star
+    // tracker frame the filter actually receives (stale-ness included), so the
+    // filter floor can be compared with the measurement, not with the datasheet.
+    double st_meas_rms_deg   = std::nan("1");
+    double st_meas_max_deg   = std::nan("1");
+    double st_meas_last_deg  = std::nan("1");
+    long long st_meas_n      = 0;
+    // In-band frames only (inside the sensor's own rate limit).  The mounting
+    // sets the star geometry inside the field of view, so it decides how good a
+    // frame is and not only how many there are: this is the number the mounting
+    // optimiser scores next to the duty cycle.
+    double st_meas_rms_band_deg = std::nan("1");
+    double st_meas_max_band_deg = std::nan("1");
+    long long st_meas_band_n    = 0;
+    // ---- control smoothness (the PD optimiser scores this) ---------------
+    // Mean and peak angular acceleration of the *step* (what the attitude
+    // filter sees as an un-modelled rate change), peak rate, thruster firing
+    // duty and switching rate, split settle / track.
+    double ctrl_accel_rms_settle_deg_s2 = 0.0;
+    double ctrl_accel_rms_track_deg_s2  = 0.0;
+    double ctrl_accel_max_settle_deg_s2 = 0.0;
+    double ctrl_accel_max_track_deg_s2  = 0.0;
+    double ctrl_rate_max_settle_deg_s   = 0.0;
+    double ctrl_rate_max_track_deg_s    = 0.0;
+    double thr_fire_frac_settle         = 0.0;
+    double thr_fire_frac_track          = 0.0;
+    double thr_switch_per_s_settle      = 0.0;
+    double thr_switch_per_s_track       = 0.0;
+    // Chatter, not speed: RMS of the second difference of the body rate.  A
+    // peak-rate term is the wrong lever -- slowing a slew keeps the star
+    // tracker blind for longer, which is what hurts the estimate -- so the
+    // smoothness objective uses jerk and the blind fraction instead.
+    double ctrl_jerk_rms_settle_deg_s3  = 0.0;
+    double ctrl_jerk_rms_track_deg_s3   = 0.0;
+    double settle_blind_frac            = 0.0;
+    // Star-tracker availability in detail: the longest contiguous blind gap and
+    // the reason each unusable frame was rejected.
+    double st_max_outage_s              = 0.0;
+    double st_frames_total              = 0.0;
+    double st_frames_valid              = 0.0;
+    double st_bad_rate                  = 0.0;
+    double st_bad_stars                 = 0.0;
+    double st_bad_sun                   = 0.0;
+    double st_bad_earth                 = 0.0;
+    double st_unacquired                = 0.0;
+    double st_dropout                   = 0.0;
+    double st_failed                    = 0.0;
     // Consistency diagnostics: NIS (3-DOF star-tracker innovation, no truth
     // needed) and NEES (6-DOF full state and 3-DOF attitude, truth required).
     // Values are per-run means; NaN when the run produced no samples.
@@ -420,6 +608,9 @@ public:
     const std::vector<double>& hist_qhat() const { return hist_qhat_; }
     const std::vector<int>& hist_est_valid() const { return hist_est_valid_; }
     const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
+    const std::vector<double>& hist_st_err_deg() const { return hist_st_err_deg_; }
+    const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
+    const std::vector<double>& hist_point_ang_deg() const { return hist_point_ang_deg_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
@@ -444,6 +635,11 @@ private:
     // time, i.e. while dyn_ still holds the truth state the measurement came
     // from (before the plant advance).
     void accumulate_est_diagnostics(bool bias_is_gyro);
+    // Step the extra bank members, apply the handover and publish the member
+    // the gate selected into est_pub_*.  `prim_*` describe member 0.
+    void step_filter_bank_(const Vec3& omega_meas, const Vec3& tau, double dt,
+                           bool use_qraukf, const Vec4& prim_q,
+                           const Vec3& prim_bias, bool prim_init);
     // Append one fused QRAUKF update to the on-line tuner buffer.  Must be
     // called immediately after qraukf_step(), while qraukfi_/qraukfo_ still
     // hold that update.  ``dt_filter`` is the filter step (plant rate in the
@@ -466,6 +662,36 @@ private:
     SunState          sun_;
     StarTrackerState  star_;
     TermaStarTrackerState terma_star_;
+    CatalogueStarTrackerState catalogue_star_;
+    FilterBankState bank_;
+    Vec4 est_pub_q_ = Vec4(0, 0, 0, 1);
+    Vec3 est_pub_bias_ = Vec3::Zero();
+    Vec3 est_pub_omega_ = Vec3::Zero();
+    bool est_pub_init_ = false;
+    int  est_pub_member_ = 0;
+    CatalogueStarTrackerInput catalogue_in_;
+    CatalogueStarTrackerOutput catalogue_out_;
+    // second head (spec_.st_secondary)
+    CatalogueStarTrackerState  catalogue_star2_;
+    CatalogueStarTrackerInput  catalogue_in2_;
+    CatalogueStarTrackerOutput catalogue_out2_;
+    void select_measurement_(double dt);
+    // Any usable measurement this step: the primary frame, or in fusion mode
+    // the second head's.  Used by the outage / coasting diagnostics, which must
+    // describe the data the filter actually had, not one sensor's stream.
+    // A frame may be held across fast sub-steps; only a new one is fused.
+    bool meas_fresh_() const { return sto_.fresh; }
+    // True in an interval whose commanded torque is a manoeuvre (see
+    // ScenarioSpec::est_torque_midpoint_rate).
+    bool manoeuvre_interval_() const {
+        if (spec_.est_torque_midpoint_rate <= 0.0) return false;
+        const Vec3 accel = spec_.inertia.ldlt().solve(last_tau_);
+        return (dyn_.w + accel * spec_.dt_track).norm() >
+               spec_.est_torque_midpoint_rate;
+    }
+    bool meas_valid_() const {
+        return sto_.valid || (spec_.st_secondary == 2 && catalogue_out2_.valid);
+    }
     IMUState          imu_;
     SafranIMUState    safran_imu_;
     AttUkfState       ukf_;
@@ -522,6 +748,28 @@ private:
     double est_att_sq_track_ = 0.0;
     double est_att_max_track_ = 0.0;
     long long est_n_track_ = 0;
+    double est_att_sq_obs_ = 0.0, est_att_sq_coast_ = 0.0;
+    double est_att_sq_quiet_ = 0.0;
+    long long est_n_quiet_ = 0;
+    long long est_n_obs_ = 0, est_n_coast_ = 0;
+    double est_t_first_fix_ = -1.0, est_t_max_ = std::nan("1");
+    double st_meas_sq_ = 0.0, st_meas_max_ = 0.0, st_meas_last_deg_ = std::nan("1");
+    bool   st_valid_last_ = false;
+    long long st_meas_n_ = 0;
+    double st_meas_band_sq_ = 0.0, st_meas_band_max_ = 0.0;
+    long long st_meas_band_n_ = 0;
+    // smoothness accumulators: [0] = settle (detumble + slew), [1] = track
+    double ctrl_accel_sq_[2] = {0.0, 0.0}, ctrl_accel_max_sq_[2] = {0.0, 0.0};
+    double ctrl_jerk_sq_[2] = {0.0, 0.0};
+    long long ctrl_blind_steps_ = 0;
+    // seconds, not steps: the settle phase runs at 0.1 s and the track phase at
+    // up to 1 s, so a step count times dt_track is not a duration.
+    double st_bad_time_ = 0.0, st_max_outage_time_ = 0.0;
+    Vec3 prev_w_start_ = Vec3::Zero();
+    double ctrl_rate_max_[2] = {0.0, 0.0}, ctrl_t_[2] = {0.0, 0.0};
+    long long ctrl_n_[2] = {0, 0}, thr_fire_steps_[2] = {0, 0}, thr_switch_[2] = {0, 0};
+    Vec3 prev_tau_cmd_ = Vec3::Zero();
+    int  prev_n_thr_ = 0;
     double est_att_sq_settle_ = 0.0;
     long long est_n_settle_ = 0;
     double est_att_sq_detumble_ = 0.0;
@@ -545,6 +793,9 @@ private:
     std::vector<double> hist_qhat_; // 4 per step (QRAUKF estimate)
     std::vector<int> hist_est_valid_; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg_; // 1 per step: estimate error at filter time
+    std::vector<double> hist_st_err_deg_;  // 1 per step: tracker frame error (NaN if none)
+    std::vector<double> hist_st_valid_;    // 1 per step: the tracker frame's valid flag
+    std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
     // consistency history (measurement-time timestamps)
@@ -557,6 +808,7 @@ private:
     double est_bias_sq_ = 0.0;
     long long est_n_ = 0;
     long long est_bias_n_ = 0;
+    double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
 
     // consistency accumulators
     double est_nis_last_ = std::nan("1");
@@ -583,6 +835,31 @@ private:
     double track_start_ = -1.0;
     long long track_count_ = 0;
     double track_ang_sum_ = 0.0;
+    // Pointing-error accumulators (body +X vs the commanded track target).
+    Vec3   point_dir_i_ = Vec3(1, 0, 0);  // target direction, inertial
+    // rate-limited track reference (see ScenarioSpec::track_ref_rate_max)
+    Vec4   q_ref_lim_ = Vec4(0, 0, 0, 1);
+    bool   q_ref_lim_init_ = false;
+    // blended target direction (see ScenarioSpec::point_blend_rate)
+    Vec3   point_blend_dir_ = Vec3(1, 0, 0);
+    bool   point_blend_init_ = false;
+    bool   point_vis_ = true;             // ground target above the horizon
+    Vec3   point_last_los_ = Vec3(1, 0, 0);// last valid ground LOS (point_hold_los)
+    Vec3   point_raw_i_ = Vec3(1, 0, 0);   // raw (unblended) target, inertial
+    double point_raw_sq_ = 0.0, point_raw_max_ = 0.0;
+    long long point_raw_n_ = 0;
+    bool   point_last_los_valid_ = false;
+    long long point_vis_n_ = 0;
+    double point_ang_sum_ = 0.0;
+    double point_ang_sq_ = 0.0;
+    double point_ang_max_ = 0.0;
+    long long point_cone_n_ = 0;
+    double point_cone_sq_ = 0.0;
+    double point_cone_max_ = 0.0;
+    // Analytic feedforward state: numerical differentiation of target LOS.
+    Vec3   prev_point_dir_i_ = Vec3::Zero();
+    Vec3   prev_omega_ref_   = Vec3::Zero();
+    bool   feedforward_analytic_initialized_ = false;
     // Reaction-wheel state (used when spec_.use_rw is set).
     Vec3 rw_momentum_ = Vec3::Zero();
     double track_ang_max_ = 0.0;       // ungated running max

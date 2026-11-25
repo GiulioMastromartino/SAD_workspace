@@ -93,7 +93,7 @@ static void test_defaults_and_geometry(void) {
           sad_sl_output_width(&cfg));
 
     cfg.block_kind = SAD_SL_BLOCK_STARTRACKER;
-    CHECK(sad_sl_input_width(&cfg) == 7, "star-tracker input width %d",
+    CHECK(sad_sl_input_width(&cfg) == 13, "star-tracker input width %d",
           sad_sl_input_width(&cfg));
     CHECK(sad_sl_output_width(&cfg) == 5, "star-tracker output width %d",
           sad_sl_output_width(&cfg));
@@ -114,9 +114,25 @@ static void test_defaults_and_geometry(void) {
     CHECK(sad_sl_input_width(&cfg) == 4, "sun input width %d", sad_sl_input_width(&cfg));
     CHECK(sad_sl_output_width(&cfg) == 7, "sun output width %d", sad_sl_output_width(&cfg));
 
+    cfg.block_kind = SAD_SL_BLOCK_QUAT_ERR;
+    CHECK(sad_sl_input_width(&cfg) == 8, "quat-error input width %d",
+          sad_sl_input_width(&cfg));
+    CHECK(sad_sl_output_width(&cfg) == 3, "quat-error output width %d",
+          sad_sl_output_width(&cfg));
+
+    cfg.block_kind = SAD_SL_BLOCK_ESTIMATOR;
+    CHECK(sad_sl_input_width(&cfg) == 11, "estimator input width %d",
+          sad_sl_input_width(&cfg));
+    CHECK(sad_sl_output_width(&cfg) == 12, "estimator output width %d",
+          sad_sl_output_width(&cfg));
+
+    cfg.block_kind = SAD_SL_BLOCK_IMU;
+    CHECK(sad_sl_input_width(&cfg) == 3, "imu input width %d", sad_sl_input_width(&cfg));
+    CHECK(sad_sl_output_width(&cfg) == 6, "imu output width %d", sad_sl_output_width(&cfg));
+
     /* every advertised kind validates with the preset, and the staging bounds
      * in the header really are the maximum over the kinds */
-    for (int k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_SUN; ++k) {
+    for (int k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_IMU; ++k) {
         cfg.block_kind = k;
         CHECK(sad_sl_config_validate(&cfg, err, sizeof(err)) == SAD_SL_OK,
               "kind %d rejected with the preset: %s", k, err);
@@ -927,6 +943,9 @@ static void test_tierb_kinds(void) {
     CHECK(fabs(y[SAD_SL_EST_Y_BIAS + 0]) < 1e-3,
           "the bias estimate ran away with a clean gyro (bx = %g)",
           y[SAD_SL_EST_Y_BIAS + 0]);
+    CHECK(fabs(y[SAD_SL_EST_Y_OMEGA_HAT + 0]) < 1e-6,
+          "a stationary vehicle reported a rate estimate (wx_hat = %g)",
+          y[SAD_SL_EST_Y_OMEGA_HAT + 0]);
 
     /* no measurement: the filter coasts, it does not lose its lock */
     u[SAD_SL_EST_U_VALID] = 0.0;
@@ -960,12 +979,116 @@ static void test_tierb_kinds(void) {
     {
         double bad[SAD_SL_EST_U_COUNT];
         memcpy(bad, u, sizeof(bad));
-        bad[SAD_SL_EST_U_W + 0] = (double)NAN;
+        bad[SAD_SL_EST_U_OMEGA_MEAS + 0] = (double)NAN;
         CHECK(sad_sl_step(h, bad, y, err, sizeof(err)) == SAD_SL_ERR_NUMERIC,
               "NaN rate accepted by the filter");
         CHECK_MSG_CONTAINS(err, "NaN");
     }
     sad_sl_destroy(h);
+}
+
+/* ------------------------------------------------------------------------- */
+/* IMU: truth rate in, the gyro measurement and the injected bias out.        */
+/* ------------------------------------------------------------------------- */
+static void test_imu(void) {
+    sad_sl_config cfg;
+    sad_sl_handle *a, *b;
+    char err[SAD_SL_ERR_LEN];
+    double u[SAD_SL_MAX_INPUTS], y[SAD_SL_MAX_OUTPUTS], y2[SAD_SL_MAX_OUTPUTS];
+    double first[SAD_SL_IMU_Y_COUNT];
+    const double w[3] = {0.1, -0.2, 0.3};
+    int i;
+
+    print_section("IMU block");
+
+    sad_sl_config_default(&cfg);
+    cfg.block_kind = SAD_SL_BLOCK_IMU;
+    CHECK(sad_sl_config_validate(&cfg, err, sizeof(err)) == SAD_SL_OK,
+          "imu config rejected: %s", err);
+
+    zeros(u, SAD_SL_IMU_U_COUNT);
+    for (i = 0; i < 3; ++i) u[SAD_SL_IMU_U_W + i] = w[i];
+
+    /* the state blob carries the RNG, so a resume continues the same stream */
+    kind_roundtrip(cfg, u, SAD_SL_IMU_Y_COUNT, "imu");
+
+    a = sad_sl_create();
+    b = sad_sl_create();
+    CHECK(a != NULL && b != NULL, "imu create failed");
+    if (a == NULL || b == NULL) { sad_sl_destroy(a); sad_sl_destroy(b); return; }
+
+    CHECK(sad_sl_init(a, &cfg, err, sizeof(err)) == SAD_SL_OK, "imu init a: %s", err);
+    CHECK(sad_sl_init(b, &cfg, err, sizeof(err)) == SAD_SL_OK, "imu init b: %s", err);
+    CHECK(sad_sl_step(a, u, first, err, sizeof(err)) == SAD_SL_OK, "imu first step: %s", err);
+    CHECK(sad_sl_step(b, u, y, err, sizeof(err)) == SAD_SL_OK, "imu second handle: %s", err);
+    for (i = 0; i < SAD_SL_IMU_Y_COUNT; ++i)
+        CHECK(first[i] == y[i], "the same seed gave a different sample (%d)", i);
+
+    for (i = 0; i < 3; ++i) {
+        CHECK(fabs(first[SAD_SL_IMU_Y_OMEGA_MEAS + i] - w[i]) < 1e-3,
+              "gyro axis %d is %.6g off the truth", i,
+              first[SAD_SL_IMU_Y_OMEGA_MEAS + i] - w[i]);
+        CHECK(fabs(first[SAD_SL_IMU_Y_BIAS + i]) < 1e-4,
+              "the gyro bias started at %g", first[SAD_SL_IMU_Y_BIAS + i]);
+    }
+
+    /* a different seed gives a different noise realisation */
+    {
+        sad_sl_config other = cfg;
+        other.seed = 4242;
+        CHECK(sad_sl_init(b, &other, err, sizeof(err)) == SAD_SL_OK, "imu reseed: %s", err);
+        CHECK(sad_sl_step(b, u, y2, err, sizeof(err)) == SAD_SL_OK, "imu reseeded step");
+        CHECK(y2[SAD_SL_IMU_Y_OMEGA_MEAS + 0] != first[SAD_SL_IMU_Y_OMEGA_MEAS + 0] ||
+              y2[SAD_SL_IMU_Y_OMEGA_MEAS + 1] != first[SAD_SL_IMU_Y_OMEGA_MEAS + 1] ||
+              y2[SAD_SL_IMU_Y_OMEGA_MEAS + 2] != first[SAD_SL_IMU_Y_OMEGA_MEAS + 2],
+              "the seed does not reach the gyro noise");
+    }
+
+    /* the flight gyro has a turn-on bias; a snapshot names its model */
+    {
+        sad_sl_config saf = cfg;
+        char* blob = NULL;
+        size_t len = 0;
+        saf.imu_model = 1;
+        CHECK(sad_sl_init(a, &saf, err, sizeof(err)) == SAD_SL_OK, "safran init: %s", err);
+        CHECK(sad_sl_step(a, u, y, err, sizeof(err)) == SAD_SL_OK, "safran step: %s", err);
+        CHECK(fabs(y[SAD_SL_IMU_Y_BIAS + 0]) > 1e-6 ||
+              fabs(y[SAD_SL_IMU_Y_BIAS + 1]) > 1e-6 ||
+              fabs(y[SAD_SL_IMU_Y_BIAS + 2]) > 1e-6,
+              "the Safran turn-on bias is zero");
+        CHECK(sad_sl_save(a, NULL, &len) == SAD_SL_OK, "safran save length failed");
+        blob = (char*)malloc(len);
+        CHECK(blob != NULL, "safran snapshot: out of memory");
+        if (blob != NULL) {
+            size_t wlen = len;
+            CHECK(sad_sl_save(a, blob, &wlen) == SAD_SL_OK, "safran save failed");
+            CHECK(sad_sl_restore(b, blob, err, sizeof(err)) == SAD_SL_ERR_STATE,
+                  "a Safran snapshot was accepted by a project-IMU block");
+            free(blob);
+        }
+    }
+
+    /* an unknown gyro model is a configuration error, not a silent default */
+    {
+        sad_sl_config bad = cfg;
+        bad.imu_model = 2;
+        CHECK(sad_sl_config_validate(&bad, err, sizeof(err)) == SAD_SL_ERR_CONFIG,
+              "imu_model = 2 was accepted");
+        CHECK_MSG_CONTAINS(err, "imu_model");
+    }
+
+    /* NaN in, loud out */
+    {
+        double bad[SAD_SL_IMU_U_COUNT];
+        memcpy(bad, u, sizeof(bad));
+        bad[SAD_SL_IMU_U_W + 1] = (double)NAN;
+        CHECK(sad_sl_step(a, bad, y, err, sizeof(err)) == SAD_SL_ERR_NUMERIC,
+              "NaN rate accepted by the IMU");
+        CHECK_MSG_CONTAINS(err, "NaN");
+    }
+
+    sad_sl_destroy(a);
+    sad_sl_destroy(b);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1014,6 +1137,100 @@ static void eval_commit_matches_step(sad_sl_config cfg, const double* u, int nou
     sad_sl_destroy(hs);
 }
 
+/* ------------------------------------------------------------------------- */
+/* QUAT_ERR: two quaternions -> the ZYX Euler difference, in arcseconds.      */
+/* ------------------------------------------------------------------------- */
+static void test_quat_err(void) {
+    static const double kPi = 3.14159265358979323846;
+    const double rad2arcsec = 180.0 / kPi * 3600.0;
+    const double a1 = 2e-3, a2 = 5e-3;      /* rad, about body +X */
+    sad_sl_config cfg;
+    sad_sl_handle* h;
+    char err[SAD_SL_ERR_LEN];
+    double u[SAD_SL_MAX_INPUTS];
+    double y[SAD_SL_MAX_OUTPUTS];
+
+    print_section("quaternion error block");
+
+    sad_sl_config_default(&cfg);
+    cfg.block_kind = SAD_SL_BLOCK_QUAT_ERR;
+    CHECK(sad_sl_config_validate(&cfg, err, sizeof(err)) == SAD_SL_OK,
+          "quat-error config rejected: %s", err);
+
+    h = sad_sl_create();
+    CHECK(h != NULL, "quat-error create failed");
+    CHECK(sad_sl_init(h, &cfg, err, sizeof(err)) == SAD_SL_OK,
+          "quat-error init: %s", err);
+
+    /* identity vs identity: exactly zero on all three axes */
+    zeros(u, SAD_SL_QE_U_COUNT);
+    u[SAD_SL_QE_U_Q_REF + 3] = 1.0;
+    u[SAD_SL_QE_U_Q + 3] = 1.0;
+    CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_OK,
+          "quat-error identity step: %s", err);
+    CHECK(y[0] == 0.0 && y[1] == 0.0 && y[2] == 0.0,
+          "identity difference is not zero: %g %g %g", y[0], y[1], y[2]);
+
+    /* rot_x(a1) -> rot_x(a2): a2 - a1 on roll, nothing on yaw or pitch */
+    u[SAD_SL_QE_U_Q_REF + 0] = sin(a1 / 2.0);
+    u[SAD_SL_QE_U_Q_REF + 3] = cos(a1 / 2.0);
+    u[SAD_SL_QE_U_Q + 0]     = sin(a2 / 2.0);
+    u[SAD_SL_QE_U_Q + 3]     = cos(a2 / 2.0);
+    CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_OK,
+          "quat-error roll step: %s", err);
+    CHECK(fabs(y[0]) < 1e-6, "roll difference leaked into yaw: %g", y[0]);
+    CHECK(fabs(y[1]) < 1e-6, "roll difference leaked into pitch: %g", y[1]);
+    CHECK(fabs(y[2] - (a2 - a1) * rad2arcsec) < 1e-6,
+          "roll difference %g arcsec, expected %g", y[2], (a2 - a1) * rad2arcsec);
+
+    /* the order is q - q_ref, not the other way round */
+    u[SAD_SL_QE_U_Q_REF + 0] = sin(a2 / 2.0);
+    u[SAD_SL_QE_U_Q_REF + 3] = cos(a2 / 2.0);
+    u[SAD_SL_QE_U_Q + 0]     = sin(a1 / 2.0);
+    u[SAD_SL_QE_U_Q + 3]     = cos(a1 / 2.0);
+    CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_OK,
+          "quat-error reversed step: %s", err);
+    CHECK(fabs(y[2] + (a2 - a1) * rad2arcsec) < 1e-6,
+          "reversed roll difference %g arcsec, expected %g",
+          y[2], -(a2 - a1) * rad2arcsec);
+
+    /* a zero quaternion is a wiring bug (an unconnected port), not identity */
+    u[SAD_SL_QE_U_Q + 0] = 0.0;
+    u[SAD_SL_QE_U_Q + 3] = 0.0;
+    CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_ERR_NUMERIC,
+          "a zero quaternion was accepted");
+    CHECK_MSG_CONTAINS(err, "quaternions");
+
+    /* the clock and the published angles survive the state codec */
+    {
+        char blob[512];
+        size_t len = sizeof(blob);
+        double y2[SAD_SL_MAX_OUTPUTS];
+
+        u[SAD_SL_QE_U_Q_REF + 0] = sin(a1 / 2.0);
+        u[SAD_SL_QE_U_Q_REF + 3] = cos(a1 / 2.0);
+        u[SAD_SL_QE_U_Q + 0]     = sin(a2 / 2.0);
+        u[SAD_SL_QE_U_Q + 3]     = cos(a2 / 2.0);
+        CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_OK,
+              "quat-error pre-save step: %s", err);
+        CHECK(sad_sl_save(h, blob, &len) == SAD_SL_OK, "quat-error save failed");
+        CHECK(sad_sl_restore(h, blob, err, sizeof(err)) == SAD_SL_OK,
+              "quat-error restore: %s", err);
+        CHECK(sad_sl_last_output(h, y2) == SAD_SL_OK, "quat-error last_output failed");
+        CHECK(y2[2] == y[2], "restore changed the published angle: %.17g vs %.17g",
+              y2[2], y[2]);
+    }
+
+    sad_sl_destroy(h);
+
+    /* one eval + commit must match one step, like every feedthrough kind */
+    zeros(u, SAD_SL_QE_U_COUNT);
+    u[SAD_SL_QE_U_Q_REF + 3] = 1.0;
+    u[SAD_SL_QE_U_Q + 0] = sin(a2 / 2.0);
+    u[SAD_SL_QE_U_Q + 3] = cos(a2 / 2.0);
+    eval_commit_matches_step(cfg, u, SAD_SL_QE_Y_COUNT, "quaternion error");
+}
+
 static void test_feedthrough(void) {
     sad_sl_config cfg;
     char err[SAD_SL_ERR_LEN];
@@ -1024,7 +1241,7 @@ static void test_feedthrough(void) {
 
     print_section("feedthrough components (eval + commit == step)");
 
-    for (k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_ESTIMATOR; ++k) {
+    for (k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_IMU; ++k) {
         const int want = (k >= SAD_SL_BLOCK_THRUSTER) ? 1 : 0;
         CHECK(sad_sl_kind_feedthrough(k) == want,
               "kind %d: feedthrough = %d, expected %d", k,
@@ -1090,14 +1307,21 @@ static void test_feedthrough(void) {
     u[SAD_SL_SEQ_U_W + 0] = 0.02;
     eval_commit_matches_step(cfg, u, SAD_SL_SEQ_Y_COUNT, "sequencer");
 
-    /* attitude filter: the gyro RNG and the whole filter state must roll back
-     * with the eval/commit pair, like the star tracker's noise stream */
+    /* attitude filter: the whole filter state must roll back with the
+     * eval/commit pair, like the star tracker's noise stream */
     sad_sl_config_default(&cfg);
     cfg.block_kind = SAD_SL_BLOCK_ESTIMATOR;
     zeros(u, SAD_SL_EST_U_COUNT);
     u[SAD_SL_EST_U_Q_MEAS + 3] = 1.0;
     u[SAD_SL_EST_U_VALID] = 1.0;
     eval_commit_matches_step(cfg, u, SAD_SL_EST_Y_COUNT, "attitude filter");
+
+    /* imu: the gyro noise advances exactly once per committed step */
+    sad_sl_config_default(&cfg);
+    cfg.block_kind = SAD_SL_BLOCK_IMU;
+    zeros(u, SAD_SL_IMU_U_COUNT);
+    u[SAD_SL_IMU_U_W + 0] = 0.05;
+    eval_commit_matches_step(cfg, u, SAD_SL_IMU_Y_COUNT, "imu");
 
     /* sun: roll_ref is a signal */
     sad_sl_config_default(&cfg);
@@ -1192,7 +1416,7 @@ static void test_codec(void) {
     CHECK(sad_sl_set_codec(NULL, 1) == SAD_SL_ERR_ARGUMENT,
           "set_codec accepted a NULL handle");
 
-    for (k = SAD_SL_BLOCK_THRUSTER; k <= SAD_SL_BLOCK_ESTIMATOR; ++k) {
+    for (k = SAD_SL_BLOCK_THRUSTER; k <= SAD_SL_BLOCK_IMU; ++k) {
         sad_sl_config_default(&cfg);
         cfg.block_kind = k;
         nout = sad_sl_output_width(&cfg);
@@ -1258,6 +1482,8 @@ int main(void) {
     test_external_input();
     test_plant_kind();
     test_tierb_kinds();
+    test_quat_err();
+    test_imu();
     test_feedthrough();
     test_codec();
 

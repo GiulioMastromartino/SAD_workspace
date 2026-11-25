@@ -14,6 +14,7 @@
 //   7. max_steps            latches a fault instead of running forever
 //   8. config_hash          changes when a trajectory-affecting field changes
 //   9. no per-step growth   repeated stepping stays numerically identical
+//  10. divergence recovery  consecutive agreeing rejects re-acquire the estimate
 
 #include "sad_single_run.h"
 
@@ -153,8 +154,8 @@ int main() {
         check(s.steps == 116072, "mission: 116072 steps at dt = 0.1 s");
         check(s.phase_steps[0] == 20 && s.phase_steps[1] == 27 && s.phase_steps[2] == 116025,
               "mission: phase step counts (20 / 27 / 116025)");
-        check_near(s.fuel_used, 5.1340877178765291e-04, 1e-15, "mission: fuel used");
-        check_near(s.track_ang_max, 0.0079417150391634973, 1e-12, "mission: cone max [deg]");
+        check_near(s.fuel_used, 5.1332951856015541e-04, 1e-15, "mission: fuel used");
+        check_near(s.track_ang_max, 0.0079796387182780072, 1e-12, "mission: cone max [deg]");
         check_near(s.detumble_settle, 2.0, 1e-12, "mission: detumble settle");
         check_near(s.slew_settle, 4.7, 1e-12, "mission: slew settle");
         check(s.reached_track == 1 && s.failed == 0, "mission: reached track without fault");
@@ -204,6 +205,55 @@ int main() {
         const double qnorm = r.telemetry().q.norm();
         check_near(qnorm, 1.0, 1e-12, "stability: quaternion stays normalised after 20k steps");
         check_near(r.t(), 2000.0, 1e-9, "stability: time tracks n*dt over 20k steps");
+    }
+
+    // ---- 10. QRAUKF divergence recovery -----------------------------------
+    // A missed manoeuvre leaves the prediction ~10 deg off; the frames that
+    // follow are correct but every one is outside the 5-sigma gate.  The
+    // consistency rule must notice that the rejects agree with one another
+    // (prediction wrong, not the sensor) and re-acquire in a few samples,
+    // where the fixed reset_after holds the error for ~11.
+    {
+        auto steps_to_reacquire = [](int reset_consistent) {
+            sad::QraUkfParams p;
+            p.enabled = true;
+            p.alpha = 0.02; p.beta = 2.0; p.kappa = 0.0;
+            p.gamma = 1.0;
+            p.q_obs = 1e-8; p.q_gyro = 1.9e-9; p.q_bias = 1.6e-11;
+            p.gate_sigma = 5.0; p.gate_bias_sigma = 3.0; p.huber_delta = 3.0;
+            p.rate_source = sad::QraUkfParams::RateSource::Imu;
+            p.reset_consistent_after = reset_consistent;
+            sad::QraUkfState s;
+            sad::qraukf_init(s, p);
+            s.reset_after = 10;
+            const double dt = 0.1;
+            sad::QraUkfInput in;
+            sad::QraUkfOutput out;
+            in.dt = dt;
+            in.q_meas = sad::Vec4(0, 0, 0, 1);
+            in.q_valid = true;
+            sad::qraukf_step(in, s, out, dt);          // initialise
+            for (int k = 0; k < 5; ++k) sad::qraukf_step(in, s, out, dt);
+            // the truth steps 10 deg, the gyro keeps reading zero
+            const double a = 10.0 * M_PI / 180.0;
+            const sad::Vec4 q_new(std::sin(0.5 * a), 0.0, 0.0, std::cos(0.5 * a));
+            in.q_meas = q_new;
+            for (int k = 1; k <= 40; ++k) {
+                sad::qraukf_step(in, s, out, dt);
+                const double err = sad::quat_to_rotvec(
+                    sad::quat_mul(q_new, sad::quat_conj(s.q))).norm() * 180.0 / M_PI;
+                if (err < 0.5) return k;
+            }
+            return 999;
+        };
+        const int slow = steps_to_reacquire(0);
+        const int fast = steps_to_reacquire(3);
+        char d[96];
+        std::snprintf(d, sizeof(d), "fixed %.0f samples, consistency %.0f samples",
+                      static_cast<double>(slow), static_cast<double>(fast));
+        std::printf("  info  recovery: %s\n", d);
+        check(fast <= 5 && slow >= 8,
+              "qraukf: agreeing rejects re-acquire the estimate", d);
     }
 
     std::printf("\n%d checks, %d failure(s)\n", g_checks, g_failures);

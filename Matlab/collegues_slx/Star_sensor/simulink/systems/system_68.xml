@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <Block BlockType="Inport" Name="q" SID="69">
+    <P Name="Position">[60, 103, 90, 117]</P>
+    <P Name="ZOrder">306</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Math" Name="Square" SID="70">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[140, 95, 170, 125]</P>
+    <P Name="ZOrder">263</P>
+    <P Name="Operator">square</P>
+  </Block>
+  <Block BlockType="Sqrt" Name="Square Root" SID="71">
+    <P Name="Position">[420, 95, 450, 125]</P>
+    <P Name="ZOrder">304</P>
+  </Block>
+  <Block BlockType="Sum" Name="Sum of&#xA;Elements" SID="72">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[295, 95, 325, 125]</P>
+    <P Name="ZOrder">307</P>
+    <P Name="IconShape">rectangular</P>
+    <P Name="Inputs">+</P>
+  </Block>
+  <Block BlockType="Outport" Name="q_norm" SID="73">
+    <P Name="Position">[535, 103, 565, 117]</P>
+    <P Name="ZOrder">305</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">1</P>
+    <P Name="Src">70#out:1</P>
+    <P Name="Dst">72#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">2</P>
+    <P Name="Src">71#out:1</P>
+    <P Name="Dst">73#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">3</P>
+    <P Name="Src">72#out:1</P>
+    <P Name="Dst">71#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">4</P>
+    <P Name="Src">69#out:1</P>
+    <P Name="Dst">70#in:1</P>
+  </Line>
+</System>

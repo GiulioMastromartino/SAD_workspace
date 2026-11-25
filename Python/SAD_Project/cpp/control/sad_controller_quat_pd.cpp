@@ -27,7 +27,7 @@ void quatpd_step(const QuatPDInput& u, QuatPDState& s, QuatPDOutput& y, double d
         // so w >= 0 (the shadow set).  The factor 2 makes 2*sigma match the
         // vector part of the quaternion error for small angles, so the
         // existing K/P gains retain their small-angle meaning.
-        Vec4 qe = quat_normalize(quat_mul(u.q_current, quat_conj(u.q_desired)));
+        Vec4 qe = quat_normalize(quat_mul(quat_conj(u.q_desired), u.q_current));
         if (qe[3] < 0.0) { qe = -qe; }
         const double denom = 1.0 + qe[3];
         e = (2.0 / denom) * Vec3(qe[0], qe[1], qe[2]);
@@ -36,11 +36,11 @@ void quatpd_step(const QuatPDInput& u, QuatPDState& s, QuatPDOutput& y, double d
         // continuous through 180 deg (no direction ambiguity), so the PD
         // keeps pushing in the same sense and rotates through the long way
         // instead of chattering on the anti-target saddle.
-        Vec4 qe = quat_normalize(quat_mul(u.q_current, quat_conj(u.q_desired)));
+        Vec4 qe = quat_normalize(quat_mul(quat_conj(u.q_desired), u.q_current));
         e = Vec3(qe[0], qe[1], qe[2]);
     } else if (p.error_form == 3) {
         // Basilisk-style MRP feedback: raw sigma (no 2x scaling), shadow set.
-        Vec4 qe = quat_normalize(quat_mul(u.q_current, quat_conj(u.q_desired)));
+        Vec4 qe = quat_normalize(quat_mul(quat_conj(u.q_desired), u.q_current));
         if (qe[3] < 0.0) { qe = -qe; }
         const double denom = 1.0 + qe[3];
         e = (1.0 / denom) * Vec3(qe[0], qe[1], qe[2]);
@@ -65,7 +65,7 @@ void quatpd_step(const QuatPDInput& u, QuatPDState& s, QuatPDOutput& y, double d
             Pe = (P + 0.5 * dt * K) / D;
             Kie = Ki / D;
         }
-        y.torque_b[i] = -Ke * e[i] - Pe * u.omega[i] - Kie * s.integral[i];
+        y.torque_b[i] = -Ke * e[i] - Pe * (u.omega[i] - u.omega_ref[i]) - Kie * s.integral[i];
     }
 }
 void quatpd_reset(QuatPDState& s) { s.mode = CtrlMode::Detumble; s.integral.setZero(); }

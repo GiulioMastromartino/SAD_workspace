@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <Block BlockType="Inport" Name="omega_B" SID="2">
+    <P Name="Position">[690, 168, 720, 182]</P>
+    <P Name="ZOrder">418</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">omega_B</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Inport" Name="q_n_(t)" SID="3">
+    <P Name="Position">[415, 113, 445, 127]</P>
+    <P Name="ZOrder">-1</P>
+    <P Name="Port">2</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="Misalignment + bias " SID="4">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[610, 95, 670, 145]</P>
+    <P Name="ZOrder">178</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+    <System Ref="system_4"/>
+  </Block>
+  <Block BlockType="SubSystem" Name="Noise" SID="9">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[805, 94, 870, 201]</P>
+    <P Name="ZOrder">417</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+    <System Ref="system_9"/>
+  </Block>
+  <Block BlockType="ZeroOrderHold" Name="Zero-Order&#xA;Hold, Time discretization" SID="64">
+    <P Name="Position">[510, 105, 545, 135]</P>
+    <P Name="ZOrder">1</P>
+    <P Name="SampleTime">0.1</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="q_normalization" SID="65">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[955, 124, 1095, 176]</P>
+    <P Name="ZOrder">415</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <System Ref="system_65"/>
+  </Block>
+  <Block BlockType="Outport" Name="q_signa_n_(t)" SID="75">
+    <P Name="Position">[1205, 143, 1235, 157]</P>
+    <P Name="ZOrder">-2</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">1</P>
+    <P Name="Src">3#out:1</P>
+    <P Name="Dst">64#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">2</P>
+    <P Name="Src">64#out:1</P>
+    <P Name="Dst">4#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">3</P>
+    <P Name="Src">65#out:1</P>
+    <P Name="Dst">75#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">4</P>
+    <P Name="Src">2#out:1</P>
+    <P Name="Dst">9#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">5</P>
+    <P Name="Src">4#out:1</P>
+    <P Name="Dst">9#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">6</P>
+    <P Name="Src">9#out:1</P>
+    <P Name="Dst">65#in:1</P>
+  </Line>
+</System>

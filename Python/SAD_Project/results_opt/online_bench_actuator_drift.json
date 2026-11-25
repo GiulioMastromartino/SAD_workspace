@@ -2,13 +2,14 @@
   "variant": "actuator",
   "scenario": "drift",
   "drift": 3.0,
-  "anomaly_at": 200.0,
+  "anomaly_at": 300.0,
   "anomaly_scale": 1.0,
   "anomaly_duration": 60.0,
   "duration": 600.0,
   "dt": 0.1,
   "seed": 42,
   "sensors": "realistic",
+  "j_norm": "nll",
   "tuner": {
     "horizon": 2500.0,
     "popsize": 6.0,
@@ -16,17 +17,17 @@
     "trust_region": 2.0
   },
   "static": {
-    "track_deg": 0.011994112570456631,
-    "settle_deg": 0.10294991075001177,
-    "overall_deg": 0.03778314450713559,
-    "max_deg": 0.29602163906896706,
+    "track_deg": 0.027287882800857536,
+    "settle_deg": 0.10342004879031917,
+    "overall_deg": 0.04434504069844691,
+    "max_deg": 0.2991766151896934,
     "n": 6001
   },
   "nominal": {
-    "track_deg": 0.006749734176105726,
-    "settle_deg": 0.10294959792822604,
-    "overall_deg": 0.036624146785782886,
-    "max_deg": 0.2959729333099422,
+    "track_deg": 0.0026110748953136,
+    "settle_deg": 0.10335171846449966,
+    "overall_deg": 0.03629779467743327,
+    "max_deg": 0.29949103531567217,
     "n": 6001
   },
   "online": {
@@ -37,17 +38,17 @@
     "n": 6001
   },
   "oracle": {
-    "track_deg": 0.011949982204464311,
-    "settle_deg": 0.10288921076266154,
-    "overall_deg": 0.03775056221991835,
-    "max_deg": 0.29435961941775435,
+    "track_deg": 0.025373385631358623,
+    "settle_deg": 0.10341288199968358,
+    "overall_deg": 0.043334282644757964,
+    "max_deg": 0.29904966762312646,
     "n": 6001
   },
   "criteria": {
-    "settle_ratio_online_vs_static": 1.0000000000000084,
-    "track_ratio_online_vs_static": 1.0034473696466204,
-    "settle_ratio_oracle_vs_static": 0.9994103930065794,
-    "online_gap_to_oracle": 1.0005899548349253,
+    "settle_ratio_online_vs_static": 0.9954540918728463,
+    "track_ratio_online_vs_static": 0.44105513050986683,
+    "settle_ratio_oracle_vs_static": 0.9999307021151178,
+    "online_gap_to_oracle": 0.9955230795166082,
     "anomaly_recovery_updates": null,
     "no_regression_track_le_1_10": true,
     "max_err_lt_1deg": true
@@ -62,13 +63,13 @@
     "delta": 1.019222496067012
   },
   "oracle_params": {
-    "gamma": 21.371517272043803,
-    "alpha": 0.35158926224339393,
-    "q_obs": 5.004454596479923e-07,
-    "q_rate": 9.352611413333977e-05,
-    "q_att": 1.438921769678751e-09,
-    "rho": 0.14415808654891266,
-    "delta": 1.9792811817313398
+    "gamma": 5.363392007881719,
+    "alpha": 0.18599669612535197,
+    "q_obs": 6.410838847744254e-07,
+    "q_rate": 2.3672090270080778e-05,
+    "q_att": 1.7206871942208937e-09,
+    "rho": 0.17224722447434426,
+    "delta": 1.0511237437675574
   },
   "relaunches": [
     {
@@ -107,6 +108,5 @@
     }
   ],
   "fallbacks": [],
-  "time_s": 20.3983637500005,
-  "j_norm": "nll"
+  "time_s": 20.886939250005526
 }

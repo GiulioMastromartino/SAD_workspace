@@ -91,6 +91,8 @@ _KEYS = (
     'est_att_rms_track', 'est_att_rms_settle', 'est_att_max', 'est_bias_rms',
     'failed', 'reached_track', 'jae_faults', 'est_nis_mean',
     'est_nees_att_mean',
+    'point_ang_rms', 'point_ang_mean', 'point_ang_max',
+    'point_cone_rms', 'point_cone_max', 'point_cone_frac', 'point_visible_frac',
 )
 
 
@@ -152,6 +154,21 @@ def _pct(a, q):
     return float(np.percentile(np.asarray(a, dtype=float), q))
 
 
+def _point_summary(res, key, is_angle=True):
+    """Percentile summary for a pointing field, skipping NaN (not visible)."""
+    vals = np.asarray(res.get(key, []), dtype=float)
+    finite = vals[np.isfinite(vals)]
+    if len(finite) == 0:
+        return {'p50': None, 'p90': None, 'mean': None, 'n': 0}
+    factor = DEG_TO_ARCSEC if is_angle else 1.0
+    return {
+        'p50': _pct(finite, 50) * factor,
+        'p90': _pct(finite, 90) * factor,
+        'mean': float(np.mean(finite)) * factor,
+        'n': int(len(finite)),
+    }
+
+
 def summarize(res, N):
     track = np.asarray(res['est_att_rms_track'], dtype=float)
     settle = np.asarray(res['est_att_rms_settle'], dtype=float)
@@ -197,6 +214,13 @@ def summarize(res, N):
             'p50': _pct(bias, 50),
             'mean': float(np.mean(bias)),
         },
+        'point_ang_rms_arcsec': _point_summary(res, 'point_ang_rms'),
+        'point_ang_mean_arcsec': _point_summary(res, 'point_ang_mean'),
+        'point_ang_max_arcsec': _point_summary(res, 'point_ang_max'),
+        'point_cone_rms_arcsec': _point_summary(res, 'point_cone_rms'),
+        'point_cone_max_arcsec': _point_summary(res, 'point_cone_max'),
+        'point_cone_frac': _point_summary(res, 'point_cone_frac', is_angle=False),
+        'point_visible_frac': _point_summary(res, 'point_visible_frac', is_angle=False),
         'nis_mean': (float(np.nanmean(np.asarray(res['est_nis_mean'], float)))
                      if 'est_nis_mean' in res else None),
         'nees_att_mean': (float(np.nanmean(np.asarray(res['est_nees_att_mean'],

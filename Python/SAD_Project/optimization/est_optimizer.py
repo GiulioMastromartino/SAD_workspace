@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import cma
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from SAD_Project.core import config as C
+from SAD_Project.optimization import st_mounting
 from SAD_Project.optimization.est_params import space, VARIANT_CODE
 from SAD_Project.optimization.objective import VIOLATION_COST, build_batch_params
 from SAD_Project.optimization.params import DEFAULTS as MISSION_DEFAULTS
@@ -56,6 +57,7 @@ def evaluate_est(theta, N=5, seed=123, mission_theta=None, variant='imu',
     bp, _ = build_batch_params(np.array(MISSION_DEFAULTS if mission_theta is None
                                         else mission_theta, float),
                                disperse=True, timing=False)
+    st_mounting.apply(bp, p)
     bp.att_ukf = True
     bp.ukf_gamma = p['gamma']
     bp.ukf_alpha = p['alpha']
@@ -83,9 +85,13 @@ def evaluate_est(theta, N=5, seed=123, mission_theta=None, variant='imu',
         # where the variants separate.  A filter that is fit for flight must
         # hold up in both regimes.
         mean_err = 0.5 * (mean_err + float(np.mean(settle)))
+    # Star-tracker mounting cost (linear above 98 %, quadratic 90-98 %,
+    # exponential below 90 % of the geometric duty cycle); 0 unless the
+    # catalogue sensor runs.
+    pen = st_mounting.cost(res)
     if not np.isfinite(mean_err) or mean_err > EST_MAX_ERR_DEG:
-        return VIOLATION_COST, mean_err, float(np.mean(bias))
-    return mean_err, mean_err, float(np.mean(bias))
+        return VIOLATION_COST + pen, mean_err, float(np.mean(bias))
+    return mean_err + pen, mean_err, float(np.mean(bias))
 
 
 def sad_py_run(N, seed, bp):

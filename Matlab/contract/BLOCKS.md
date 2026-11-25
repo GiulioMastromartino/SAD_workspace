@@ -49,7 +49,7 @@ Companion files:
 | `SAD_SL_BLOCK_PLANT_ACS` | 1 | 11 | 39 | Run the validated detumble→slew→track scenario. **Tier A.** |
 | `SAD_SL_BLOCK_PLANT` | 2 | 6 | 13 | Rigid-body plant: body wrench in, orbital state out. **Tier B.** |
 | `SAD_SL_BLOCK_THRUSTER` | 3 | 6 | 19 | Thruster set: allocate a wrench, fire the jets, spend fuel |
-| `SAD_SL_BLOCK_STARTRACKER` | 4 | 7 | 5 | Star tracker: truth attitude/rate in, noisy measurement out |
+| `SAD_SL_BLOCK_STARTRACKER` | 4 | 13 | 5 | Star tracker: truth attitude/rate/position/Sun in, noisy measurement out |
 | `SAD_SL_BLOCK_CONTROLLER` | 5 | 12 | 3 | Quaternion PD, three gain sets |
 | `SAD_SL_BLOCK_SEQUENCER` | 6 | 12 | 6 | Mission phase logic: detumble → slew → track |
 | `SAD_SL_BLOCK_SUN` | 7 | 4 | 7 | Sun direction and pointing attitude as a function of (time, roll reference) |
@@ -175,12 +175,23 @@ Quaternions are scalar-last, `q` is body-from-inertial.
 |---|---:|---|---|
 | in | 0..3 | `q` | – true attitude, normalised by the block |
 | in | 4..6 | `w` | rad/s true body rate |
+| in | 7..9 | `r_i` | m orbit position, N frame |
+| in | 10..12 | `sun_n` | – Sun direction, N frame |
 | out | 0..3 | `q_meas` | – measured attitude |
 | out | 4 | `valid` | 1 = fresh measurement this step |
 
-`valid = 0` above `st_rate_cap` or on a dropout; `q_meas` then holds the last
-valid attitude. At `t = 0` the block has not measured yet: `valid = 0` and
-`q_meas = [0 0 0 1]`.
+`star_tracker_model` selects the model: **0** Basilisk (rotation error on the
+truth, rate cap, dropout), **1** Terma T1 (rate-dependent sigma bands, Sun
+exclusion, acquisition/failure), **2** catalogue — the course Simulink sensor,
+which selects a synthetic catalogue inside the FOV, perturbs every star vector,
+solves Wahba and therefore has an anisotropic (boresight-dominated) error.
+
+`r_i` and `sun_n` are the truth geometry model 2 needs for the Earth-limb and
+Sun exclusions; models 0 and 1 ignore them. `valid = 0` above `st_rate_cap`, on
+a dropout, inside an exclusion cone, below `n_min` stars, before the
+acquisition completes, or while the sensor is in a recovery; `q_meas` then
+holds the last valid attitude. At `t = 0` the block has not measured yet:
+`valid = 0` and `q_meas = [0 0 0 1]`.
 
 ### 4.4 `CONTROLLER` (kind 5)
 
@@ -262,32 +273,100 @@ falls back to the inertial +Z axis, then to +Y.
 |---|---:|---|---|---|
 | in | 0..3 | `q_meas` | – | star-tracker measurement, scalar-last |
 | in | 4 | `valid` | – | 1 = fresh measurement this step |
-| in | 5..7 | `w` | rad/s | **true** body rate: the input of the block's own gyro |
+| in | 5..7 | `omega_meas` | rad/s | **measured** body rate: the `SAD IMU` block's output |
 | in | 8..10 | `tau` | N m | commanded body torque (used only by the non-production rate sources) |
 | out | 0..3 | `q_hat` | – | estimated attitude, scalar-last |
 | out | 4 | `est_valid` | – | 1 once the filter is initialised |
 | out | 5..7 | `bias_hat` | rad/s | second state slot (gyro bias; the rate error with the actuator source) |
+| out | 8..10 | `omega_hat` | rad/s | bias-corrected rate the filter propagated with |
 
-The scaled UKF of EST-001, published as a component. Two things are worth
+The scaled UKF of EST-001, published as a component. Three things are worth
 stating explicitly:
 
-- **The block owns its gyro.** It takes the *truth* rate and applies the IMU
-  model inside (bias, angle random walk, bias random walk, seeded by the mask's
-  `seed`), exactly as the star tracker block takes the truth attitude and
-  applies the tracker model. The filter therefore never sees the attitude it is
-  estimating, and the wiring does not need a separate IMU block. `tau` is wired
+- **The gyro is outside the block.** Since ABI 7 the IMU is its own component
+  (`SAD IMU`, §4.10) and this block takes the *measured* rate, exactly as a real
+  flight computer does. Wire `SAD Plant w → SAD IMU w` and
+  `SAD IMU omega_meas → SAD Attitude Filter omega_meas`; the filter then never
+  sees the truth it is estimating, and the same filter can be fed a recorded
+  gyro or a different IMU model without touching the estimator. `tau` is wired
   for the actuator and hybrid rate sources of EST-001 §7; the production source
   (`Imu`) ignores it.
+- **`omega_hat` is the rate estimate.** It is `omega_meas - bias_hat` under the
+  production rate source, i.e. the number a control law would use when it runs
+  on the estimate instead of on the raw gyro. `bias_hat` and the IMU block's
+  `bias` output are the same quantity seen from the two sides: the pair is what
+  a bias-calibration or consistency check plots.
 - **It is the always-on configuration** (`est_track_only = 0`), one step per
-  sample at `dt`. With the same `seed` it reproduces the kernel's estimate:
-  `tests/test_loop.m` compares the block's `q_hat` with the ACS telemetry's
-  `est_q_hat` over the 120 s scenario and gets **1.2e-12 rad** worst difference,
-  and `tests/test_tierb.m` replays a 41-sample golden trace (outage, one wild
-  measurement, gate rejection and re-anchor) against the module to 1.3e-13
-  relative.
+  sample at `dt`. With the IMU block at the same seed it reproduces the
+  kernel's estimate: `tests/test_loop.m` compares `q_hat` with the ACS
+  telemetry's `est_q_hat` over the 120 s scenario and gets **9.3e-13 rad** worst
+  difference, and `tests/test_tierb.m` replays a 41-sample golden trace (outage,
+  one wild measurement, gate rejection and re-anchor) against the module to
+  1.3e-13 relative.
 
 The output is named `est_valid`, not `valid`, because a model that also wires
 the tracker has two "valid" signals and Simulink port labels must be unique.
+
+### 4.9 `QUAT_ERR` (kind 10)
+
+| Direction | Index | Name | Unit | Notes |
+|---|---:|---|---|---|
+| in | 0..3 | `q_ref` | – | reference attitude, scalar-last, normalised by the block |
+| in | 4..7 | `q` | – | measured attitude, scalar-last, normalised by the block |
+| out | 0 | `yaw_arcsec` | arcsec | yaw difference, ZYX |
+| out | 1 | `pitch_arcsec` | arcsec | pitch difference, ZYX |
+| out | 2 | `roll_arcsec` | arcsec | roll difference, ZYX |
+
+The attitude difference the validation models need, as a block — one port per
+axis, so each can go to its own scope, transport delay or logger:
+
+```
+q_err = q (x) conj(q_ref)         shortest path (qw >= 0)
+out   = [yaw pitch roll] of q_err, wrapped to (-180, 180], in arcsec
+```
+
+An attitude that differs from the reference by +d on one axis therefore reads
+as +d: the output is `q - q_ref`, the sign a validation plot expects. The
+triple is exactly what MATLAB returns as `quat2eul(q_err, 'ZYX')` for
+`q_err = quatmultiply(q, quatconj(q_ref))`, so a comparison against an offline
+reference is exact rather than "close up to a sign convention". Both inputs are
+normalised, so a quaternion that has drifted from unit norm is not a source of
+error; a **zero-norm** input is a wiring bug and raises `SAD_SL_ERR_NUMERIC`
+naming the port, because an unconnected port reads as zeros and silently
+reporting zero difference would hide it.
+
+The block is memoryless apart from its clock: `dt` is exposed only so the block
+samples at the same rate as the loop it validates (the library default is
+0.1 s). No other mask field exists, so its dialog is `dt` plus the codec.
+
+### 4.10 `IMU` (kind 11)
+
+| Direction | Index | Name | Unit | Notes |
+|---|---:|---|---|---|
+| in | 0..2 | `w` | rad/s | **true** body rate (from the plant) |
+| out | 0..2 | `omega_meas` | rad/s | gyro measurement |
+| out | 3..5 | `bias` | rad/s | the bias the model injected this step |
+
+The gyro, published as the component it is:
+
+```
+omega_meas = w + bias + N(0, ARW²/dt)
+bias      += N(0, BW²/dt)·dt                       (random walk)
+bias       = (1-α)·bias + α·bias0,  α = dt/(τ+dt)  (pulled back to bias0)
+```
+
+`imu_model` selects the gyro: **0** = the project IMU (ARW `1e-4 rad/s/√Hz`,
+bias walk `1e-5 rad/s/√Hz`, `bias0 = 0`, `τ = 300 s`) and **1** = the Safran
+STIM277H (`4.36e-5 rad/s/√Hz`, turn-on bias ≈ `2e-5 rad/s`). `seed` seeds the
+noise, so the same dialog reproduces a run — including the ACS kernel's internal
+gyro, which is why `test_loop` still matches `est_q_hat` to 9.3e-13 rad with the
+IMU external.
+
+`bias` is the **true** bias, not an estimate: comparing it with the filter's
+`bias_hat` is the estimator consistency check, and feeding the same gyro to two
+filters is an A/B on the filter alone. A zero-rate input is legitimate here (a
+non-rotating spacecraft), so unlike `QUAT_ERR` there is no norm check; a NaN is
+still refused.
 
 **Error policy.** The Tier B blocks have no `phase` port, so a non-finite input
 cannot be latched as a physics fault the way the ACS block latches it: they raise
@@ -323,8 +402,9 @@ Rules the implementation must honour, and the tests enforce:
    resets `t` to 0. It does not re-read the configuration.
 4. `destroy` is safe on `NULL` and safe after a failed `init`.
 5. Two handles are fully independent — including RNG streams.
-6. `eval` is only valid for a direct-feedthrough kind (THRUSTER … SUN). For
-   PLANT and PLANT_ACS it returns `SAD_SL_ERR_STATE`.
+6. `eval` is only valid for a direct-feedthrough kind (`sad_sl_kind_feedthrough`
+   returns 1: THRUSTER, STARTRACKER, CONTROLLER, SEQUENCER, SUN, ORBIT_HOLD,
+   ESTIMATOR, QUAT_ERR, IMU). For PLANT and PLANT_ACS it returns `SAD_SL_ERR_STATE`.
 7. `eval` does not advance the state. Calling it twice with the same inputs
    returns the same output and leaves the state unchanged (the star tracker's
    RNG is the sensitive case, and `test_abi.c` checks it).
@@ -385,7 +465,7 @@ choice, and `SAD_SL_U_*` / `SAD_SL_Y_*` remain the normative indices.
 | | out | `r`, `v`, `q`, `w` | 3 + 3 + 4 + 3 | 0, 3, 6, 10 |
 | THRUSTER | in | `F_des`, `T_des` | 3 + 3 | 0, 3 |
 | | out | `F_b`, `T_b`, `thr`, `fuel_kg` | 3 + 3 + 12 + 1 | 0, 3, 6, 18 |
-| STARTRACKER | in | `q`, `w` | 4 + 3 | 0, 4 |
+| STARTRACKER | in | `q`, `w`, `r_i`, `sun_n` | 4 + 3 + 3 + 3 | 0, 4, 7, 10 |
 | | out | `q_meas`, `valid` | 4 + 1 | 0, 4 |
 | CONTROLLER | in | `q`, `w`, `q_des`, `mode` | 4 + 3 + 4 + 1 | 0, 4, 7, 11 |
 | | out | `tau` | 3 | 0 |
@@ -393,11 +473,16 @@ choice, and `SAD_SL_U_*` / `SAD_SL_Y_*` remain the normative indices.
 | | out | `q_des`, `mode`, `phase` | 4 + 1 + 1 | 0, 4, 5 |
 | SUN | in | `t`, `roll_ref` | 1 + 3 | 0, 1 |
 | | out | `sun_n`, `q_sun` | 3 + 4 | 0, 3 |
+| QUAT_ERR | in | `q_ref`, `q` | 4 + 4 | 0, 4 |
+| | out | `yaw_arcsec`, `pitch_arcsec`, `roll_arcsec` | 1 + 1 + 1 | 0, 1, 2 |
+| IMU | in | `w` | 3 | 0 |
+| | out | `omega_meas`, `bias` | 3 + 3 | 0, 3 |
 
 An S-function cannot label its own ports, so the user sees the names only on the
 masked wrapper subsystems in `lib/sad_lib.slx` (`SAD Plant + ACS`, `SAD Plant`,
 `SAD Thruster Set`, `SAD Star Tracker`, `SAD Controller (quat PD)`,
-`SAD Sequencer`, `SAD Sun`). Every wrapper's Inport/Outport blocks are generated
+`SAD Sequencer`, `SAD Sun`, `SAD Quaternion Error`). Every wrapper's
+Inport/Outport blocks are generated
 from the `PortSpec` tables in `simulink/blocks/sfun_sad_block.c` by
 `lib/sad_block_ports.m`, so the tables are the single source: the generator, the
 wrappers and the tests all read them, and none of them retypes a name. The block

@@ -202,8 +202,11 @@ def quat_derivative(q, omega):
 
 
 def quat_error_vec(qd, qc):
-    """Quaternion error vector qc * qd^{-1}, vector part. Shortest path."""
-    qe = quat_mul(qc, quat_conj(qd))
+    """Vector part of q_desired^{-1} * q_current (body-from-desired error).
+
+    dcm(qe) = dcm(qc) * dcm(qd)^T, so the error is expressed in the body frame,
+    which is the frame the PD torque acts in.  Shortest path."""
+    qe = quat_mul(quat_conj(qd), qc)
     flip = qe[..., 3] < 0
     qe = mx.where(flip[:, None], -qe, qe)
     return qe[..., :3]

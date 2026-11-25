@@ -72,6 +72,16 @@ struct QraUkfParams {
 
     // ---- robustness ----
     double gate_sigma = 5.0;       // hard innovation gate [sigma]; <= 0 off
+    // Propagate with the *mean* rate over the interval: w(t) + 0.5 * J^-1 tau dt.
+    // Only correct with disturbance_feedforward on: in quiet tracking the
+    // commanded torque mostly *cancels* the disturbance, so adding its full
+    // effect double counts it (measured: quiet error 0.09 -> 0.27 deg).
+    bool torque_midpoint = false;
+    // Re-initialise after this many consecutive hard rejects whose innovations
+    // agree with one another (the prediction is wrong, not the sensor).
+    // <= 0 disables; the fixed state.reset_after still applies.
+    int    reset_consistent_after = 3;
+    double reset_consistent_tol = 0.25;   // |d innov| < tol * max(|innov|)
     double gate_bias_sigma = 3.0;  // separate slow-state gate; <= 0 off
     // Huber threshold [sigma].  Between this and gate_sigma the sample is
     // down-weighted, beyond gate_sigma it is rejected.
@@ -81,7 +91,13 @@ struct QraUkfParams {
     bool   adapt = true;
     double rho = 0.1;              // forgetting factor in (0, 1]
     double r_min = 1e-12;          // clamp on the adapted R diagonal (datasheet floor ~1.2e-11)
-    double r_max = 1e-9;           // tight clamp around datasheet R; prevents R inflating to mask model error
+    // Upper clamp on the adapted R.  It used to be 1e-9 (sigma = 6.5 arcsec),
+    // which is *below* the error the tracker actually delivers (a 20 deg FOV
+    // catalogue frame is 130 arcsec median, 200 arcsec rms): every frame then
+    // sat outside the 5-sigma gate and the filter ran open loop.  1e-5 keeps a
+    // bound on R (sigma = 0.1 deg) without pretending the sensor is better
+    // than it is; the tuning and the adaptation pick the value in between.
+    double r_max = 1e-5;
     double q_factor_min = 0.1;     // clamp on the adapted process-noise factor (unused: Q fixed from spec)
     double q_factor_max = 10.0;
 
@@ -157,6 +173,13 @@ struct QraUkfState {
     long long measurements_rejected = 0;
     int    reject_streak = 0;
     int    reset_after = 10;
+
+    // Diverged-prediction detection: consecutive hard rejects whose innovations
+    // agree with each other mean the *prediction* is wrong, not the sensor (an
+    // outlier stream disagrees with itself).  Without this the filter holds a
+    // 12 deg error for reset_after samples after a missed retarget.
+    Vec3   prev_reject_innov = Vec3::Zero();
+    int    consistent_rejects = 0;
 };
 
 struct QraUkfInput {
@@ -165,6 +188,11 @@ struct QraUkfInput {
     bool q_valid = false;
     Vec3 torque_cmd = Vec3::Zero();  // commanded body torque [N m]
     double dt = 0.1;
+    // Per-call midpoint correction: add 0.5*J^-1*tau*dt to the predicted rate.
+    // The controller-side caller sets it only when this interval's commanded
+    // torque represents a manoeuvre (the same condition the torque terms in
+    // QraUkfParams describe), so quiet tracking is untouched.
+    bool torque_midpoint = false;
     // --- Terma T1 star tracker coupling (complex failure modes) ---
     // Body rate magnitude [rad/s] used to select the rate-dependent
     // measurement covariance band (0 => fall back to q_obs).

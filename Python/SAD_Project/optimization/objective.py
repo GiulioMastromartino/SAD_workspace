@@ -65,12 +65,36 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.R_ORBIT = C.R_ORBIT
     bp.MU = C.MU_EARTH
     bp.mass = C.MASS
+    # Orbit elements: semi-major axis (R_ORBIT), eccentricity, inclination, RAAN.
+    bp.eccentricity = float(C.ORBIT_ECCENTRICITY)
+    bp.inclination_deg = float(C.ORBIT_INCLINATION_DEG)
+    bp.raan_deg = float(C.ORBIT_RAAN_DEG)
     bp.disperse = disperse
-    bp.star_tracker_model = 1 if getattr(C, 'STAR_TRACKER_MODEL', 'basilisk') == 'terma' else 0
+    model = getattr(C, 'STAR_TRACKER_MODEL', 'basilisk')
+    bp.star_tracker_model = {'basilisk': 0, 'terma': 1, 'catalogue': 2}.get(model, 0)
+    # the catalogue sensor's mounting; the estimator optimiser may overwrite
+    # these through optimization/st_mounting.py when it tunes them
+    bp.st_mount_cant_deg = float(getattr(C, 'ST_MOUNT_CANT_DEG', 45.0))
+    bp.st_mount_azim_deg = float(getattr(C, 'ST_MOUNT_AZIM_DEG', 0.0))
+    # TESTING ONLY: second head (default off; not part of the flight config)
+    mode = int(getattr(C, 'ST_SECONDARY_MODE', 0))
+    if mode == 0 and getattr(C, 'ST_SECONDARY', False):
+        mode = 1                      # legacy boolean flag
+    bp.st_secondary = mode
+    bp.st2_mount_cant_deg = float(getattr(C, 'ST2_MOUNT_CANT_DEG', 90.0))
+    bp.st2_mount_azim_deg = float(getattr(C, 'ST2_MOUNT_AZIM_DEG', 180.0))
     bp.imu_model = 1 if getattr(C, 'IMU_MODEL', 'basilisk') == 'safran' else 0
     bp.timing = timing
     bp.track_dt = C.TRACK_DT
     bp.settle_substeps = int(getattr(C, 'SETTLE_SUBSTEPS', 10))
+    bp.track_ref_rate_max = float(getattr(C, 'TRACK_REF_RATE_LIMIT_DEG_S', 0.0)) * np.pi / 180.0
+    bp.track_fine_rate = float(getattr(C, 'TRACK_FINE_RATE_DEG_S', 3.0)) * np.pi / 180.0
+    # The blend rate is a *control* parameter now: it comes from the vector when
+    # present, otherwise from the configuration.
+    blend_deg_s = float(p.get('point_blend_deg_s',
+                              getattr(C, 'POINT_BLEND_RATE_DEG_S', 0.0)))
+    bp.point_blend_rate = blend_deg_s * np.pi / 180.0
+    bp.point_hold_los = bool(getattr(C, 'POINT_HOLD_LOS', False))
     bp.settle_ctrl_decim = int(getattr(C, 'SETTLE_CTRL_DECIM', 10))
     # Score the real plant.  The embedded propagator costs the same per run
     # (one-off Taylor compilation aside) and is a different model.
@@ -89,6 +113,11 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.orbit_hold_k_x = float(getattr(C, 'ORBIT_HOLD_K_X', 0.0))
     bp.orbit_hold_k_xd = float(getattr(C, 'ORBIT_HOLD_K_XD', 0.0))
     bp.orbit_hold_max_accel = float(getattr(C, 'ORBIT_HOLD_MAX_ACCEL', 0.125))
+    # Pointing target: 0 = sun (default), 1 = fixed Earth ground point.
+    bp.point_mode = int(getattr(C, 'POINT_MODE', 0))
+    bp.earth_pointing_zenith = bool(getattr(C, 'EARTH_POINTING_ZENITH', False))
+    bp.earth_target_lon_deg = float(getattr(C, 'EARTH_TARGET_LON_DEG', 0.0))
+    bp.earth_target_lat_deg = float(getattr(C, 'EARTH_TARGET_LAT_DEG', 0.0))
     # ---- attitude estimator (scaled UKF, Basilisk parameterisation) ----
     bp.att_ukf = bool(getattr(C, 'EST_ENABLED', False)) if estimator is None else bool(estimator)
     bp.est_track_only = bool(getattr(C, 'UKF_TRACK_ONLY', False))
@@ -130,6 +159,7 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.rw_tau_max = float(getattr(C, 'RW_TAU_MAX', 0.1))
     bp.rw_momentum_max = float(getattr(C, 'RW_MOMENTUM_MAX', 0.1))
     bp.feedforward_mag = bool(getattr(C, 'FEEDFORWARD_MAG', False))
+    bp.feedforward_analytic = bool(getattr(C, 'FEEDFORWARD_ANALYTIC', False))
     # Track-KPI entry gate (0 disables).  None falls back to the module
     # defaults so the optimizer CLI can set them once per process.
     if track_entry_gate_deg is None:
@@ -163,6 +193,68 @@ def threshold_cost(value, limit, weight=1.0, rate=1.0, cap=None):
     return out
 
 
+def smooth_cost(res, run_index, weights=None):
+    """Smoothness penalty [cost units] of one run.
+
+    Smooth means *chatter-free*, not slow.  A peak-rate term is the wrong
+    lever: slowing a slew keeps the star tracker blind (it gates on rate) for
+    longer, so a peak-rate objective buys silence by handing the estimator a
+    longer dead-reckoning window -- measured, it slowed the settle from 4.7 s
+    to 120 s and the estimate got 4x worse.  The terms here are therefore
+
+      * jerk   -- RMS of the second difference of the body rate (chatter),
+      * time   -- the settle duration, so smoothness cannot be paid for with
+                  a slower manoeuvre,
+      * blind  -- fraction of the settle phase above the tracker rate limit,
+                  so it cannot be paid for with a longer blind window,
+      * switch -- thruster on/off transitions per second.
+
+    All are quadratic *excesses* over design targets: free inside the target,
+    steering above it.
+
+    Targets live in core/config.py (SMOOTH_*), so a mission that needs faster
+    manoeuvres can raise them without touching this file.
+    """
+    if weights is None:
+        weights = {
+            'jerk_settle': float(getattr(C, 'SMOOTH_W_JERK_SETTLE', 0.30)),
+            'jerk_track': float(getattr(C, 'SMOOTH_W_JERK_TRACK', 0.20)),
+            'time': float(getattr(C, 'SMOOTH_W_SETTLE_TIME', 0.25)),
+            'blind': float(getattr(C, 'SMOOTH_W_BLIND', 0.15)),
+            'switch': float(getattr(C, 'SMOOTH_W_SWITCH', 0.10)),
+        }
+    lim = {
+        'jerk_settle': float(getattr(C, 'SMOOTH_JERK_SETTLE_DEG_S3', 100.0)),
+        'jerk_track': float(getattr(C, 'SMOOTH_JERK_TRACK_DEG_S3', 8.0)),
+        'time': float(getattr(C, 'SMOOTH_SETTLE_TIME_S', 6.0)),
+        'blind': float(getattr(C, 'SMOOTH_BLIND_FRAC', 0.55)),
+        'switch': float(getattr(C, 'SMOOTH_SWITCH_PER_S', 1.0)),
+    }
+    field = {
+        'jerk_settle': 'ctrl_jerk_rms_settle_deg_s3',
+        'jerk_track': 'ctrl_jerk_rms_track_deg_s3',
+        'time': 'slew_settle',
+        'blind': 'settle_blind_frac',
+        'switch': 'thr_switch_per_s_settle',
+    }
+
+    def value(key):
+        arr = res.get(field[key])
+        if arr is None:
+            return float('nan')
+        a = np.asarray(arr, dtype=float)
+        return float(a[run_index]) if run_index < a.size else float('nan')
+
+    total = 0.0
+    for key, w in weights.items():
+        x = value(key)
+        if not np.isfinite(x):
+            continue
+        r = max(x / max(lim[key], 1e-9) - 1.0, 0.0)
+        total += w * r * r
+    return float(total)
+
+
 def reduce_costs(res, floor=False):
     """Apply the optimizer cost rule to a raw batch result.
 
@@ -182,12 +274,28 @@ def reduce_costs(res, floor=False):
     final_rate = np.array(res['final_rate'], dtype=float)
     fuel = np.array(res['fuel_used'], dtype=float)
     box = np.array(res.get('box_max', res.get('orbit_err', np.zeros_like(final_rate))), dtype=float)
-    cone = np.array(res.get('track_ang_max', np.zeros_like(final_rate)), dtype=float)
+    # The cone metric depends on *which* target the mission points at: the
+    # REQ's 0.2 deg Sun cone applies in Sun-pointing mode (point_mode 0), while
+    # an Earth-target mission is judged on its pointing error to the ground
+    # point.  Selecting on "does point_ang_rms exist" was wrong: the point KPIs
+    # are computed in both modes, so Sun pointing silently scored a cone
+    # violation and every candidate came back as VIOLATION_COST.
+    point_mode = int(getattr(C, 'POINT_MODE', 0))
+    cone_src = res.get('point_ang_rms', None)
+    if cone_src is not None and len(np.asarray(cone_src)) == len(final_rate):
+        cone = np.asarray(cone_src, dtype=float)      # error to the commanded target
+    else:
+        cone = np.array(res.get('track_ang_max', np.zeros_like(final_rate)), dtype=float)
     reached = np.array(res['reached_track'])
     failed = np.array(res['failed'])
     settle = np.array(res.get('slew_settle', np.zeros_like(final_rate)), dtype=float)
     box_limit = float(getattr(C, 'ORBIT_BOX_KM', 5.0))
-    cone_limit = float(getattr(C, 'SUN_KEEP_IN_CONE_DEG', 15.0))
+    # The limit must match the target: the 0.2 deg Sun cone does not bound an
+    # Earth-pointing mission, whose pointing error is a different requirement.
+    if point_mode == 1:
+        cone_limit = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
+    else:
+        cone_limit = float(getattr(C, 'SUN_KEEP_IN_CONE_DEG', 0.2))
     box_w = float(getattr(C, 'COST_BOX_WEIGHT', 1.0))
     cone_w = float(getattr(C, 'COST_CONE_WEIGHT', 1.0))
     exp_rate = float(getattr(C, 'COST_EXP_RATE', 1.0))
@@ -218,12 +326,21 @@ def reduce_costs(res, floor=False):
             cost = VIOLATION_COST
             why = 'not_reached'
         else:
-            cost = float(final_rate[i]) + cone_cost
+            smooth = smooth_cost(res, i)
+            cost = float(final_rate[i]) + cone_cost + smooth
             why = ''
         costs.append(cost)
+        smooth = smooth_cost(res, i) if (not failed[i] and reached[i]) else float('nan')
         run_data.append({'fuel': float(fuel[i]), 'time': t_settle,
                          'box_km': float(box[i]), 'cone_deg': float(cone[i]),
                          'box_cost': float(box_cost), 'cone_cost': float(cone_cost),
+                         'smooth_cost': float(smooth) if np.isfinite(smooth) else 0.0,
+                         'rate_max_settle': float(np.asarray(res.get('ctrl_rate_max_settle_deg_s', [np.nan]), float)[i])
+                             if 'ctrl_rate_max_settle_deg_s' in res else float('nan'),
+                         'accel_max_settle': float(np.asarray(res.get('ctrl_accel_max_settle_deg_s2', [np.nan]), float)[i])
+                             if 'ctrl_accel_max_settle_deg_s2' in res else float('nan'),
+                         'rate_max_track': float(np.asarray(res.get('ctrl_rate_max_track_deg_s', [np.nan]), float)[i])
+                             if 'ctrl_rate_max_track_deg_s' in res else float('nan'),
                          'cost': float(cost), 'why': why})
     return np.array(costs, dtype=float), run_data
 

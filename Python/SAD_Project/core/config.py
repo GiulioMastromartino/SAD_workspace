@@ -3,9 +3,16 @@ import numpy as np
 
 MU_EARTH = 3.986004418e14
 R_EARTH = 6378.137e3
-# 600 km Sun-synchronous LEO (6U mission orbit)
-ALTITUDE = 600e3
-R_ORBIT = R_EARTH + ALTITUDE
+# Elliptical LEO: apogee 531 km, perigee 525 km, i=97.5 deg, RAAN=83.9 deg.
+ORBIT_APOGEE_ALT_KM = 531.0
+ORBIT_PERIGEE_ALT_KM = 525.0
+ORBIT_INCLINATION_DEG = 97.5
+ORBIT_RAAN_DEG = 83.9
+ORBIT_SEMI_MAJOR_AXIS_M = R_EARTH + (ORBIT_APOGEE_ALT_KM + ORBIT_PERIGEE_ALT_KM) / 2.0 * 1000.0
+ORBIT_PERIGEE_R_M = R_EARTH + ORBIT_PERIGEE_ALT_KM * 1000.0
+ORBIT_APOGEE_R_M = R_EARTH + ORBIT_APOGEE_ALT_KM * 1000.0
+ORBIT_ECCENTRICITY = (ORBIT_APOGEE_R_M - ORBIT_PERIGEE_R_M) / (ORBIT_APOGEE_R_M + ORBIT_PERIGEE_R_M)
+R_ORBIT = ORBIT_SEMI_MAJOR_AXIS_M  # semi-major axis (used for period / orbit-hold ref)
 V_CIRC = float(np.sqrt(MU_EARTH / R_ORBIT))
 T_ORBIT = float(2.0 * np.pi * np.sqrt(R_ORBIT**3 / MU_EARTH))
 MASS = 8.0
@@ -44,18 +51,40 @@ G0 = 9.80665
 GYRO_BIAS0 = np.array([0.05,-0.03,0.02])*1e-3  # rad/s (scaled)
 GYRO_ARW = np.array([0.01,0.01,0.01])*1e-3
 
-# ---- Safran STIM277H IMU (Report/References/safran-...-stim277h-datasheet.pdf) ----
-# Bias run-run ~4 deg/h -> turn-on bias; ARW 0.15 deg/sqrt(hr); bias instability 0.3 deg/h.
-SAFRAN_GYRO_BIAS0 = np.array([1.94e-5, -1.46e-5, 9.7e-6])   # rad/s
-SAFRAN_GYRO_ARW = np.array([4.36e-5, 4.36e-5, 4.36e-5])      # rad/sqrt(s)
-SAFRAN_GYRO_BIAS_WALK = np.array([4.0e-6, 4.0e-6, 4.0e-6])   # rad/s/sqrt(s)
-SAFRAN_BIAS_TAU = 300.0
+# ---- Safran STIM277H gyro, modelled like the course Simulink gyro ----
+# (Matlab/collegues_slx/codes/Sensors (Task_1): caller_G72_sensors.m, lecture 8 p. 3,
+#  lecture 10 p. 63; datasheet Report/References/safran-...-stim277h-datasheet.pdf)
+SAFRAN_GYRO_ARW = 4.3633e-5          # 0.15 deg/sqrt(h)   [rad/sqrt(s)]
+SAFRAN_GYRO_RRW = 2.4241e-7          # 0.3 deg/h/sqrt(h)  [rad/s/sqrt(s)]
+SAFRAN_GYRO_BIAS0_MAX = 4.8481e-5    # 10 deg/h           [rad/s]  uniform
+SAFRAN_GYRO_MISALIGN_MAX = 1.0e-3    # 1 mrad             [rad]    uniform
+SAFRAN_GYRO_SCALE_MAX = 500.0e-6     # 500 ppm            [-]      uniform
+SAFRAN_GYRO_FSR = 6.981317           # 400 deg/s          [rad/s]
+SAFRAN_GYRO_LSB = 1.0665e-6          # 0.22 deg/h         [rad/s]
 STAR_SIGMA = 1e-4
 STAR_RATE_CAP = 0.1
 STAR_DROPOUT = 0.05
 
 # Selectable star tracker model: 'basilisk' (default) or 'terma' (Terma T1).
+# 'basilisk' (0), 'terma' (1) or 'catalogue' (2, the pseudo-realistic sensor)
 STAR_TRACKER_MODEL = 'basilisk'
+# Catalogue sensor mounting, the knobs the estimator optimiser tunes
+# (optimization/st_mounting.py): boresight cant from body +Z and azimuth about
+# +Z, degrees.  (45, 0) is the lab mounting z_S = [1 0 1]/sqrt(2).
+# Star-tracker mounting for the canonical mission: the cost sweep optimum
+# (duty knee at cant 53.5 deg, azimuth plateau 135-157 deg), see
+# optimization/mount_floor_sweep.py and results_opt/mount_floor_sweep.json.
+# 45/0 is the lab mounting and stays the kernel/ABI default.
+ST_MOUNT_CANT_DEG = 53.5
+ST_MOUNT_AZIM_DEG = 145.0
+# TESTING ONLY (not the flight configuration): a second, independently mounted
+# catalogue tracker, fused by selection.  See ScenarioSpec::st_secondary.
+# 0 = off, 1 = selection (one frame per epoch), 2 = fusion (both frames as two
+# sequential updates -> the effective measurement noise, and therefore the
+# filter floor, drops by ~sqrt(2)).
+ST_SECONDARY_MODE = 0
+ST2_MOUNT_CANT_DEG = 140.0
+ST2_MOUNT_AZIM_DEG = 220.0
 
 # Selectable IMU model: 'basilisk' (default) or 'safran' (Safran STIM277H).
 IMU_MODEL = 'basilisk'
@@ -77,15 +106,18 @@ TERMA_STAR_ACQUISITION = 0.0
 # The production gains: the CMA-ES optimum of the P3 re-tune on the 100 Hz
 # settle plant (results_opt/opt_result.json, held-out validation
 # 0.000099 +/- 0.000022, 16/16 paired wins against the pre-P3 reference).
-ACS_K_DETUMBLE = 2.1217161824093567
-ACS_P_DETUMBLE = 0.5141029108252019
-ACS_KI_DETUMBLE = 0.0073269124935009654
-ACS_K_SLEW = 2.8043225295862086
-ACS_P_SLEW = 0.833109326666984
-ACS_KI_SLEW = 0.05673288244630313
-ACS_K_TRACK = 5.307858357166902
-ACS_P_TRACK = 46.84842683990454
-ACS_KI_TRACK = 1.3419646575931495e-06
+# Retuned 2026-11 against the smoothness-augmented cost: chatter down 4.3x for
+# 2.3 s more settle time (budget is 278 s) and 0.036 deg more pointing error
+# (requirement 1 deg).  See optimization/params.py DEFAULTS, kept identical.
+ACS_K_DETUMBLE = 1.841568586
+ACS_P_DETUMBLE = 0.2381602312
+ACS_KI_DETUMBLE = 0.0009045354123
+ACS_K_SLEW = 0.06659400242
+ACS_P_SLEW = 0.05810896373
+ACS_KI_SLEW = 0.007073240643
+ACS_K_TRACK = 9.138817887
+ACS_P_TRACK = 7.229520795
+ACS_KI_TRACK = 6.002511933e-07
 
 # Step-aware PD: scale gains so the explicit update is backward-Euler equivalent
 # at the current dt. Keeps the track loop stable at dt=1.0. See
@@ -97,18 +129,23 @@ IMPLICIT_PD = True
 # therefore applied to every phase.
 IMPLICIT_TRACK_ONLY = False
 
-SUN_KEEP_IN_CONE_DEG = 100.0 / 3600.0  # 100 arcsec half-angle cone (feedforward makes it reachable)
+SUN_KEEP_IN_CONE_DEG = 0.2  # 0.2 deg half-angle cone
 PD_INTEGRAL_LIMIT = 0.5
 # Reaction wheel (behind a flag).
 USE_RW = False
 RW_TAU_MAX = 0.1
 RW_MOMENTUM_MAX = 0.1
-FEEDFORWARD_MAG = False
+FEEDFORWARD_MAG = True
+# Analytic feedforward: tau_ff = I*alpha_ref + omega_ref x I*omega_ref computed
+# from the analytically known target LOS trajectory.  Cancels the nominal tracking
+# torque so the feedback loop only sees residuals.  Disables the
+# legacy magnetic-torque feedforward when both are on.
+FEEDFORWARD_ANALYTIC = True
 # Track-KPI entry gate (diagnostic): do not start accumulating the pointing
 # cone until the sun angle has stayed inside this cone for the hold time.
 # 0 disables the gate and restores the legacy "whole track phase" KPI.
-TRACK_ENTRY_GATE_DEG = 0.0
-TRACK_ENTRY_HOLD_S = 0.0
+TRACK_ENTRY_GATE_DEG = 2500.0 / 3600.0  # 2500 arcsec gate cone (~0.694 deg)
+TRACK_ENTRY_HOLD_S = 30.0  # wait 30 s inside gate before measuring
 TRACK_ENTRY_RATE_TOL = 0.0  # rad/s; 0 ignores the rate condition
 
 # ---- attitude estimator (star tracker + IMU, scaled UKF) ------------------
@@ -157,7 +194,7 @@ QRAUKF_KAPPA = 0.0
 QRAUKF_GAMMA = 37.28870631160345
 QRAUKF_Q_OBS = 1.1586328595315525e-08
 QRAUKF_Q_GYRO = 1.90096e-09      # STIM277H ARW^2 = (4.36e-5)^2 rad^2/s (Farrenkopf form)
-QRAUKF_Q_BIAS = 1.6e-11          # STIM277H bias_walk^2 = (4.0e-6)^2 rad^2/s^3
+QRAUKF_Q_BIAS = 5.876e-14        # Safran model RRW^2 = (2.4241e-7)^2 rad^2/s^3
 QRAUKF_P0_ATT = 1e-8
 QRAUKF_P0_BIAS = 1e-8
 QRAUKF_GATE_SIGMA = 5.0
@@ -213,6 +250,25 @@ ORBIT_BOX_KM = 5.0
 COST_BOX_WEIGHT = 1.0
 COST_CONE_WEIGHT = 1.0
 COST_EXP_RATE = 1.0
+# ---- manoeuvre smoothness (PD optimiser, soft preference) ----------------
+# Quadratic excess over these design targets.  A manoeuvre that changes the
+# body rate by more than SMOOTH_ACCEL_* inside one control interval is what the
+# attitude filter cannot follow (it samples the gyro once per interval) and what
+# shakes the structure, so the controller tuning is steered towards gentler
+# slews.  Raise the targets if a mission needs faster repointing.
+# Smooth = chatter-free, not slow (see objective.smooth_cost): jerk plus the
+# settle duration and the tracker-blind fraction, so the optimiser cannot buy
+# smoothness with a slower manoeuvre or a longer dead-reckoning window.
+SMOOTH_JERK_SETTLE_DEG_S3 = 100.0   # production is ~406
+SMOOTH_JERK_TRACK_DEG_S3 = 8.0      # production is ~7.6
+SMOOTH_SETTLE_TIME_S = 6.0          # production is ~4.7 s
+SMOOTH_BLIND_FRAC = 0.55            # production is ~0.51
+SMOOTH_SWITCH_PER_S = 1.0
+SMOOTH_W_JERK_SETTLE = 0.30
+SMOOTH_W_JERK_TRACK = 0.20
+SMOOTH_W_SETTLE_TIME = 0.25
+SMOOTH_W_BLIND = 0.15
+SMOOTH_W_SWITCH = 0.10
 ACS_SLEW_QUAT = np.array([0,0,np.sin(np.pi/4),np.cos(np.pi/4)])  # 90 deg about Z
 ACS_TAU_MAX = 0.1  # body torque command limit (Nm); avoids allocator saturation limit cycles
 # Orbit injection dispersion used by the Monte Carlo campaigns.
@@ -237,8 +293,41 @@ DT = 0.1
 TRACK_DT = 1.0  # integration step during the track phase (s); implicit PD keeps it stable
 # Pointing target mode: 0 = sun (default), 1 = Earth (nadir/zenith).
 POINT_MODE = 1
+# Pointing requirement for an Earth-target mission (POINT_MODE 1): the RMS
+# error to the commanded ground/nadir target.  The Sun cone below applies only
+# in Sun-pointing mode, so the two must not share a limit.
+EARTH_POINT_CONE_DEG = 1.0
+
+# ---- mounting: longest blind gap -----------------------------------------
+# A duty cycle hides a long outage: through it the filter dead-reckons and the
+# attitude drifts at its residual bias rate.  Score that drift, in degrees.
+MOUNT_DRIFT_DEG_S = 0.004       # measured coast drift of the tuned bank
+MOUNT_OUTAGE_ALLOW_S = 150.0    # gap allowed for free (a re-acquisition)
+MOUNT_W_OUTAGE = 0.25           # relative to the duty penalty
 EARTH_POINTING_ZENITH = False
-EARTH_TARGET_LON_DEG = 50.19364744483815
-EARTH_TARGET_LAT_DEG = -56.998709373279965
+EARTH_TARGET_LON_DEG = -117.68204783452153
+EARTH_TARGET_LAT_DEG = 34.381835815142125
 TS = 278.2200065567522  # time budget for detumble+slew (seconds)
+# Reference rate limit in track [deg/s] (0 disables).  See
+# ScenarioSpec::track_ref_rate_max.
+TRACK_REF_RATE_LIMIT_DEG_S = 8.0
+# Look-ahead sub-stepping in track: if the commanded torque will change the body
+# rate above this threshold inside one control interval, the plant, sensors and
+# filter run at SETTLE_DT for that interval (the controller keeps 1 s).  This is
+# what lets the filter follow a retarget's rate ramp instead of lagging it.
+TRACK_FINE_RATE_DEG_S = 3.0
+# Guidance blend of the commanded target [deg/s]: the target direction steps
+# when the ground point is occluded and the command falls back to nadir, and
+# that step is the pointing jump.  Blend over ~2-3 s instead.  0 disables.
+POINT_BLEND_RATE_DEG_S = 1.0   # 12 deg hand-over spread over ~12 s (see note)
+# 1 deg/s was chosen over 2: with 3 seeds and the fused pair the truth-based
+# estimator metrics are markedly better (est transient 3.27 -> 1.33 deg, rms
+# 0.154 -> 0.095) and the pointing jump falls 2.64 -> 1.27 deg.  Slower than
+# ~0.75 deg/s no longer improves the estimator (hand-over only lengthens), so
+# the jump keeps falling only "by construction" (it is measured against the
+# commanded reference).
+# Hold the last valid ground LOS through an occultation instead of falling back
+# to nadir: removes the command step at occlusion entry (it only steps when the
+# target reappears, which the blend above smooths).
+POINT_HOLD_LOS = False
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track

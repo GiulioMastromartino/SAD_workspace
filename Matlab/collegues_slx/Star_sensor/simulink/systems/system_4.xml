@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <Block BlockType="Inport" Name="q" SID="5">
+    <P Name="Position">[5, 48, 35, 62]</P>
+    <P Name="ZOrder">-1</P>
+  </Block>
+  <Block BlockType="Constant" Name="Constant" SID="6">
+    <P Name="Position">[5, 95, 35, 125]</P>
+    <P Name="ZOrder">200</P>
+    <P Name="Value">delta_q</P>
+  </Block>
+  <Block BlockType="SubSystem" Name="MATLAB Function" SID="7">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[145, 26, 200, 139]</P>
+    <P Name="ZOrder">199</P>
+    <P Name="ErrorFcn">Stateflow.Translate.translate</P>
+    <P Name="PermitHierarchicalResolution">ExplicitOnly</P>
+    <P Name="TreatAsAtomicUnit">on</P>
+    <P Name="SFBlockType">MATLAB Function</P>
+    <P Name="ContentPreviewEnabled">on</P>
+    <PortProperties>
+      <Port Type="out" Index="1">
+        <P Name="PropagatedSignals">q_meas</P>
+      </Port>
+    </PortProperties>
+    <System Ref="system_7"/>
+  </Block>
+  <Block BlockType="Outport" Name="y" SID="8">
+    <P Name="Position">[335, 78, 365, 92]</P>
+    <P Name="ZOrder">198</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">1</P>
+    <P Name="Src">7#out:1</P>
+    <P Name="Dst">8#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">2</P>
+    <P Name="Src">5#out:1</P>
+    <P Name="Dst">7#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">3</P>
+    <P Name="Src">6#out:1</P>
+    <P Name="Dst">7#in:2</P>
+  </Line>
+</System>

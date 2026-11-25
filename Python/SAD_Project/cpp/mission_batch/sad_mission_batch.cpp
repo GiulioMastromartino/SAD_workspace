@@ -107,16 +107,66 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.box_max.assign(N, 0.0);
     out.track_ang_mean.assign(N, 0.0);
     out.track_ang_max.assign(N, 0.0);
+    out.point_ang_rms.assign(N, std::nan("1"));
+    out.point_raw_rms_deg.assign(N, std::nan("1"));
+    out.point_raw_max_deg.assign(N, std::nan("1"));
+
+    out.point_ang_mean.assign(N, std::nan("1"));
+    out.point_ang_max.assign(N, std::nan("1"));
+    out.point_cone_rms.assign(N, std::nan("1"));
+    out.point_cone_max.assign(N, std::nan("1"));
+    out.point_cone_frac.assign(N, std::nan("1"));
+    out.point_visible_frac.assign(N, std::nan("1"));
     out.est_att_rms.assign(N, 0.0);
     out.est_att_max.assign(N, 0.0);
     out.est_att_rms_track.assign(N, 0.0);
     out.est_att_rms_settle.assign(N, 0.0);
     out.est_att_rms_detumble.assign(N, 0.0);
     out.est_att_rms_slew.assign(N, 0.0);
+    out.est_att_rms_obs.assign(N, 0.0);
+    out.est_att_rms_quiet.assign(N, 0.0);
+
+    out.est_att_rms_coast.assign(N, 0.0);
+    out.est_t_first_fix.assign(N, 0.0);
+    out.est_t_max.assign(N, 0.0);
+    out.st_meas_rms.assign(N, 0.0);
+    out.st_meas_max.assign(N, 0.0);
+    out.st_meas_rms_band.assign(N, 0.0);
+    out.st_meas_max_band.assign(N, 0.0);
+    out.ctrl_accel_rms_settle_deg_s2.assign(N, 0.0);
+    out.ctrl_accel_rms_track_deg_s2.assign(N, 0.0);
+    out.ctrl_accel_max_settle_deg_s2.assign(N, 0.0);
+    out.ctrl_accel_max_track_deg_s2.assign(N, 0.0);
+    out.ctrl_rate_max_settle_deg_s.assign(N, 0.0);
+    out.ctrl_rate_max_track_deg_s.assign(N, 0.0);
+    out.thr_fire_frac_settle.assign(N, 0.0);
+    out.thr_fire_frac_track.assign(N, 0.0);
+    out.thr_switch_per_s_settle.assign(N, 0.0);
+    out.thr_switch_per_s_track.assign(N, 0.0);
+    out.ctrl_jerk_rms_settle_deg_s3.assign(N, 0.0);
+    out.ctrl_jerk_rms_track_deg_s3.assign(N, 0.0);
+    out.settle_blind_frac.assign(N, 0.0);
+    out.st_max_outage_s.assign(N, 0.0);
+    out.st_frames_total.assign(N, 0.0);
+    out.st_frames_valid.assign(N, 0.0);
+    out.st_bad_rate.assign(N, 0.0);
+    out.st_bad_stars.assign(N, 0.0);
+    out.st_bad_sun.assign(N, 0.0);
+    out.st_bad_earth.assign(N, 0.0);
+    out.st_unacquired.assign(N, 0.0);
+    out.st_dropout.assign(N, 0.0);
+    out.st_failed.assign(N, 0.0);
+
+
+
     out.est_att_max_detumble.assign(N, 0.0);
     out.est_att_max_slew.assign(N, 0.0);
     out.est_att_max_track.assign(N, 0.0);
     out.est_bias_rms.assign(N, 0.0);
+    out.st_geom_frac.assign(N, std::nan("1"));
+    out.bank_rms.assign(static_cast<std::size_t>(N) * 4, 0.0);
+    out.bank_max.assign(static_cast<std::size_t>(N) * 4, 0.0);
+    out.bank_pub.assign(static_cast<std::size_t>(N) * 4, 0.0);
     out.est_nis_mean.assign(N, std::nan("1"));
     out.est_nis_track_mean.assign(N, std::nan("1"));
     out.est_nis_cover95.assign(N, std::nan("1"));
@@ -129,6 +179,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.jae_faults.assign(N, 0);
     out.reached_track.assign(N, 0);
     out.failed.assign(N, 0);
+    out.track_gate_open.assign(N, 0);
+    out.track_gate_count.assign(N, 0);
+    out.track_gate_ang_max.assign(N, std::nan("1"));
 
     // fresh timing payload
     out.timing = BatchTiming();
@@ -219,8 +272,15 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     const double inc_rad = bp.inclination_deg * M_PI / 180.0;
     const double inc_c = std::cos(inc_rad);
     const double inc_s = std::sin(inc_rad);
-    const double nom_r[3] = {bp.R_ORBIT, 0.0, 0.0};
-    const double nom_v[3] = {0.0, std::sqrt(bp.MU/bp.R_ORBIT), 0.0};
+    const double raan_rad = bp.raan_deg * M_PI / 180.0;
+    const double raan_c = std::cos(raan_rad);
+    const double raan_s = std::sin(raan_rad);
+    // Elliptical orbit: perigee radius and perigee speed from semi-major axis
+    // (R_ORBIT) and eccentricity.  Spacecraft starts at perigee on the +X axis.
+    const double rp = bp.R_ORBIT * (1.0 - bp.eccentricity);
+    const double v_p = std::sqrt(bp.MU * (2.0 / rp - 1.0 / bp.R_ORBIT));
+    const double nom_r[3] = {rp, 0.0, 0.0};
+    const double nom_v[3] = {0.0, v_p, 0.0};
     const double nom_w[3] = {0.017, 0.0087, -0.0087};
     const double nom_q[4] = {0.0, 0.0, 0.0, 1.0};
 
@@ -262,13 +322,25 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             st_sigma_mult = d.st_sigma_mult;
         }
         if (bp.inclination_deg != 0.0) {
-            // Rotate the (possibly dispersed) initial state about the x axis.
-            const Vec3 r_rot(r0.x(), inc_c * r0.y() - inc_s * r0.z(),
+            // Rotate the (possibly dispersed) initial state about the x axis
+            // (inclination), then about the z axis (RAAN).
+            const Vec3 r_inc(r0.x(), inc_c * r0.y() - inc_s * r0.z(),
                              inc_s * r0.y() + inc_c * r0.z());
-            const Vec3 v_rot(v0.x(), inc_c * v0.y() - inc_s * v0.z(),
+            const Vec3 v_inc(v0.x(), inc_c * v0.y() - inc_s * v0.z(),
                              inc_s * v0.y() + inc_c * v0.z());
-            r0 = r_rot;
-            v0 = v_rot;
+            if (bp.raan_deg != 0.0) {
+                const Vec3 r_rot(raan_c * r_inc.x() - raan_s * r_inc.y(),
+                                 raan_s * r_inc.x() + raan_c * r_inc.y(),
+                                 r_inc.z());
+                const Vec3 v_rot(raan_c * v_inc.x() - raan_s * v_inc.y(),
+                                 raan_s * v_inc.x() + raan_c * v_inc.y(),
+                                 v_inc.z());
+                r0 = r_rot;
+                v0 = v_rot;
+            } else {
+                r0 = r_inc;
+                v0 = v_inc;
+            }
         }
         if (timing) {
             g_timing.add(TDispersion, sad_now_ns() - _disp_t0);
@@ -290,7 +362,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             stp.sigma = 3.5e-6; stp.rate_cap = 0.0523599; stp.dropout_prob = 0.0; stp.seed = seed + run;
             if (bp.disperse) stp.sigma = 3.5e-6 * st_sigma_mult;
         } else {
-            stp.sigma = 1e-4; stp.rate_cap = 0.1; stp.dropout_prob = 0.05; stp.seed = seed + run;
+            stp.sigma = 1e-4; stp.rate_cap = 0.1; stp.dropout_prob = bp.st_dropout_prob;
+            stp.seed = seed + run;
             if (bp.disperse) stp.sigma = 1e-4 * st_sigma_mult;
         }
 
@@ -326,6 +399,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.rw_tau_max = bp.rw_tau_max;
         spec.rw_momentum_max = bp.rw_momentum_max;
         spec.feedforward_mag = bp.feedforward_mag;
+        spec.feedforward_analytic = bp.feedforward_analytic;
         spec.tau_max = bp.tau_max;
 
         spec.thrusters    = tp;
@@ -424,12 +498,45 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.orbit_hold.max_accel  = bp.orbit_hold_max_accel;
 
         spec.star = stp;
+        // attitude filter bank: n = 1 leaves spec.bank at its default (the
+        // single filter); above that the members come straight from BatchParams
+        spec.bank.n_total       = bp.est_bank_n;
+        spec.bank.w_lo          = bp.bank_w_lo;
+        spec.bank.w_hi          = bp.bank_w_hi;
+        spec.bank.coast_enter   = bp.bank_coast_enter;
+        spec.bank.coast_exit    = bp.bank_coast_exit;
+        spec.bank.handover_copy = bp.bank_handover;
+        {
+            const BankMemberBatch* mb[3] = {&bp.bank1, &bp.bank2, &bp.bank3};
+            for (int k = 0; k < 3; ++k) {
+                BankMemberParams& m = spec.bank.extra[k];
+                m.kind = (mb[k]->kind == 1) ? BankKind::AttUkf : BankKind::QraUkf;
+                m.qra.alpha    = mb[k]->alpha;
+                m.qra.beta     = 2.0;
+                m.qra.kappa    = 0.0;
+                m.qra.gamma    = mb[k]->gamma;
+                m.qra.q_obs    = mb[k]->q_obs;
+                m.qra.q_gyro   = mb[k]->q_gyro;
+                m.qra.q_bias   = mb[k]->q_bias;
+                m.qra.rho      = mb[k]->rho;
+                m.qra.huber_delta = mb[k]->delta;
+                m.qra.gate_sigma  = mb[k]->gate_sigma;
+                m.qra.gate_bias_sigma = 3.0;
+                m.qra.adapt    = true;
+                m.qra.rate_source = static_cast<QraUkfParams::RateSource>(mb[k]->rate_source);
+            }
+        }
         spec.star_tracker_model = bp.star_tracker_model;
+        spec.catalogue_star.mount_cant_deg = bp.st_mount_cant_deg;
+        spec.catalogue_star.mount_azim_deg = bp.st_mount_azim_deg;
         spec.imu_model = bp.imu_model;
         spec.point_mode = bp.point_mode;
         spec.earth_pointing_zenith = bp.earth_pointing_zenith;
         spec.earth_target_lon_deg = bp.earth_target_lon_deg;
-        spec.earth_target_lat_deg = bp.earth_target_lat_deg;        spec.seed = seed + run;
+        spec.earth_target_lat_deg = bp.earth_target_lat_deg;
+        spec.point_cone_deg = bp.point_cone_deg;
+        spec.point_hold_nadir = bp.point_hold_nadir;
+        spec.seed = seed + run;
 
         spec.sun.distance = 1.496e11;
         spec.sun.year     = 365.25 * 86400.0;
@@ -443,6 +550,17 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
 
         spec.dt_settle       = 0.1;
         spec.settle_substeps   = bp.settle_substeps;
+        spec.track_ref_rate_max = bp.track_ref_rate_max;
+        spec.point_blend_rate = bp.point_blend_rate;
+        spec.point_hold_los = bp.point_hold_los;
+        spec.track_fine_rate = bp.track_fine_rate;
+        spec.est_torque_midpoint_rate = bp.est_torque_midpoint_rate;
+        spec.est_update_then_predict = bp.est_update_then_predict;
+        spec.st_secondary = bp.st_secondary;
+        spec.st2_mount_cant_deg = bp.st2_mount_cant_deg;
+        spec.st2_mount_azim_deg = bp.st2_mount_azim_deg;
+        spec.qraukf.torque_midpoint = (bp.qraukf_torque_midpoint != 0);
+        spec.qraukf.reset_consistent_after = bp.qraukf_reset_consistent;
         spec.settle_ctrl_decim = bp.settle_ctrl_decim;
         spec.dt_track        = bp.track_dt;
         spec.track_entry_gate_deg = bp.track_entry_gate_deg;
@@ -632,16 +750,71 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         out.box_max[run] = box_max;
         out.track_ang_mean[run] = track_ang_mean_v;
         out.track_ang_max[run] = track_ang_max_v;
+        out.point_ang_rms[run] = rs.point_ang_rms_deg;
+        out.point_raw_rms_deg[run] = rs.point_raw_rms_deg;
+        out.point_raw_max_deg[run] = rs.point_raw_max_deg;
+
+        out.point_ang_mean[run] = rs.point_ang_mean_deg;
+        out.point_ang_max[run] = rs.point_ang_max_deg;
+        out.point_cone_rms[run] = rs.point_cone_rms_deg;
+        out.point_cone_max[run] = rs.point_cone_max_deg;
+        out.point_cone_frac[run] = rs.point_cone_frac;
+        out.point_visible_frac[run] = rs.point_visible_frac;
+        out.track_gate_open[run] = rs.track_gate_open;
+        out.track_gate_count[run] = rs.track_gate_count;
+        out.track_gate_ang_max[run] = rs.track_gate_ang_max;
         out.est_att_rms[run] = rs.est_att_rms_deg;
         out.est_att_max[run] = rs.est_att_max_deg;
         out.est_att_rms_track[run] = rs.est_att_rms_track_deg;
         out.est_att_rms_settle[run] = rs.est_att_rms_settle_deg;
         out.est_att_rms_detumble[run] = rs.est_att_rms_detumble_deg;
         out.est_att_rms_slew[run] = rs.est_att_rms_slew_deg;
+        out.est_att_rms_obs[run] = rs.est_att_rms_obs_deg;
+        out.est_att_rms_quiet[run] = rs.est_att_rms_quiet_deg;
+
+        out.est_att_rms_coast[run] = rs.est_att_rms_coast_deg;
+        out.est_t_first_fix[run] = rs.est_t_first_fix_s;
+        out.est_t_max[run] = rs.est_t_max_s;
+        out.st_meas_rms[run] = rs.st_meas_rms_deg;
+        out.st_meas_max[run] = rs.st_meas_max_deg;
+        out.st_meas_rms_band[run] = rs.st_meas_rms_band_deg;
+        out.st_meas_max_band[run] = rs.st_meas_max_band_deg;
+        out.ctrl_accel_rms_settle_deg_s2[run] = rs.ctrl_accel_rms_settle_deg_s2;
+        out.ctrl_accel_rms_track_deg_s2[run] = rs.ctrl_accel_rms_track_deg_s2;
+        out.ctrl_accel_max_settle_deg_s2[run] = rs.ctrl_accel_max_settle_deg_s2;
+        out.ctrl_accel_max_track_deg_s2[run] = rs.ctrl_accel_max_track_deg_s2;
+        out.ctrl_rate_max_settle_deg_s[run] = rs.ctrl_rate_max_settle_deg_s;
+        out.ctrl_rate_max_track_deg_s[run] = rs.ctrl_rate_max_track_deg_s;
+        out.thr_fire_frac_settle[run] = rs.thr_fire_frac_settle;
+        out.thr_fire_frac_track[run] = rs.thr_fire_frac_track;
+        out.thr_switch_per_s_settle[run] = rs.thr_switch_per_s_settle;
+        out.thr_switch_per_s_track[run] = rs.thr_switch_per_s_track;
+        out.ctrl_jerk_rms_settle_deg_s3[run] = rs.ctrl_jerk_rms_settle_deg_s3;
+        out.ctrl_jerk_rms_track_deg_s3[run] = rs.ctrl_jerk_rms_track_deg_s3;
+        out.settle_blind_frac[run] = rs.settle_blind_frac;
+        out.st_max_outage_s[run] = rs.st_max_outage_s;
+        out.st_frames_total[run] = rs.st_frames_total;
+        out.st_frames_valid[run] = rs.st_frames_valid;
+        out.st_bad_rate[run] = rs.st_bad_rate;
+        out.st_bad_stars[run] = rs.st_bad_stars;
+        out.st_bad_sun[run] = rs.st_bad_sun;
+        out.st_bad_earth[run] = rs.st_bad_earth;
+        out.st_unacquired[run] = rs.st_unacquired;
+        out.st_dropout[run] = rs.st_dropout;
+        out.st_failed[run] = rs.st_failed;
+
+
+
         out.est_att_max_detumble[run] = rs.est_att_max_detumble_deg;
         out.est_att_max_slew[run] = rs.est_att_max_slew_deg;
         out.est_att_max_track[run] = rs.est_att_max_track_deg;
         out.est_bias_rms[run] = rs.est_bias_rms;
+        out.st_geom_frac[run] = rs.st_geom_frac;
+        for (int k = 0; k < 4; ++k) {
+            out.bank_rms[static_cast<std::size_t>(run) * 4 + k] = rs.bank_rms_deg[k];
+            out.bank_max[static_cast<std::size_t>(run) * 4 + k] = rs.bank_max_deg[k];
+            out.bank_pub[static_cast<std::size_t>(run) * 4 + k] = rs.bank_pub_frac[k];
+        }
         out.est_nis_mean[run] = rs.est_nis_mean;
         out.est_nis_track_mean[run] = rs.est_nis_track_mean;
         out.est_nis_cover95[run] = rs.est_nis_cover95;
@@ -677,6 +850,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                                       sim.hist_est_valid().begin(),
                                       sim.hist_est_valid().end());
             append(sim.hist_est_err_deg(), out.hist_est_err_deg);
+            append(sim.hist_st_err_deg(), out.hist_st_err_deg);
+            append(sim.hist_st_valid(), out.hist_st_valid);
+            append(sim.hist_point_ang_deg(), out.hist_point_ang_deg);
             append(sim.hist_cons_t(), out.hist_cons_t);
             append(sim.hist_nis(), out.hist_nis);
             append(sim.hist_nees(), out.hist_nees);

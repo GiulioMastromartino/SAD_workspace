@@ -25,6 +25,16 @@ struct TermaStarTrackerParams {
     double dropout_prob = 0.0;
     // Acquisition time: seconds after init during which no valid measurement is produced.
     double acquisition_time = 0.0;
+    // Nominal acquisition rate [Hz]; 0 = disabled (measurement valid after acquisition_time only).
+    double acquisition_rate = 0.0;
+    // White-Gaussian jitter on the inter-acquisition interval [s], given as 3-sigma value.
+    double acquisition_rate_sigma = 0.0;
+    // Failure hazard rate [1/s]; per-step failure prob 1-exp(-failure_rate*dt) while operational.
+    double failure_rate = 0.0;
+    // Recovery time after a failure [s]; fixed part.
+    double reacquisition_time = 0.0;
+    // White-Gaussian jitter on recovery time [s], given as 3-sigma value.
+    double reacquisition_time_sigma = 0.0;
     unsigned seed = 12345;
 };
 struct TermaStarTrackerState {
@@ -32,6 +42,12 @@ struct TermaStarTrackerState {
     std::mt19937 rng;
     bool valid = true;
     double t_since_init = 0.0;
+    // Absolute deadline (on t_since_init) of the next scheduled acquisition.
+    double t_next_acq = 0.0;
+    // Failure flag; sensor is invalid while failed until t_recover.
+    bool failed = false;
+    // Absolute time (on t_since_init) at which recovery completes.
+    double t_recover = 0.0;
 };
 struct TermaStarTrackerInput {
     Vec4 q_true = Vec4(0,0,0,1); // true q_BN

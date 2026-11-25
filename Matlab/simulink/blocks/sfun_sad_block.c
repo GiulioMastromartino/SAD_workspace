@@ -127,6 +127,11 @@ static const int kThrOutN = (int)(sizeof(kThrOut) / sizeof(kThrOut[0]));
 static const PortSpec kStIn[] = {
     {"q", 4, SAD_SL_ST_U_Q},
     {"w", 3, SAD_SL_ST_U_W},
+    /* truth geometry for the catalogue model (star_tracker_model = 2): the
+     * Earth-limb clearance needs r, the Sun exclusion needs the Sun.  Models
+     * 0 and 1 ignore both. */
+    {"r_i",   3, SAD_SL_ST_U_R},
+    {"sun_n", 3, SAD_SL_ST_U_SUN_N},
 };
 static const int kStInN = (int)(sizeof(kStIn) / sizeof(kStIn[0]));
 
@@ -181,7 +186,7 @@ static const int kOhOutN = (int)(sizeof(kOhOut) / sizeof(kOhOut[0]));
 static const PortSpec kEstIn[] = {
     {"q_meas", 4, SAD_SL_EST_U_Q_MEAS},
     {"valid",  1, SAD_SL_EST_U_VALID},
-    {"w",      3, SAD_SL_EST_U_W},
+    {"omega_meas", 3, SAD_SL_EST_U_OMEGA_MEAS},
     {"tau",    3, SAD_SL_EST_U_TAU},
 };
 static const int kEstInN = (int)(sizeof(kEstIn) / sizeof(kEstIn[0]));
@@ -190,6 +195,8 @@ static const PortSpec kEstOut[] = {
     {"q_hat",    4, SAD_SL_EST_Y_Q_HAT},
     {"est_valid", 1, SAD_SL_EST_Y_VALID},
     {"bias_hat", 3, SAD_SL_EST_Y_BIAS},
+    {"omega_hat", 3, SAD_SL_EST_Y_OMEGA_HAT},
+    {"member",   1, SAD_SL_EST_Y_MEMBER},   /* the published bank member */
 };
 static const int kEstOutN = (int)(sizeof(kEstOut) / sizeof(kEstOut[0]));
 
@@ -204,6 +211,30 @@ static const PortSpec kSunOut[] = {
     {"q_sun", 4, SAD_SL_SUN_Y_Q},
 };
 static const int kSunOutN = (int)(sizeof(kSunOut) / sizeof(kSunOut[0]));
+
+static const PortSpec kQeIn[] = {
+    {"q_ref", 4, SAD_SL_QE_U_Q_REF},
+    {"q",     4, SAD_SL_QE_U_Q},
+};
+static const int kQeInN = (int)(sizeof(kQeIn) / sizeof(kQeIn[0]));
+
+static const PortSpec kQeOut[] = {
+    {"yaw_arcsec",   1, SAD_SL_QE_Y_YAW},
+    {"pitch_arcsec", 1, SAD_SL_QE_Y_PITCH},
+    {"roll_arcsec",  1, SAD_SL_QE_Y_ROLL},
+};
+static const int kQeOutN = (int)(sizeof(kQeOut) / sizeof(kQeOut[0]));
+
+static const PortSpec kImuIn[] = {
+    {"w", 3, SAD_SL_IMU_U_W},
+};
+static const int kImuInN = (int)(sizeof(kImuIn) / sizeof(kImuIn[0]));
+
+static const PortSpec kImuOut[] = {
+    {"omega_meas", 3, SAD_SL_IMU_Y_OMEGA_MEAS},
+    {"bias",       3, SAD_SL_IMU_Y_BIAS},
+};
+static const int kImuOutN = (int)(sizeof(kImuOut) / sizeof(kImuOut[0]));
 
 /* ------------------------------------------------------------------------- */
 /* Per-instance data.  Lives in PWork; nothing is global.                     */
@@ -421,6 +452,11 @@ static int read_config(SimStruct* S, sad_sl_config* cfg, int* codec_mode, char* 
     if (!read_double(p, "st_sigma", &cfg->st_sigma, err)) return 0;
     if (!read_double(p, "st_rate_cap", &cfg->st_rate_cap, err)) return 0;
     if (!read_double(p, "st_dropout", &cfg->st_dropout, err)) return 0;
+    if (!read_double(p, "st_acq_rate", &cfg->st_acq_rate, err)) return 0;
+    if (!read_double(p, "st_acq_rate_sigma", &cfg->st_acq_rate_sigma, err)) return 0;
+    if (!read_double(p, "st_failure_rate", &cfg->st_failure_rate, err)) return 0;
+    if (!read_double(p, "st_reacq_time", &cfg->st_reacq_time, err)) return 0;
+    if (!read_double(p, "st_reacq_time_sigma", &cfg->st_reacq_time_sigma, err)) return 0;
     if (!read_uint(p, "seed", &cfg->seed, err)) return 0;
 
     if (!read_double(p, "sun_distance", &cfg->sun_distance, err)) return 0;
@@ -454,6 +490,83 @@ static int read_config(SimStruct* S, sad_sl_config* cfg, int* codec_mode, char* 
     if (!read_double(p, "ukf_gate_sigma", &cfg->ukf_gate_sigma, err)) return 0;
     if (!read_double(p, "ukf_gate_bias_sigma", &cfg->ukf_gate_bias_sigma, err)) return 0;
 
+    if (!read_int(p, "qraukf", &cfg->qraukf, err)) return 0;
+    if (!read_int(p, "qraukf_rate_source", &cfg->qraukf_rate_source, err)) return 0;
+    if (!read_int(p, "qraukf_adapt", &cfg->qraukf_adapt, err)) return 0;
+    if (!read_double(p, "qraukf_alpha", &cfg->qraukf_alpha, err)) return 0;
+    if (!read_double(p, "qraukf_beta", &cfg->qraukf_beta, err)) return 0;
+    if (!read_double(p, "qraukf_kappa", &cfg->qraukf_kappa, err)) return 0;
+    if (!read_double(p, "qraukf_gamma", &cfg->qraukf_gamma, err)) return 0;
+    if (!read_double(p, "qraukf_q_obs", &cfg->qraukf_q_obs, err)) return 0;
+    if (!read_double(p, "qraukf_q_gyro", &cfg->qraukf_q_gyro, err)) return 0;
+    if (!read_double(p, "qraukf_q_bias", &cfg->qraukf_q_bias, err)) return 0;
+    if (!read_double(p, "qraukf_p0_att", &cfg->qraukf_p0_att, err)) return 0;
+    if (!read_double(p, "qraukf_p0_bias", &cfg->qraukf_p0_bias, err)) return 0;
+    if (!read_double(p, "qraukf_gate_sigma", &cfg->qraukf_gate_sigma, err)) return 0;
+    if (!read_double(p, "qraukf_gate_bias_sigma", &cfg->qraukf_gate_bias_sigma, err)) return 0;
+    if (!read_double(p, "qraukf_rho", &cfg->qraukf_rho, err)) return 0;
+    if (!read_double(p, "qraukf_huber_delta", &cfg->qraukf_huber_delta, err)) return 0;
+
+    /* attitude filter bank */
+    if (!read_int(p, "est_bank_n", &cfg->est_bank_n, err)) return 0;
+    if (!read_double(p, "bank_w_lo", &cfg->bank_w_lo, err)) return 0;
+    if (!read_double(p, "bank_w_hi", &cfg->bank_w_hi, err)) return 0;
+    if (!read_double(p, "bank_coast_enter", &cfg->bank_coast_enter, err)) return 0;
+    if (!read_double(p, "bank_coast_exit", &cfg->bank_coast_exit, err)) return 0;
+    if (!read_int(p, "bank_handover", &cfg->bank_handover, err)) return 0;
+    if (!read_double(p, "bank1_alpha",   &cfg->bank1_alpha, err)) return 0;
+    if (!read_double(p, "bank1_gamma",   &cfg->bank1_gamma, err)) return 0;
+    if (!read_double(p, "bank1_q_obs",   &cfg->bank1_q_obs, err)) return 0;
+    if (!read_double(p, "bank1_q_gyro",  &cfg->bank1_q_gyro, err)) return 0;
+    if (!read_double(p, "bank1_q_bias",  &cfg->bank1_q_bias, err)) return 0;
+    if (!read_double(p, "bank1_rho",     &cfg->bank1_rho, err)) return 0;
+    if (!read_double(p, "bank1_delta",   &cfg->bank1_delta, err)) return 0;
+    if (!read_double(p, "bank2_alpha",   &cfg->bank2_alpha, err)) return 0;
+    if (!read_double(p, "bank2_gamma",   &cfg->bank2_gamma, err)) return 0;
+    if (!read_double(p, "bank2_q_obs",   &cfg->bank2_q_obs, err)) return 0;
+    if (!read_double(p, "bank2_q_gyro",  &cfg->bank2_q_gyro, err)) return 0;
+    if (!read_double(p, "bank2_q_bias",  &cfg->bank2_q_bias, err)) return 0;
+    if (!read_double(p, "bank2_rho",     &cfg->bank2_rho, err)) return 0;
+    if (!read_double(p, "bank2_delta",   &cfg->bank2_delta, err)) return 0;
+    if (!read_double(p, "bank3_alpha",   &cfg->bank3_alpha, err)) return 0;
+    if (!read_double(p, "bank3_gamma",   &cfg->bank3_gamma, err)) return 0;
+    if (!read_double(p, "bank3_q_obs",   &cfg->bank3_q_obs, err)) return 0;
+    if (!read_double(p, "bank3_q_gyro",  &cfg->bank3_q_gyro, err)) return 0;
+    if (!read_double(p, "bank3_q_bias",  &cfg->bank3_q_bias, err)) return 0;
+    if (!read_double(p, "bank3_rho",     &cfg->bank3_rho, err)) return 0;
+    if (!read_double(p, "bank3_delta",   &cfg->bank3_delta, err)) return 0;
+
+    /* Sensor selection.  These two were in the ABI and in the mask dialogs but
+     * were never read here, so the block silently ran the preset model 0. */
+    if (!read_int(p, "star_tracker_model", &cfg->star_tracker_model, err)) return 0;
+    if (!read_int(p, "imu_model", &cfg->imu_model, err)) return 0;
+
+    /* Control / mission options that were in the same state. */
+    if (!read_int(p, "ctrl_use_est", &cfg->ctrl_use_est, err)) return 0;
+    if (!read_int(p, "ctrl_use_est_rate", &cfg->ctrl_use_est_rate, err)) return 0;
+    if (!read_int(p, "ctrl_predict", &cfg->ctrl_predict, err)) return 0;
+    if (!read_int(p, "ctrl_delay", &cfg->ctrl_delay, err)) return 0;
+    if (!read_int(p, "lqg_ordering", &cfg->lqg_ordering, err)) return 0;
+    if (!read_int(p, "feedforward_mag", &cfg->feedforward_mag, err)) return 0;
+    if (!read_int(p, "point_mode", &cfg->point_mode, err)) return 0;
+    if (!read_int(p, "earth_pointing_zenith", &cfg->earth_pointing_zenith, err)) return 0;
+    if (!read_double(p, "earth_target_lon_deg", &cfg->earth_target_lon_deg, err)) return 0;
+    if (!read_double(p, "earth_target_lat_deg", &cfg->earth_target_lat_deg, err)) return 0;
+
+    /* Disturbance budget and the live environment provider. */
+    if (!read_int(p, "disturbance_drag", &cfg->disturbance_drag, err)) return 0;
+    if (!read_int(p, "disturbance_magnetic", &cfg->disturbance_magnetic, err)) return 0;
+    if (!read_int(p, "disturbance_third_body", &cfg->disturbance_third_body, err)) return 0;
+    if (!read_int(p, "disturbance_solar_radiation", &cfg->disturbance_solar_radiation, err)) return 0;
+    if (!read_int(p, "external_environment", &cfg->external_environment, err)) return 0;
+    if (!read_int(p, "external_environment_epoch_year", &cfg->external_environment_epoch_year, err)) return 0;
+    if (!read_int(p, "external_environment_epoch_doy", &cfg->external_environment_epoch_doy, err)) return 0;
+    if (!read_double(p, "external_environment_epoch_sec", &cfg->external_environment_epoch_sec, err)) return 0;
+
+    /* Monte-Carlo injection envelopes (used by sad_dispersion, not the block). */
+    if (!read_double(p, "disp_r_m", &cfg->disp_r_m, err)) return 0;
+    if (!read_double(p, "disp_v_mps", &cfg->disp_v_mps, err)) return 0;
+
     return 1;
 }
 
@@ -467,6 +580,8 @@ static const PortSpec* in_ports(int kind, int* n) {
         case SAD_SL_BLOCK_ORBIT_HOLD: *n = kOhInN;    return kOhIn;
         case SAD_SL_BLOCK_SUN:         *n = kSunInN;   return kSunIn;
         case SAD_SL_BLOCK_ESTIMATOR:   *n = kEstInN;   return kEstIn;
+        case SAD_SL_BLOCK_QUAT_ERR:    *n = kQeInN;    return kQeIn;
+        case SAD_SL_BLOCK_IMU:         *n = kImuInN;   return kImuIn;
         default:                       *n = kAcsInN;   return kAcsIn;
     }
 }
@@ -481,6 +596,8 @@ static const PortSpec* out_ports(int kind, int* n) {
         case SAD_SL_BLOCK_ORBIT_HOLD: *n = kOhOutN;   return kOhOut;
         case SAD_SL_BLOCK_SUN:         *n = kSunOutN;   return kSunOut;
         case SAD_SL_BLOCK_ESTIMATOR:   *n = kEstOutN;   return kEstOut;
+        case SAD_SL_BLOCK_QUAT_ERR:    *n = kQeOutN;    return kQeOut;
+        case SAD_SL_BLOCK_IMU:         *n = kImuOutN;   return kImuOut;
         default:                       *n = kAcsOutN;   return kAcsOut;
     }
 }
@@ -505,11 +622,11 @@ static void mdlInitializeSizes(SimStruct* S) {
     if (!read_config(S, &cfg, NULL, err)) { set_error(S, err); return; }
     kind = cfg.block_kind;
 
-    if (kind < SAD_SL_BLOCK_PLANT_ACS || kind > SAD_SL_BLOCK_ESTIMATOR) {
+    if (kind < SAD_SL_BLOCK_PLANT_ACS || kind > SAD_SL_BLOCK_IMU) {
         snprintf(err, sizeof(err),
                  "block_kind = %d is not a SAD block kind (1 = PLANT_ACS, 2 = PLANT, "
                  "3 = THRUSTER, 4 = STARTRACKER, 5 = CONTROLLER, 6 = SEQUENCER, "
-                 "7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR)", kind);
+                 "7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR, 10 = QUAT_ERR, 11 = IMU)", kind);
         set_error(S, err);
         return;
     }

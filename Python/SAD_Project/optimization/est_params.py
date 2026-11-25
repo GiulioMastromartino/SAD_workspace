@@ -31,6 +31,8 @@ meaning of the last two slots changes.
 """
 import numpy as np
 
+from SAD_Project.optimization import st_mounting
+
 PARAM_NAMES = [
     'gamma',    # process-noise scale (the headline tuning knob)
     'alpha',    # sigma-point spread
@@ -118,12 +120,18 @@ def params_to_theta(p):
 
 
 def space(variant):
-    """The (names, bounds, defaults) of a variant's tuning space."""
+    """The (names, bounds, defaults) of a variant's tuning space.
+
+    With ``STAR_TRACKER_MODEL = 'catalogue'`` the star-tracker mounting
+    (st_cant_deg, st_azim_deg) is appended: see optimization/st_mounting.py.
+    """
     if variant == 'actuator':
-        return ACTUATOR_PARAM_NAMES, ACTUATOR_BOUNDS, ACTUATOR_DEFAULTS
-    if variant in ('hybrid', 'imu+actuator'):
-        return HYBRID_PARAM_NAMES, HYBRID_BOUNDS, HYBRID_DEFAULTS
-    return PARAM_NAMES, BOUNDS, DEFAULTS
+        base = (ACTUATOR_PARAM_NAMES, ACTUATOR_BOUNDS, ACTUATOR_DEFAULTS)
+    elif variant in ('hybrid', 'imu+actuator'):
+        base = (HYBRID_PARAM_NAMES, HYBRID_BOUNDS, HYBRID_DEFAULTS)
+    else:
+        base = (PARAM_NAMES, BOUNDS, DEFAULTS)
+    return st_mounting.extend(*base)
 
 
 # The variant code used by BatchParams::est_variant.
