@@ -54,6 +54,7 @@ void build_catalogue(CatalogueStarTrackerState& s) {
         const double nv = v.norm();
         s.cat[static_cast<std::size_t>(i)] = (nv > 1e-12) ? Vec3(v / nv) : Vec3(0, 0, 1);
     }
+
 }
 
 int frames_per_step(const CatalogueStarTrackerParams& p, double dt) {

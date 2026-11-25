@@ -31,6 +31,7 @@ void step_member(BankMemberState& m, const BankInput& in) {
         i.r_orbit_i = in.r_orbit_i;
         i.disturbance_enabled = in.disturbance_enabled;
         i.torque_midpoint = in.torque_midpoint;
+        m.qs.params.store_nees = false;   // only the primary reports NEES
         qraukf_step(i, m.qs, m.qo, in.dt);
         // Fusion: the second head's frame is an independent measurement of the
         // same attitude, so it is a second sequential update at dt = 0 (no

@@ -24,18 +24,35 @@ inline Vec3 clamp_vec(const Vec3& v, double lo, double hi) {
 }
 
 inline Vec4 quat_from_rotvec(const Vec3& r) {
-    const double a = r.norm();
-    if (a < 1e-14) return Vec4(0, 0, 0, 1);
+    // Small-angle series for the sigma-point / track-step regime.  The UKF
+    // calls this 13 times per predict with |theta| ~ 1e-3 rad, where sin/cos
+    // are pure overhead:  sin(a/2)/a = 1/2 - a^2/48 + a^4/3840 and
+    // cos(a/2) = 1 - a^2/8 + a^4/384 are exact to 1e-13 for |theta| < 0.05 rad.
+    // Larger rotations (the settle slew) take the transcendental path.
+    const double a2 = r.squaredNorm();
+    if (a2 < 2.5e-3) {
+        const double s = 0.5 - a2 / 48.0 + a2 * a2 / 3840.0;
+        const double c = 1.0 - a2 / 8.0 + a2 * a2 / 384.0;
+        return Vec4(r[0] * s, r[1] * s, r[2] * s, c);
+    }
+    const double a = std::sqrt(a2);
     const double s = std::sin(0.5 * a) / a;
     return Vec4(r[0] * s, r[1] * s, r[2] * s, std::cos(0.5 * a));
 }
 
 inline Vec3 quat_to_rotvec_impl(const Vec4& q) {
     Vec3 v(q[0], q[1], q[2]);
-    const double n = v.norm();
-    if (n < 1e-14) return Vec3::Zero();
+    const double n2 = v.squaredNorm();
+    if (n2 < 1e-28) return Vec3::Zero();
     double w = q[3];
     if (w < 0.0) { v = -v; w = -w; }        // shortest path
+    // Small-angle series: ang/n = 2(1 + n^2/3 + n^4/5), exact to 1e-15 for
+    // |v| < 0.01 (the sigma-point deviations and the fused measurement
+    // residual).  Larger angles use atan2.
+    if (n2 < 1e-4) {
+        return v * (2.0 + (2.0 / 3.0) * n2 + 0.4 * n2 * n2);
+    }
+    const double n = std::sqrt(n2);
     const double ang = 2.0 * std::atan2(n, w);
     return v * (ang / n);
 }
@@ -222,7 +239,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             s.initialized = true;
             s.measurements_used++;
             y.updated = true;
-            store_nees(s);
+            if (p.store_nees) store_nees(s);
         }
     } else if (q_valid_eff) {
         // ---------------- measurement update (at the current time) ---------
@@ -361,7 +378,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
             y.updated = true;
-            store_nees(s);
+            if (p.store_nees) store_nees(s);
 
             // ---- on-line adaptation ---------------------------------------
             // Only clean samples are allowed to teach the noise model: an
@@ -405,7 +422,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
             y.updated = true;
-            store_nees(s);
+            if (p.store_nees) store_nees(s);
         } else {
             s.measurements_rejected++;
             y.rejected = true;

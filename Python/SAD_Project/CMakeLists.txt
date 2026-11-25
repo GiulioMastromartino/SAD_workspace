@@ -14,6 +14,19 @@ if(NOT CMAKE_BUILD_TYPE)
     message(STATUS "SAD_Project: CMAKE_BUILD_TYPE not set, defaulting to Release (-O3)")
 endif()
 
+# Native code generation for the local (single-machine) build.  -ffp-contract=off
+# keeps the arithmetic bit-identical to the portable build (no FMA contraction),
+# so the goldens and the ABI parity checks stay valid; only the instruction
+# selection changes.  Turn off for a redistributable binary:
+#   cmake -DSAD_NATIVE=OFF ..
+# Measured on the M-series host: -march=native was 2-4% SLOWER than the
+# default arm64 target and shifts results by ~1e-8 deg (vectorised dot
+# products reorder the summation), so it is off by default.
+option(SAD_NATIVE "compile for the host CPU (-march=native, no FMA contraction)" OFF)
+if(SAD_NATIVE AND (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU"))
+    add_compile_options(-march=native -ffp-contract=off)
+endif()
+
 # Paths.  Everything is discovered relative to the source tree so the project
 # builds after being moved or cloned elsewhere; override any of these with -D.
 set(SAD_ROOT ${CMAKE_CURRENT_SOURCE_DIR})

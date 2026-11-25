@@ -111,6 +111,11 @@ struct QraUkfParams {
 
     // ---- constant-acceleration process model ----
     bool ca_model = false;
+    // Store the posterior for the offline NEES diagnostic.  Only the filter the
+    // mission reports needs it; the bank's other members can skip it (a 6x6
+    // copy per accepted measurement, which at 5 Hz x several members is real
+    // time).
+    bool store_nees = true;
     bool enabled = false;
 
     // ---- disturbance-torque feedforward (onboard model) ----
