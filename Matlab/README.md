@@ -22,7 +22,7 @@ Matlab/
     sad_block_kinds.m          the published blocks: key, name, kind, port tables
     sad_mask_spec.m            the mask dialogs as data: field, group, unit, kinds
     sad_block_ports.m          port names/widths, read from the gateway's tables
-    make_library.m             builds lib/sad_lib.slx: all eleven masked blocks
+    make_library.m             builds lib/sad_lib.slx: all twelve masked blocks
     sad_lib.slx                generated; the blocks users drag into a model
   examples/
     make_demo.m                builds examples/sad_demo.slx: our block, wired
@@ -32,9 +32,9 @@ Matlab/
     sad_loop.slx               generated; the Tier B loop, same trajectory
     sad_loop_stValidation.slx  local working model: colleague sensor vs the tracker
   tests/
-    test_abi.c                 964 checks against the C ABI, no MATLAB needed
+    test_abi.c                 967 checks against the C ABI, no MATLAB needed
     run_abi_tests.sh
-    test_single_run.cpp        31 kernel checks, no MATLAB needed
+    test_single_run.cpp        32 kernel checks, no MATLAB needed
     run_cpp_tests.sh
     capture_baseline.py        kernel baseline capture / comparison (P1 gate)
     baseline/kernel_baseline.json   14 scenarios, 261k simulated steps
@@ -66,7 +66,7 @@ Matlab/
 
 | Phase | State |
 |---|---|
-| P0 — contract | **done**: frozen and versioned (ABI 4 since P7), C99/C++17-checked, documented |
+| P0 — contract | **done**: frozen and versioned (**ABI 10**), C99/C++17-checked, documented.  The ABI numbers below are the value at that phase; the current header is always the truth |
 | P1 — kernel extraction | **done**: `sad::SingleRun`, 14/14 baseline scenarios bit-identical |
 | P2 — C ABI + MEX | **done**: block builds and runs in Simulink, 1 ULP from the kernel |
 | P3 — Tier A block | **done**: masked library block, named ports, demo model, `sad_setup` |
@@ -74,7 +74,7 @@ Matlab/
 | P5 — Tier B blocks | **done**: ABI 2, five component blocks + plant, per-kind masks and validation, module-reference goldens |
 | P6 — the loop | **done**: ABI 3, direct-feedthrough components, sun roll reference as a signal, `examples/sad_loop.slx` reproduces the ACS to 2.4e-15 |
 | P6b — the binary codec | **done**: the eval/commit rollback copies a fixed-size snapshot instead of formatting the SimState blob; `examples/sad_binary_loop.slx`, 2.8x faster, same numbers |
-| P7 — Simulink vs the C++ plant | **done**: ABI 6, L1 allocator by default, 100 Hz settle, orbit hold, estimator, production gains, capability switches (imu/star-tracker models, pointing, disturbance sources, QRAUKF, external environment); `MC-001_MONTE_CARLO.md` |
+| P7 — Simulink vs the C++ plant | **done**: ABI 6 (historical), L1 allocator by default, 100 Hz settle, orbit hold, estimator, production gains, capability switches (imu/star-tracker models, pointing, disturbance sources, QRAUKF, external environment); `MC-001_MONTE_CARLO.md` |
 
 Evidence and decisions: **`P0_P1_REPORT.md`** (contract and kernel),
 **`P2_REPORT.md`** (the block), **`P3_P4_REPORT.md`** (the product gates),
@@ -109,16 +109,16 @@ validated `ACS_*` preset, not the untuned `BatchParams`.
 
 ## Block catalogue
 
-`lib/sad_lib.slx` holds eleven blocks. The first runs the whole validated
-mission; the other ten are the same modules as separate components, for users
+`lib/sad_lib.slx` holds twelve blocks. The first runs the whole validated
+mission; the other eleven are the same modules as separate components, for users
 who want to build their own loop.
 
 | Block | In → Out | What it does |
 |---|---|---|
 | **SAD Plant + ACS** | 4 ports / 11 → 14 ports / 39 | The whole loop: sensors, sequencer, controller, thrusters, plant, the in-flight orbit hold and the attitude estimator. The supported way to run the mission |
 | **SAD Sun** | 2 → 2 | Sun direction and sun-pointing attitude vs (time, roll reference) |
-| **SAD Star Tracker** | 2 → 2 | Truth attitude/rate → noisy measurement + `valid` |
-| **SAD Attitude Filter** | 4 → 4 | Star-tracker attitude filter (EST-001): measurement, `valid`, measured rate and the commanded torque in → `q_hat`, `est_valid`, `bias_hat`, `omega_hat` |
+| **SAD Star Tracker** | 2 → 2 | Truth attitude/rate (and Sun) → noisy measurement + `valid`. `star_tracker_model` 0 = project, 1 = Terma T1, 2 = catalogue (5 Hz framing, Sun/Earth exclusions, re-acquisition) |
+| **SAD Attitude Filter** | 4 → 5 | Star-tracker attitude filter (EST-001), QRAUKF or UKF: measurement, `valid`, measured rate and the commanded torque in → `q_hat`, `est_valid`, `bias_hat`, `omega_hat`, and `member` (the published member when `est_bank_n > 1`) |
 | **SAD IMU** | 1 → 2 | Gyro model: truth rate → measured rate + the injected bias. `imu_model` selects the project IMU or the Safran STIM277H |
 | **SAD Sequencer** | 4 → 3 | Detumble → slew → track; outputs `q_des`, controller mode, phase |
 | **SAD Controller (quat PD)** | 4 → 1 | Quaternion PD, three gain sets, torque saturated at `tau_max` |
@@ -128,7 +128,7 @@ who want to build their own loop.
 | **SAD Quaternion Error** | 2 → 3 | Two attitudes → ZYX Euler difference on three ports, arcseconds |
 
 Every block is discrete at `dt` (default 0.1 s), so use a fixed-step discrete
-solver. The eight component blocks are direct feedthrough: their output at step
+solver. The component blocks other than the two plants are direct feedthrough: their output at step
 *k* is a function of the input at *k* and their current state, which is the
 kernel's timing. `SAD Plant` and `SAD Plant + ACS` publish their state instead
 and are the only blocks that advance the dynamics; use them to break a loop.
@@ -340,7 +340,7 @@ Individually:
 
 ```bash
 Matlab/tests/run_abi_tests.sh     # 783 checks: the C ABI, from a C program
-Matlab/tests/run_cpp_tests.sh     #  31 checks: the kernel, determinism, save/restore
+Matlab/tests/run_cpp_tests.sh     #  32 checks: the kernel, determinism, save/restore
 Matlab/tests/run_tierb_golden.sh  # regenerate the Tier B reference traces
 Matlab/tests/make_golden.sh       # regenerate goldens + print the linkage
 ```

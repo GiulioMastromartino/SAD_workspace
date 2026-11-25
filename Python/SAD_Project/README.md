@@ -50,7 +50,9 @@ The validated production attitude-control stack is **estimator-driven**:
 
 This configuration was validated at N=1000 (8 workers): 0 failures, 1000/1000
 reached track, final rate 2.17e-05 rad/s, fuel 0.000680 kg, track error 0.38°,
-estimator RMS 0.0346°.
+estimator RMS 0.0346°.  *(Recorded 2026-11, before the mounting, guidance-blend,
+5 Hz framing and cadence work; the current vectors and their Monte-Carlo
+evidence live in `results_opt/` — do not quote these as the present state.)*
 
 Key parameters:
 ```python
@@ -64,8 +66,13 @@ bp.est_track_only = False
 
 Note: `est_variant = 3` (ImuAndActuator) and `est_variant = 2` (Actuator) are
 **not viable** for estimator-driven control — the torque model creates a
-positive feedback loop through the 1-step prediction delay. They remain
-available for observer mode only.
+positive feedback loop through the 1-step prediction delay.  Measured again on
+the current plant they are not viable in *observer* mode either: with the
+catalogue tracker the Actuator variant reaches 116 deg RMS even open loop (it
+has no gyro, so the unmodelled disturbance torque integrates freely), and the
+Hybrid variant holds 0.54 deg RMS but with a 19.5 deg transient through a
+tracker outage and a NIS of ~0 (over-conservative, not consistent).  See
+`optimization/variant_comparison.py`.
 
 The 1-step delay was the root cause: the controller reads `q_hat` from the
 previous step (filter runs after controller in the step loop). Injecting a
@@ -76,8 +83,6 @@ divergence.
 Performance: estimator-driven is ~20% more fuel and ~28× worse final rate
 vs. observer mode (ctrl_use_est=False). Use observer mode for best performance;
 estimator-driven for applications requiring closed-loop estimation.
-
-## Tests
 
 ## Tests
 
@@ -96,11 +101,3 @@ Each module ships a Level-2 C MEX S-function in `cpp/simulink/`. Build with MATL
 - `python/` - pybind module output
 - `SAD_Project/` - Python reference package (config, core, control, missions, tests)
 - `tests/` - pytest suite
-
-
-
-cd /Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python && nohup env PYTHONPATH=/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python:/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/python /Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/env/bin/python -c "
-from SAD_Project.optimization.optimizer import main
-main(generations=50, popsize=15, sigma0=0.6, seed=42, N=50, workers=8)
-" > /tmp/opt18.log 2>&1 &
-echo "started"
