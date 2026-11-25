@@ -261,7 +261,7 @@ p99 542$''$} (measured against truth).  The model's own $\sigma$ is 20.6$''$ and
 the datasheet figure is 0.567$''$; the difference is the field of view, which
 makes the \emph{roll} axis the limiting one.
 
-\subsection{The error is correlated, not white}
+\subsection{The error is correlated, not white}\label{sec:correlation}
 
 This is the central finding for the filter.  On the quiet part of the mission
 ($| \omega | < 0.16\,^\circ$/s, $n = 9712$ frames) the frame error has:
@@ -692,17 +692,52 @@ Editable source: \texttt{Attitude\_design\_spec.drawio}.}
     degrade track performance (online/offline ratio $\approx$ 1.00).
 \end{enumerate}
 
-\section{Acquisition Dashboard (single run)}
+\section{Mission Dashboard: the Tracking Error During the Passes}
+
+The acquisition dashboard of the earlier report was twelve panels of which six
+were flat (the Sun angle pinned at $180^\circ$, the rate at zero, the thrusters
+idle), so it showed the shape of a run but not its performance.  The dashboard
+below is organised around the quantity the mission is actually judged on --- the
+tracking error during each orbital pass of the track phase --- and around the
+three things that set it.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.98\textwidth]{Figures/fig_mc_dashboard_12.png}
-\caption{12-panel acquisition dashboard for a single PID-controller run
-(seed 47, full disturbance): control mode, thruster firings, angular rate,
-altitude, sun-pointing angle, pointing vs. 100'' cone, torque magnitude,
-cumulative firings, etc.}
+\includegraphics[width=\textwidth]{Figures/fig_mission_dashboard.png}
+\caption{Mission dashboard, canonical SSO with the catalogue tracker (seed 4242).
+\textbf{A}: estimate error against time on a log scale, with the one-frame error
+underneath, the settle/acquisition phase marked and the two passes of the track
+phase shaded; the dashed lines are the medians (one frame $130''$, flight $252''$,
+two heads $50''$).  \textbf{B}: pointing error to the commanded target inside the
+$1^\circ$ requirement (median $0.100^\circ$, p95 $0.228^\circ$), with every cone
+exit and re-entry.  \textbf{C}: body rate with the star tracker's $3^\circ$/s gate
+and the windows where it is invalid.  \textbf{D}: per-pass statistics, flight
+against two heads.  \textbf{E}: distributions --- the filter sits between the
+frame and its 20-frame average.}
 \label{fig:dashboard}
 \end{figure}
+
+Reading the panels:
+
+\begin{itemize}
+  \item \textbf{The passes are stable and equal.}  The quiet-band median is
+  255$''$ in the first pass and 249$''$ in the second, i.e. the estimator is
+  stationary; the pass-2 \emph{rms} is larger (665$''$ against 281$''$) only
+  because the second pass contains the limb-outage recovery.
+  \item \textbf{The filter beats one frame but not by the white-noise factor.}
+  Panel E: one frame 130$''$, flight 252$''$, two heads 50$''$.  The flight filter
+  is \emph{worse} than a single frame in the median (it trades precision for
+  robustness through the outage), while the two-head pair is 2.6$\times$ better
+  than one frame --- and its distribution is visibly narrower than the frame's,
+  which is the correlation result of Section~\ref{sec:correlation} made visible:
+  averaging two independent heads helps, averaging one head's own frames does not
+  beyond its correlated part.
+  \item \textbf{The transients are the command, not the loop.}  Panel A: the only
+  features above $10^3$\,arcsec are the four hand-overs, which Panel B shows staying
+  inside the $1^\circ$ cone ($\le 0.55^\circ$ peaks) after the target blend, and
+  Panel C shows them crossing no rate gate the tracker cannot survive except the
+  eclipse-transit window.
+\end{itemize}
 
 \section{Monte Carlo Validation Figures}
 
