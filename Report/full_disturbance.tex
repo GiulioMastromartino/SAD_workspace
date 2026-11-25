@@ -16,6 +16,10 @@
 \usepackage{hyperref}
 \usepackage{float}
 
+% long \texttt{} tokens in the flags and file names cannot hyphenate; let TeX
+% stretch the interword space instead of overflowing the margin
+\setlength{\emergencystretch}{2.5em}
+
 \definecolor{lightblue}{RGB}{230,240,255}
 \definecolor{lightorange}{RGB}{255,245,230}
 \definecolor{headerblue}{RGB}{74,134,232}
@@ -167,9 +171,11 @@ the 0.72'' star-tracker noise floor).
 
 Estimator parameters (IMU, \texttt{fulldist\_ff}):
 \[
-\gamma=16.2573,\ \alpha=0.01057,\ q_{\text{obs}}=3.29\times10^{-11},\
-q_{\text{gyro}}=4.02\times10^{-8},\ q_{\text{bias}}=1.58\times10^{-11},\
+\begin{aligned}
+&\gamma=16.2573,\ \alpha=0.01057,\ q_{\text{obs}}=3.29\times10^{-11},\\
+&q_{\text{gyro}}=4.02\times10^{-8},\ q_{\text{bias}}=1.58\times10^{-11},\
 \rho=0.0295,\ \delta=1.0163.
+\end{aligned}
 \]
 
 \section{QRAUKF Estimator: Closed-Loop Check (\texttt{ctrl\_use\_est=True})}
@@ -213,6 +219,448 @@ helper called after \texttt{qraukf\_step()} in both paths. Additionally,
 \texttt{ctrl\_predict} was set to \texttt{False}: the filter output is already
 one step ahead (update then time-update), so predicting again double-advanced
 the attitude and destabilised the model-rate variants.
+
+\section{Configuration and Provenance (2026-11)}
+
+The tables above record the campaign on the \emph{simple} star-tracker model with
+the full five-source budget.  The sections that follow document the estimator and
+sensor work done since, on the canonical mission (528\,km SSO, $97.5^\circ$,
+RAAN $83.9^\circ$, Earth-pointing, 2 orbits) with the pseudo-realistic
+\emph{catalogue} star tracker.  Two configurations are reported, and they must
+not be mixed:
+
+\begin{table}[H]
+\centering
+\small
+\caption{The two configurations referred to below.}
+\label{tab:configs}
+\begin{tabular}{l p{4.2cm} p{4.2cm}}
+\toprule
+ & Flight configuration & Two-head design point \\
+\midrule
+Star tracker & catalogue, cant $53.5^\circ$ / azim $145.0^\circ$ & two heads, second at $100^\circ/180^\circ$ \\
+Estimator & QRAUKF bank & one fused filter \\
+Cadence & 1.0\,s & 0.2\,s \\
+Guidance & reference 8\,$^\circ$/s, target blend 1\,$^\circ$/s & same \\
+Status & flight & testing flags (\texttt{st\_secondary = 2}), not flown \\
+\midrule
+Mission attitude RMS & $0.2634^\circ$ (948$''$) & $0.0249^\circ$ (90$''$) \\
+Quiet-band median & 252$''$ & 52--60$''$ \\
+Longest tracker gap & 432\,s & 21\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Star Tracker and the Measurement-Error Correlation}
+
+The catalogue sensor frames at its datasheet 5\,Hz whatever the kernel step,
+selects the stars inside its $20^\circ$ field of view from a 1500-star catalogue,
+applies a per-star noise and solves for the attitude internally (Wahba).  Its
+per-frame error on the mission is \textbf{median 130$''$, rms 202$''$,
+p99 542$''$} (measured against truth).  The model's own $\sigma$ is 20.6$''$ and
+the datasheet figure is 0.567$''$; the difference is the field of view, which
+makes the \emph{roll} axis the limiting one.
+
+\subsection{The error is correlated, not white}
+
+This is the central finding for the filter.  On the quiet part of the mission
+($| \omega | < 0.16\,^\circ$/s, $n = 9712$ frames) the frame error has:
+
+\begin{table}[H]
+\centering
+\small
+\caption{Frame error: averaging benefit and autocorrelation.  A white sequence of
+the same per-sample standard deviation would follow the third column.}
+\label{tab:correlation}
+\begin{tabular}{ccccc}
+\toprule
+frames averaged & moving-average std [$''$] & white $1/\sqrt{N}$ [$''$] & ratio & lag [s] / autocorr. \\
+\midrule
+1   & 124 & 124 & 1.00 & 1 / 0.12 \\
+5   & 65  & 56  & 1.16 & 2 / 0.08 \\
+10  & 52  & 39  & 1.33 & 5 / 0.08 \\
+20  & 44  & 28  & 1.57 & 10 / 0.06 \\
+50  & 38  & 18  & 2.16 & 20 / 0.07 \\
+100 & 32  & 12  & 2.59 & 100 / 0.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Averaging therefore helps, but not as $1/\sqrt{N}$: the moving average of 20
+frames is 44$''$ against 124$''$ per frame, and it saturates around 30$''$ -- the
+\emph{systematic} part of the frame error, which no amount of averaging removes.
+The autocorrelation tells the same story: 0.12 at one second and still
+0.06--0.08 at 20\,s, i.e. the error is coherent over tens of frames.
+
+For a Gaussian filter this has three consequences, all of them measured:
+
+\begin{enumerate}
+  \item \textbf{The theoretical floor is not reachable.}  With white measurement
+  noise of variance $R$ and gyro random walk $Q$ the steady-state floor is
+  $(QR)^{1/4} = 27''$.  The 20-frame average is the achievable one, 44$''$; the
+  filter sits at 62$''$ and the remaining gap is the correlated part it cannot
+  model (Fig.~\ref{fig:steady-floor}).
+  \item \textbf{The measurement variance $q_{\text{obs}}$ is inert.}  Sweeping it
+  over four decades ($10^{-9}$ to $10^{-5}$) leaves the quiet-band error
+  unchanged to the arcsecond: the adaptive $R$ overrides the initial value.  The
+  effective knob is the process-noise scale $\gamma$.
+  \item \textbf{The R-adaptation law must stay conservative.}  The textbook
+  sample estimator of the measurement variance is
+  $\hat R = \mathrm{innov}^2 - \mathrm{diag}(P_{zz})$, because
+  $\mathbb{E}[\mathrm{innov}\,\mathrm{innov}^{\top}] = P_{zz} + R$.  Implemented
+  and measured (100 paired runs, two-head point):
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\small
+\caption{R-adaptation laws, two-head point, 100 runs each. Quiet and mission in
+arcseconds; NIS ideal is 3.}
+\label{tab:radapt}
+\begin{tabular}{p{5.8cm}ccc}
+\toprule
+law & quiet & mission & NIS \\
+\midrule
+conservative $\mathrm{innov}^2 + \mathrm{diag}(P_{zz})$ (in use) & \textbf{62.0} & \textbf{98.4} & \textbf{4.8} \\
+unbiased $\mathrm{innov}^2 - \mathrm{diag}(P_{zz})$, $r_{\min}=10^{-12}$ & 136.2 & 156.1 & 5301 \\
+unbiased, $r_{\min}=10^{-8}$ & 90.2 & 116.2 & 23.7 \\
+unbiased, $r_{\min}=10^{-7}$ & 64.7 & 101.1 & 6.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Provenance:} the R-adaptation study, the two-member bank and the
+small-angle optimisations were developed on the branch
+\texttt{feature/qraukf-soa}; on \texttt{main} the filter keeps the conservative
+law and the four-member bank.
+
+The unbiased law fails for two reasons: it collapses $R$ to the clamp on the
+first samples (where $P_{zz}$ exceeds the innovation) after which the $5\sigma$
+gate rejects every frame and, since only accepted samples teach $R$, it can never
+recover; and even with a sane floor it estimates the \emph{white} part, while the
+correlated part is what dominates.  The conservative bias is standing in for a
+correlated-noise model.  The principled fix is a state augmentation (a
+first-order Gauss-Markov measurement-error term), not a change of sign.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{Figures/fig_steady_floor.png}
+\caption{Quiet-band error against the measurement variance and the process-noise
+scale.  The one-frame median and the $(QR)^{1/4}$ floor are drawn for reference:
+the filter cannot cross the first by tuning $q_{\text{obs}}$ and cannot reach the
+second because the frame error is correlated.}
+\label{fig:steady-floor}
+\end{figure}
+
+\section{Estimator Architecture: Bank, Mounting and Guidance}
+
+\subsection{Filter bank}
+
+The estimator is a bank of up to four QRAUKFs scheduled on \emph{physical}
+variables -- the body rate (two bands) and the age of the last fused frame (a
+coast gate with hysteresis) -- with a cold-only handover into the published
+member.  Every member is stepped on the same measurement stream and all are
+logged.  On the adopted vectors the schedule publishes only two of the four
+(member 0 for 86\,\% of the samples, the coast member for 14\,\%); the other two
+are never published and were removed from the production vector, which is worth
+23\,\% of the runtime at the two-head point for identical accuracy.
+
+\subsection{Mounting: duty cycle is not accuracy}
+
+The mounting optimiser scores the boresight on three terms:
+
+\begin{equation}
+\mathrm{cost} = P_{\text{duty}}(v) + 1.9\,\sigma_{\text{frame}}
+              + 0.25 \cdot 0.004 \cdot \max(\text{gap} - 150\,\text{s}, 0)
+\end{equation}
+
+where $P_{\text{duty}}$ is the piecewise (linear/quadratic/exponential) penalty
+on the geometric duty cycle $v$, $\sigma_{\text{frame}}$ is the in-band frame
+error the mounting buys, and the last term prices the drift through the longest
+blind gap at the measured coast drift of 0.004\,$^\circ$/s.  The 1.9 coefficient
+is the measured ratio of quiet estimate error to frame error.
+
+Two results matter.  First, a duty-only objective is blind to a failure mode: the
+duty cycle can be 96\,\% with a seven-minute hole per orbit, and across the
+mounting sphere the longest gap ranges from 388\,s to a whole run, with
+55.6\,\% of placements above 1000\,s even though duty and gap correlate at
+$r=-0.94$.  Second, the fine structure of the frame error is real: across the
+sphere it spans 72--358$''$ (median 190$''$), and mountings exist with equal duty
+but 2.5$\times$ the frame error, so the accuracy term is not cosmetic.
+Fig.~\ref{fig:mount-cost} shows the surface; the adopted mounting is
+cant $53.5^\circ$, azim $145.0^\circ$ (duty 96.2\,\%, in-band frame 189$''$,
+floor 39.5$''$).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{Figures/fig_mount_cost.png}
+\caption{Mounting surface: geometric duty, in-band frame error, longest blind
+gap, effective floor, mission RMS and the combined cost.  The circle is the
+adopted mounting, the star the grid optimum.}
+\label{fig:mount-cost}
+\end{figure}
+
+\subsection{Guidance: the pointing jump was a command step}
+
+The four large pointing excursions of the mission are not tracking errors: the
+commanded target direction steps when the ground point is occluded and the
+command falls back to nadir.  Two guidance changes were added and measured:
+
+\begin{table}[H]
+\centering
+\small
+\caption{Guidance: reference rate limit and target blend.  Pointing statistics
+from the production loop.}
+\label{tab:guidance}
+\begin{tabular}{lcc}
+\toprule
+setting & peak pointing & estimator transient \\
+\midrule
+no limit, no blend            & $11.5^\circ$ & 5.1$''$ (rms 0.41$''$) \\
+reference limited to 8\,$^\circ$/s & $11.5^\circ$ & 5.1$''$ \\
++ target blend 1\,$^\circ$/s (adopted) & \textbf{1.27$^\circ$} & \textbf{1.33$''$} \\
+target blend 2\,$^\circ$/s & 2.64$^\circ$ & 3.27$''$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The reference limiter alone cannot remove the peak -- it limits how fast the
+\emph{spacecraft} is asked to follow, not how far the \emph{target} moved.  The
+blend acts on the target itself, so the commanded reference becomes continuous:
+the peak falls by 89\,\% and the estimator's transient (a truth-based number, not
+a redefinition of the metric) by 71\,\%.  Below about 0.75\,$^\circ$/s the
+truth-based metrics stop improving and the peak keeps falling only because it is
+measured against the command, so 1\,$^\circ$/s is where the physics plateaus.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_pointing_cone.png}
+\caption{Pointing error inside the $1^\circ$ cone for the flight loop (top) and
+with the loop closed on the estimate (bottom), one head against two fused.  The
+vertical lines mark the tracked window and every exit/re-entry of the cone.}
+\label{fig:pointing-cone}
+\end{figure}
+
+\subsection{Control: smoothness is chatter, not speed}
+
+The PD optimiser's cost now carries jerk, settle time and the star-tracker-blind
+fraction rather than peak rate.  A peak-rate objective was tried first and
+rejected: it bought silence by slowing the settle from 4.7\,s to 120\,s, which
+keeps the tracker blind (it gates on rate) for longer and made the estimate four
+times worse.  With the current cost the settle jerk falls from 404 to 95\,$^\circ$/s$^3$
+for 2.3\,s more settle time and 0.036$^\circ$ more pointing error.
+
+A second pass targeted the gate jump directly: with the peak pointing error as
+the objective the controller can only reach 12.13$^\circ\rightarrow$10.66$^\circ$
+(12\,\%) -- because the peak is the \emph{size of the command step}, which no
+gain setting changes.  That is what motivated the target blend above.
+
+\section{Two-Headed Architecture (design study)}
+
+A second, independently mounted catalogue tracker was added behind a testing flag
+(\texttt{st\_secondary}: 1 = selection, 2 = fusion) so that "what would a second
+head buy" could be measured rather than argued.  Fusion applies the second frame
+as one more \emph{sequential} update at $\Delta t = 0$ through the same validated
+update path, so both measurements enter the covariance.
+
+\begin{table}[H]
+\centering
+\small
+\caption{One head against two fused, 1\,$^\circ$/s blend, quiet band and mission.
+Selection uses one frame per epoch, fusion both.}
+\label{tab:twohead}
+\begin{tabular}{p{5.4cm}ccc}
+\toprule
+configuration & quiet median & quiet rms & longest gap \\
+\midrule
+one head, 1.0\,s cadence (flight) & 252$''$ & 513$''$ & 432\,s \\
+two heads, selection & 253$''$ & -- & 85\,s \\
+two heads, fusion, 1.0\,s & 117$''$ & 158$''$ & 22\,s \\
+two heads, fusion, 0.2\,s (retuned) & \textbf{52--60$''$} & \textbf{65$''$} & \textbf{21\,s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{Figures/fig_est_budget_twohead.png}
+\caption{Error budget with the second head fused: estimate error against time,
+the share of the squared error by rate band, and the ladder from the datasheet
+$\sigma$ to the achieved error.}
+\label{fig:budget-twohead}
+\end{figure}
+
+Two structural findings.  \emph{Selection buys availability only}: it collapses
+the outage (432\,s to 85\,s) without moving the effective floor (253$''$ against
+252$''$).  \emph{Fusion buys the floor}: the quiet median halves because the
+white part of the frame error averages over two independent frames, while the
+correlated part -- which is per-head -- does not cancel, which is exactly why a
+second head beats any further tuning of the first.
+
+\subsection{Where to put the second head}
+
+The second head does not need to be a second optimisation: with the first head
+fixed at $53.5^\circ/145^\circ$ the achievable mission RMS is 0.210$^\circ$ for a
+broad band of placements (38\,\% of them give a gap under 100\,s); a free 4-D CMA
+over both placements lands at 0.2117$^\circ$, i.e. \emph{on the same number}.
+But the pairs are not equivalent:
+
+\begin{table}[H]
+\centering
+\small
+\caption{Placement is degenerate in performance, not in survivability.}
+\label{tab:placement}
+\begin{tabular}{p{5.2cm}ccc}
+\toprule
+pair & fused RMS & gap & RMS if head 1 is lost \\
+\midrule
+CMA pair $(98,102)+(106,180)$ & 0.2117$^\circ$ & 85\,s & 2.11$^\circ$ \\
+grid pair $(100,100)+(100,180)$ & 0.2111$^\circ$ & 85\,s & 1.92$^\circ$ \\
+\textbf{asymmetric} $(53.5,145)+(100,180)$ & 0.2114$^\circ$ & 85\,s & \textbf{0.46$^\circ$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A jointly optimised pair is two halves of one sensor: lose one head and the
+remaining one is worth $\sim$2$^\circ$, worse than the current single-head design.
+The asymmetric choice reaches the same fused performance and keeps a fully
+capable single head as the fallback, so the recommendation is to keep the flight
+mounting and add the second head beside it, not to re-optimise both.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.97\textwidth]{Figures/fig_joint_mount.png}
+\caption{Fusion with a second head fixed at $100^\circ/180^\circ$: mission RMS,
+longest gap and coasting RMS against the first head's placement.  The circle is
+the flight mounting, the star the best first head.}
+\label{fig:joint-mount}
+\end{figure}
+
+\section{Cadence, Rate Sources and Compute}
+
+\subsection{The filter must run at the measurement cadence}
+
+The sensor frames at 5\,Hz; the filter originally ran at the 1\,s control step,
+i.e. five frames per update.  That is not a free approximation: it leaves the
+innovation model unable to explain its own innovations (tightening $\gamma$ makes
+the NIS explode, 6--340, rather than the estimate improve).  Running the filter
+at the frame cadence fixes both the steady state and the consistency:
+
+\begin{table}[H]
+\centering
+\small
+\caption{Filter cadence, one head, quiet-band median (from a 9\,712-sample
+history) and NIS.}
+\label{tab:cadence}
+\begin{tabular}{lccc}
+\toprule
+filter step & quiet median & NIS & mission \\
+\midrule
+1.0\,s & 247$''$ & 1.63 & 0.335$^\circ$ \\
+0.5\,s & 133$''$ & 1.87 & 0.528$^\circ$ \\
+0.2\,s (frame rate) & \textbf{71$''$} & 3.34 & 0.409$^\circ$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With one head the finer cadence hurts the mission metric, because the 432\,s
+outage then dominates and the bias-limited drift is what the coarse filter
+handled better.  With two heads the trade disappears -- the outage is 21\,s -- and
+the cadence vector wins every metric (Table~\ref{tab:pareto}).
+
+\subsection{Monte-Carlo validation of the candidate vectors}
+
+The 6-seed comparisons were not reliable at the 2--3$''$ level, so the candidates
+were re-scored on 1\,000 paired runs each (two heads, 0.2\,s; identical seed
+blocks, so the differences are paired):
+
+\begin{table}[H]
+\centering
+\small
+\caption{Paired Monte-Carlo, 1\,000 runs per vector, two-head point. Quiet and
+mission in arcseconds; NIS ideal 3.}
+\label{tab:pareto}
+\begin{tabular}{p{4.6cm}cccc}
+\toprule
+vector & quiet & mission & NIS & $\Delta$quiet vs.\ 1\,s vector \\
+\midrule
+1\,s vector (pre-cadence) & 61.82 & 96.60 & 4.75 & -- \\
+cadence vector (as tuned) & 65.47 & 89.79 & \textbf{2.49} & $+3.65$ \\
+tightened to the NIS-5 bound & \textbf{58.21} & \textbf{86.98} & 4.85 & $-3.61$ \\
+\textbf{tightened to NIS $\approx$ 3.9 (adopted)} & \textbf{60.23} & 87.31 & \textbf{3.86} & $-1.59$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every difference is unanimous (1000/1000 runs), so the signs are not in doubt.
+The adopted point is the one that dominates the 1\,s vector on all three axes --
+better steady state, better consistency, better mission -- which is what the
+earlier 6-seed hint had backwards.
+
+\subsection{Rate sources}
+
+Each variant was run with its own tuned vector, one head, open and closed loop
+(Fig.~\ref{fig:rate-variants}):
+
+\begin{table}[H]
+\centering
+\small
+\caption{Rate-source variants, two seeds.  ``bias err'' is the gyro-bias
+estimation error where the variant has one.}
+\label{tab:variants}
+\begin{tabular}{llccc}
+\toprule
+source & loop & est rms & worst & NIS \\
+\midrule
+IMU & open (truth) & 0.54$^\circ$ & 5.6$^\circ$ & 0.55 \\
+IMU & closed (estimate) & 0.57$^\circ$ & 5.7$^\circ$ & 0.59 \\
+no IMU (actuator) & open & 116.6$^\circ$ & 180$^\circ$ & 1124 \\
+hybrid & open & 0.54$^\circ$ & \textbf{19.5$^\circ$} & 0.00 \\
+hybrid & closed & 8.97$^\circ$ & 22.6$^\circ$ & 0.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The torque model carries no information about the unmodelled disturbance torque,
+so ``no IMU'' fails outright (116$^\circ$ even as an observer) and the hybrid
+survives steady state only -- its worst error of 19.5$^\circ$ is the tracker
+outage, where the absolute rate follows the model.  The IMU remains the only
+viable rate source, which also corrects the earlier statement that variants 2--3
+``remain available for observer mode''.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{Figures/fig_rate_variants.png}
+\caption{Estimate error by rate source, both loop states, and the pointing when
+the loop is closed on the estimate.}
+\label{fig:rate-variants}
+\end{figure}
+
+\subsection{Compute}
+
+The heaviest configuration costs 0.8\,s per mission run.  The timing registry
+attributes 52\,\% to \texttt{qraukf\_step} and 32\,\% to the catalogue tracker;
+everything else (dynamics, sun, allocator, thrusters, controller) is under
+20\,\%.  Three optimisations were kept:
+
+\begin{itemize}
+  \item \textbf{Small-angle series in the quaternion helpers.}  Each filter step
+  ran $\sim$40 transcendental calls for sigma-point rotations of $10^{-3}$\,rad;
+  the series is exact to $10^{-13}$ there.  The filter step falls from 1.07 to
+  0.80\,$\mu$s ($-25$\,\%), the two-head run from 803 to 682\,ms; the altitude
+  output shifts by $10^{-7}$\,$^\circ$ and the tracker output is bit-identical.
+  \item \textbf{Two-member bank} (the published members only): 690$\rightarrow$531\,ms
+  at the two-head point ($-23$\,\%) with identical accuracy.
+  \item \textbf{Robust rejection of two plausible alternatives}: a spatial index
+  over the catalogue (the 1500-star scan was never the cost -- the per-star noise
+  and the Wahba solve are), and \texttt{-march=native}, which measured 2--4\,\%
+  \emph{slower} here and shifts results by $10^{-8}$\,$^\circ$.
+\end{itemize}
+
+The remaining structural lever is a structure-of-arrays rewrite of the bank
+members; it was evaluated and not taken, because the member count (not the lane
+width) was the real cost and NEON offers two \texttt{double} lanes, bounding the
+gain at 1.3--1.5$\times$ of what is left.
 
 \section{Design Schematics}
 
