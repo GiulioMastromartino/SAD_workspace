@@ -248,10 +248,11 @@ def main():
             (PE1, '#4a6d8c', 'one head, 1 s'),
             (PE2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
         ax = fig.add_subplot(gs[1, 2 * sub:2 * sub + 2])
-        shown = np.where(keep_s[None, :], Pk, np.nan)
+        shown = np.where(keep_s[None, :], 3600.0 * Pk, np.nan)   # deg -> arcsec
         draw_bands(ax, xc, shown, col, 'median and 68.3/95.5/99.7 % bands')
-        ax.axhline(a.cone, ls='--', lw=1.0, color='#333333',
-                   label='%.2f deg requirement' % a.cone)
+        ax.axhline(3600.0 * a.cone, ls='--', lw=1.0, color='#333333',
+                   label='%.2f deg requirement (%d\")'
+                         % (a.cone, round(3600.0 * a.cone)))
         # the compressed stretches: mark them so nobody reads the axis as linear
         d = np.flatnonzero(np.diff(np.r_[0, keep_s.astype(np.int8), 0]))
         keep_run = list(zip(d[::2], d[1::2]))           # kept stretches
@@ -271,20 +272,18 @@ def main():
             if t[g1] - t[g0] < 300.0:
                 continue
             xm = 0.5 * (xc[g0] + xc[g1])
-            ax.annotate('%.1f ks' % ((t[g1] - t[g0]) / 1000.0),
-                        (xm, 0.55 * a.cone), ha='center', va='center',
-                        fontsize=8, color='#888888', rotation=90)
+            ax.annotate('%.1f ks' % ((t[g1] - t[g0]) / 1000.0), (xm, 0.55),
+                        xycoords=ax.get_xaxis_transform(), ha='center',
+                        va='center', fontsize=8, color='#888888', rotation=90)
         duty = 100.0 * np.mean(keep_s)
-        ax.set_title('B$_{%d}$ — one head, 1 s' % (sub + 1)
-                     if sub == 0 else
-                     'B$_{%d}$ — two heads fused, %.1f s' % (sub + 1, a.dt_two_head),
-                     fontsize=10)
-        ax.annotate('loop closed on the estimate\n%.1f %% of the samples inside '
-                    'the requirement' % (100.0 * np.nanmean(Pk <= a.cone)),
-                    (0.03, 0.62), xycoords='axes fraction', fontsize=7.5,
-                    color='#444444', va='top',
-                    bbox=dict(fc='white', ec='none', alpha=0.8, pad=1.5))
-        ax.set_ylim(0.0, 1.05 * a.cone)
+        ax.set_title('B$_{%d}$ — %s\nloop on the estimate · %.1f %% in req.'
+                     % (sub + 1,
+                        'one head, 1 s' if sub == 0
+                        else 'two heads fused, %.1f s' % a.dt_two_head,
+                        100.0 * np.nanmean(Pk <= a.cone)), fontsize=9.5)
+
+        ax.set_yscale('log')
+        ax.set_ylim(50.0, 1.25 * 3600.0 * a.cone)
         ax.set_xlim(0, 100)
         # the axis is not a time axis any more: label a few positions inside
         # each expanded stretch with the mission time they correspond to
@@ -299,7 +298,7 @@ def main():
         ax.set_xticks(tk)
         ax.set_xticklabels(tl, fontsize=8)
         ax.set_xlabel('mission time, passes expanded to 90 %% of the axis')
-        ax.set_ylabel('pointing error [deg]')
+        ax.set_ylabel('pointing error [arcsec] (log)')
 
         ax.legend(fontsize=8, loc='upper right'); ax.grid(alpha=0.22)
 
