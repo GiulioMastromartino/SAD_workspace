@@ -93,7 +93,7 @@ PYTHONPATH=. env/bin/python -m pytest SAD_Project/tests/ -q
 
 ## Simulink
 
-Each module ships a Level-2 C MEX S-function in `cpp/simulink/`. Build with MATLAB's `mex` against the module headers. See `SAD_Project_PLAN.html` for the full module inventory and roadmap.
+Each module ships a Level-2 C MEX S-function in `cpp/simulink/`. Build with MATLAB's `mex` against the module headers. See `../SAD_Project_SIMULINK_PLAN.html` for the module inventory and roadmap.
 
 ## Structure
 
