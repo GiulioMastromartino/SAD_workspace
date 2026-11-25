@@ -241,10 +241,10 @@ not be mixed:
 Star tracker & catalogue, cant $53.5^\circ$ / azim $145.0^\circ$ & two heads, second at $100^\circ/180^\circ$ \\
 Estimator & QRAUKF bank & one fused filter \\
 Cadence & 1.0\,s & 0.2\,s \\
-Guidance & reference 8\,$^\circ$/s, target blend 1\,$^\circ$/s & same \\
+Guidance & reference 8\,$^\circ$/s, blend 1\,$^\circ$/s, 20\,s lead & same \\
 Status & flight & testing flags (\texttt{st\_secondary = 2}), not flown \\
 \midrule
-Mission attitude RMS & $0.2634^\circ$ (948$''$) & $0.0249^\circ$ (90$''$) \\
+Mission attitude RMS & $0.2869^\circ$ (1033$''$) & $0.0249^\circ$ (90$''$) \\
 Quiet-band median & 252$''$ & 52--60$''$ \\
 Longest tracker gap & 432\,s & 21\,s \\
 \bottomrule
@@ -400,44 +400,127 @@ adopted mounting, the star the grid optimum.}
 \label{fig:mount-cost}
 \end{figure}
 
-\subsection{Guidance: the pointing jump was a command step}
+\subsection{Guidance: the pass hand-over, and a metric that hid it}
+\label{sec:guidance}
 
 The four large pointing excursions of the mission are not tracking errors: the
 commanded target direction steps when the ground point is occluded and the
-command falls back to nadir.  Two guidance changes were added and measured:
+command falls back to nadir.  Two guidance changes were added early --- a
+reference rate limit and a target blend --- and they did remove the jump as it
+was then measured.  They did not remove its cost, because the jump was measured
+in a way that could not see it.
+
+\paragraph{The metric was conditioned on being pointed.}  The pointing KPI
+accumulates samples only while the body $+X$ axis is \emph{inside} the tolerance
+cone (the 15$^\circ$ half-cone of \texttt{point\_cone\_deg}), and the blend makes the
+\emph{commanded} direction continuous, which is what the error is measured
+against.  Both conditions remove exactly the hand-over: while the spacecraft is
+60$^\circ$ off the target the sample is outside the cone and is not counted, and
+once the satellite is inside the cone the blend has already arrived.  The
+reported peak fell by 89\,\% while the physical behaviour changed by nothing.
+
+\paragraph{What is actually happening.}  The ground point is visible for two
+windows per run (median 628\,s) and at the rise it is up to $\sim$64$^\circ$ off
+nadir --- the horizon angle of a 528\,km orbit.  Holding nadir through the
+occultation therefore leaves a 64$^\circ$ step at the rise, and at 1\,$^\circ$/s
+the blend needs 64\,s to cover it.  Instrumenting the error to the \emph{raw}
+target (before the blend, every step, no cone condition) gives the honest
+picture:
 
 \begin{table}[H]
 \centering
 \small
-\caption{Guidance: reference rate limit and target blend.  Pointing statistics
-from the production loop.}
-\label{tab:guidance}
-\begin{tabular}{lcc}
+\caption{Guidance hand-over into a pass, measured on the raw target over the
+visibility windows (3 seeds).  The reported KPI is blind to the first three
+columns by construction.}
+\label{tab:handover}
+\begin{tabular}{lccccc}
 \toprule
-setting & peak pointing & estimator transient \\
+variant & in-pass rms & worst & $>1^\circ$ & re-acquisition & off-target \\
+        & [$^\circ$]  & [$\circ$] & [\%] & [s] & [deg\,s] \\
 \midrule
-no limit, no blend            & $11.5^\circ$ & 5.1$''$ (rms 0.41$''$) \\
-reference limited to 8\,$^\circ$/s & $11.5^\circ$ & 5.1$''$ \\
-+ target blend 1\,$^\circ$/s (adopted) & \textbf{1.27$^\circ$} & \textbf{1.33$''$} \\
-target blend 2\,$^\circ$/s & 2.64$^\circ$ & 3.27$''$ \\
+hold nadir, blend 1\,$^\circ$/s (was)      & 12.04 & 67.1 & 10.1 & 68 & 4394 \\
+hold nadir, no blend                       &  5.30 & 65.9 &  1.8 & 13 & 1005 \\
+lead 10\,s, blend 1\,$^\circ$/s             &  9.31 & 57.5 &  8.5 & 58 & 3189 \\
+lead 60\,s, blend 1\,$^\circ$/s             &  0.25 &  1.7 &  0.1 & 1.5 & 271 \\
+\rowcolor{black!4}
+lead 20\,s + settle 5\,s (adopted)          & \textbf{0.24} & \textbf{0.5} & \textbf{0.0} & \textbf{0} & \textbf{268} \\
+command the ground LOS continuously         &  0.24 &  0.5 &  0.0 & 0 & 268 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The reference limiter alone cannot remove the peak -- it limits how fast the
-\emph{spacecraft} is asked to follow, not how far the \emph{target} moved.  The
-blend acts on the target itself, so the commanded reference becomes continuous:
-the peak falls by 89\,\% and the estimator's transient (a truth-based number, not
-a redefinition of the metric) by 71\,\%.  Below about 0.75\,$^\circ$/s the
-truth-based metrics stop improving and the peak keeps falling only because it is
-measured against the command, so 1\,$^\circ$/s is where the physics plateaus.
+\noindent
+More than half of every pass (56\,\%) was spent off target, and the off-target
+error integrated to 4394\,deg\,s per run.  Dropping the blend does not fix it
+either --- the step is then covered by the reference limiter at 8\,$^\circ$/s,
+which still takes 13\,s and costs 1005\,deg\,s.  The limit is not the slew rate,
+it is that the slew starts when the target appears.
+
+\paragraph{The fix: start early, arrive on time.}  The ground point's visibility
+is predictable, so the slew does not have to wait for the rise.  Two changes,
+both in the guidance and both cheap:
+
+\begin{enumerate}
+  \item \textbf{Predictive lead} (\texttt{POINT\_LEAD\_S} $=20$\,s): if the
+  target will be visible after the lead window, it is commanded \emph{now}.  The
+  visibility test is evaluated on a straight-line propagation of the orbit,
+  $\mathbf r+\mathbf v\Delta t$; over 20\,s the Earth rotates $0.08^\circ$ and the
+  orbit is straight to better than a milliradian, so no propagator is needed.
+  \item \textbf{Bounded hand-over} (\texttt{POINT\_BLEND\_SETTLE\_S} $=5$\,s): for
+  large steps only, the blend rate is raised to $\text{angle}/5\,\text{s}$, so a
+  64$^\circ$ command arrives in 5\,s rather than 64\,s.  The reference limiter
+  still caps the \emph{attitude} at 8\,$^\circ$/s, so the command is smooth and
+  the lead does the real work.
+\end{enumerate}
+
+\noindent
+The pass is then a pass: re-acquisition 0\,s, in-pass rms 0.24$^\circ$, worst case
+0.5$^\circ$, and 268\,deg\,s of off-target error --- identical to the lower
+bound of commanding the ground line of sight continuously (last row), while
+still holding nadir through the occultation, which is what the payload and the
+power budget want.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{Figures/fig_guidance_handover.png}
+\caption{The hand-over into a pass, before and after.  (a) error to the raw
+target from the rise, on a log scale: the old guidance starts at 64$^\circ$ and
+needs 68\,s to cross the 1$^\circ$ line; the adopted one is at 0.1$^\circ$ from the
+first second and peaks at 0.35$^\circ$ mid-pass, which is the limb sweep, not the
+hand-over.  (b) the cost per run: 4394 against 268\,deg\,s of off-target error.}
+\label{fig:handover}
+\end{figure}
+
+\paragraph{Cost.}  Twenty runs per variant: the quiet-band estimate error is
+unchanged (245$''$ against 246$''$), the track-phase rms moves from
+$1602\pm95''$ to $1775\pm128''$ --- inside one standard error, i.e. not
+resolved --- and the fuel doubles from 0.001 to 0.002.  At mission level the
+audited RMS goes from $948''$ to $1033''$, and it is worth seeing where that
+lives: 86.5\,\% of the squared error comes from the 409\,s tracker gap, 6.8\,\%
+from the quiet band and 6.1\,\% from the slewing band.  The hand-over shows up
+as a few extra slewing samples, not as a shift of the floor.  A pointing error
+of twelve degrees during the pass was being traded for nothing.
+
+\paragraph{What is left.}  The residual 0.3--0.5$^\circ$ hump in the middle of
+each pass is the geometry, not the guidance: near the limb the line of sight to
+the ground point sweeps at up to $\sim$1.5$^\circ$/s, and a PD loop with the
+available torque lags it.  It sits inside the 1$^\circ$ requirement, and it is
+what the pointing requirement should be judged on --- which is why the dashboard
+below plots the error against time with every cone exit marked, instead of
+quoting a conditioned rms.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.95\textwidth]{Figures/fig_pointing_cone.png}
-\caption{Pointing error inside the $1^\circ$ cone for the flight loop (top) and
-with the loop closed on the estimate (bottom), one head against two fused.  The
-vertical lines mark the tracked window and every exit/re-entry of the cone.}
+\caption{Pointing error to the commanded target, one head against two fused, with
+the loop closed on the truth (top) and on the estimate (bottom).  Every sample is
+plotted --- nothing is blanked outside the cone any more --- with the axis clipped
+at the $1^\circ$ requirement; the legend also quotes the all-sample rms, which the
+cone condition hides.  In-cone rms: $0.126^\circ$ on the truth (one head and pair
+identical, as they must be), $0.186^\circ$ closed on the estimate for one head and
+$0.149^\circ$ for the fused pair.  Dotted verticals mark every cone exit and
+re-entry; the two humps are the limb sweeps of the passes.}
 \label{fig:pointing-cone}
 \end{figure}
 
@@ -466,7 +549,7 @@ update path, so both measurements enter the covariance.
 \begin{table}[H]
 \centering
 \small
-\caption{One head against two fused, 1\,$^\circ$/s blend, quiet band and mission.
+\caption{One head against two fused, quiet band and mission.
 Selection uses one frame per epoch, fusion both.}
 \label{tab:twohead}
 \begin{tabular}{p{5.4cm}ccc}
@@ -708,14 +791,17 @@ three things that set it.
 Every panel shows the median and the 68.3 / 95.5 / 99.7 percentile bands, i.e. the
 spread of the campaign and not one trajectory.  \textbf{A}: estimate error against
 time (log) with the one-frame median underneath, the settle/acquisition marked and
-the two passes of the track phase shaded; the per-pass medians are 240$''$ and
-243$''$.  \textbf{B}: pointing error to the commanded target inside the
-$1^\circ$ requirement, with every cone exit and re-entry.  \textbf{C}: body rate
-with the star tracker's $3^\circ$/s gate and the windows where the tracker is
-invalid for the majority of runs.  \textbf{D}: per-pass quiet-band statistics
-(bar: median of the runs, whisker: 68\,\%).  \textbf{E}: run-to-run spread of
-the quiet-band median --- one frame 119$''$ (spread 9$''$), flight 242$''$
-(spread 6$''$), two heads 49$''$ (spread 2$''$).}
+the two passes of the track phase shaded; the per-pass medians are 241$''$ and
+245$''$.  \textbf{B}: pointing error to the command, \emph{unconditioned} --- every
+sample is plotted, including the ones outside the cone that the KPI discards, so
+the pass hand-over of \S\ref{sec:guidance} would be visible here if it came back;
+what is left is the limb sweep (0.35$^\circ$ mid-pass against 0.10$^\circ$ baseline).
+\textbf{C}: body rate with the star tracker's $3^\circ$/s gate and the windows where
+the tracker is invalid for the majority of runs; the two 1\,$^\circ$/s bumps are the
+pre-rise hand-overs, now \emph{before} the target is visible.  \textbf{D}: per-pass
+quiet-band statistics (bar: median of the runs, whisker: 68\,\%).  \textbf{E}:
+run-to-run spread of the quiet-band median --- one frame 120$''$ (spread 9$''$),
+flight 244$''$ (spread 6$''$), two heads 49$''$ (spread 2$''$).}
 \label{fig:dashboard}
 \end{figure}
 
@@ -723,23 +809,26 @@ Reading the panels:
 
 \begin{itemize}
   \item \textbf{The passes are stable and equal.}  The quiet-band median is
-  240$''$ in the first pass and 243$''$ in the second, and the run-to-run spread is
+  241$''$ in the first pass and 245$''$ in the second, and the run-to-run spread is
   only 6$''$: the estimator is stationary and the dispersion barely moves it.  The
   pass-2 band is wider above the median because that pass contains the limb-outage
   recovery.
   \item \textbf{The filter does not beat one frame --- the pair does.}  Panel E:
-  one frame 119$''$ (spread 9$''$), flight 242$''$ (6$''$), two heads 49$''$
+  one frame 120$''$ (spread 9$''$), flight 244$''$ (6$''$), two heads 49$''$
   (2$''$).  The flight filter is \emph{twice} a single frame in the median: it
   trades precision for robustness through the 432\,s outage, which one head
   cannot cover.  The fused pair is 2.4$\times$ better than one frame with the
   narrowest spread of the three --- the correlation result of
   Section~\ref{sec:correlation} made visible: averaging two independent heads
   helps, averaging one head's own frames does not beyond its correlated part.
-  \item \textbf{The transients are the command, not the loop.}  Panel A: the only
-  features above $10^3$\,arcsec are the four hand-overs, which Panel B shows staying
-  inside the $1^\circ$ cone ($\le 0.55^\circ$ peaks) after the target blend, and
-  Panel C shows them crossing no rate gate the tracker cannot survive except the
-  eclipse-transit window.
+  \item \textbf{The transients are the guidance, and they are now where they
+  belong.}  Panel A: the features above $10^3$\,arcsec are the hand-overs into and
+  out of each pass.  With the predictive lead they happen \emph{before} the target
+  rises (Panel C shows the two 1\,$^\circ$/s bumps ahead of the visibility windows),
+  so Panel B --- plotted without the cone condition --- stays at or below
+  $0.35^\circ$ throughout the passes.  The estimator still pays a short transient
+  there, because the slew crosses the star tracker's $3^\circ$/s gate; that is the
+  price of the pass, not of the pointing, and it is inside the bands of Panel A.
 \end{itemize}
 
 \section{Monte Carlo Validation Figures}

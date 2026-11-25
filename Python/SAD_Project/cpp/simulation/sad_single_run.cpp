@@ -300,6 +300,8 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.track_ref_rate_max >= 0.0))              bad("track_ref_rate_max must be >= 0");
     if (!(s.track_fine_rate >= 0.0))                 bad("track_fine_rate must be >= 0");
     if (!(s.point_blend_rate >= 0.0))                bad("point_blend_rate must be >= 0");
+    if (!(s.point_lead_s >= 0.0))                    bad("point_lead_s must be >= 0");
+    if (!(s.point_blend_settle_s >= 0.0))            bad("point_blend_settle_s must be >= 0");
     if (!(s.st_secondary >= 0 && s.st_secondary <= 2))
         bad("st_secondary must be 0 (off), 1 (selection) or 2 (fusion)");
     if (!(s.t_settle_budget > 0.0))          bad("t_settle_budget must be > 0");
@@ -548,6 +550,8 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.track_ref_rate_max);
     hash_value(h, spec_.track_fine_rate);
     hash_value(h, spec_.point_blend_rate);
+    hash_value(h, spec_.point_lead_s);
+    hash_value(h, spec_.point_blend_settle_s);
     hash_value(h, spec_.point_hold_los);
     hash_value(h, spec_.est_update_then_predict);
     hash_value(h, spec_.st_secondary);
@@ -1179,16 +1183,28 @@ void SingleRun::step() {
             // line of sight is blocked.  (A pure "off-nadir < horizon angle"
             // test also accepts the target on the far side, where the LOS
             // passes straight through the planet.)
-            double s = -dyn_.r.dot(los_n) / d;
-            if (s < 0.0) s = 0.0;
-            if (s > 1.0) s = 1.0;
-            const Vec3 closest = dyn_.r + s * los;
-            point_vis_ = closest.norm() >= r_e * (1.0 - 1e-9);
+            const auto visible_from = [&](const Vec3& r_sc) -> bool {
+                const Vec3 l = p_eci - r_sc;
+                const double dl = l.norm();
+                const Vec3 nl = l / dl;
+                double sl = -r_sc.dot(nl) / dl;
+                if (sl < 0.0) sl = 0.0;
+                if (sl > 1.0) sl = 1.0;
+                return (r_sc + sl * l).norm() >= r_e * (1.0 - 1e-9);
+            };
+            point_vis_ = visible_from(dyn_.r);
             if (point_vis_) {
                 point_last_los_ = los_n;
                 point_last_los_valid_ = true;
             }
-            if (point_vis_ || !spec_.point_hold_nadir) {
+            // Predictive hand-over: if the target will be visible at the end of
+            // the lead window, command it now so the slew is finished when it
+            // rises.  Straight-line propagation over the lead is ample (the
+            // orbital rate is 1.2 mrad/s and the lead is tens of seconds).
+            const bool lead_vis = (!point_vis_ && spec_.point_lead_s > 0.0)
+                ? visible_from(dyn_.r + dyn_.v * spec_.point_lead_s)
+                : false;
+            if (point_vis_ || lead_vis || !spec_.point_hold_nadir) {
                 target = los_n;
             } else if (spec_.point_hold_los && point_last_los_valid_) {
                 // Hold the last valid ground LOS through the occultation.
@@ -1211,7 +1227,13 @@ void SingleRun::step() {
             } else {
                 const double c = std::min(std::max(point_blend_dir_.dot(target), -1.0), 1.0);
                 const double ang = std::acos(c);
-                const double step = spec_.point_blend_rate * std::max(dt, 1e-9);
+                double rate = spec_.point_blend_rate;
+                if (spec_.point_blend_settle_s > 0.0) {
+                    // Large steps: finish the hand-over within the settle time
+                    // instead of at the nominal blend rate.
+                    rate = std::max(rate, ang / spec_.point_blend_settle_s);
+                }
+                const double step = rate * std::max(dt, 1e-9);
                 if (ang > step && ang > 1e-12) {
                     Vec3 axis = target - point_blend_dir_ * c;
                     if (axis.norm() > 1e-12) {
@@ -1775,6 +1797,13 @@ void SingleRun::step() {
         if (ct < -1.0) ct = -1.0;
         pang = deg(std::acos(ct));
         last_point_ang_deg_ = pang;
+        // Error to the raw target (before the guidance blend).  Recorded every
+        // step so the pass hand-over cost is visible, not only the settled part.
+        {
+            const Vec3 rb = Rbi * point_raw_i_;
+            const double cr = std::min(std::max(rb[0], -1.0), 1.0);
+            last_point_raw_ang_deg_ = deg(std::acos(cr));
+        }
         // Only while the spacecraft is actually tracking the command: during
         // acquisition the raw error is the acquisition, not the blend lag.
         if (spec_.point_raw_kpi && pang <= spec_.point_cone_deg) {
@@ -1854,6 +1883,8 @@ void SingleRun::step() {
         hist_st_err_deg_.push_back(st_meas_last_deg_);
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
         hist_point_ang_deg_.push_back(last_point_ang_deg_);
+        hist_point_vis_.push_back(point_vis_ ? 1.0 : 0.0);
+        hist_point_raw_ang_deg_.push_back(last_point_raw_ang_deg_);
         // commanded torque and estimated rate error (for Δτ analysis)
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;

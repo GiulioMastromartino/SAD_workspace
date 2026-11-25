@@ -261,6 +261,8 @@ struct BatchParams {
     // nadir while the ground target is below the horizon.
     double point_cone_deg = 15.0;
     bool point_hold_nadir = true;
+    double point_lead_s = 0.0;      // predictive hand-over lead [s]
+    double point_blend_settle_s = 0.0; // bounded hand-over duration [s]
     bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;
@@ -408,6 +410,8 @@ struct BatchResult {
     std::vector<double> hist_st_err_deg;  // 1 per step: tracker frame error (NaN if none)
     std::vector<double> hist_st_valid;    // 1 per step: the frame's valid flag
     std::vector<double> hist_point_ang_deg; // 1 per step: pointing error to target (deg)
+    std::vector<double> hist_point_vis;     // 1 per step: ground target above horizon
+    std::vector<double> hist_point_raw_ang_deg; // 1 per step: error to the raw target (deg)
     std::vector<double> hist_cons_t;      // measurement-time timestamps
     std::vector<double> hist_nis;         // 1 per filter sample
     std::vector<double> hist_nees;        // 1 per filter sample (6-DOF)

@@ -63,9 +63,15 @@ def one_run(th, two_heads, dt, seed):
 
 
 def track_start(t, wn):
-    """First track-phase sample: the last time the rate left the settle slew."""
-    fast = np.flatnonzero(wn > 5.0)
-    return float(t[0]) if fast.size == 0 else float(t[min(fast[-1] + 1, len(t) - 1)])
+    """First track-phase sample: where the settle slew has ended.
+
+    The settle runs at tens of deg/s; the first sample below 5 deg/s (after the
+    first 2 s of detumble) is the hand-over to tracking.  Using the *last* fast
+    sample would now catch the guidance hand-over inside the passes, which also
+    exceeds 5 deg/s -- that is why this looks forward, not backward.
+    """
+    slow = np.flatnonzero((wn < 5.0) & (t > 2.0))
+    return float(t[slow[0]]) if slow.size else float(t[0])
 
 
 def percentile_bands(stack, axis=0):

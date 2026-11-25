@@ -148,6 +148,18 @@ struct ScenarioSpec {
     // transient); it only steps when the target reappears, which the target
     // blend smooths.  Takes precedence over point_hold_nadir.
     bool   point_hold_los = false;
+    // Predictive hand-over: start the slew towards the ground target this many
+    // seconds *before* it rises, using a straight-line propagation of the orbit
+    // (r + v*tau, the Earth rotation over tau is a fraction of a degree).  Without
+    // it, holding nadir through the occultation leaves a 50-64 deg step at the
+    // rise, and the guidance blend then spends tens of seconds covering it --
+    // exactly the first part of the pass.
+    double point_lead_s = 0.0;
+    // Bound the hand-over *duration*: the blend rate is raised, for large steps
+    // only, to angle / point_blend_settle_s.  A 1 deg/s blend alone needs 64 s to
+    // cover the 64 deg nadir -> ground-point step, which is most of a pass.
+    // 0 disables (the blend rate alone applies).
+    double point_blend_settle_s = 0.0;
     bool   point_raw_kpi = true;      // also report the error to the raw target
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
     // parameterisation).  Disabled by default: it is a sensor chain, not part
@@ -611,6 +623,12 @@ public:
     const std::vector<double>& hist_st_err_deg() const { return hist_st_err_deg_; }
     const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
     const std::vector<double>& hist_point_ang_deg() const { return hist_point_ang_deg_; }
+    // Ground-target visibility and the error to the *raw* target (before the
+    // guidance blend).  The blended-error history is smooth by construction:
+    // during a pass hand-over it says nothing about how long the spacecraft
+    // actually spends off the target.
+    const std::vector<double>& hist_point_vis() const { return hist_point_vis_; }
+    const std::vector<double>& hist_point_raw_ang_deg() const { return hist_point_raw_ang_deg_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
@@ -796,6 +814,8 @@ private:
     std::vector<double> hist_st_err_deg_;  // 1 per step: tracker frame error (NaN if none)
     std::vector<double> hist_st_valid_;    // 1 per step: the tracker frame's valid flag
     std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
+    std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
+    std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
     // consistency history (measurement-time timestamps)
@@ -809,6 +829,7 @@ private:
     long long est_n_ = 0;
     long long est_bias_n_ = 0;
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
+    double last_point_raw_ang_deg_ = std::nan("1"); // last error to the raw target (deg)
 
     // consistency accumulators
     double est_nis_last_ = std::nan("1");

@@ -330,4 +330,24 @@ POINT_BLEND_RATE_DEG_S = 1.0   # 12 deg hand-over spread over ~12 s (see note)
 # to nadir: removes the command step at occlusion entry (it only steps when the
 # target reappears, which the blend above smooths).
 POINT_HOLD_LOS = False
+# ---- guidance: the hand-over into a pass --------------------------------
+# The ground point is visible only inside a pass, ~64 deg off nadir at the
+# limb.  Holding nadir through the occultation and stepping to the target at
+# the rise costs the *first minute of every pass*: with the blend alone the
+# command needs 64 s for that step, and the pointing KPI never showed it
+# because samples outside the cone are not accumulated (audit: 56 % of the
+# in-pass samples were off target, median re-acquisition 68 s, 4394 deg*s of
+# off-target error per run).
+#   * POINT_LEAD_S starts the slew *before* the rise (straight-line orbit
+#     propagation, the Earth rotates a fraction of a degree in 20 s), so the
+#     spacecraft is already pointed when the target becomes visible;
+#   * POINT_BLEND_SETTLE_S bounds the hand-over duration: for large steps the
+#     blend rate rises to angle / settle, so the *command* arrives within 5 s
+#     instead of 64 s.  The reference rate limiter (above) still caps the
+#     attitude slew, so the lead does the real work.
+# Measured (3 seeds, guidance_audit.py): re-acquisition 68 s -> 0 s, in-pass
+# rms 12.0 -> 0.24 deg, max 67 -> 0.5 deg, off-target 4394 -> 268 deg*s (the
+# floor, identical to commanding the ground LOS continuously).
+POINT_LEAD_S = 20.0
+POINT_BLEND_SETTLE_S = 5.0
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track

@@ -95,6 +95,8 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
                               getattr(C, 'POINT_BLEND_RATE_DEG_S', 0.0)))
     bp.point_blend_rate = blend_deg_s * np.pi / 180.0
     bp.point_hold_los = bool(getattr(C, 'POINT_HOLD_LOS', False))
+    bp.point_lead_s = float(getattr(C, 'POINT_LEAD_S', 0.0))
+    bp.point_blend_settle_s = float(getattr(C, 'POINT_BLEND_SETTLE_S', 0.0))
     bp.settle_ctrl_decim = int(getattr(C, 'SETTLE_CTRL_DECIM', 10))
     # Score the real plant.  The embedded propagator costs the same per run
     # (one-off Taylor compilation aside) and is a different model.

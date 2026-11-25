@@ -109,14 +109,18 @@ def main():
         span = np.r_[inside(t1, p1), inside(t2, p2)]
         x0, x1 = float(np.min(span)), float(np.max(span))
         ax.axvspan(t1[0], x0, color='#dddddd', alpha=0.6, lw=0)
-        m1 = np.isfinite(p1) & (p1 <= a.cone)
-        m2 = np.isfinite(p2) & (p2 <= a.cone)
+        # Every sample is plotted.  Earlier versions blanked the trace outside
+        # the cone, which hid the pass hand-over exactly where it happens; the
+        # axis is limited to the requirement instead, so excursions are clipped
+        # visually but not removed.
+        m1 = np.isfinite(p1)
+        m2 = np.isfinite(p2)
         ax.plot(t1, np.where(m1, p1, np.nan), lw=0.8, color='#c2302b',
-                label='one head  (rms %.3f deg inside the cone)'
-                      % stats(p1, t1, cone=a.cone)['rms'])
+                label='one head  (in-cone rms %.3f deg, all samples %.3f deg)'
+                      % (stats(p1, t1, cone=a.cone)['rms'], stats(p1)['rms']))
         ax.plot(t2, np.where(m2, p2, np.nan), lw=0.8, color='#1e7f4f', alpha=0.85,
-                label='two fused  (rms %.3f deg inside the cone)'
-                      % stats(p2, t2, cone=a.cone)['rms'])
+                label='two fused  (in-cone rms %.3f deg, all samples %.3f deg)'
+                      % (stats(p2, t2, cone=a.cone)['rms'], stats(p2)['rms']))
         ax.set_xlim(x0, x1)
         # vertical markers: start/end of every in-cone stretch (the tracking
         # window boundaries), taken from the union of both configurations so the
@@ -140,12 +144,13 @@ def main():
             if x0 + 5.0 < tt < x1 - 5.0:
                 ax.axvline(tt, color='#777777', ls=':', lw=1.0, alpha=0.85)
         ax.axhline(a.cone, ls='--', lw=1.0, color='#333333',
-                   label='%.2f deg cone (plot limited to it)' % a.cone)
+                   label='%.2f deg requirement (axis limited, samples clipped)'
+                         % a.cone)
         ax.set_yscale('log')
         ax.set_ylim(5e-3, 1.4 * a.cone)
         ax.set_ylabel('pointing error to target [deg]')
-        ax.set_title('%s — inside the %.2f deg cone (t > 600 s); outside it the command '
-                     'jumps and the trace is blanked'
+        ax.set_title('%s — pointing error to the command, every sample (t > 600 s), '
+                     'log scale clipped at the %.2f deg requirement'
                      % (title, a.cone), fontsize=10.5)
         ax.grid(alpha=0.25, which='both')
         ax.legend(loc='lower right', fontsize=8.5, ncol=2)
@@ -168,6 +173,7 @@ def main():
     ax.bar(dm, dmed, width=bin_s * 0.9,
            color=np.where(dmed > 0, '#1e7f4f', '#c2302b'))
     ax.axhline(0.0, color='#333333', lw=1.0)
+    ax.set_xlim(x0, x1)   # the bars above re-autoscaled the shared axis
     ax.set_ylabel('median(fused) - median(one)\n[deg]  green = fused worse', fontsize=8.5)
     ax.set_title('Closed loop: where the fused curve is above the single-head one '
                  '(%.0f s bins, positive = fused worse)' % bin_s, fontsize=10.5)
