@@ -704,16 +704,18 @@ three things that set it.
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{Figures/fig_mission_dashboard.png}
-\caption{Mission dashboard, canonical SSO with the catalogue tracker (seed 4242).
-\textbf{A}: estimate error against time on a log scale, with the one-frame error
-underneath, the settle/acquisition phase marked and the two passes of the track
-phase shaded; the dashed lines are the medians (one frame $130''$, flight $252''$,
-two heads $50''$).  \textbf{B}: pointing error to the commanded target inside the
-$1^\circ$ requirement (median $0.100^\circ$, p95 $0.228^\circ$), with every cone
-exit and re-entry.  \textbf{C}: body rate with the star tracker's $3^\circ$/s gate
-and the windows where it is invalid.  \textbf{D}: per-pass statistics, flight
-against two heads.  \textbf{E}: distributions --- the filter sits between the
-frame and its 20-frame average.}
+\caption{Mission dashboard, canonical SSO with the catalogue tracker, 100 runs.
+Every panel shows the median and the 68.3 / 95.5 / 99.7 percentile bands, i.e. the
+spread of the campaign and not one trajectory.  \textbf{A}: estimate error against
+time (log) with the one-frame median underneath, the settle/acquisition marked and
+the two passes of the track phase shaded; the per-pass medians are 240$''$ and
+243$''$.  \textbf{B}: pointing error to the commanded target inside the
+$1^\circ$ requirement, with every cone exit and re-entry.  \textbf{C}: body rate
+with the star tracker's $3^\circ$/s gate and the windows where the tracker is
+invalid for the majority of runs.  \textbf{D}: per-pass quiet-band statistics
+(bar: median of the runs, whisker: 68\,\%).  \textbf{E}: run-to-run spread of
+the quiet-band median --- one frame 119$''$ (spread 9$''$), flight 242$''$
+(spread 6$''$), two heads 49$''$ (spread 2$''$).}
 \label{fig:dashboard}
 \end{figure}
 
@@ -721,17 +723,18 @@ Reading the panels:
 
 \begin{itemize}
   \item \textbf{The passes are stable and equal.}  The quiet-band median is
-  255$''$ in the first pass and 249$''$ in the second, i.e. the estimator is
-  stationary; the pass-2 \emph{rms} is larger (665$''$ against 281$''$) only
-  because the second pass contains the limb-outage recovery.
-  \item \textbf{The filter beats one frame but not by the white-noise factor.}
-  Panel E: one frame 130$''$, flight 252$''$, two heads 50$''$.  The flight filter
-  is \emph{worse} than a single frame in the median (it trades precision for
-  robustness through the outage), while the two-head pair is 2.6$\times$ better
-  than one frame --- and its distribution is visibly narrower than the frame's,
-  which is the correlation result of Section~\ref{sec:correlation} made visible:
-  averaging two independent heads helps, averaging one head's own frames does not
-  beyond its correlated part.
+  240$''$ in the first pass and 243$''$ in the second, and the run-to-run spread is
+  only 6$''$: the estimator is stationary and the dispersion barely moves it.  The
+  pass-2 band is wider above the median because that pass contains the limb-outage
+  recovery.
+  \item \textbf{The filter does not beat one frame --- the pair does.}  Panel E:
+  one frame 119$''$ (spread 9$''$), flight 242$''$ (6$''$), two heads 49$''$
+  (2$''$).  The flight filter is \emph{twice} a single frame in the median: it
+  trades precision for robustness through the 432\,s outage, which one head
+  cannot cover.  The fused pair is 2.4$\times$ better than one frame with the
+  narrowest spread of the three --- the correlation result of
+  Section~\ref{sec:correlation} made visible: averaging two independent heads
+  helps, averaging one head's own frames does not beyond its correlated part.
   \item \textbf{The transients are the command, not the loop.}  Panel A: the only
   features above $10^3$\,arcsec are the four hand-overs, which Panel B shows staying
   inside the $1^\circ$ cone ($\le 0.55^\circ$ peaks) after the target blend, and

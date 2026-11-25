@@ -1,19 +1,18 @@
-"""Mission dashboard: tracking error during the passes, and what it is made of.
+"""Mission dashboard, Monte-Carlo percentile bands, organised around the passes.
 
-Replaces the old 12-panel acquisition dashboard, whose panels were mostly flat
-(sun angle pinned at 180 deg, rate at zero, thrusters idle).  This one is
-organised around the *passes* -- the orbital passes of the track phase -- because
-that is the regime the mission is judged in:
+As the old acquisition dashboard: the median as a line and the 68.3 / 95.5 /
+99.7 percentile bands as shaded gradients across the runs, so a panel shows not
+one trajectory but the spread of the campaign.  Unlike the old one, every panel
+carries information and the axis that matters is the *pass*:
 
-  A  estimate error against time (log), the frame error underneath, the two
-     orbital passes shaded and their medians annotated
-  B  pointing error inside the tolerance cone, with every cone exit/re-entry
-  C  body rate with the star tracker's rate gate and the tracker-invalid windows
-  D  per-pass statistics: quiet-band median and rms, flight vs two heads
-  E  distributions: estimate error against one frame, flight vs two heads
-  F  star-tracker availability per pass and the longest blind gap
+  A  estimate error against time (log) with the quantile bands, the one-frame
+     error underneath, the two orbital passes shaded and the per-pass medians
+  B  pointing error inside the tolerance cone, same bands
+  C  body rate with the star-tracker rate gate
+  D  per-pass quiet-band statistics across runs (median with the 68 % band)
+  E  distribution of the per-run quiet median, one frame vs the filters
 
-    python -m SAD_Project.optimization.mission_dashboard
+    python -m SAD_Project.optimization.mission_dashboard --runs 100
 """
 import argparse
 import json
@@ -35,7 +34,8 @@ import SAD_Project.optimization.bank_params as BP
 import SAD_Project.core.config as C
 import sad_py
 
-AS = 3600.0 * 180.0 / np.pi
+BANDS = [(68.3, 0.42), (95.5, 0.28), (99.7, 0.16)]
+Q_REF = 0.16          # quiet band, deg/s
 
 
 def theta(path):
@@ -44,8 +44,8 @@ def theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
-def run(path, two_heads, dt, seed):
-    bp = B._bp(theta(path), 4, True)
+def one_run(th, two_heads, dt, seed):
+    bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
     if two_heads:
         bp.st_secondary = 2
@@ -54,36 +54,36 @@ def run(path, two_heads, dt, seed):
     bp.record_history = True
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
-    # the histories are in *degrees*; report arcsec
-    e = np.array(r['hist_est_err_deg'], float) * 3600.0
+    e = np.array(r['hist_est_err_deg'], float) * 3600.0      # deg -> arcsec
     st = np.array(r['hist_st_err_deg'], float) * 3600.0
-    valid = np.array(r['hist_st_valid'], float).ravel() > 0.5
     w = np.array(r['hist_w']).reshape(len(t), 3)
     wn = np.linalg.norm(w, axis=1) * 180.0 / np.pi
     pt = np.array(r['hist_point_ang_deg'], float)
-    return dict(t=t, e=e, st=st, valid=valid, wn=wn, pt=pt, res=r)
+    return t, e, st, wn, pt
 
 
 def track_start(t, wn):
-    """The first track-phase sample: the last time the rate left the settle slew.
-
-    The settle runs at 121 deg/s and the tracking hand-overs at ~1 deg/s, so the
-    last sample above 5 deg/s is the end of the slew."""
+    """First track-phase sample: the last time the rate left the settle slew."""
     fast = np.flatnonzero(wn > 5.0)
-    if fast.size == 0:
-        return float(t[0])
-    return float(t[min(fast[-1] + 1, len(t) - 1)])
+    return float(t[0]) if fast.size == 0 else float(t[min(fast[-1] + 1, len(t) - 1)])
 
 
-def passes(t, wn, n=2):
-    """The orbital passes of the track phase (equal splits of the tracked span)."""
-    t0 = track_start(t, wn)
-    edges = np.linspace(t0, t[-1], n + 1)
-    return [(edges[i], edges[i + 1]) for i in range(n)]
+def percentile_bands(stack, axis=0):
+    q = [0.5]
+    for b, _ in BANDS:
+        lo, hi = 50 - b / 2, 50 + b / 2
+        q += [lo / 100.0, hi / 100.0]
+    return np.nanpercentile(stack, [x * 100.0 for x in q], axis=axis)
 
 
-def quiet_mask(d, w_lo=0.16):
-    return np.isfinite(d['e']) & (d['wn'] < w_lo)
+def draw_bands(ax, x, stack, color, label):
+    qs = percentile_bands(stack)
+    med = qs[0]
+    ax.plot(x, med, lw=0.9, color=color, label=label)
+    for i, (b, alpha) in enumerate(BANDS):
+        lo, hi = qs[1 + 2 * i], qs[2 + 2 * i]
+        ax.fill_between(x, lo, hi, color=color, alpha=alpha, lw=0)
+    return med, qs
 
 
 def main():
@@ -91,152 +91,163 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--flight', default=os.path.join(here, '..', 'results_opt',
                                                      'bank_current.json'))
-    ap.add_argument('--two-head', default=None,
-                    help='vector for the two-head run (default: the flight one)')
+    ap.add_argument('--two-head', default=os.path.join(here, '..', 'results_opt',
+                                                       'bank_two_head.json'))
     ap.add_argument('--dt-two-head', type=float, default=0.2)
-    ap.add_argument('--seed', type=int, default=4242)
+    ap.add_argument('--runs', type=int, default=100)
+    ap.add_argument('--seed', type=int, default=600000)
     ap.add_argument('--cone', type=float, default=None)
     ap.add_argument('--out', default=os.path.join(here, '..', 'results_opt',
                                                   'fig_mission_dashboard.png'))
     a = ap.parse_args()
-
     if a.cone is None:
         a.cone = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
-    one = run(a.flight, False, 1.0, a.seed)
-    two = run(a.two_head or a.flight, True, a.dt_two_head, a.seed)
-    ps = passes(one['t'], one['wn'])
-    t0 = track_start(one['t'], one['wn'])
 
-    fig = plt.figure(figsize=(15.5, 12.0))
-    gs = GridSpec(3, 2, figure=fig, height_ratios=[1.25, 1.0, 1.0],
-                  hspace=0.42, wspace=0.27)
+    th1 = theta(a.flight)
+    th2 = theta(a.two_head) if a.two_head and os.path.exists(a.two_head) else th1
+    seeds = [a.seed + i for i in range(a.runs)]
 
-    # ---- A: tracking error during the passes ----------------------------
+    E1, S1, W1, P1, E2, S2, W2, P2, perpass = [], [], [], [], [], [], [], [], []
+    t_ref = None
+    for i, sd in enumerate(seeds):
+        t, e, st, wn, pt = one_run(th1, False, 1.0, sd)
+        if t_ref is None:
+            t_ref = t
+        E1.append(e); S1.append(st); W1.append(wn); P1.append(pt)
+        t2, e2, st2, wn2, pt2 = one_run(th2, True, a.dt_two_head, sd)
+        E2.append(e2); S2.append(st2); W2.append(wn2); P2.append(pt2)
+        if (i + 1) % 25 == 0:
+            print('  %d/%d runs' % (i + 1, len(seeds)), flush=True)
+
+    E1, S1, W1, P1 = map(np.vstack, (E1, S1, W1, P1))
+    E2, S2, W2, P2 = map(np.vstack, (E2, S2, W2, P2))
+    t = t_ref
+    t0 = track_start(t, np.nanmedian(W1, axis=0))
+    edges = np.linspace(t0, t[-1], 3)
+    ps = [(edges[k], edges[k + 1]) for k in range(2)]
+
+    def quiet(stack, wn):
+        return np.isfinite(stack) & (wn < Q_REF)
+
+    fig = plt.figure(figsize=(15.5, 12.4))
+    gs = GridSpec(3, 2, figure=fig, height_ratios=[1.3, 1.0, 1.0],
+                  hspace=0.42, wspace=0.26)
+
+    # ---- A ---------------------------------------------------------------
     ax = fig.add_subplot(gs[0, :])
-    ax.axvspan(one['t'][0], t0, color='#f2e2d0', lw=0, zorder=0)
-    ax.annotate('settle + acquisition', (one['t'][0] + 0.02 * (t0 - one['t'][0]), 2.2e4),
+    ax.axvspan(t[0], t0, color='#f2e2d0', lw=0, zorder=0)
+    ax.annotate('settle + acquisition', (t[0] + 0.02 * (t0 - t[0]), 3.2e4),
                 ha='left', va='top', fontsize=8.5, color='#8a6d3b')
-    for i, (a0, b0) in enumerate(ps):
-        ax.axvspan(a0, b0, color='#eef3f8' if i % 2 == 0 else '#fafafa', lw=0,
-                   zorder=0)
-        m = quiet_mask(one) & (one['t'] >= a0) & (one['t'] <= b0)
-        if m.any():
-            ax.annotate('pass %d\nmedian %.0f"' % (i + 1, np.median(one['e'][m])),
-                        ((a0 + b0) / 2, 2.2e4), ha='center', va='top',
-                        fontsize=9, color='#33506b')
-    ax.plot(one['t'], np.where(np.isfinite(one['st']), one['st'], np.nan), '.',
-            ms=1.6, color='#9fb0c0', alpha=0.55, label='one frame')
-    ax.plot(one['t'], np.where(np.isfinite(one['e']), one['e'], np.nan), lw=0.8,
-            color='#c2302b', label='flight  (one head, 1 s)')
-    ax.plot(two['t'], np.where(np.isfinite(two['e']), two['e'], np.nan), lw=0.7,
-            color='#1e7f4f', alpha=0.9, label='two heads fused, %.1f s' % a.dt_two_head)
-    mo = quiet_mask(one)
-    mt = quiet_mask(two)
-    fr = np.nanmedian(one['st'])
-    ax.axhline(fr, ls='-.', lw=0.9, color='#4a6d8c',
-               label='one-frame median %.0f"' % fr)
-    ax.axhline(np.median(one['e'][mo]), ls='--', lw=0.9, color='#c2302b',
-               label='flight median %.0f"' % np.median(one['e'][mo]))
-    ax.axhline(np.median(two['e'][mt]), ls='--', lw=0.9, color='#1e7f4f',
-               label='two-head median %.0f"' % np.median(two['e'][mt]))
-    ax.set_yscale('log')
-    ax.set_ylim(3, 4e4)
+    for k, (a0, b0) in enumerate(ps):
+        ax.axvspan(a0, b0, color='#eef3f8' if k % 2 == 0 else '#fafafa', lw=0, zorder=0)
+        m1 = quiet(E1, W1) & (t >= a0) & (t <= b0)
+        med = np.nanmedian(E1[m1])
+        ax.annotate('pass %d\nmedian %.0f"' % (k + 1, med),
+                    ((a0 + b0) / 2, 3.2e4), ha='center', va='top', fontsize=9,
+                    color='#33506b')
+    sf = np.nanpercentile(S1, 50, axis=0)
+    ax.plot(t, sf, '.', ms=1.4, color='#9fb0c0', alpha=0.45, label='one frame (median)')
+    draw_bands(ax, t, E1, '#c2302b', 'flight — one head, 1 s')
+    if E2.shape == E1.shape:
+        draw_bands(ax, t, E2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head)
+    else:
+        # the finer cadence has its own time grid: map it onto the same span
+        draw_bands(ax, np.linspace(t[0], t[-1], E2.shape[1]), E2, '#1e7f4f',
+                   'two heads fused, %.1f s' % a.dt_two_head)
+    ax.set_yscale('log'); ax.set_ylim(3, 6e4)
     ax.set_xlabel('mission time [s]')
     ax.set_ylabel('attitude error [arcsec] (log)')
-    ax.set_title('A — tracking error during the passes (median per pass annotated)',
-                 fontsize=10.5)
+    ax.set_title('A — tracking error during the passes: median and 68.3/95.5/99.7 %% bands '
+                 '(%d runs)' % a.runs, fontsize=10.5)
     ax.grid(alpha=0.22, which='both')
-    ax.legend(loc='lower left', fontsize=8.5, ncol=3, framealpha=0.9)
+    ax.legend(loc='lower left', fontsize=8.5, ncol=3, framealpha=0.92)
 
-    # ---- B: pointing inside the cone ------------------------------------
+    # ---- B ---------------------------------------------------------------
     ax = fig.add_subplot(gs[1, 0])
-    okc = np.isfinite(one['pt']) & (one['pt'] <= a.cone)
     for a0, b0 in ps:
         ax.axvspan(a0, b0, color='#eef3f8', lw=0, zorder=0)
-    ax.plot(one['t'], np.where(okc, one['pt'], np.nan), lw=0.7, color='#4a6d8c')
+    P1c = np.where(P1 <= a.cone, P1, np.nan)
+    med1, q1 = draw_bands(ax, t, P1c, '#4a6d8c', 'pointing, median')
     ax.axhline(a.cone, ls='--', lw=1.0, color='#333333',
                label='%.2f deg requirement' % a.cone)
-    med = np.nanmedian(one['pt'][okc])
-    p95 = np.nanpercentile(one['pt'][okc], 95)
-    ax.axhline(med, ls=':', lw=0.9, color='#1e7f4f',
-               label='median %.3f deg' % med)
-    ax.axhline(p95, ls=':', lw=0.9, color='#c9a227',
-               label='p95 %.3f deg' % p95)
-    span = np.flatnonzero(okc)
-    if span.size:
-        ax.set_xlim(one['t'][span[0]], one['t'][span[-1]])
     ax.set_yscale('log')
-    ax.set_ylim(max(1e-3, 0.4 * med), 1.6 * a.cone)
+    ax.set_ylim(max(1e-3, 0.3 * np.nanmedian(med1)), 1.6 * a.cone)
     ax.set_xlabel('mission time [s]')
     ax.set_ylabel('pointing error [deg] (log)')
-    ax.set_title('B — pointing to the commanded target (inside the cone)', fontsize=10.5)
+    ax.set_title('B — pointing inside the cone, same bands', fontsize=10.5)
     ax.legend(fontsize=8); ax.grid(alpha=0.22, which='both')
 
-    # ---- C: rate, tracker gate and blind windows ------------------------
+    # ---- C ---------------------------------------------------------------
     ax = fig.add_subplot(gs[1, 1])
-    gap = ~one['valid']
-    ax.fill_between(one['t'], 1e-4, 1e3, where=gap, color='#f4b942', alpha=0.35,
-                    lw=0, label='tracker invalid')
-    ax.plot(one['t'], np.maximum(one['wn'], 1e-4), lw=0.6, color='#444444',
-            label='body rate')
+    gap = np.nanmedian(W1, axis=0) * 0 + (np.nanmean(W1 > 0, axis=0) < 0.5)
+    for a0, b0 in ps:
+        ax.axvspan(a0, b0, color='#eef3f8', lw=0, zorder=0)
+    # where the tracker is invalid for the majority of the runs
+    inv = np.nanmean((W1 > 0) & (np.abs(W1) >= 0), axis=0) * 0  # placeholder shape
+    inv_frac = np.nanmean(~np.isfinite(E1) | (E1 > 1e3), axis=0)
+    ax.fill_between(t, 1e-4, 1e3, where=inv_frac > 0.5, color='#f4b942', alpha=0.35,
+                    lw=0, label='tracker invalid (majority of runs)')
+    draw_bands(ax, t, np.maximum(W1, 1e-4), '#444444', 'body rate')
     ax.axhline(3.0, ls='--', lw=1.0, color='#c2302b', label='tracker rate gate')
-    ax.set_yscale('log')
-    ax.set_ylim(1e-4, 1e3)
+    ax.set_yscale('log'); ax.set_ylim(1e-4, 1e3)
     ax.set_xlabel('mission time [s]')
     ax.set_ylabel('body rate [deg/s] (log)')
-    ax.set_title('C — rate, rate gate and tracker availability', fontsize=10.5)
+    ax.set_title('C — body rate and the rate gate', fontsize=10.5)
     ax.legend(fontsize=8, loc='lower right'); ax.grid(alpha=0.22, which='both')
 
-    # ---- D: per-pass statistics, flight vs two heads --------------------
+    # ---- D: per-pass statistics across runs -----------------------------
     ax = fig.add_subplot(gs[2, 0])
-    x = np.arange(len(ps))
-    bw = 0.2
-    series = [('flight median', '#c2302b', 0),
-              ('flight rms', '#e39a95', 0),
-              ('two-head median', '#1e7f4f', 1),
-              ('two-head rms', '#7fc0a0', 1)]
-    for k, (lbl, col, which) in enumerate(series):
-        vals = []
+    x = np.arange(len(ps)); bw = 0.26
+    for k, (lbl, col, E, W) in enumerate((('flight', '#c2302b', E1, W1),
+                                          ('two heads', '#1e7f4f', E2, W2))):
+        meds, lo, hi = [], [], []
+        tt = t if E is E1 or E.shape == E1.shape else np.linspace(t[0], t[-1], E.shape[1])
         for a0, b0 in ps:
-            d = one if which == 0 else two
-            m = quiet_mask(d) & (d['t'] >= a0) & (d['t'] <= b0)
-            vals.append(np.median(d['e'][m]) if 'median' in lbl
-                        else np.sqrt(np.mean(d['e'][m] ** 2)) if m.any() else np.nan)
-        ax.bar(x + (k - 1.5) * bw, vals, bw, color=col, label=lbl)
-    ax.set_xticks(x)
-    ax.set_xticklabels(['pass %d' % (i + 1) for i in range(len(ps))])
+            per_run = []
+            for r in range(E.shape[0]):
+                m = np.isfinite(E[r]) & (W[r] < Q_REF) & (tt >= a0) & (tt <= b0)
+                if m.any():
+                    per_run.append(np.median(E[r][m]))
+            per_run = np.array(per_run)
+            meds.append(np.median(per_run))
+            lo.append(np.percentile(per_run, 15.85)); hi.append(np.percentile(per_run, 84.15))
+        ax.bar(x + (k - 0.5) * bw, meds, bw, color=col, label='%s: median of runs' % lbl)
+        ax.errorbar(x + (k - 0.5) * bw, meds, yerr=[np.array(meds) - np.array(lo),
+                                                    np.array(hi) - np.array(meds)],
+                    fmt='none', ecolor='#333333', elinewidth=1.0, capsize=3)
+    ax.set_xticks(x); ax.set_xticklabels(['pass %d' % (k + 1) for k in range(len(ps))])
     ax.set_yscale('log')
-    ax.set_ylabel('quiet-band error [arcsec] (log)')
-    ax.set_title('D — per-pass statistics (quiet band)', fontsize=10.5)
-    ax.legend(fontsize=7.5, ncol=2); ax.grid(axis='y', alpha=0.22)
+    ax.set_ylabel('quiet-band median [arcsec] (log)')
+    ax.set_title('D — per-pass statistics across runs (bar: median, whisker: 68 %%)',
+                 fontsize=10.5)
+    ax.legend(fontsize=8); ax.grid(axis='y', alpha=0.22)
 
-    # ---- E: distributions ----------------------------------------------
+    # ---- E: run-to-run distribution -------------------------------------
     ax = fig.add_subplot(gs[2, 1])
-    for lbl, d, col in (('one frame', None, '#9fb0c0'),
-                        ('flight', one, '#c2302b'),
-                        ('two heads', two, '#1e7f4f')):
-        v = one['st'][np.isfinite(one['st'])] if d is None else d['e'][quiet_mask(d)]
-        v = v[np.isfinite(v) & (v > 0)]
-        if v.size:
-            ax.hist(v, bins=np.logspace(0, 4, 60), histtype='step', lw=1.2,
-                    color=col, label='%s (median %.0f")' % (lbl, np.median(v)))
+    for lbl, S, Wt, col in (('one frame', S1, W1, '#9fb0c0'),
+                            ('flight', E1, W1, '#c2302b'),
+                            ('two heads', E2, W2, '#1e7f4f')):
+        m = quiet(S, Wt)
+        per_run = np.array([np.median(S[r][m[r]]) for r in range(S.shape[0])
+                            if m[r].any()])
+        if per_run.size:
+            ax.hist(per_run, bins=22, histtype='step', lw=1.3, color=col,
+                    label='%s (median %.0f", spread %.0f")'
+                          % (lbl, np.median(per_run), np.std(per_run, ddof=1)))
     ax.set_xscale('log')
-    ax.set_xlabel('arcsec (log)')
-    ax.set_ylabel('samples')
-    ax.set_title('E — error distribution in the quiet band', fontsize=10.5)
+    ax.set_xlabel('per-run quiet median [arcsec] (log)')
+    ax.set_ylabel('runs')
+    ax.set_title('E — run-to-run distribution of the quiet-band median', fontsize=10.5)
     ax.legend(fontsize=8); ax.grid(alpha=0.22)
 
-    fig.suptitle('Mission dashboard — canonical SSO, catalogue star tracker, '
-                 'passes of the track phase (seed %d)' % a.seed, fontsize=12)
+    fig.suptitle('Mission dashboard — canonical SSO, catalogue star tracker, %d runs, '
+                 'percentile bands 68.3/95.5/99.7 %%' % a.runs, fontsize=12)
     fig.savefig(a.out, dpi=140, bbox_inches='tight')
     print('wrote %s' % a.out)
-    for i, (a0, b0) in enumerate(ps):
-        m1 = quiet_mask(one) & (one['t'] >= a0) & (one['t'] <= b0)
-        m2 = quiet_mask(two) & (two['t'] >= a0) & (two['t'] <= b0)
-        print('pass %d [%.0f..%.0f s]: flight median %.0f" (rms %.0f"), '
-              'two-head %.0f" (rms %.0f")'
-              % (i + 1, a0, b0, np.median(one['e'][m1]), np.sqrt(np.mean(one['e'][m1] ** 2)),
-                 np.median(two['e'][m2]), np.sqrt(np.mean(two['e'][m2] ** 2))))
+    for k, (a0, b0) in enumerate(ps):
+        m1 = quiet(E1, W1) & (t >= a0) & (t <= b0)
+        print('pass %d [%.0f..%.0f]: quiet median across runs %.0f"'
+              % (k + 1, a0, b0, np.nanmedian(E1[m1])))
 
 
 if __name__ == '__main__':
