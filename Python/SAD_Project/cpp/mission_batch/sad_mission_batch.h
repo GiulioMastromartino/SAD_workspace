@@ -29,6 +29,10 @@ struct BankMemberBatch {
     double q_bias = 1.6e-11;
     double rho = 0.1;
     double delta = 3.0;          // Huber threshold
+    bool   adapt_unbiased = false; // see the note in sad_qraukf.h: the
+                                   // unbiased law deadlocks with the gate
+    double r_min = 1e-12;          // clamp on the adapted R
+    double r_max = 1e-5;
     double gate_sigma = 5.0;
     int    rate_source = 0;      // 0 = IMU, 1 = actuator, 2 = both
 };
@@ -82,7 +86,10 @@ struct BatchParams {
     double track_fine_rate = 0.0;
     // Manoeuvre gate for the filter's mean-rate (midpoint) predict [rad/s]
     double est_torque_midpoint_rate = 0.0;   // off: no measured gain, see ScenarioSpec
-    bool est_update_then_predict = false;    // fuse at the frame epoch, then propagate
+    bool est_update_then_predict = false;
+    bool qraukf_adapt_unbiased = false;
+    double qraukf_r_min = 1e-12;
+    double qraukf_r_max = 1e-5;    // fuse at the frame epoch, then propagate
     // TESTING ONLY: second independently mounted catalogue tracker
     int    st_secondary = 0;
     // Per-frame dropout of the project tracker (model 0/2).  It interacts with

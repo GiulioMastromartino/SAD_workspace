@@ -388,8 +388,12 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             // channel through q_factor.
             if (p.adapt && !bias_gated && w > 0.999) {
                 const Eigen::Vector3d hp(S0(0, 0), S0(1, 1), S0(2, 2));
+                // E[innov innov^T] = P_zz + R  =>  R = innov^2 - diag(P_zz),
+                // clamped at r_min downstream.  The conservative '+' form is
+                // kept behind the switch for the record.
                 const Eigen::Vector3d target =
-                    innov.cwiseProduct(innov) + hp;
+                    innov.cwiseProduct(innov) +
+                    (p.adapt_unbiased ? -hp : hp);
                 s.r_diag = (1.0 - p.rho) * s.r_diag + p.rho * target;
                 s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
                 // q_factor held at 1.0: Q comes from the gyro spec, not from

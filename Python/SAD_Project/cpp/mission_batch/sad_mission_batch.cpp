@@ -524,6 +524,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                 m.qra.gate_bias_sigma = 3.0;
                 m.qra.adapt    = true;
                 m.qra.rate_source = static_cast<QraUkfParams::RateSource>(mb[k]->rate_source);
+                m.qra.adapt_unbiased = mb[k]->adapt_unbiased;
+                m.qra.r_min = mb[k]->r_min;
+                m.qra.r_max = mb[k]->r_max;
             }
         }
         spec.star_tracker_model = bp.star_tracker_model;
@@ -556,6 +559,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.track_fine_rate = bp.track_fine_rate;
         spec.est_torque_midpoint_rate = bp.est_torque_midpoint_rate;
         spec.est_update_then_predict = bp.est_update_then_predict;
+        spec.qraukf.adapt_unbiased = bp.qraukf_adapt_unbiased;
+        spec.qraukf.r_min = bp.qraukf_r_min;
+        spec.qraukf.r_max = bp.qraukf_r_max;
         spec.st_secondary = bp.st_secondary;
         spec.st2_mount_cant_deg = bp.st2_mount_cant_deg;
         spec.st2_mount_azim_deg = bp.st2_mount_azim_deg;

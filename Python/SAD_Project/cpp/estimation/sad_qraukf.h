@@ -116,6 +116,21 @@ struct QraUkfParams {
     // copy per accepted measurement, which at 5 Hz x several members is real
     // time).
     bool store_nees = true;
+    // R adaptation law.
+    //   true  : R_sample = innov^2 - diag(P_zz)   (the textbook estimator)
+    //   false : R_sample = innov^2 + diag(P_zz)   (conservative, and the one
+    //           every measurement here supports)
+    // The unbiased form is *not* usable in this filter, measured on the
+    // two-head point (100 runs each): it collapses R to the clamp on the first
+    // samples -- where P_zz exceeds the innovation -- and the 5-sigma gate then
+    // rejects every frame, so no accepted sample remains to raise R again.
+    // With a sane floor (1e-7) it still loses: quiet 64.7" vs 62.0", NIS 6.1 vs
+    // 4.8.  The reason is that the star-tracker error is *correlated* over tens
+    // of seconds (autocorrelation 0.12 at 1 s), so a sample-covariance law
+    // estimates the wrong thing; the conservative bias is doing the work of a
+    // correlated-noise model.  The principled fix is to augment the state with
+    // a first-order Gauss-Markov measurement-error term, not to change the sign.
+    bool adapt_unbiased = false;
     bool enabled = false;
 
     // ---- disturbance-torque feedforward (onboard model) ----
