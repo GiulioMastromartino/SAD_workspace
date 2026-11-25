@@ -1804,8 +1804,13 @@ void SingleRun::step() {
             const double cr = std::min(std::max(rb[0], -1.0), 1.0);
             last_point_raw_ang_deg_ = deg(std::acos(cr));
         }
-        // Only while the spacecraft is actually tracking the command: during
-        // acquisition the raw error is the acquisition, not the blend lag.
+        // NOTE: this accumulation is conditioned on being inside the cone, which
+        // is the *opposite* of what the raw-target KPI is for -- the hand-over
+        // into a pass happens entirely outside the cone, so it never enters this
+        // number (a 68 s off-target crawl measured as 5.8 deg rms).  Use
+        // hist_point_raw_ang_deg() with hist_point_vis() for the honest number;
+        // the report's guidance audit does exactly that.  Kept as-is because
+        // the optimiser's published scores were produced with this definition.
         if (spec_.point_raw_kpi && pang <= spec_.point_cone_deg) {
             const Vec3 rb = Rbi * point_raw_i_;
             const double cr = std::min(std::max(rb[0], -1.0), 1.0);
