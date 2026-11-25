@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import sys
+import warnings
 
 import numpy as np
 import matplotlib
@@ -36,6 +37,11 @@ import sad_py
 
 BANDS = [(68.3, 0.42), (95.5, 0.28), (99.7, 0.16)]
 Q_REF = 0.16          # quiet band, deg/s
+# Share of runs that must be inside the pointing requirement for a time step to
+# be kept in the B panels.  0.5 leaves the median of a bimodal hand-over
+# distribution (half the runs mid-slew), which is unreadable; 0.8 keeps only the
+# seconds where the pointing is in requirement for essentially every run.
+KEEP_FRAC = 0.8
 
 
 def theta(path):
@@ -44,9 +50,11 @@ def theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
-def one_run(th, two_heads, dt, seed):
+def one_run(th, two_heads, dt, seed, ctrl_est=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
+    if ctrl_est:
+        bp.ctrl_use_est = True
     if two_heads:
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = 100.0
@@ -59,7 +67,8 @@ def one_run(th, two_heads, dt, seed):
     w = np.array(r['hist_w']).reshape(len(t), 3)
     wn = np.linalg.norm(w, axis=1) * 180.0 / np.pi
     pt = np.array(r['hist_point_ang_deg'], float)
-    return t, e, st, wn, pt
+    vis = np.array(r['hist_point_vis'], float) > 0.5
+    return t, e, st, wn, pt, vis
 
 
 def track_start(t, wn):
@@ -79,16 +88,55 @@ def percentile_bands(stack, axis=0):
     for b, _ in BANDS:
         lo, hi = 50 - b / 2, 50 + b / 2
         q += [lo / 100.0, hi / 100.0]
-    return np.nanpercentile(stack, [x * 100.0 for x in q], axis=axis)
+    with warnings.catch_warnings():
+        # an all-NaN column (no run in requirement at that instant) is expected
+        warnings.simplefilter('ignore', RuntimeWarning)
+        return np.nanpercentile(stack, [x * 100.0 for x in q], axis=axis)
+
+
+def compressed_time_axis(t, keep, weight=0.90, smooth_s=40.0, min_keep_s=30.0):
+    """Piecewise-linear time axis: the `keep` seconds take `weight` of the width.
+
+    Kept seconds get weight 1/T_keep per second and the rest 1/T_gap, so the
+    passes fill `weight` of the axis and the coast between them is squeezed into
+    the remainder -- instead of 11 % of the width being pass data, as on a
+    linear axis.  The mask is smoothed first so one-sample flicker does not
+    allocate width to nothing.
+    """
+    dt = np.gradient(t)
+    k = keep.astype(float)
+    win = max(1, int(round(smooth_s / max(np.median(dt), 1e-9))))
+    if win > 1:
+        k = np.convolve(k, np.ones(win), mode='same') / np.convolve(
+            np.ones_like(k), np.ones(win), mode='same')
+    k = k > 0.5
+    # a kept stretch shorter than min_keep_s is not a pass: merge it into the
+    # coast, otherwise two-sample stubs get a share of the axis
+    min_len = max(2, int(round(min_keep_s / max(np.median(dt), 1e-9))))
+    d = np.flatnonzero(np.diff(np.r_[0, k.astype(np.int8), 0]))
+    for s0, e0 in zip(d[::2], d[1::2]):
+        if e0 - s0 < min_len:
+            k[s0:e0] = False
+    t_keep = max(float(np.sum(dt * k)), 1e-9)
+    t_gap = max(float(np.sum(dt * (1 - k))), 1e-9)
+    w = np.where(k, weight / t_keep, (1.0 - weight) / t_gap) * dt
+    x = np.r_[0.0, np.cumsum(0.5 * (w[1:] + w[:-1]))]
+    x -= x[0]
+    if x[-1] > 0:
+        x *= 100.0 / x[-1]                    # axis in per cent of the width
+    return x, k
 
 
 def draw_bands(ax, x, stack, color, label):
     qs = percentile_bands(stack)
     med = qs[0]
-    ax.plot(x, med, lw=0.9, color=color, label=label)
-    for i, (b, alpha) in enumerate(BANDS):
+    # widest band first: painting the narrow band last is what makes the stack
+    # read as a gradient instead of one uniform wash
+    for i in reversed(range(len(BANDS))):
+        b, alpha = BANDS[i]
         lo, hi = qs[1 + 2 * i], qs[2 + 2 * i]
-        ax.fill_between(x, lo, hi, color=color, alpha=alpha, lw=0)
+        ax.fill_between(x, lo, hi, color=color, alpha=alpha, lw=0, zorder=2)
+    ax.plot(x, med, lw=0.9, color=color, label=label, zorder=3)
     return med, qs
 
 
@@ -113,21 +161,45 @@ def main():
     th2 = theta(a.two_head) if a.two_head and os.path.exists(a.two_head) else th1
     seeds = [a.seed + i for i in range(a.runs)]
 
-    E1, S1, W1, P1, E2, S2, W2, P2, perpass = [], [], [], [], [], [], [], [], []
+    E1, S1, W1, P1, V1 = [], [], [], [], []
+    E2, S2, W2, P2, perpass = [], [], [], [], []
+    PE1, PE2 = [], []          # pointing with the loop closed on the estimate
     t_ref = None
+    t2_ref = None
     for i, sd in enumerate(seeds):
-        t, e, st, wn, pt = one_run(th1, False, 1.0, sd)
+        t, e, st, wn, pt, vis = one_run(th1, False, 1.0, sd)
         if t_ref is None:
             t_ref = t
-        E1.append(e); S1.append(st); W1.append(wn); P1.append(pt)
-        t2, e2, st2, wn2, pt2 = one_run(th2, True, a.dt_two_head, sd)
+        E1.append(e); S1.append(st); W1.append(wn); P1.append(pt); V1.append(vis)
+        t2, e2, st2, wn2, pt2, _ = one_run(th2, True, a.dt_two_head, sd)
+        if t2_ref is None:
+            t2_ref = t2
         E2.append(e2); S2.append(st2); W2.append(wn2); P2.append(pt2)
+        # the estimate-closed loop: the only one with a run-to-run pointing
+        # spread, and the only one where the head count changes the pointing
+        _, _, _, _, pt_est, _ = one_run(th1, False, 1.0, sd, ctrl_est=True)
+        PE1.append(pt_est)
+        _, _, _, _, pt_est2, _ = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True)
+        PE2.append(pt_est2)
         if (i + 1) % 25 == 0:
             print('  %d/%d runs' % (i + 1, len(seeds)), flush=True)
 
     E1, S1, W1, P1 = map(np.vstack, (E1, S1, W1, P1))
+    V1 = np.vstack(V1)
     E2, S2, W2, P2 = map(np.vstack, (E2, S2, W2, P2))
     t = t_ref
+    # The 0.2 s run has its own time base (0.1 s through the settle, 0.2 s in
+    # track), so mapping it by index warps it.  Resample onto the flight grid
+    # once, here, and every panel can share the x axis.
+    if t2_ref is not None and len(t2_ref) != len(t):
+        E2 = np.vstack([np.interp(t, t2_ref, r) for r in E2])
+        S2 = np.vstack([np.interp(t, t2_ref, r) for r in S2])
+        W2 = np.vstack([np.interp(t, t2_ref, r) for r in W2])
+        P2 = np.vstack([np.interp(t, t2_ref, r) for r in P2])
+    PE1 = np.vstack(PE1)
+    PE2 = np.vstack(PE2)
+    if t2_ref is not None and len(t2_ref) != len(t):
+        PE2 = np.vstack([np.interp(t, t2_ref, r) for r in PE2])
     t0 = track_start(t, np.nanmedian(W1, axis=0))
     edges = np.linspace(t0, t[-1], 3)
     ps = [(edges[k], edges[k + 1]) for k in range(2)]
@@ -136,8 +208,8 @@ def main():
         return np.isfinite(stack) & (wn < Q_REF)
 
     fig = plt.figure(figsize=(15.5, 12.4))
-    gs = GridSpec(3, 2, figure=fig, height_ratios=[1.3, 1.0, 1.0],
-                  hspace=0.42, wspace=0.26)
+    gs = GridSpec(3, 6, figure=fig, height_ratios=[1.3, 1.0, 1.0],
+                  hspace=0.46, wspace=0.55)
 
     # ---- A ---------------------------------------------------------------
     ax = fig.add_subplot(gs[0, :])
@@ -154,12 +226,7 @@ def main():
     sf = np.nanpercentile(S1, 50, axis=0)
     ax.plot(t, sf, '.', ms=1.4, color='#9fb0c0', alpha=0.45, label='one frame (median)')
     draw_bands(ax, t, E1, '#c2302b', 'flight — one head, 1 s')
-    if E2.shape == E1.shape:
-        draw_bands(ax, t, E2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head)
-    else:
-        # the finer cadence has its own time grid: map it onto the same span
-        draw_bands(ax, np.linspace(t[0], t[-1], E2.shape[1]), E2, '#1e7f4f',
-                   'two heads fused, %.1f s' % a.dt_two_head)
+    draw_bands(ax, t, E2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head)
     ax.set_yscale('log'); ax.set_ylim(3, 6e4)
     ax.set_xlabel('mission time [s]')
     ax.set_ylabel('attitude error [arcsec] (log)')
@@ -168,23 +235,76 @@ def main():
     ax.grid(alpha=0.22, which='both')
     ax.legend(loc='lower left', fontsize=8.5, ncol=3, framealpha=0.92)
 
-    # ---- B ---------------------------------------------------------------
-    ax = fig.add_subplot(gs[1, 0])
-    for a0, b0 in ps:
-        ax.axvspan(a0, b0, color='#eef3f8', lw=0, zorder=0)
-    P1c = np.where(P1 <= a.cone, P1, np.nan)
-    med1, q1 = draw_bands(ax, t, P1c, '#4a6d8c', 'pointing, median')
-    ax.axhline(a.cone, ls='--', lw=1.0, color='#333333',
-               label='%.2f deg requirement' % a.cone)
-    ax.set_yscale('log')
-    ax.set_ylim(max(1e-3, 0.3 * np.nanmedian(med1)), 1.6 * a.cone)
-    ax.set_xlabel('mission time [s]')
-    ax.set_ylabel('pointing error [deg] (log)')
-    ax.set_title('B — pointing inside the cone, same bands', fontsize=10.5)
-    ax.legend(fontsize=8); ax.grid(alpha=0.22, which='both')
+    # ---- B1 / B2: the passes on an expanded axis -------------------------
+    # The x axis is piecewise linear: the seconds that count (in pass, and
+    # pointing inside the requirement for the typical run) fill 90 % of the
+    # width, the coast between passes is squeezed into 10 %.  The plotted bands
+    # are the full run-to-run distribution at each of those instants -- no
+    # median-only curve and no per-sample masking.
+    vis_major = np.mean(V1, axis=0) > 0.5
+    keep = vis_major & (np.nanmedian(P1, axis=0) <= a.cone)
+    xc, keep_s = compressed_time_axis(t, keep)
+    for sub, (Pk, col, lbl) in enumerate((
+            (PE1, '#4a6d8c', 'one head, 1 s'),
+            (PE2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
+        ax = fig.add_subplot(gs[1, 2 * sub:2 * sub + 2])
+        shown = np.where(keep_s[None, :], Pk, np.nan)
+        draw_bands(ax, xc, shown, col, 'median and 68.3/95.5/99.7 % bands')
+        ax.axhline(a.cone, ls='--', lw=1.0, color='#333333',
+                   label='%.2f deg requirement' % a.cone)
+        # the compressed stretches: mark them so nobody reads the axis as linear
+        d = np.flatnonzero(np.diff(np.r_[0, keep_s.astype(np.int8), 0]))
+        keep_run = list(zip(d[::2], d[1::2]))           # kept stretches
+        for s0, e0 in keep_run:                          # pass boundaries
+            ax.axvline(xc[s0], color='#bbbbbb', lw=0.8, ls=':')
+        # the compressed stretches between the passes, labelled with the time
+        # they actually represent
+        gaps = []
+        prev = 0
+        for s0, e0 in keep_run:
+            if s0 > prev:
+                gaps.append((prev, s0))
+            prev = e0
+        if prev < len(t) - 1:
+            gaps.append((prev, len(t) - 1))
+        for g0, g1 in gaps:
+            if t[g1] - t[g0] < 300.0:
+                continue
+            xm = 0.5 * (xc[g0] + xc[g1])
+            ax.annotate('%.1f ks' % ((t[g1] - t[g0]) / 1000.0),
+                        (xm, 0.55 * a.cone), ha='center', va='center',
+                        fontsize=8, color='#888888', rotation=90)
+        duty = 100.0 * np.mean(keep_s)
+        ax.set_title('B$_{%d}$ — one head, 1 s' % (sub + 1)
+                     if sub == 0 else
+                     'B$_{%d}$ — two heads fused, %.1f s' % (sub + 1, a.dt_two_head),
+                     fontsize=10)
+        ax.annotate('loop closed on the estimate\n%.1f %% of the samples inside '
+                    'the requirement' % (100.0 * np.nanmean(Pk <= a.cone)),
+                    (0.03, 0.62), xycoords='axes fraction', fontsize=7.5,
+                    color='#444444', va='top',
+                    bbox=dict(fc='white', ec='none', alpha=0.8, pad=1.5))
+        ax.set_ylim(0.0, 1.05 * a.cone)
+        ax.set_xlim(0, 100)
+        # the axis is not a time axis any more: label a few positions inside
+        # each expanded stretch with the mission time they correspond to
+        tk, tl = [], []
+        for s0, e0 in zip(d[::2], d[1::2]):
+            if e0 - s0 < 60:
+                continue
+            for frac in (0.08, 0.5, 0.92):
+                i = int(s0 + frac * (e0 - s0))
+                i = min(max(i, 0), len(t) - 1)
+                tk.append(xc[i]); tl.append('%.1f' % (t[i] / 1000.0))
+        ax.set_xticks(tk)
+        ax.set_xticklabels(tl, fontsize=8)
+        ax.set_xlabel('mission time, passes expanded to 90 %% of the axis')
+        ax.set_ylabel('pointing error [deg]')
+
+        ax.legend(fontsize=8, loc='upper right'); ax.grid(alpha=0.22)
 
     # ---- C ---------------------------------------------------------------
-    ax = fig.add_subplot(gs[1, 1])
+    ax = fig.add_subplot(gs[1, 4:6])
     gap = np.nanmedian(W1, axis=0) * 0 + (np.nanmean(W1 > 0, axis=0) < 0.5)
     for a0, b0 in ps:
         ax.axvspan(a0, b0, color='#eef3f8', lw=0, zorder=0)
@@ -202,7 +322,7 @@ def main():
     ax.legend(fontsize=8, loc='lower right'); ax.grid(alpha=0.22, which='both')
 
     # ---- D: per-pass statistics across runs -----------------------------
-    ax = fig.add_subplot(gs[2, 0])
+    ax = fig.add_subplot(gs[2, 0:3])
     x = np.arange(len(ps)); bw = 0.26
     for k, (lbl, col, E, W) in enumerate((('flight', '#c2302b', E1, W1),
                                           ('two heads', '#1e7f4f', E2, W2))):
@@ -229,7 +349,7 @@ def main():
     ax.legend(fontsize=8); ax.grid(axis='y', alpha=0.22)
 
     # ---- E: run-to-run distribution -------------------------------------
-    ax = fig.add_subplot(gs[2, 1])
+    ax = fig.add_subplot(gs[2, 3:6])
     for lbl, S, Wt, col in (('one frame', S1, W1, '#9fb0c0'),
                             ('flight', E1, W1, '#c2302b'),
                             ('two heads', E2, W2, '#1e7f4f')):

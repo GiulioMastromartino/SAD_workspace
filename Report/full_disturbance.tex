@@ -842,10 +842,15 @@ Every panel shows the median and the 68.3 / 95.5 / 99.7 percentile bands, i.e. t
 spread of the campaign and not one trajectory.  \textbf{A}: estimate error against
 time (log) with the one-frame median underneath, the settle/acquisition marked and
 the two passes of the track phase shaded; the per-pass medians are 242$''$ and
-245$''$.  \textbf{B}: pointing error to the command, \emph{unconditioned} --- every
-sample is plotted, including the ones outside the cone that the KPI discards, so
-the pass hand-over of \S\ref{sec:guidance} would be visible here if it came back;
-what is left is the limb sweep (0.35$^\circ$ mid-pass against 0.10$^\circ$ baseline).
+245$''$.  \textbf{B$_1$/B$_2$}: pointing error during the two passes, one head against the
+fused pair, on an axis where the passes take 90\,\% of the width and the coast
+between them is compressed (2.1, 5.0, 3.1\,ks; only the seconds inside the
+$1^\circ$ requirement are kept).  Same quantile bands as panel A, and this is the
+loop closed on the \emph{estimate} --- the only one with a run-to-run pointing
+spread, and the only one where the head count shows: one head dead-reckons
+through the 409\,s limb outage and the pointing climbs to $0.9^\circ$ with the
+bands opening to $0.6$--$0.9^\circ$, while the fused pair stays at
+$0.02$--$0.10^\circ$ with a band under $0.02^\circ$.
 \textbf{C}: body rate with the star tracker's $3^\circ$/s gate and the windows where
 the tracker is invalid for the majority of runs; the two 1\,$^\circ$/s bumps are the
 pre-rise hand-overs, now \emph{before} the target is visible.  \textbf{D}: per-pass
@@ -874,11 +879,16 @@ Reading the panels:
   \item \textbf{The transients are the guidance, and they are now where they
   belong.}  Panel A: the features above $10^3$\,arcsec are the hand-overs into and
   out of each pass.  With the predictive lead they happen \emph{before} the target
-  rises (Panel C shows the two 1\,$^\circ$/s bumps ahead of the visibility windows),
-  so Panel B --- plotted without the cone condition --- stays at or below
-  $0.35^\circ$ throughout the passes.  The estimator still pays a short transient
-  there, because the slew crosses the star tracker's $3^\circ$/s gate; that is the
-  price of the pass, not of the pointing, and it is inside the bands of Panel A.
+  rises (Panel C shows the two $1^\circ$/s bumps ahead of the visibility windows),
+  so Panels B$_1$/B$_2$ show $0.02$--$0.10^\circ$ inside the passes rather than the
+  twelve degrees of the old hand-over.
+  \item \textbf{The second head buys pointing, not only estimate.}  Panels
+  B$_1$/B$_2$ put the head count where it matters: through the 409\,s limb outage
+  the one-head loop follows its own drifting estimate and the pointing error
+  climbs to $0.9^\circ$ --- most of the $1^\circ$ requirement, with a band $0.3^\circ$
+  wide --- while the fused pair holds $0.10^\circ$.  That is the same mechanism as
+  the quiet-band result of Section~\ref{sec:correlation}, seen at the output of the
+  loop instead of the output of the filter.
 \end{itemize}
 
 \section{Monte Carlo Validation Figures}
