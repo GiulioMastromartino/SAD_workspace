@@ -1015,7 +1015,44 @@ all five disturbances. Left: histograms; right: CDFs.}
 \label{fig:mc-summary}
 \end{figure}
 
-\section{Conclusion}
+\subsection{Re-testing QRAUKF-002 on the current configuration}
+\label{sec:online-retest}
+
+The on-line loop was re-run against the off-line preset on the same CRN
+(\texttt{optimization/online\_check.py}), on two missions: the rig the study
+started from (TERMA tracker, single filter) and the flight rig (catalogue
+tracker, four-member bank, current guidance).
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+rig (30 runs) & \multicolumn{2}{c}{track rms ["]} & \multicolumn{2}{c}{quiet ["]} \\
+ & off & on & off & on \\
+\midrule
+golden (TERMA)    & 1410 & \textbf{1254} & 1075 & \textbf{880} \\
+flight (bank)     & 1695 & 1695 & 1322 & 1322 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+On the golden rig the loop still earns its keep --- median $-11\,\%$, quiet
+$-18\,\%$ --- at the cost of the tail ($+7\,\%$ at p90, $+15\,\%$ worst), which
+is what an adaptive law that wanders buys.  On the flight rig it changes nothing:
+ten parameter changes per run, and the results agree to 1$''$.
+
+That is not a wiring failure.  The flight filter's own tuning is now almost
+inert against the mission metric: with the bank reduced to its primary member,
+multiplying $\gamma$ by three moves the track-phase rms by 1.2\,\% (1662$''$ to
+1682$''$), and $\alpha$ and $\beta$ do not move it at all.  The reason is the
+budget of \S\ref{sec:guidance}: 86\,\% of the mission's squared error sits in
+the 421\,s limb outage and the rest is the tracker's own frame error, so the
+estimator is no longer the limiting element and no amount of parameter search
+can show up in the number.  QRAUKF-002 remains the right flight mechanism --- it
+needs no truth and it tracks slow parameter drift --- and the two settings that
+made it visible here are the tracker model and the outage, not the tuner.
 
 Under the full five-source disturbance budget, the controller (form 2 +
 feedforward) keeps the mean track pointing at 22.4'' (p50) with 0 failures
