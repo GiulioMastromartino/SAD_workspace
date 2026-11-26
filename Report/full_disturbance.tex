@@ -912,7 +912,13 @@ export.
 \centering
 \includegraphics[width=1.0\textwidth]{Attitude_design_spec.pdf}
 \caption{Attitude estimation design: offline (QRAUKF-001) vs. online (QRAUKF-002).
-Editable source: \texttt{Attitude\_design\_spec.drawio}.}
+The chain drawn on each side is the kernel of \emph{one} bank member; the strip
+at the bottom states the flight architecture (members, $|\omega|$ schedule, cold
+hand-over), that the shipped $\theta$ is the bank vector while QRAUKF-002's
+$\theta$ is a single-filter vector applied to member 0, and the sensor and
+guidance settings the two panels do not show (catalogue tracker at 5\,Hz with the
+$30^\circ$ Earth/Sun keep-outs, mounting, 60\,s lead, 30\,s hand-over, optional
+roll).  Editable source: \texttt{Attitude\_design\_spec.drawio}.}
 \label{fig:schematics}
 \end{figure}
 

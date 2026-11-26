@@ -1,6 +1,6 @@
 <mxfile host="Electron">
   <diagram name="Page-1" id="EyiP_1vJV8oSfBRSr_-P">
-    <mxGraphModel dx="1984" dy="1437" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1980" pageHeight="1380" math="0" shadow="0">
+    <mxGraphModel dx="1984" dy="1437" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2000" pageHeight="1520" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -37,7 +37,7 @@
         <mxCell id="off-thr" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Thrusters" vertex="1">
           <mxGeometry height="44" width="120" x="130" y="372" as="geometry" />
         </mxCell>
-        <mxCell id="off-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker" vertex="1">
+        <mxCell id="off-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker&amp;#xa;(catalogue, 5 Hz)" vertex="1">
           <mxGeometry height="44" width="120" x="130" y="508" as="geometry" />
         </mxCell>
         <mxCell id="off-sigma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=12;" value="sigma points" vertex="1">
@@ -73,7 +73,7 @@
         <mxCell id="off-knobs" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7A6A00;strokeColor=#4A4000;fontColor=#FFFFFF;fontSize=10;" value="Tuning knobs θ&#xa;α γ q_obs q_gyro q_bias ρ δ" vertex="1">
           <mxGeometry height="76" width="150" x="540" y="696" as="geometry" />
         </mxCell>
-        <mxCell id="off-score" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Score&#xa;track and settle RMS [deg]" vertex="1">
+        <mxCell id="off-score" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1E5C1E;strokeColor=#0F300F;fontColor=#FFFFFF;fontSize=11;" value="Score&#xa;published-estimate RMS [deg]" vertex="1">
           <mxGeometry height="64" width="220" x="340" y="1080" as="geometry" />
         </mxCell>
         <mxCell id="off-cma" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E51400;strokeColor=#8A0C00;fontColor=#FFFFFF;fontSize=11;" value="CMA-ES&#xa;log θ, CRN, held-out seeds" vertex="1">
@@ -204,7 +204,7 @@
         <mxCell id="on-thr" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Thrusters" vertex="1">
           <mxGeometry height="44" width="160" x="1060" y="372" as="geometry" />
         </mxCell>
-        <mxCell id="on-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker" vertex="1">
+        <mxCell id="on-st" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=12;" value="Star tracker&amp;#xa;(catalogue, 5 Hz)" vertex="1">
           <mxGeometry height="44" width="160" x="1060" y="508" as="geometry" />
         </mxCell>
         <mxCell id="on-dtq" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0B5CD5;strokeColor=#063C8A;fontColor=#FFFFFF;fontSize=10;" value="Disturbance torque&#xa;onboard (simplified)&#xa;q̂, r_orbit, I_nom±7%" vertex="1">
@@ -411,7 +411,7 @@
         <mxCell id="e-on-dtq" edge="1" parent="1" source="on-dtq" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#FFFFFF;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="on-prop">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-      </root>
+      <mxCell id="flt-bank-note" value="&lt;b&gt;Flight estimator — filter bank&lt;/b&gt; (the two chains above are the kernel of &lt;i&gt;one&lt;/i&gt; member each)&lt;br&gt;members: &lt;b&gt;0&lt;/b&gt; primary · &lt;b&gt;1–3&lt;/b&gt; extras, scheduled on |ω| (&amp;lt; w_lo = 0.16 °/s → 0, slew bands → 1–2, coast → tail-robust member), cold hand-over copies q, P, bias&lt;br&gt;shipped θ is the &lt;b&gt;bank vector&lt;/b&gt;: 4 × (α γ q_obs q_gyro q_bias ρ δ) + w_lo, w_hi, coast_enter, coast_exit — QRAUKF-002's θ is a single-filter vector applied to member 0&lt;br&gt;mounting 53.5°/145° (second head 100°/180° behind a testing flag) · guidance: lead 60 s, hand-over settled in 30 s, optional roll about +X" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF8DC;strokeColor=#B8860B;align=left;verticalAlign=top;spacing=6;fontSize=13;" vertex="1" parent="1"><mxGeometry x="60" y="1345" width="1880" height="150" as="geometry"/></mxCell></root>
     </mxGraphModel>
   </diagram>
 </mxfile>
