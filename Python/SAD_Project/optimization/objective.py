@@ -101,6 +101,7 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.point_roll_max_deg = float(getattr(C, 'POINT_ROLL_MAX_DEG', 60.0))
     bp.point_roll_rate_deg_s = float(getattr(C, 'POINT_ROLL_RATE_DEG_S', 1.0))
     bp.point_roll_margin_deg = float(getattr(C, 'POINT_ROLL_MARGIN_DEG', 5.0))
+    bp.point_roll_release_deg_s = float(getattr(C, 'POINT_ROLL_RELEASE_DEG_S', 0.0))
     bp.settle_ctrl_decim = int(getattr(C, 'SETTLE_CTRL_DECIM', 10))
     # Score the real plant.  The embedded propagator costs the same per run
     # (one-off Taylor compilation aside) and is a different model.

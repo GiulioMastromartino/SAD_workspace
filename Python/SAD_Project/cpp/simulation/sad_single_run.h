@@ -171,6 +171,11 @@ struct ScenarioSpec {
     double point_roll_max_deg = 40.0;      // |bias| clamp [deg]
     double point_roll_rate_deg_s = 0.5;    // bias slew limit [deg/s]
     double point_roll_margin_deg = 5.0;    // clearance wanted above the keep-out
+    // Unwinding the bias is asymmetric: engaging must be quick (the keep-out is
+    // arriving), releasing has the whole coast to complete and a fast unwind
+    // costs a ~1 s estimator lag at 2 deg/s -- 2 deg of error, which is larger
+    // than the fused pair's entire floor.  <= 0 means "same as the engage rate".
+    double point_roll_release_deg_s = 0.0;
     bool   point_raw_kpi = true;      // also report the error to the raw target
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
     // parameterisation).  Disabled by default: it is a sensor chain, not part

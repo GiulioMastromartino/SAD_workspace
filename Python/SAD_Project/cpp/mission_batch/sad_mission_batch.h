@@ -269,6 +269,7 @@ struct BatchParams {
     double point_roll_max_deg = 40.0;
     double point_roll_rate_deg_s = 0.5;
     double point_roll_margin_deg = 5.0;
+    double point_roll_release_deg_s = 0.0;  // <=0: same as the engage rate
     bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;

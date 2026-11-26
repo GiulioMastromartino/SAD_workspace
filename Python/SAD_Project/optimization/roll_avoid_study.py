@@ -71,6 +71,7 @@ def main():
         bp.point_roll_avoid = avoid
         bp.point_roll_max_deg = maxdeg
         bp.point_roll_rate_deg_s = rate
+        bp.point_roll_release_deg_s = 0.25 if avoid else 0.0
         bp.record_history = True
         r = sad_py.run_mission_batch(1, seed, bp)
         t = np.array(r['hist_t'])

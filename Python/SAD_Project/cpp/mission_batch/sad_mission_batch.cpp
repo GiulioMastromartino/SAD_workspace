@@ -542,6 +542,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_roll_max_deg = bp.point_roll_max_deg;
         spec.point_roll_rate_deg_s = bp.point_roll_rate_deg_s;
         spec.point_roll_margin_deg = bp.point_roll_margin_deg;
+        spec.point_roll_release_deg_s = bp.point_roll_release_deg_s;
         spec.seed = seed + run;
 
         spec.sun.distance = 1.496e11;

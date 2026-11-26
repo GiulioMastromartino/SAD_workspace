@@ -571,28 +571,57 @@ the roll to hold the boresight clear (rate limited, clamp at
 
 \begin{center}
 \small
-\begin{tabular}{lcccc}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llcccc}
 \toprule
-roll clamp & longest gap & head valid & estimate & propellant \\
-           & [s] & [\%] & rms ["] & [mg] \\
+head & roll clamp & longest gap & frames valid & estimate & track fuel \\
+     &            & [s] & [\%] & rms ["] & [mg] \\
 \midrule
-off (flight)   & 421 & 90.8 & 1636 & 1.313 \\
-40$^\circ$     & 326 & 91.6 & 1346 & 1.355 \\
-60$^\circ$     & 275 & 92.0 & 1128 & 1.357 \\
-90$^\circ$     & \textbf{58} & \textbf{93.8} & \textbf{976} & 1.376 \\
+one  & off (flight) & 421 & 90.8 & 1426 & 0.059 \\
+one  & 40$^\circ$   & 326 & 91.6 & 1299 & --    \\
+one  & 60$^\circ$   & 275 & 92.0 & 1071 & 0.200 \\
+one  & 90$^\circ$   & \textbf{58} & \textbf{93.8} & \textbf{798} & 0.295 \\
+\midrule
+two  & off (flight) & 22  & 98.2 & 455 & --   \\
+two  & 90$^\circ$   & 22  & 98.3 & 524 & --   \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \noindent
-12 seeds, 1\,$^\circ$/s bias slew (2\,$^\circ$/s at the 90$^\circ$ clamp).  The
-pointing inside the pass is unchanged ($0.24^\circ$): this buys availability, not
+15 seeds for the accuracy and availability columns, 12 for the propellant
+(track phase only: the one-off detumble varies by $\pm0.5$\,mg between seed
+blocks and would swamp the comparison).  Engaging at 2\,$^\circ$/s, releasing at
+0.25\,$^\circ$/s --- see below for why the release has to be slow.  The pointing
+inside the pass is unchanged ($0.24^\circ$): this buys availability, not
 accuracy.  What limits it below 90$^\circ$ is geometry, not tuning --- at the
 deepest point $+X$ is only 44$^\circ$ off nadir, so the best roll leaves the
 boresight 33$^\circ$ above the limb against a 30$^\circ$ keep-out.  The
 90$^\circ$ setting that nearly closes the gap rolls the payload image by a
-quarter turn, which is a payload decision rather than a guidance one, so the
-option ships off by default (\texttt{POINT\_ROLL\_AVOID}).
+quarter turn and costs 5$\times$ the flight guidance's track propellant, which is
+a payload and systems decision rather than a guidance one, so the option ships
+off by default (\texttt{POINT\_ROLL\_AVOID}).
+
+\paragraph{Why the fused pair gains nothing from the roll, and marginally
+loses.}  The second head was introduced to survive exactly this outage: the
+primary's 421\,s is covered by the secondary, whose own keep-out violation is
+short, so the fused availability is already 98.2\,\% with a 22\,s gap.  There is
+nothing for the roll to win there --- it changes the fused availability by
+0.1 percentage points and the gap not at all --- and the manoeuvre itself costs:
+rolling 90$^\circ$ (and back) puts the body at up to 2\,$^\circ$/s about $+X$,
+and the estimator lags a rolling body by about a second.  For the one-head
+filter that lag is buried under its own 0.4$^\circ$ outage error (1426$''$ to
+798$''$); for the fused pair, whose floor is 0.03$^\circ$, the same absolute lag
+is a visible penalty (455$''$ to 524$''$).
+
+Two refinements were needed to get even that close.  Re-optimising the bias at
+every step kept the body rolling through the whole pass, and the fused error in
+7800--8200\,s rose fifteen-fold (67$''$ to 1092$''$) for no availability gain;
+the law now \emph{holds} the bias whenever the current one already clears the
+keep-out.  Releasing the bias at 2\,$^\circ$/s also produced a 2\,$^\circ$
+excursion at the pass exit (one head 7166$''$, fused 3749$''$), which a
+0.25\,$^\circ$/s release removes; it is also the cheaper direction, since a fast
+roll burns thruster pulses to fight its own rate.
 
 \begin{figure}[H]
 \centering

@@ -1306,8 +1306,17 @@ void SingleRun::step() {
                     // not keep up (259 s of outage against 154 s here).
                     const double lo = std::max(-bmax, point_roll_bias_ - dm);
                     const double hi = std::min(bmax, point_roll_bias_ + dm);
+                    (void)dm;
                     double chosen = std::min(std::max(0.0, lo), hi);
-                    if (clearance(0.0) < goal) {
+                    // Hold the current bias whenever it is already good enough:
+                    // re-optimising every step kept the body rolling through the
+                    // whole pass (up to 2 deg/s), and a 1 s estimator lag on a
+                    // rolling body is 0.3-0.5 deg -- larger than the fused pair's
+                    // entire floor.
+                    const bool need_move =
+                        clearance(point_roll_bias_) < goal &&
+                        clearance(0.0) < goal;
+                    if (need_move) {
                         double best_c = -1e9, best_phi = chosen;
                         for (int k = 0; k <= nmax; ++k) {
                             const double phi = lo + (hi - lo) *
@@ -1317,7 +1326,17 @@ void SingleRun::step() {
                         }
                         chosen = best_phi;
                     }
-                    point_roll_bias_ = chosen;
+                    // asymmetric slew limit: fast towards the target, gentle
+                    // when unwinding towards zero
+                    const double rate_deg_s =
+                        (std::fabs(chosen) > std::fabs(point_roll_bias_) ||
+                         spec_.point_roll_release_deg_s <= 0.0)
+                            ? spec_.point_roll_rate_deg_s
+                            : spec_.point_roll_release_deg_s;
+                    const double dm2 = rate_deg_s * M_PI / 180.0 *
+                                       std::max(dt, 1e-9);
+                    const double delta = chosen - point_roll_bias_;
+                    point_roll_bias_ += std::min(std::max(delta, -dm2), dm2);
                     roll_ref = r0 * std::cos(point_roll_bias_) +
                                xh.cross(r0) * std::sin(point_roll_bias_);
                 }

@@ -374,4 +374,8 @@ POINT_ROLL_AVOID = False
 POINT_ROLL_MAX_DEG = 60.0
 POINT_ROLL_RATE_DEG_S = 1.0
 POINT_ROLL_MARGIN_DEG = 5.0
+# Unwinding is deliberately slow: a 90 deg release at 2 deg/s costs a ~1 s
+# estimator lag, i.e. 2 deg of error, which is larger than the whole fused
+# floor.  Engaging is fast (the keep-out is arriving), releasing has the coast.
+POINT_ROLL_RELEASE_DEG_S = 0.25
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track
