@@ -358,4 +358,20 @@ POINT_HOLD_LOS = False
 # variants.  The 60 s lead then covers the 30 s slew with a 30 s margin.
 POINT_LEAD_S = 60.0
 POINT_BLEND_SETTLE_S = 30.0
+# ---- roll about the target line of sight (TESTING, default off) ----------
+# The payload constrains only where +X points; the roll is free, and rolling
+# about +X sweeps the canted tracker boresight on a cone of half-angle
+# `st_mount_cant_deg`.  That is enough to hold the primary head out of the
+# Earth-limb keep-out during the pass-2 outage (measured: 421 s baseline,
+# 326 s at 40 deg of roll, 275 s at 60 deg, 58 s at 90 deg; estimate error
+# 1636" -> 1346" / 1128" / 976").  It is off by default because a large roll
+# bias rotates the payload image: the 90 deg setting that nearly closes the
+# gap would turn the image by a quarter turn.  The residual below 60 deg is
+# geometric, not a tuning failure: at the deepest point +X is only ~44 deg off
+# nadir, so the best roll leaves the boresight 33 deg above the limb against a
+# 30 deg keep-out.
+POINT_ROLL_AVOID = False
+POINT_ROLL_MAX_DEG = 60.0
+POINT_ROLL_RATE_DEG_S = 1.0
+POINT_ROLL_MARGIN_DEG = 5.0
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track

@@ -263,6 +263,12 @@ struct BatchParams {
     bool point_hold_nadir = true;
     double point_lead_s = 0.0;      // predictive hand-over lead [s]
     double point_blend_settle_s = 0.0; // bounded hand-over duration [s]
+    // TESTING: roll about the target line of sight to keep the tracker off the
+    // Earth's limb (see ScenarioSpec::point_roll_avoid).
+    bool   point_roll_avoid = false;
+    double point_roll_max_deg = 40.0;
+    double point_roll_rate_deg_s = 0.5;
+    double point_roll_margin_deg = 5.0;
     bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;
@@ -412,6 +418,7 @@ struct BatchResult {
     std::vector<double> hist_point_ang_deg; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg; // 1 per step: error to the raw target (deg)
+    std::vector<double> hist_point_roll_deg;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_cons_t;      // measurement-time timestamps
     std::vector<double> hist_nis;         // 1 per filter sample
     std::vector<double> hist_nees;        // 1 per filter sample (6-DOF)

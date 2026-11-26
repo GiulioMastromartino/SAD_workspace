@@ -160,6 +160,17 @@ struct ScenarioSpec {
     // cover the 64 deg nadir -> ground-point step, which is most of a pass.
     // 0 disables (the blend rate alone applies).
     double point_blend_settle_s = 0.0;
+    // ---- roll about the target line of sight ---------------------------
+    // The payload only constrains where body +X points; the roll is free.  The
+    // star tracker's boresight therefore sweeps a cone of half-angle equal to
+    // its mount cant around +X, and the roll can be chosen to keep it off the
+    // Earth's limb: at the pass-2 outage the canted face sits 3 deg above the
+    // limb, inside the 30 deg keep-out, and rolling about +X brings it back.
+    // Enabled by `point_roll_avoid`; the bias is rate limited and clamped.
+    bool   point_roll_avoid = false;
+    double point_roll_max_deg = 40.0;      // |bias| clamp [deg]
+    double point_roll_rate_deg_s = 0.5;    // bias slew limit [deg/s]
+    double point_roll_margin_deg = 5.0;    // clearance wanted above the keep-out
     bool   point_raw_kpi = true;      // also report the error to the raw target
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
     // parameterisation).  Disabled by default: it is a sensor chain, not part
@@ -629,6 +640,7 @@ public:
     // actually spends off the target.
     const std::vector<double>& hist_point_vis() const { return hist_point_vis_; }
     const std::vector<double>& hist_point_raw_ang_deg() const { return hist_point_raw_ang_deg_; }
+    const std::vector<double>& hist_point_roll_deg() const { return hist_point_roll_deg_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
@@ -816,6 +828,7 @@ private:
     std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)
+    std::vector<double> hist_point_roll_deg_;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
     // consistency history (measurement-time timestamps)
@@ -828,6 +841,7 @@ private:
     double est_bias_sq_ = 0.0;
     long long est_n_ = 0;
     long long est_bias_n_ = 0;
+    double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
     double last_point_raw_ang_deg_ = std::nan("1"); // last error to the raw target (deg)
 

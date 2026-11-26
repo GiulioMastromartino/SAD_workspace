@@ -302,6 +302,8 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.point_blend_rate >= 0.0))                bad("point_blend_rate must be >= 0");
     if (!(s.point_lead_s >= 0.0))                    bad("point_lead_s must be >= 0");
     if (!(s.point_blend_settle_s >= 0.0))            bad("point_blend_settle_s must be >= 0");
+    if (!(s.point_roll_max_deg >= 0.0))              bad("point_roll_max_deg must be >= 0");
+    if (!(s.point_roll_rate_deg_s >= 0.0))           bad("point_roll_rate_deg_s must be >= 0");
     if (!(s.st_secondary >= 0 && s.st_secondary <= 2))
         bad("st_secondary must be 0 (off), 1 (selection) or 2 (fusion)");
     if (!(s.t_settle_budget > 0.0))          bad("t_settle_budget must be > 0");
@@ -552,6 +554,10 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.point_blend_rate);
     hash_value(h, spec_.point_lead_s);
     hash_value(h, spec_.point_blend_settle_s);
+    hash_value(h, spec_.point_roll_avoid);
+    hash_value(h, spec_.point_roll_max_deg);
+    hash_value(h, spec_.point_roll_rate_deg_s);
+    hash_value(h, spec_.point_roll_margin_deg);
     hash_value(h, spec_.point_hold_los);
     hash_value(h, spec_.est_update_then_predict);
     hash_value(h, spec_.st_secondary);
@@ -1256,6 +1262,67 @@ void SingleRun::step() {
         // Earth-acquisition slew that feedback is unstable.  A fixed inertial
         // reference keeps the target a pure function of the state.
         Vec3 roll_ref = dyn_.v.normalized();
+        // ---- roll bias to keep the star tracker off the Earth's limb -------
+        // The payload constrains only the +X direction.  Rolling about it moves
+        // the (canted) tracker boresight on a cone of half-angle `mount_cant`,
+        // so the roll is chosen to hold the boresight outside the limb keep-out:
+        // the smallest |bias| that clears it, unwound to zero when not needed,
+        // rate limited.  See the pass-2 outage: 412 s inside a 30 deg keep-out
+        // with the bias at zero.
+        if (spec_.point_roll_avoid && spec_.star_tracker_model == 2) {
+            const CatalogueStarTrackerParams& tp = spec_.catalogue_star;
+            const double rn = dyn_.r.norm();
+            if (tp.earth_excl_deg > 0.0 && rn > tp.r_earth) {
+                const Vec3 xh = target.normalized();
+                Vec3 r0 = roll_ref - xh * roll_ref.dot(xh);
+                if (r0.norm() > 1e-9) {
+                    r0.normalize();
+                    const Mat3 A_SB = catalogue_ASB_from_angles(tp.mount_cant_deg,
+                                                                tp.mount_azim_deg);
+                    const Vec3 b_body = A_SB.row(2).transpose();
+                    const double limb = std::asin(std::min(1.0, tp.r_earth / rn));
+                    const Vec3 rhat = dyn_.r / rn;
+                    auto clearance = [&](double phi) {
+                        const Vec3 rphi = r0 * std::cos(phi) +
+                                          xh.cross(r0) * std::sin(phi);
+                        Vec3 z = xh.cross(rphi); z.normalize();
+                        Vec3 y = z.cross(xh); y.normalize();
+                        const Vec3 b = xh * b_body[0] + y * b_body[1] + z * b_body[2];
+                        const double c = std::min(std::max(-b.dot(rhat), -1.0), 1.0);
+                        return std::acos(c) - limb;          // above the limb [rad]
+                    };
+                    const double goal = (tp.earth_excl_deg +
+                                         spec_.point_roll_margin_deg) * M_PI / 180.0;
+                    const double step = 1.0 * M_PI / 180.0;
+                    const int    nmax = std::max(1, static_cast<int>(
+                        spec_.point_roll_max_deg));
+                    const double dm = spec_.point_roll_rate_deg_s * M_PI / 180.0 *
+                                      std::max(dt, 1e-9);
+                    const double bmax = spec_.point_roll_max_deg * M_PI / 180.0;
+                    // Search only the reachable window and take the bias with
+                    // the most clearance.  Picking the *smallest* bias that
+                    // meets the goal instead made the law chatter between +phi
+                    // and -phi across the pass, and the rate limit then could
+                    // not keep up (259 s of outage against 154 s here).
+                    const double lo = std::max(-bmax, point_roll_bias_ - dm);
+                    const double hi = std::min(bmax, point_roll_bias_ + dm);
+                    double chosen = std::min(std::max(0.0, lo), hi);
+                    if (clearance(0.0) < goal) {
+                        double best_c = -1e9, best_phi = chosen;
+                        for (int k = 0; k <= nmax; ++k) {
+                            const double phi = lo + (hi - lo) *
+                                (nmax > 0 ? static_cast<double>(k) / nmax : 0.0);
+                            const double c = clearance(phi);
+                            if (c > best_c) { best_c = c; best_phi = phi; }
+                        }
+                        chosen = best_phi;
+                    }
+                    point_roll_bias_ = chosen;
+                    roll_ref = r0 * std::cos(point_roll_bias_) +
+                               xh.cross(r0) * std::sin(point_roll_bias_);
+                }
+            }
+        }
         so_.q_sun_pointing = sun_pointing_quaternion(target, roll_ref);
         // Rate-limit the reference: a step in the commanded target becomes a
         // bounded slew instead of a one-interval snap.
@@ -1889,6 +1956,7 @@ void SingleRun::step() {
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
         hist_point_ang_deg_.push_back(last_point_ang_deg_);
         hist_point_vis_.push_back(point_vis_ ? 1.0 : 0.0);
+        hist_point_roll_deg_.push_back(point_roll_bias_ * 180.0 / M_PI);
         hist_point_raw_ang_deg_.push_back(last_point_raw_ang_deg_);
         // commanded torque and estimated rate error (for Δτ analysis)
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);

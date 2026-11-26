@@ -552,6 +552,60 @@ because the outage no longer starts in the middle of a hand-over --- and the
 slewing share rises only because the hand-over is now a tracked 2.1\,$^\circ$/s
 slew inside the pass window rather than a 1\,$^\circ$/s crawl that ends after it.
 
+\paragraph{The one long outage is the Earth's limb, and the roll can help.}
+The 421\,s outage of the flight head is not a fault and not the Sun (the
+rejection counters read 2104 frames in the Earth-limb keep-out, 84 in the rate
+gate, none in the Sun or star-count gates).  The tracker must keep its boresight
+30$^\circ$ above the Earth's limb; at 527\,km the limb is 67.5$^\circ$ off nadir,
+so the boresight has to stay within 97.5$^\circ$ of nadir.  The head is canted
+53.5$^\circ$ from the payload axis, and between the two passes the target swings
+from azimuth $+97^\circ$ to $-149^\circ$ in the local frame (the Earth turns
+22.5$^\circ$ under the orbit), which carries the canted face from a median
+clearance of $74^\circ$ in pass 1 to $3^\circ$ --- briefly $-3^\circ$, i.e.
+looking at the planet --- in pass 2.
+
+The payload constrains only where $+X$ points, so the roll about it is free, and
+rolling sweeps the boresight on a cone of half-angle equal to the cant.  Choosing
+the roll to hold the boresight clear (rate limited, clamp at
+\texttt{POINT\_ROLL\_MAX\_DEG}) buys back most of the outage:
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+roll clamp & longest gap & head valid & estimate & propellant \\
+           & [s] & [\%] & rms ["] & [mg] \\
+\midrule
+off (flight)   & 421 & 90.8 & 1636 & 1.313 \\
+40$^\circ$     & 326 & 91.6 & 1346 & 1.355 \\
+60$^\circ$     & 275 & 92.0 & 1128 & 1.357 \\
+90$^\circ$     & \textbf{58} & \textbf{93.8} & \textbf{976} & 1.376 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+12 seeds, 1\,$^\circ$/s bias slew (2\,$^\circ$/s at the 90$^\circ$ clamp).  The
+pointing inside the pass is unchanged ($0.24^\circ$): this buys availability, not
+accuracy.  What limits it below 90$^\circ$ is geometry, not tuning --- at the
+deepest point $+X$ is only 44$^\circ$ off nadir, so the best roll leaves the
+boresight 33$^\circ$ above the limb against a 30$^\circ$ keep-out.  The
+90$^\circ$ setting that nearly closes the gap rolls the payload image by a
+quarter turn, which is a payload decision rather than a guidance one, so the
+option ships off by default (\texttt{POINT\_ROLL\_AVOID}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.99\textwidth]{Figures/fig_roll_avoid.png}
+\caption{Rolling about the target line of sight.  (a) clearance of the primary
+boresight above the Earth's limb through the second pass: without the bias it
+goes to $-3^\circ$ (looking at the Earth) and stays under the $30^\circ$
+keep-out for 421\,s; with 60$^\circ$ of available roll it bottoms at
+9$^\circ$, with 90$^\circ$ at 27$^\circ$.  (b) the roll the payload is asked
+for: a fixed bias held for the outage, entered and released at 1--2\,$^\circ$/s.}
+\label{fig:roll-avoid}
+\end{figure}
+
 \paragraph{What is left.}  The residual 0.3--0.5$^\circ$ hump in the middle of
 each pass is the geometry, not the guidance: near the limb the line of sight to
 the ground point sweeps at up to $\sim$1.5$^\circ$/s, and a PD loop with the

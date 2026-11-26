@@ -538,6 +538,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_hold_nadir = bp.point_hold_nadir;
         spec.point_lead_s = bp.point_lead_s;
         spec.point_blend_settle_s = bp.point_blend_settle_s;
+        spec.point_roll_avoid = bp.point_roll_avoid;
+        spec.point_roll_max_deg = bp.point_roll_max_deg;
+        spec.point_roll_rate_deg_s = bp.point_roll_rate_deg_s;
+        spec.point_roll_margin_deg = bp.point_roll_margin_deg;
         spec.seed = seed + run;
 
         spec.sun.distance = 1.496e11;
@@ -857,6 +861,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_point_ang_deg(), out.hist_point_ang_deg);
             append(sim.hist_point_vis(), out.hist_point_vis);
             append(sim.hist_point_raw_ang_deg(), out.hist_point_raw_ang_deg);
+            append(sim.hist_point_roll_deg(), out.hist_point_roll_deg);
             append(sim.hist_cons_t(), out.hist_cons_t);
             append(sim.hist_nis(), out.hist_nis);
             append(sim.hist_nees(), out.hist_nees);

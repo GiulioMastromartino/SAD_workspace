@@ -732,6 +732,10 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_hold_nadir", &BatchParams::point_hold_nadir)
   .def_readwrite("point_lead_s", &BatchParams::point_lead_s)
   .def_readwrite("point_blend_settle_s", &BatchParams::point_blend_settle_s)
+  .def_readwrite("point_roll_avoid", &BatchParams::point_roll_avoid)
+  .def_readwrite("point_roll_max_deg", &BatchParams::point_roll_max_deg)
+  .def_readwrite("point_roll_rate_deg_s", &BatchParams::point_roll_rate_deg_s)
+  .def_readwrite("point_roll_margin_deg", &BatchParams::point_roll_margin_deg)
         .def_readwrite("record_history", &BatchParams::record_history)
         .def_readwrite("external_environment", &BatchParams::external_environment)
         .def_readwrite("history_run", &BatchParams::history_run)
@@ -1078,6 +1082,7 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_point_ang_deg"] = out.hist_point_ang_deg;
             d["hist_point_vis"] = out.hist_point_vis;
             d["hist_point_raw_ang_deg"] = out.hist_point_raw_ang_deg;
+            d["hist_point_roll_deg"] = out.hist_point_roll_deg;
             d["hist_cons_t"] = out.hist_cons_t;
             d["hist_nis"] = out.hist_nis;
             d["hist_nees"] = out.hist_nees;
