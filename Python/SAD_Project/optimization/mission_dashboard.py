@@ -50,9 +50,19 @@ def theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
+# roll-avoidance override, set from the command line (None = take the config)
+ROLL = dict(avoid=None, max_deg=None, rate=None)
+
+
 def one_run(th, two_heads, dt, seed, ctrl_est=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
+    if ROLL['avoid'] is not None:
+        bp.point_roll_avoid = bool(ROLL['avoid'])
+    if ROLL['max_deg'] is not None:
+        bp.point_roll_max_deg = float(ROLL['max_deg'])
+    if ROLL['rate'] is not None:
+        bp.point_roll_rate_deg_s = float(ROLL['rate'])
     if ctrl_est:
         bp.ctrl_use_est = True
     if two_heads:
@@ -151,11 +161,18 @@ def main():
     ap.add_argument('--runs', type=int, default=100)
     ap.add_argument('--seed', type=int, default=600000)
     ap.add_argument('--cone', type=float, default=None)
+    ap.add_argument('--roll-avoid', action='store_true',
+                    help='roll about +X to keep the tracker off the Earth limb')
+    ap.add_argument('--roll-max', type=float, default=None, help='roll clamp [deg]')
+    ap.add_argument('--roll-rate', type=float, default=None, help='bias slew [deg/s]')
     ap.add_argument('--out', default=os.path.join(here, '..', 'results_opt',
                                                   'fig_mission_dashboard.png'))
     a = ap.parse_args()
     if a.cone is None:
         a.cone = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
+    ROLL['avoid'] = True if a.roll_avoid else None
+    ROLL['max_deg'] = a.roll_max
+    ROLL['rate'] = a.roll_rate
 
     th1 = theta(a.flight)
     th2 = theta(a.two_head) if a.two_head and os.path.exists(a.two_head) else th1
@@ -365,8 +382,11 @@ def main():
     ax.set_title('E — run-to-run distribution of the quiet-band median', fontsize=10.5)
     ax.legend(fontsize=8); ax.grid(alpha=0.22)
 
+    roll_txt = (' — roll about +X to %.0f deg' % a.roll_max
+                if a.roll_avoid else '')
     fig.suptitle('Mission dashboard — canonical SSO, catalogue star tracker, %d runs, '
-                 'percentile bands 68.3/95.5/99.7 %%' % a.runs, fontsize=12)
+                 'percentile bands 68.3/95.5/99.7 %%%s' % (a.runs, roll_txt),
+                 fontsize=12)
     fig.savefig(a.out, dpi=140, bbox_inches='tight')
     print('wrote %s' % a.out)
     for k, (a0, b0) in enumerate(ps):

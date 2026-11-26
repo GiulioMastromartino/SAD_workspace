@@ -606,6 +606,29 @@ for: a fixed bias held for the outage, entered and released at 1--2\,$^\circ$/s.
 \label{fig:roll-avoid}
 \end{figure}
 
+\paragraph{What the 90$^\circ$ setting does to the mission dashboard.}
+Re-running the dashboard of Figure~\ref{fig:dashboard} with the roll enabled at the
+90$^\circ$ clamp shows where the gain lands:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_mission_dashboard_roll90.png}
+\caption{The dashboard of Figure~\ref{fig:dashboard}, 100 runs, with the roll about
+$+X$ enabled at a 90$^\circ$ clamp (2$^\circ$/s).  Panel A: the broad $10^4$-arcsec
+tail of pass 2 is gone --- what is left are the two hand-over spikes at the pass
+edges.  Panel C: the tracker-invalid shading shrinks from a 421\,s band to a
+narrow sliver (58\,s).  Panels B$_1$/B$_2$: through the limb transit the one-head
+loop now holds 70--200$''$ instead of climbing to 3200$''$, and the run-to-run
+band there narrows from 0.3$^\circ$ to under 100$''$.  Pass-2 quiet median
+243$''$, one frame 121$''$: the floor is untouched, as it must be --- the roll
+buys availability, not precision.}
+\label{fig:dashboard-roll90}
+\end{figure}
+
+\noindent
+The pass-1 panels are unchanged, which is the check that the bias does what it
+claims: it only engages where the clearance at zero bias is inside the keep-out.
+
 \paragraph{What is left.}  The residual 0.3--0.5$^\circ$ hump in the middle of
 each pass is the geometry, not the guidance: near the limb the line of sight to
 the ground point sweeps at up to $\sim$1.5$^\circ$/s, and a PD loop with the
