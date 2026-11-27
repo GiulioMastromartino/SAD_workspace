@@ -112,13 +112,26 @@ def run(th, dt, seed, ctrl_est, two=False, predict_truth=False):
     vis = np.array(r['hist_point_vis'], float) > 0.5
     raw = np.array(r['hist_point_raw_ang_deg'], float)
     keep = vis & (raw <= float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0)))
-    return t, q, rv, keep
+    return t, q, rv, keep, vis
 
 
-CASES = [('flight, one head 1 s', dict(dt=1.0, ctrl_est=True), '#c2302b'),
-         ('two heads, 0.2 s', dict(dt=0.2, ctrl_est=True, two=True), '#1e7f4f'),
-         ('control floor (truth, 0.1 s)', dict(dt=0.1, ctrl_est=False,
-                                               predict_truth=True), '#111111')]
+CASES = [('one head, 1 s', dict(dt=1.0, ctrl_est=True), '#c2302b'),
+         ('two heads, 0.2 s', dict(dt=0.2, ctrl_est=True, two=True), '#1e7f4f')]
+FLOOR = dict(dt=0.1, ctrl_est=False)
+
+
+def pass_ids(t, vis):
+    """Label each sample by which visibility window it belongs to (0 or 1)."""
+    d = np.flatnonzero(np.diff(np.r_[0, vis.astype(np.int8), 0]))
+    wins = [(int(a), int(b)) for a, b in zip(d[::2], d[1::2]) if b - a > 30]
+    lab = np.full(len(t), -1, int)
+    if len(wins) >= 2:
+        mid = 0.5 * (t[wins[0][1] - 1] + t[wins[1][0]])
+        lab[(t < mid)] = 0
+        lab[(t >= mid)] = 1
+    elif wins:
+        lab[:] = 0
+    return lab, len(wins)
 
 
 def main():
@@ -126,78 +139,94 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--vector', default=os.path.join(here, '..', 'results_opt',
                                                      'bank_current.json'))
-    ap.add_argument('--runs', type=int, default=12)
+    ap.add_argument('--runs', type=int, default=8)
     ap.add_argument('--seed', type=int, default=990000)
-    ap.add_argument('--span-km', type=float, default=6.0)
+    ap.add_argument('--span-km', type=float, default=3.0)
     a = ap.parse_args()
 
     th = theta(a.vector)
     lat0 = float(C.EARTH_TARGET_LAT_DEG)
     lon0 = float(C.EARTH_TARGET_LON_DEG)
 
-    fig, ax = plt.subplots(figsize=(7.6, 7.0))
-    rows = []
-    ranges = []
-    for lbl, kw, col in CASES:
-        xs, ys = [], []
-        for k in range(a.runs):
-            t, q, rv, keep = run(th, seed=a.seed + k, **kw)
-            for n, idx in enumerate(stretches(t, keep, gap_factor=1.5)):
-                x, y, rg = footprint(t, q, rv, idx, lat0, lon0)
-                if len(x) < 3:
-                    continue
-                ranges.append(rg)
-                # a segment that leaves the plotted window must not be drawn as a
-                # chord across it: those chords are what made the map look like a
-                # star, and they carry no information about the pointing
-                xc, yc = x.copy(), y.copy()
-                out = np.hypot(xc, yc) > 1.05 * a.span_km
-                xc[out] = np.nan
-                ax.plot(xc, yc, lw=0.8, color=col, alpha=0.5,
-                        label=lbl if (k == 0 and n == 0) else None)
-                xs.append(x); ys.append(y)
-        x = np.concatenate(xs); y = np.concatenate(ys)
-        rr = np.hypot(x, y)
-        rows.append((lbl, np.median(x), np.median(y), np.percentile(rr, 68.3),
-                     np.percentile(rr, 95.5), rr.max()))
-        print('%-32s centroid (%+5.2f, %+5.2f) km   r68 %5.2f km   r95 %5.2f km   '
-              'worst %5.2f km' % rows[-1])
+    # one figure, 2 x 2: rows are the two passes, columns the two configurations
+    spans = [22.0, 3.0]        # per column: one head, two heads
+    rings = [(5.0, ':'), (10.0, '--'), (20.0, '-')]
+    fig, axs = plt.subplots(2, 2, figsize=(10.6, 10.2), sharey=False)
+    acc = {(pr, col): [] for pr in range(2) for col in range(2)}
+    for k in range(a.runs):
+        # the visibility mask itself (not the requirement mask) defines the passes
+        t, q, rv, keepv, visv = run(th, seed=a.seed + k, **FLOOR)
+        lab, npass = pass_ids(t, visv)          # passes = visibility windows
+        for col, (lbl, kw, colr) in enumerate(CASES):
+            tr, qr, rvr, keepr, visr = run(th, seed=a.seed + k, **kw)
+            # each run has its own time grid: label the passes on *its* grid,
+            # never by index against the floor run's 0.1 s samples
+            labr, npassr = pass_ids(tr, visr)
+            for pr in range(min(2, npassr)):
+                sel = (labr == pr) & keepr
+                for idx in stretches(tr, sel, gap_factor=1.5):
+                    x, y, rg = footprint(tr, qr, rvr, idx, lat0, lon0)
+                    if len(x) < 3:
+                        continue
+                    xc, yc = x.copy(), y.copy()
+                    out = np.hypot(xc, yc) > 1.05 * spans[col]
+                    xc[out] = np.nan
+                    axs[pr, col].plot(xc, yc, lw=0.7, color=colr, alpha=0.45)
+                    acc[(pr, col)].append((x, y, rg))
+        if npass < 2:
+            print('warning: only %d visibility windows at seed %d' % (npass, a.seed + k))
 
-    ax.plot(0.0, 0.0, marker='+', ms=14, mew=2.0, color='k', zorder=5)
-    ax.annotate('target\n%.3f N, %.3f E' % (lat0, lon0), (0, 0), xytext=(8, -22),
-                textcoords='offset points', fontsize=8.5)
-    r_all = np.concatenate(ranges) if ranges else np.array([1.0])
-    r_med = float(np.median(r_all))
-    # ground offset -> angle: theta = offset / slant range.  Measured, not assumed:
-    # the median slant range of the plotted samples is r_med km, so 1 km on the
-    # ground is 1/r_med rad there, and the rings can carry both units.
-    for r_km, ls in ((1.0, ':'), (2.0, '--'), (4.0, '-')):
-        ang = r_km / r_med * 206264.806          # arcsec at the median range
-        ax.add_patch(plt.Circle((0, 0), r_km, fill=False, ls=ls, lw=0.8,
-                                color='#888888'))
-        ax.annotate('%g km = %.0f\"' % (r_km, ang),
-                    (r_km * 0.707, -r_km * 0.707), fontsize=7.5, color='#666666',
-                    rotation=-45, ha='center', va='top',
-                    bbox=dict(fc='white', ec='none', alpha=0.75, pad=1.0))
-        print('ring %g km -> %.0f arcsec at the median slant range %.0f km'
-              % (r_km, ang, r_med))
-    ax.annotate('slant range median %.0f km (%.0f..%.0f)\n'
-                '1 km on the ground = %.0f\" of pointing here'
-                % (r_med, r_all.min(), r_all.max(), 206264.806 / r_med),
-                (0.02, 0.02), xycoords='axes fraction', fontsize=7.5,
-                color='#555555', va='bottom',
-                bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
-    ax.set_aspect('equal', adjustable='box')
-    ax.set_xlim(-a.span_km, a.span_km)
-    ax.set_ylim(-a.span_km, a.span_km)
-    ax.set_xlabel('east of target [km]')
-    ax.set_ylabel('north of target [km]')
-    ax.set_title('Where the payload actually points: boresight footprint on the '
-                 'ground\n%d runs, all in-requirement samples of both passes'
-                 % a.runs, fontsize=10.5)
-    ax.grid(alpha=0.22)
-    ax.legend(fontsize=8.5, loc='upper right', framealpha=0.92)
-    fig.tight_layout()
+    for pr in range(2):
+        for col in range(2):
+            ax = axs[pr, col]
+            xy = acc[(pr, col)]
+            if xy:
+                x = np.concatenate([v[0] for v in xy])
+                y = np.concatenate([v[1] for v in xy])
+                rg = np.concatenate([v[2] for v in xy])
+                r = np.hypot(x, y)
+                r_med = float(np.median(rg))
+                ring_set = rings if col == 0 else [(1.0, ':'), (2.0, '--'),
+                                                  (3.0, '-')]
+                for r_km, ls in ring_set:
+                    ang = r_km / r_med * 206264.806
+                    ax.add_patch(plt.Circle((0, 0), r_km, fill=False, ls=ls,
+                                            lw=0.8, color='#999999'))
+                    ax.annotate('%g km = %.0f"' % (r_km, ang),
+                                (r_km * 0.70, -r_km * 0.70), fontsize=7,
+                                color='#666666', rotation=-45, ha='center',
+                                va='top',
+                                bbox=dict(fc='white', ec='none', alpha=0.7, pad=0.8))
+                ax.annotate('centroid (%+.2f, %+.2f) km  = (%.0f", %.0f")\n'
+                            'r68 %.2f km = %.0f"   r95 %.2f km = %.0f"\n'
+                            'slant range median %.0f km'
+                            % (np.median(x), np.median(y),
+                               np.median(x) / r_med * 206264.806,
+                               np.median(y) / r_med * 206264.806,
+                               np.percentile(r, 68.3),
+                               np.percentile(r, 68.3) / r_med * 206264.806,
+                               np.percentile(r, 95.5),
+                               np.percentile(r, 95.5) / r_med * 206264.806,
+                               r_med),
+                            (0.02, 0.02), xycoords='axes fraction', fontsize=7.5,
+                            color='#333333', va='bottom',
+                            bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
+                ax.plot(0, 0, marker='+', ms=12, mew=1.8, color='k', zorder=5)
+    for col, (lbl, kw, colr) in enumerate(CASES):
+        axs[1, col].set_xlabel('east of target [km]')
+        for pr in range(2):
+            axs[pr, col].set_title('%s — %s' % (lbl, 'pass 1' if pr == 0 else 'pass 2'),
+                                   fontsize=10)
+            axs[pr, col].set_aspect('equal', adjustable='box')
+            axs[pr, col].set_xlim(-spans[col], spans[col])
+            axs[pr, col].set_ylim(-spans[col], spans[col])
+            axs[pr, col].grid(alpha=0.22)
+    for pr in range(2):
+        axs[pr, 0].set_ylabel('north of target [km]')
+    fig.suptitle('Boresight footprint on the ground, per pass and per configuration\n'
+                 '%d runs, in-requirement samples only; rings carry km and arcsec '
+                 'at the panel\'s median slant range' % a.runs, fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.945))
     out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map.png')
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)

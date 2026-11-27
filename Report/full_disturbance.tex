@@ -802,38 +802,51 @@ $30\times$ oversized and the 0.020\,N set is exactly at the edge.}
 The angular histories answer ``how much''; this answers ``where''.  For every
 in-requirement sample the body $+X$ axis is intersected with the Earth and the
 intercept is projected into a local tangent plane centred on the target, in km
-east/north --- $1''$ at 528\,km is 2.4\,m, $1^\circ$ is 9.2\,km.  A perfect loop
-would draw a dot at the origin.
+east/north.  The figure splits the two passes (rows) and the two configurations
+(columns), and every panel carries its own scale because the footprints differ by
+a factor of twenty.
 
-The conversion between the two units is set by the \emph{slant range}, not by a
-constant: a ground offset $d$ at range $R$ is an angle $d/R$.  The rings on the
-figure therefore carry both units, anchored to the median range of the plotted
-samples ($R = 1818$\,km, spanning 815--2656\,km): $1$\,km $= 113''$, $2$\,km
-$=227''$, $4$\,km $=454''$.  At nadir ($R=528$\,km) the same kilometre is
-$390''$; at the far edge of the pass it is $78''$.  Comparing a footprint
-diameter with an arcsecond figure without stating the range is off by a factor of
-five across a single pass.
+The km$\leftrightarrow$arcsec conversion is set by the \emph{slant range}, not by
+a constant: a ground offset $d$ at range $R$ subtends $d/R$.  It moves by a factor
+of five across one pass (390$''$ per km at nadir, $78''$ at the far edge), so the
+rings on every panel are labelled in both units, anchored to that panel's median
+slant range.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.62\textwidth]{Figures/fig_pointing_map.png}
-\caption{Boresight footprint on the ground, both passes, in-requirement samples
-only, target at the cross.  The one-head loop is centred 11\,km \emph{north} of
-the target --- a systematic offset, not noise --- while the fused pair is centred
-within 600\,m.  The radii are spoiled by the shallow slant range at the pass
-edges (the target sits near the horizon for most of the window, so a given angle
-maps to a longer ground offset); the \emph{centroids} and the relative comparison
-between configurations are the reliable part of this figure.}
+\includegraphics[width=\textwidth]{Figures/fig_pointing_map.png}
+\caption{Boresight footprint on the ground, per pass and per configuration, six
+runs, in-requirement samples only.  Rows: the two passes; columns: one head
+($\pm22$\,km) and the fused pair ($\pm3$\,km), each with rings labelled in km and
+arcsec at its own median slant range.  The fused loop is centred within
+$0.2$\,km of the target in both passes; the one-head loop is centred
+$11$--$12$\,km \emph{south} of it, with $r_{68}\approx20$\,km.}
 \label{fig:footprint}
 \end{figure}
 
 \noindent
-The bias is the interesting part: an offset of 11\,km at a 1830\,km mean slant
-range is $0.34^\circ$, which is the same order as the estimate error the one-head
-loop carries through the limb outage, and the fused pair does not show it.  The
-map therefore reproduces, in a different projection, what the quiet-band and
-B-panel statistics say --- and it is the only view that shows the error has a
-direction.
+Three things are visible that the arcsecond histories cannot show.
+
+\emph{The error has a direction.}  The one-head footprint is displaced
+$\sim$11\,km south of the target in \emph{both} passes --- the same sign, the same
+magnitude --- so it is a bias, not scatter, and it points the same way in the two
+geometries.  At the 1200--1960\,km slant range of the plotted samples that is
+$0.34$--$0.5^\circ$, the same order as the estimate error the one-head loop
+carries.
+
+\emph{Fusion removes the bias, not just the noise.}  The fused footprints are
+centred within $0.2$\,km in both passes and have $r_{68}\approx1$--$1.7$\,km, i.e.
+an order of magnitude smaller in every respect.  A bias that survives the
+per-head averaging would remain; this one does not.
+
+\emph{The passes are not equivalent.}  Pass 2 is the harder one for both
+configurations --- larger $r_{95}$ in both columns --- which is what the limb
+outage of the one head and the tracker keep-out geometry do to it.
+
+The caveat carried over from the audit still applies to the absolute radii: the
+map's slant-range normalisation and the KPI agree in order of magnitude but not
+digit for digit, so the \emph{centroids}, the \emph{shape} and the comparison
+between panels are the quotable part of this figure.
 
 \section{Two-Headed Architecture (design study)}
 
