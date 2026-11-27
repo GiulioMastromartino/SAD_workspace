@@ -659,6 +659,8 @@ public:
     const std::vector<double>& hist_point_raw_ang_deg() const { return hist_point_raw_ang_deg_; }
     const std::vector<double>& hist_point_roll_deg() const { return hist_point_roll_deg_; }
     const std::vector<double>& hist_point_alt_ang_deg() const { return hist_point_alt_ang_deg_; }
+    const std::vector<double>& hist_point_raw_dir() const { return hist_point_raw_dir_; }
+    const std::vector<double>& hist_kpi_q() const { return hist_kpi_q_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
@@ -847,6 +849,10 @@ private:
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)
     std::vector<double> hist_point_alt_ang_deg_; // 1 per step: same error, transposed DCM
+    // INSTRUMENT: the inputs the angle is computed from, captured at the same
+    // instant, so a discrepancy can be attributed without reconstruction.
+    std::vector<double> hist_point_raw_dir_;     // 3 per step: point_raw_i_
+    std::vector<double> hist_kpi_q_;             // 4 per step: dyn_.q at the KPI
     std::vector<double> hist_point_roll_deg_;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)

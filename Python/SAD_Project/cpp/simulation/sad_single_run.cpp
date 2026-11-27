@@ -1907,7 +1907,33 @@ void SingleRun::step() {
         // Error to the raw target (before the guidance blend).  Recorded every
         // step so the pass hand-over cost is visible, not only the settled part.
         {
-            const Vec3 rb = Rbi * point_raw_i_;
+            // The *raw target* must be evaluated at the same instant as the
+            // attitude it is compared with.  point_raw_i_ is built in the
+            // guidance block at the top of the step, before the plant moves the
+            // spacecraft; over one 1 s step the spacecraft travels ~7.5 km, which
+            // at a 1500 km slant range shifts the apparent target by ~0.3 deg --
+            // pure spacecraft translation reported as pointing error.  Recompute
+            // the line of sight from the current state here.
+            Vec3 raw_dir = point_raw_i_;
+            if (spec_.point_mode == 1 &&
+                (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+                const double omega_e = 7.2921159e-5;
+                const double th_e = omega_e * t_;
+                const double lon_e = spec_.earth_target_lon_deg * M_PI / 180.0;
+                const double lat_e = spec_.earth_target_lat_deg * M_PI / 180.0;
+                const double r_e = 6378137.0;
+                const Vec3 p_ecef(r_e * std::cos(lat_e) * std::cos(lon_e),
+                                  r_e * std::cos(lat_e) * std::sin(lon_e),
+                                  r_e * std::sin(lat_e));
+                Mat3 Rz;
+                Rz << std::cos(th_e), -std::sin(th_e), 0.0,
+                      std::sin(th_e),  std::cos(th_e), 0.0,
+                      0.0, 0.0, 1.0;
+                Vec3 los = Rz * p_ecef - dyn_.r;
+                if (los.norm() > 1e-9) raw_dir = los.normalized();
+                if (spec_.earth_pointing_zenith) raw_dir = -raw_dir;
+            }
+            const Vec3 rb = Rbi * raw_dir;
             const double cr = std::min(std::max(rb[0], -1.0), 1.0);
             last_point_raw_ang_deg_ = deg(std::acos(cr));
             // INSTRUMENT: the same angle with the DCM transposed.  If the two
@@ -1915,7 +1941,7 @@ void SingleRun::step() {
             // nearly on +X either way); if one is ~139 deg the DCM handedness is
             // the problem.  Logged next to the history so the two can be
             // compared with an independent geometric computation.
-            const Vec3 rt = Rbi.transpose() * point_raw_i_;
+            const Vec3 rt = Rbi.transpose() * raw_dir;
             const double ct2 = std::min(std::max(rt[0], -1.0), 1.0);
             last_point_alt_ang_deg_ = deg(std::acos(ct2));
         }
@@ -2007,6 +2033,11 @@ void SingleRun::step() {
         hist_point_roll_deg_.push_back(point_roll_bias_ * 180.0 / M_PI);
         hist_point_raw_ang_deg_.push_back(last_point_raw_ang_deg_);
         hist_point_alt_ang_deg_.push_back(last_point_alt_ang_deg_);
+        hist_point_raw_dir_.push_back(point_raw_i_[0]);
+        hist_point_raw_dir_.push_back(point_raw_i_[1]);
+        hist_point_raw_dir_.push_back(point_raw_i_[2]);
+        hist_kpi_q_.push_back(dyn_.q[0]); hist_kpi_q_.push_back(dyn_.q[1]);
+        hist_kpi_q_.push_back(dyn_.q[2]); hist_kpi_q_.push_back(dyn_.q[3]);
         // commanded torque and estimated rate error (for Δτ analysis)
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;

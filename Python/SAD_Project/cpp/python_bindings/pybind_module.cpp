@@ -1086,6 +1086,8 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_point_vis"] = out.hist_point_vis;
             d["hist_point_raw_ang_deg"] = out.hist_point_raw_ang_deg;
             d["hist_point_alt_ang_deg"] = out.hist_point_alt_ang_deg;
+            d["hist_point_raw_dir"] = out.hist_point_raw_dir;
+            d["hist_kpi_q"] = out.hist_kpi_q;
             d["hist_point_roll_deg"] = out.hist_point_roll_deg;
             d["hist_cons_t"] = out.hist_cons_t;
             d["hist_nis"] = out.hist_nis;

@@ -865,6 +865,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_point_vis(), out.hist_point_vis);
             append(sim.hist_point_raw_ang_deg(), out.hist_point_raw_ang_deg);
             append(sim.hist_point_alt_ang_deg(), out.hist_point_alt_ang_deg);
+            append(sim.hist_point_raw_dir(), out.hist_point_raw_dir);
+            append(sim.hist_kpi_q(), out.hist_kpi_q);
             append(sim.hist_point_roll_deg(), out.hist_point_roll_deg);
             append(sim.hist_cons_t(), out.hist_cons_t);
             append(sim.hist_nis(), out.hist_nis);

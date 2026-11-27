@@ -660,6 +660,47 @@ the estimate median is the estimator's cost in pointing.}
 The pass-1 panels are unchanged, which is the check that the bias does what it
 claims: it only engages where the clearance at zero bias is inside the keep-out.
 
+\paragraph{Correction: the pointing KPI was measuring spacecraft translation.}
+Every pointing number quoted up to this point carried an artefact of up to
+$0.3^\circ$, large enough to hide the real behaviour.  The guidance block builds
+the target direction \texttt{point\_raw\_i\_} at the \emph{top} of a step, from
+the position before the plant moves; the KPI then compared it with the attitude
+\emph{after} the plant step.  Over one second the spacecraft travels 7.5\,km,
+which at a 1500\,km slant range displaces the apparent target by
+$7.5/1500\approx0.3^\circ$ --- so the reported ``pointing error'' was mostly
+translation between the two instants.  The signature was a reported error that
+scaled exactly linearly with the step ($0.243^\circ$, $0.049^\circ$,
+$0.025^\circ$ at $1$, $0.2$, $0.1$\,s), which had been read as a zero-order hold.
+
+The line of sight is now recomputed at the instant it is compared with the
+attitude.  The truth loop then reads
+
+\begin{center}
+\small
+\begin{tabular}{lcc}
+\toprule
+in-pass median pointing & KPI before & KPI after \\
+\midrule
+truth loop, 1.0\,s      & $667''$ & $8.8''$ \\
+truth loop, 0.2\,s      & --      & $1.2''$ \\
+truth loop, 0.1\,s      & $67''$  & $0.6''$ \\
+one head, estimate, 1\,s & $875''$ & $845''$ \\
+two heads, estimate, 0.2\,s & --  & $29.8''$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+and the $8.8''$ agrees with an independent geometric recomputation to three
+digits.  Two consequences.  The control floor is $0.6''$, not $0.19^\circ$ ---
+the controller points essentially perfectly and always did.  And the estimator's
+cost, which the artefact had been competing with, is now unambiguous: one head at
+$1$\,s is $845''$, the fused pair at $0.2$\,s is $30''$.  All pointing figures
+earlier in this report predate the fix and overstate the error by up to
+$0.3^\circ$; the hand-over audit of \S\ref{sec:guidance} is qualitatively
+unaffected (its $12^\circ$ excursions are far larger than the artefact) but its
+absolute values are inflated by the same amount.
+
 \paragraph{What is left.}  The residual 0.3--0.5$^\circ$ hump in the middle of
 each pass is the geometry, not the guidance: near the limb the line of sight to
 the ground point sweeps at up to $\sim$1.5$^\circ$/s, and a PD loop with the
