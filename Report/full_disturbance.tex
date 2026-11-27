@@ -848,6 +848,51 @@ map's slant-range normalisation and the KPI agree in order of magnitude but not
 digit for digit, so the \emph{centroids}, the \emph{shape} and the comparison
 between panels are the quotable part of this figure.
 
+\subsection*{Addendum: the pointing map and the target model}
+\label{sec:target-model}
+
+Rebuilding the footprint without simplifications --- WGS84 ray intersection,
+Bowring geodetic latitude, ellipsoidal east/north, and each sample coloured by its
+measured angle rather than by an assumed km$\leftrightarrow$arcsec factor ---
+exposed a modelling error in the kernel that is larger than any of the pointing
+numbers discussed above.
+
+The kernel places its ground target at
+$\mathbf p = R_E[\cos\phi\cos\lambda,\ \cos\phi\sin\lambda,\ \sin\phi]$: a point on
+a \emph{sphere}, with the given latitude interpreted as \emph{geocentric}.  A
+mission coordinate, however, is a geodetic latitude on WGS84.  At
+$34.382^\circ$\,N the two differ by
+
+\begin{center}
+\small
+\begin{tabular}{lc}
+\toprule
+quantity & value \\
+\midrule
+separation of the two target points & $21.05$\,km \\
+geodetic vs geocentric latitude     & $645''$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+so the payload has been aiming $21$\,km away from the place the coordinate names,
+and the pointing KPIs measure the error to the spherical stand-in, not to the
+target.  That is why the ground map and the angular histories could never be made
+to agree: they were describing two different points.  It also means the absolute
+pointing accuracy of the mission is not the $8$--$800''$ quoted here but those
+numbers plus a $645''$ target offset, until the kernel's target is moved onto the
+ellipsoid.
+
+Two further consequences recorded for the next revision.  The
+km$\leftrightarrow$arcsec conversion is not a constant: at a $67^\circ$ off-nadir
+geometry the ground displacement is $\theta R/\cos i$, three times the naive
+$\theta R$, which is why the map colours each sample by its own angle instead of
+carrying a scale.  And the footprint of Figure~\ref{fig:footprint} is therefore
+dominated by the target-model offset rather than by the loop --- which is exactly
+what the new four-panel figure shows, in place of the tight blobs the earlier
+(and wrongly simplified) version suggested.
+
 \section{Two-Headed Architecture (design study)}
 
 A second, independently mounted catalogue tracker was added behind a testing flag
