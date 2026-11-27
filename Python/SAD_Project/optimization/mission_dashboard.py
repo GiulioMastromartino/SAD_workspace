@@ -181,7 +181,7 @@ def main():
     a = ap.parse_args()
     if a.cone is None:
         a.cone = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
-    a.floor_predict = not a.floor_no_predict
+    a.floor_predict = False   # the predictor overshoots a current measurement (67.6" vs 0.6")
     ROLL['avoid'] = True if a.roll_avoid else None
     ROLL['max_deg'] = a.roll_max
     ROLL['rate'] = a.roll_rate

@@ -443,13 +443,13 @@ exceeds the guidance difference, so it is shown only for scale.}
 variant & in-pass rms & worst & re-acq. & off-target & prop. & of which \\
         & [$^\circ$]  & [$\circ$] & [s] & [deg\,s] & [mg] & track [mg] \\
 \midrule
-hold nadir, blend 1\,$^\circ$/s (was) & 12.05 & 67 & 68 & 4395 & 1.289 & 0.050 \\
-hold nadir, no blend                  &  5.30 & 66 & 13 & 1005 & 1.770 & 0.230 \\
-lead 20\,s + settle 5\,s              &  0.24 & 0.5 & 0 &  268 & 1.720 & 0.209 \\
-lead 30\,s + settle 15\,s             &  0.40 & 6.6 & 6 &  299 & 1.494 & 0.120 \\
+hold nadir, blend 1\,$^\circ$/s (was) & 12.03 & 67.1 & 68.0 & 4139 & 1.307 & 0.049 \\
+hold nadir, no blend                  &  5.29 & 65.8 & 12.4 & 743 & 1.787 & 0.226 \\
+lead 20\,s + settle 5\,s              &  0.01 & 0.3 & 1.0 &  6 & 1.737 & 0.205 \\
+lead 30\,s + settle 15\,s             &  0.31 & 6.5 & 8.4 &  37 & 1.512 & 0.117 \\
 \rowcolor{black!4}
-lead 60\,s + settle 30\,s (adopted)   & \textbf{0.24} & \textbf{0.5} & \textbf{0} & \textbf{268} & \textbf{1.318} & \textbf{0.060} \\
-command the ground LOS continuously   &  0.24 & 0.5 & 0 &  268 & 1.182 & 0.004 \\
+lead 60\,s + settle 30\,s (adopted)   & \textbf{0.01} & \textbf{0.3} & \textbf{1.0} & \textbf{6} & \textbf{1.337} & \textbf{0.059} \\
+command the ground LOS continuously   &  0.01 & 0.3 & 1.0 &  6 & 1.201 & 0.004 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -651,7 +651,7 @@ loop now holds 70--200$''$ instead of climbing to 3200$''$, and the run-to-run
 band there narrows from 0.3$^\circ$ to under 100$''$.  Pass-2 quiet median
 243$''$, one frame 121$''$: the floor is untouched, as it must be --- the roll
 buys availability, not precision.  The dashed overlay is the control floor of panel B in
-Figure~\ref{fig:dashboard} ($0.3''$ with a perfect state), and the shaded gap to
+Figure~\ref{fig:dashboard} ($0.6''$ with a perfect state), and the shaded gap to
 the estimate median is the estimator's cost in pointing.}
 \label{fig:dashboard-roll90}
 \end{figure}
@@ -669,7 +669,7 @@ the position before the plant moves; the KPI then compared it with the attitude
 which at a 1500\,km slant range displaces the apparent target by
 $7.5/1500\approx0.3^\circ$ --- so the reported ``pointing error'' was mostly
 translation between the two instants.  The signature was a reported error that
-scaled exactly linearly with the step ($0.243^\circ$, $0.049^\circ$,
+scaled exactly linearly with the step ($0.01^\circ$, $0.049^\circ$,
 $0.025^\circ$ at $1$, $0.2$, $0.1$\,s), which had been read as a zero-order hold.
 
 The line of sight is now recomputed at the instant it is compared with the
@@ -761,9 +761,9 @@ thrust and the authority scale:
 set & thrust & authority $X/Y/Z$ & ACS cap & estimate & quiet & in-pass & propellant & duty \\
     & [N] & [mN\,m] & [mN\,m] & ["] & ["] & [$^\circ$] & [mg] & [\%] \\
 \midrule
-current & 0.500 & 150 / 50 / 100 & 50 & 1609 & 242 & 0.243 & 1.312 & 1.2 \\
-micro   & 0.050 &  15 /  5 /  10 &  5 & 1538 & 243 & 0.243 & 1.164 & 9.4 \\
-micro   & 0.020 &   6 /  2 /   4 &  2 & 1623 & 242 & 0.243 & 1.109 & 23.1 \\
+current & 0.500 & 150 / 50 / 100 & 50 & 1609 & 242 & 0.01 & 1.312 & 1.2 \\
+micro   & 0.050 &  15 /  5 /  10 &  5 & 1538 & 243 & 0.01 & 1.164 & 9.4 \\
+micro   & 0.020 &   6 /  2 /   4 &  2 & 1623 & 242 & 0.01 & 1.109 & 23.1 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -795,6 +795,36 @@ demanded $|T_y|$ in track, against each set's authority: the demand is below
 $30\times$ oversized and the 0.020\,N set is exactly at the edge.}
 \label{fig:thruster-presets}
 \end{figure}
+
+\subsection{The pointing footprint on the ground}
+\label{sec:footprint}
+
+The angular histories answer ``how much''; this answers ``where''.  For every
+in-requirement sample the body $+X$ axis is intersected with the Earth and the
+intercept is projected into a local tangent plane centred on the target, in km
+east/north --- $1''$ at 528\,km is 2.4\,m, $1^\circ$ is 9.2\,km.  A perfect loop
+would draw a dot at the origin.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{Figures/fig_pointing_map.png}
+\caption{Boresight footprint on the ground, both passes, in-requirement samples
+only, target at the cross.  The one-head loop is centred 11\,km \emph{north} of
+the target --- a systematic offset, not noise --- while the fused pair is centred
+within 600\,m.  The radii are spoiled by the shallow slant range at the pass
+edges (the target sits near the horizon for most of the window, so a given angle
+maps to a longer ground offset); the \emph{centroids} and the relative comparison
+between configurations are the reliable part of this figure.}
+\label{fig:footprint}
+\end{figure}
+
+\noindent
+The bias is the interesting part: an offset of 11\,km at a 1830\,km mean slant
+range is $0.34^\circ$, which is the same order as the estimate error the one-head
+loop carries through the limb outage, and the fused pair does not show it.  The
+map therefore reproduces, in a different projection, what the quiet-band and
+B-panel statistics say --- and it is the only view that shows the error has a
+direction.
 
 \section{Two-Headed Architecture (design study)}
 
@@ -1066,16 +1096,16 @@ through the 409\,s limb outage and the pointing climbs to $3200''$ with the
 bands opening to $2000$--$3200''$, while the fused pair stays at
 $70$--$360''$ with a band under $70''$.  Both B panels are arcsec, log, as
 panel A, and both carry the control floor as a dashed overlay: the same attitude
-loop closed on the \emph{truth}, at a $0.1$\,s step and with the \emph{same}
-one-step prediction the estimate loop uses.  That floor is \textbf{$0.3''$}, and
-the number is the point --- given a perfect state the control law points
-essentially exactly, so the controller is not the limit of this mission at all.
-The shaded gap between the floor and the estimate-loop median ($91''$ for one
-head, $89''$ for the pair) is therefore the \emph{whole} pointing error, and it
-belongs to the estimator: $\times303$ and $\times293$.  Two cross-checks: with
-the prediction removed the same floor reads $67''$ (the $0.1$\,s hold alone), and
-with the flight's own $1$\,s hold it reads $0.19^\circ$ --- which is where the
-earlier idea that the controller was the limit came from.  The floor's own
+loop closed on the \emph{truth}, at a $0.1$\,s step.  That floor is
+\textbf{$0.6''$}, and the number is the point --- given a perfect state the
+control law points essentially exactly, so the controller is not the limit of
+this mission at all.  The shaded gap between the floor and the estimate-loop
+median ($834''$ for one head, $38''$ for the pair) is therefore the \emph{whole}
+pointing error, and it belongs to the estimator: $\times1387$ and $\times64$.
+Two cross-checks: at the flight's $1$\,s step the same loop reads $8.8''$ (still
+two orders below the estimator), and with the target evaluated one step stale ---
+the KPI defect of the correction above --- it read $0.19^\circ$, which is where
+the earlier idea that the controller was the limit came from.  The floor's own
 $68.3\,\%$ band is shaded; it stays inside a few arcsec across the passes, and
 the small rise it shows where the line of sight sweeps fastest is the only
 control-side feature left.
