@@ -1463,6 +1463,69 @@ can show up in the number.  QRAUKF-002 remains the right flight mechanism --- it
 needs no truth and it tracks slow parameter drift --- and the two settings that
 made it visible here are the tracker model and the outage, not the tuner.
 
+\subsection{Re-optimisation after the sensor fix}
+\label{sec:reopt}
+
+With the star tracker corrected (previous subsection) the three optimisations
+that depend on the measurement were re-run.  All three are now on plateaus.
+
+\paragraph{Star-tracker placement: unchanged, and now by a wide margin.}  The
+mounting cost ($\S$mounting: duty $+$ in-band frame accuracy $+$ outage drift)
+was dominated by the frame-error term while the frame error was $131''$.  With it
+at $19''$ the accuracy term is nine times smaller, so a coarse two-degree sweep
+was re-run to see whether the optimum moved:
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+placement & cost & duty [\%] & frame ["] & longest gap [s] \\
+\midrule
+\rowcolor{black!4}
+\textbf{adopted 53.5$^\circ$/145$^\circ$} & \textbf{0.413} & \textbf{96.2} & 19.2 & 422 \\
+best grid point 140$^\circ$/180$^\circ$    & 0.790 & 94.4 & 20.1 & 634 \\
+\midrule
+two heads, adopted pair + 100$^\circ$/180$^\circ$ & \textbf{0.141} & 96.2 & 18.4 & 22 \\
+two heads, best single + 100$^\circ$/180$^\circ$  & 0.305 & 94.4 & 19.3 & 22 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The adopted point is \emph{first} of the 144 grid points and beats the best of
+them by a factor two on cost, entirely through the outage term: the grid points
+all give 610--640\,s blind against the adopted 422\,s.  The coarse grid does not
+contain the adopted point, which is why its own row has to be evaluated directly.
+
+\paragraph{Estimator bank: flat.}  The vector was tuned against a sensor nine
+times noisier, so a re-tune looked necessary.  It is not: perturbing every
+tunable by a factor two leaves the numbers untouched,
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\toprule
+variant & quiet median ["] & track rms ["] & in-pass pointing ["] \\
+\midrule
+shipped vector          & 235 & 1871 & 9 \\
+$\gamma\times0.5$ / $\times2$ & 235 & 1871 & 9 \\
+$q_{\text{obs}}\times0.5$ / $\times2$ & 235 & 1871 & 9 \\
+$q_{\text{bias}}\times0.5$ / $\times2$ & 236 / 234 & 1871 & 9 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+which is the same plateau the controller gains sit on ($\S$controller): the
+fused loop is limited by the estimator's $0.06$\,s lag and by the correlated part
+of the frame error, neither of which a gain or a process-noise knob can move.
+
+\paragraph{What is left.}  Every knob now has zero slope, so further improvement
+has to come from the two remaining physical terms: the estimator lag at the
+0.2\,s cadence, and the tracker's $19''$ frame error (its own $10''$ bias plus
+sub-arcsecond noise).  A second head and a faster cadence are the only levers that
+have moved this number at all in the whole study.
+
 \section{Conclusion}
 
 Under the full five-source disturbance budget, the controller (form 2 +
