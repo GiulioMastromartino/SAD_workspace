@@ -267,7 +267,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
 
     // Per-run invariants: identical for every run and every candidate, so
     // they are built once outside the loop (the dispersion only scales them).
-    const ThrusterParams tp_base = default_thruster_params();
+    const ThrusterParams tp_base = default_thruster_params(bp.thruster_preset);
     const Vec3 pd_inertia0(IX, IY, IZ);
     const double inc_rad = bp.inclination_deg * M_PI / 180.0;
     const double inc_c = std::cos(inc_rad);
@@ -403,6 +403,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.tau_max = bp.tau_max;
 
         spec.thrusters    = tp;
+        spec.thruster_preset = bp.thruster_preset;
         spec.thrusters.truth = bp.thruster_truth;
         spec.thruster_mode = bp.thruster_mode;
         // ---- estimator chain ----

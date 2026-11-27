@@ -63,7 +63,7 @@ inline void hash_std_vector(std::uint64_t& h, const std::vector<T>& v) {
 // ---------------------------------------------------------------------------
 // Validated 6U preset
 // ---------------------------------------------------------------------------
-ThrusterParams default_thruster_params() {
+ThrusterParams default_thruster_params(int preset) {
     // 4 jets on +/-X, 4 on +/-Z, 4 on +/-Y, at the face edges.
     // Rank 6 with full +/- authority.  Same layout as core/config.py.
     static const double POS[12][3] = {
@@ -83,11 +83,18 @@ ThrusterParams default_thruster_params() {
         {0, 1,0},{0, 1,0},
     };
 
+    // impulse bit per jet at three authority levels.  The geometry is unchanged
+    // -- it is validated (rank 6, three 2-command blocks, full +/- authority) --
+    // so a preset only rescales the thrust and the torque it buys:
+    //   0.500 N -> Tx 0.150  Ty 0.050  Tz 0.100 N m   (detumble-sized)
+    //   0.050 N ->        0.015       0.005       0.010
+    //   0.020 N ->        0.006       0.002       0.004
+    const double t_max = (preset == 1) ? 0.050 : (preset == 2) ? 0.020 : 0.500;
     ThrusterParams tp;
     tp.n = 12;
     tp.pos.resize(12);
     tp.dir.resize(12);
-    tp.tmax.assign(12, 0.5);
+    tp.tmax.assign(12, t_max);
     for (int i = 0; i < 12; ++i) {
         tp.pos[i] = Vec3(POS[i][0], POS[i][1], POS[i][2]);
         tp.dir[i] = Vec3(DIR[i][0], DIR[i][1], DIR[i][2]);
@@ -335,6 +342,7 @@ void SingleRun::validate(const ScenarioSpec& s) const {
         if (s.thrusters.dir[i].norm() < 0.5) bad("thr_dir must be a unit vector");
     }
     if (s.thruster_mode < 0 || s.thruster_mode > 3) bad("thruster_mode must be 0, 1, 2 or 3");
+    if (s.thruster_preset < 0 || s.thruster_preset > 2) bad("thruster_preset must be 0, 1 or 2");
     if (s.thruster_mode == 2 && n != kMaxThrusters)
         bad("thruster_mode 2 requires the 12-jet geometry");
 
@@ -558,6 +566,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.point_roll_max_deg);
     hash_value(h, spec_.point_roll_rate_deg_s);
     hash_value(h, spec_.point_roll_margin_deg);
+    hash_value(h, spec_.thruster_preset);
     hash_value(h, spec_.point_hold_los);
     hash_value(h, spec_.est_update_then_predict);
     hash_value(h, spec_.st_secondary);

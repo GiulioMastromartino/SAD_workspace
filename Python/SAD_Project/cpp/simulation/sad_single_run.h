@@ -112,6 +112,12 @@ struct ScenarioSpec {
     StarTrackerParams star;
     // 0 = Basilisk (simple), 1 = Terma T1 (rotation error), 2 = catalogue
     // (pseudo-realistic: star vectors + Wahba, like the course Simulink model)
+    // Thruster set.  0 = the validated 0.5 N block (sized by the detumble and
+    // by nothing else: the track-phase demand is 3-8 mN m at p99.9, i.e. 2 % of
+    // the authority, so every pulse is coarse relative to what the control law
+    // asks for).  1 = 50 mN, 2 = 20 mN, same 12-jet geometry and allocator, so
+    // only the impulse bit and the authority scale change.
+    int thruster_preset = 0;
     int star_tracker_model = 0;
     // Geometry/noise of model 2 (catalogue).  The fields that overlap the
     // Simulink ABI (sigma, rate_cap, dropout, acq/failure) are filled from the
@@ -516,7 +522,7 @@ struct RunSummary {
 // configuration, the golden trace and the C ABI's sad_sl_config_default().
 // Values mirror Python/SAD_Project/core/config.py (ACS_* and the 6U box).
 // ---------------------------------------------------------------------------
-ThrusterParams default_thruster_params();
+ThrusterParams default_thruster_params(int preset = 0);
 ScenarioSpec   default_scenario();
 // PREFIRE-like 6U disturbance preset; parameters live in
 // sad_disturbance_config.h.

@@ -110,6 +110,7 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.implicit_pd = bool(getattr(C, 'IMPLICIT_PD', True))
     bp.implicit_track_only = bool(getattr(C, 'IMPLICIT_TRACK_ONLY', False))
     bp.tau_max = float(getattr(C, 'ACS_TAU_MAX', 0.1))
+    bp.thruster_preset = int(getattr(C, 'THRUSTER_PRESET', 0))
     bp.disp_r_m = float(getattr(C, 'DISP_R_KM', 1.0)) * 1000.0
     bp.disp_v_mps = float(getattr(C, 'DISP_V_MPS', 0.5))
     # REQ-001 option (b): in-flight orbit radius hold.

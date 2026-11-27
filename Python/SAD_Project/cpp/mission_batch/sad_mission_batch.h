@@ -92,6 +92,7 @@ struct BatchParams {
     double st2_mount_cant_deg = 90.0;
     double st2_mount_azim_deg = 180.0;
     // QRAUKF process-model options (see QraUkfParams)
+    int thruster_preset = 0;   // 0 = 0.5 N, 1 = 50 mN, 2 = 20 mN (same geometry)
     int qraukf_torque_midpoint   = 0;   // mean-rate predict with the commanded torque
     int qraukf_reset_consistent  = 3;   // agreeing rejects before a divergence reset
     int settle_ctrl_decim = 10;   // plant sub-steps between control updates

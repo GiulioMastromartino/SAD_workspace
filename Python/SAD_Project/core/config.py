@@ -45,6 +45,14 @@ THRUSTER_DIR = np.array([
     [0, 1,0],[0, 1,0],
 ], dtype=float)
 THRUSTER_TMAX = np.full(12, 0.5)  # 0.5 N for the 8 kg 6U bus (12U reference uses 1.0 N)
+# Thruster set: 0 = the 0.5 N block above (detumble-sized), 1 = 50 mN,
+# 2 = 20 mN.  Same 12-jet geometry, allocator and block structure; only the
+# impulse bit and the authority change.  The track-phase torque demand is
+# 3-8 mN m at p99.9 and 3-8 uN m at the median, so the 0.5 N pulsing is coarse
+# against the control resolution -- the micro sets trade detumble speed for
+# resolution and must be flown with a matching ACS_TAU_MAX (Ty authority:
+# 0.050 / 0.005 / 0.002 N m).
+THRUSTER_PRESET = 0
 ISP_JET = 220.0
 G0 = 9.80665
 
