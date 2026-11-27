@@ -141,5 +141,14 @@ def test_mission_closes_with_the_production_defaults():
     res = sad_py.run_mission_batch(3, 42, bp)
     assert int(np.sum(res['failed'])) == 0
     assert int(np.sum(res['reached_track'])) == 3
-    assert float(np.max(res['track_ang_max'])) < C.SUN_KEEP_IN_CONE_DEG
+    # The pointing requirement depends on the target mode, and so does the KPI
+    # that measures it: `track_ang_*` is the Sun-keeping angle (body +X vs Sun),
+    # which an Earth-target mission does not constrain at all -- measuring it
+    # against the 1 deg Earth cone fails on a mission that points perfectly.
+    if int(getattr(C, 'POINT_MODE', 0)) == 1:
+        # point_cone_max is already in degrees (the *_rms/mean pointing
+        # quantities are in radians -- do not mix them)
+        assert float(np.max(res['point_cone_max'])) < C.EARTH_POINT_CONE_DEG
+    else:
+        assert float(np.max(res['track_ang_max'])) < C.SUN_KEEP_IN_CONE_DEG
     assert float(np.max(res['box_max'])) < C.ORBIT_BOX_KM
