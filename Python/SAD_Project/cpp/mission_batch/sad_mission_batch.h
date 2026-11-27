@@ -249,6 +249,13 @@ struct BatchParams {
     // catalogue sensor mounting, the knobs optimization/st_mounting.py tunes:
     // boresight cant from body +Z and azimuth about +Z, both in degrees
     // (45, 0) = the lab mounting z_S = [1 0 1]/sqrt(2)
+    // catalogue size: the star density drives the per-frame Wahba error
+    // (sigma ~ 1/sqrt(N_stars in FOV)), so it is the lever on the angle floor.
+    int    st_n_cat = 1500;
+    // floor on the catalogue tracker's attitude sigma [rad]; 0 keeps the sensor's
+    // own band table.  Diagnostic: the frame error can be traced to this input.
+    double st_sigma_static = -1.0;
+    double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
     double st_mount_cant_deg = 45.0;
     double st_mount_azim_deg = 0.0;
     // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
@@ -418,6 +425,9 @@ struct BatchResult {
     std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
     std::vector<double> hist_st_err_deg;  // 1 per step: tracker frame error (NaN if none)
     std::vector<double> hist_st_valid;    // 1 per step: the frame's valid flag
+    std::vector<double> hist_st_err_vec;  // 3 per step: frame error rotvec, body [deg]
+    std::vector<double> hist_st_frame_err; // 1 per step: frame vs the truth it was solved from
+    std::vector<double> hist_st_n_st;      // 1 per step: stars per frame
     std::vector<double> hist_point_ang_deg; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg; // 1 per step: error to the raw target (deg)

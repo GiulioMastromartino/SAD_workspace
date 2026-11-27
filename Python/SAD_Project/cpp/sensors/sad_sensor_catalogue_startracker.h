@@ -88,6 +88,9 @@ struct CatalogueStarTrackerParams {
     double reacq_time = 0.0;               // recovery time, fixed part [s]
     double reacq_time_sigma = 0.0;         // recovery jitter, 3-sigma [s]
     double sigma_static = 0.0;             // floor on the attitude sigma [rad]
+    // DIAGNOSTIC: multiplier on the per-star noise.  0 makes the frame solve
+    // noiseless, which separates a noise problem from a geometry problem.
+    double noise_scale = 1.0;
 
     unsigned seed = 12345;
 };
@@ -135,6 +138,11 @@ struct CatalogueStarTrackerOutput {
     Vec4   q_meas = Vec4(0, 0, 0, 1);
     double sigma = 0.0;                    // effective 1-sigma attitude noise [rad]
     int    n_st = 0;                       // stars used in the frame
+    // DIAGNOSTIC: angle between the solved frame and the truth it was solved
+    // from, in the same call.  A large value here means the solve/noise is wrong;
+    // a small value with a large KPI error means the KPI compares instants.
+    double err_vs_input_deg = std::nan("1");
+    double sig_star_rad = 0.0;
     // True when this call produced a new frame; false when the previous one is
     // held.  Only new frames are fused by the filter.
     bool   fresh = true;

@@ -722,7 +722,10 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("bank2", &BatchParams::bank2)
         .def_readwrite("bank3", &BatchParams::bank3)
         .def_readwrite("star_tracker_model", &BatchParams::star_tracker_model)
-        .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
+        .def_readwrite("st_n_cat", &BatchParams::st_n_cat)
+  .def_readwrite("st_sigma_static", &BatchParams::st_sigma_static)
+  .def_readwrite("st_noise_scale", &BatchParams::st_noise_scale)
+  .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
         .def_readwrite("st_mount_azim_deg", &BatchParams::st_mount_azim_deg)
         .def_readwrite("imu_model", &BatchParams::imu_model)
   .def_readwrite("point_mode", &BatchParams::point_mode)
@@ -1082,6 +1085,9 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_est_err_deg"] = out.hist_est_err_deg;
             d["hist_st_err_deg"] = out.hist_st_err_deg;
             d["hist_st_valid"] = out.hist_st_valid;
+            d["hist_st_err_vec"] = out.hist_st_err_vec;
+            d["hist_st_frame_err"] = out.hist_st_frame_err;
+            d["hist_st_n_st"] = out.hist_st_n_st;
             d["hist_point_ang_deg"] = out.hist_point_ang_deg;
             d["hist_point_vis"] = out.hist_point_vis;
             d["hist_point_raw_ang_deg"] = out.hist_point_raw_ang_deg;

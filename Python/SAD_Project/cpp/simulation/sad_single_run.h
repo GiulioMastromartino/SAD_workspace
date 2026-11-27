@@ -650,6 +650,9 @@ public:
     const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
     const std::vector<double>& hist_st_err_deg() const { return hist_st_err_deg_; }
     const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
+    const std::vector<double>& hist_st_err_vec() const { return hist_st_err_vec_; }
+    const std::vector<double>& hist_st_frame_err() const { return hist_st_frame_err_; }
+    const std::vector<double>& hist_st_n_st() const { return hist_st_n_st_; }
     const std::vector<double>& hist_point_ang_deg() const { return hist_point_ang_deg_; }
     // Ground-target visibility and the error to the *raw* target (before the
     // guidance blend).  The blended-error history is smooth by construction:
@@ -844,6 +847,12 @@ private:
     std::vector<int> hist_est_valid_; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg_; // 1 per step: estimate error at filter time
     std::vector<double> hist_st_err_deg_;  // 1 per step: tracker frame error (NaN if none)
+    // DIAGNOSTIC: the frame error as a rotation vector in the body frame (3 per
+    // step, NaN when no valid frame), so a fixed direction can be told apart from
+    // isotropic noise.
+    std::vector<double> hist_st_err_vec_;
+    std::vector<double> hist_st_frame_err_;
+    std::vector<double> hist_st_n_st_;
     std::vector<double> hist_st_valid_;    // 1 per step: the tracker frame's valid flag
     std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
@@ -868,6 +877,9 @@ private:
     long long est_bias_n_ = 0;
     double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
+    Vec3   last_st_err_vec_ = Vec3(std::nan("1"), std::nan("1"), std::nan("1"));
+    double last_st_frame_err_deg_ = std::nan("1");   // DIAGNOSTIC: frame vs its own input
+    double last_st_n_st_ = std::nan("1");            // DIAGNOSTIC: stars in the frame
     double last_point_raw_ang_deg_ = std::nan("1"); // last error to the raw target (deg)
     double last_point_alt_ang_deg_ = std::nan("1"); // same with the DCM transposed
 

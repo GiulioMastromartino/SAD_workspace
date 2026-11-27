@@ -263,17 +263,32 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         const double n_avg = static_cast<double>(p.n_cat) *
                              (1.0 - std::cos(p.fov_half)) / 2.0;
         const double k_n = std::sqrt(std::max(1.0, n_avg));   // the lab's k_N
-        const double sig_star = sig_att * k_n;
+        // The lab's k_N belongs on the *output*: the per-star observation noise
+        // has to be sigma_att / sqrt(N_avg) for the field average to deliver
+        // sigma_att.  Multiplying by k_N instead inflated the frame error by N_avg
+        // (measured 131" for a 20.6" spec at 12 stars/frame).
+        const double sig_star = sig_att / k_n * p.noise_scale;
 
         if (valid && n_st >= std::max(1, p.n_min)) {
             std::normal_distribution<double> nd(0.0, 1.0);
             std::vector<Vec3> o_m(sel.size());
             for (std::size_t i = 0; i < sel.size(); ++i) {
                 const Vec3 o_id = A_BN * sel[i];
-                o_m[i] = s.A_eps * o_id +
-                         sig_star * Vec3(nd(s.rng), nd(s.rng), nd(s.rng));
+                // Normalise the observed star direction.  The noise is drawn on
+                // all three components, so without this the *radial* component
+                // (parallel to the star) enters the Wahba as a length error and
+                // the 1/sqrt(N) averaging over the field is lost -- measured as a
+                // factor ~6 in the frame error.
+                o_m[i] = (s.A_eps * o_id +
+                          sig_star * Vec3(nd(s.rng), nd(s.rng), nd(s.rng))).normalized();
             }
             s.q_meas = wahba_quat(o_m, sel);
+            {
+                const Vec4 dq = quat_mul(quat_normalize(u.q_true), quat_conj(s.q_meas));
+                const double vn = std::sqrt(dq[0]*dq[0] + dq[1]*dq[1] + dq[2]*dq[2]);
+                y.err_vs_input_deg = 2.0 * std::atan2(vn, std::fabs(dq[3])) * 180.0 / M_PI;
+                y.sig_star_rad = sig_star;
+            }
         } else {
             // Held measurement for the frames the filter must ignore; models
             // 0 and 1 report the truth here, and the filter never uses it.

@@ -529,6 +529,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             }
         }
         spec.star_tracker_model = bp.star_tracker_model;
+        spec.catalogue_star.n_cat = bp.st_n_cat;
+        spec.catalogue_star.noise_scale = bp.st_noise_scale;
+        if (bp.st_sigma_static >= 0.0)
+            spec.catalogue_star.sigma_static = bp.st_sigma_static;
         spec.catalogue_star.mount_cant_deg = bp.st_mount_cant_deg;
         spec.catalogue_star.mount_azim_deg = bp.st_mount_azim_deg;
         spec.imu_model = bp.imu_model;
@@ -861,6 +865,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_est_err_deg(), out.hist_est_err_deg);
             append(sim.hist_st_err_deg(), out.hist_st_err_deg);
             append(sim.hist_st_valid(), out.hist_st_valid);
+            append(sim.hist_st_err_vec(), out.hist_st_err_vec);
+            append(sim.hist_st_frame_err(), out.hist_st_frame_err);
+            append(sim.hist_st_n_st(), out.hist_st_n_st);
             append(sim.hist_point_ang_deg(), out.hist_point_ang_deg);
             append(sim.hist_point_vis(), out.hist_point_vis);
             append(sim.hist_point_raw_ang_deg(), out.hist_point_raw_ang_deg);

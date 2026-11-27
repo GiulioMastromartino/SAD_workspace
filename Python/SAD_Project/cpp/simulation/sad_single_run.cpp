@@ -693,7 +693,11 @@ void SingleRun::init(const ScenarioSpec& s) {
         // Pseudo-realistic catalogue sensor: the lab defaults for the
         // catalogue/geometry, the spec for everything the ABI also exposes.
         CatalogueStarTrackerParams csp = spec_.catalogue_star;
-        csp.sigma_static    = spec_.star.sigma;
+        // Only fall back to the legacy tracker's sigma when the catalogue's own
+        // floor is unset: the catalogue carries a datasheet band table
+        // (1.7/5/18" 3-sigma) and overwriting its floor with the legacy 1e-4 rad
+        // (20.6") hid it.
+        if (!(csp.sigma_static > 0.0)) csp.sigma_static = spec_.star.sigma;
         csp.w_max           = (spec_.star.rate_cap > 0.0) ? spec_.star.rate_cap : csp.w_max;
         csp.dropout_prob    = spec_.star.dropout_prob;
         csp.acq_rate        = spec_.st_acq_rate;
@@ -1006,9 +1010,14 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
         // sensor side: the frame the filter is about to fuse, against the
         // truth at this instant (valid frames only)
         if (sto_.valid) {
+            const Vec4& q_ref = dyn_.q;
             const double em =
-                quat_to_rotvec(quat_mul(dyn_.q, quat_conj(sto_.q_meas))).norm() *
+                quat_to_rotvec(quat_mul(q_ref, quat_conj(sto_.q_meas))).norm() *
                 180.0 / kPi;
+            {
+                const Vec3 rv = quat_to_rotvec(quat_mul(dyn_.q, quat_conj(sto_.q_meas)));
+                last_st_err_vec_ = rv * (180.0 / kPi);       // deg, body frame
+            }
             st_meas_sq_ += em * em;
             if (em > st_meas_max_) st_meas_max_ = em;
             st_meas_last_deg_ = em;
@@ -1430,6 +1439,7 @@ void SingleRun::step() {
             catalogue_in_.sun_dir_i = so_.sun_n;
             catalogue_startracker_step(catalogue_in_, catalogue_star_, catalogue_out_, dt);
             sto_.valid = catalogue_out_.valid;
+            last_st_frame_err_deg_ = catalogue_out_.err_vs_input_deg;
             sto_.q_meas = catalogue_out_.q_meas;
             sto_.sigma = catalogue_out_.sigma;
             sto_.n_st = catalogue_out_.n_st;
@@ -1760,6 +1770,8 @@ void SingleRun::step() {
                 catalogue_in_.sun_dir_i = so_.sun_n;
                 catalogue_startracker_step(catalogue_in_, catalogue_star_, catalogue_out_, dt_plant);
                 sto_.valid = catalogue_out_.valid;
+                last_st_frame_err_deg_ = catalogue_out_.err_vs_input_deg;
+                last_st_n_st_ = catalogue_out_.n_st;
                 sto_.q_meas = catalogue_out_.q_meas;
                 sto_.sigma = catalogue_out_.sigma;
                 sto_.n_st = catalogue_out_.n_st;
@@ -2046,6 +2058,11 @@ void SingleRun::step() {
         hist_est_err_deg_.push_back(est_err_last_deg_);
         hist_st_err_deg_.push_back(st_meas_last_deg_);
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
+        hist_st_err_vec_.push_back(last_st_err_vec_[0]);
+        hist_st_err_vec_.push_back(last_st_err_vec_[1]);
+        hist_st_err_vec_.push_back(last_st_err_vec_[2]);
+        hist_st_frame_err_.push_back(last_st_frame_err_deg_);
+        hist_st_n_st_.push_back(last_st_n_st_);
         hist_point_ang_deg_.push_back(last_point_ang_deg_);
         hist_point_vis_.push_back(point_vis_ ? 1.0 : 0.0);
         hist_point_roll_deg_.push_back(point_roll_bias_ * 180.0 / M_PI);
