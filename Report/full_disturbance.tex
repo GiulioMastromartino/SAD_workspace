@@ -443,12 +443,12 @@ exceeds the guidance difference, so it is shown only for scale.}
 variant & in-pass rms & worst & re-acq. & off-target & prop. & of which \\
         & [$^\circ$]  & [$\circ$] & [s] & [deg\,s] & [mg] & track [mg] \\
 \midrule
-hold nadir, blend 1\,$^\circ$/s (was) & 12.03 & 67.1 & 68.0 & 4139 & 1.307 & 0.049 \\
+hold nadir, blend 1\,$^\circ$/s (was) & 11.94 & 66.9 & 67.5 & 4120 & 1.309 & 0.050 \\
 hold nadir, no blend                  &  5.29 & 65.8 & 12.4 & 743 & 1.787 & 0.226 \\
 lead 20\,s + settle 5\,s              &  0.01 & 0.3 & 1.0 &  6 & 1.737 & 0.205 \\
 lead 30\,s + settle 15\,s             &  0.31 & 6.5 & 8.4 &  37 & 1.512 & 0.117 \\
 \rowcolor{black!4}
-lead 60\,s + settle 30\,s (adopted)   & \textbf{0.01} & \textbf{0.3} & \textbf{1.0} & \textbf{6} & \textbf{1.337} & \textbf{0.059} \\
+lead 60\,s + settle 30\,s (adopted)   & \textbf{0.01} & \textbf{0.3} & \textbf{1.0} & \textbf{6} & \textbf{1.336} & \textbf{0.058} \\
 command the ground LOS continuously   &  0.01 & 0.3 & 1.0 &  6 & 1.201 & 0.004 \\
 \bottomrule
 \end{tabular}
@@ -848,7 +848,7 @@ map's slant-range normalisation and the KPI agree in order of magnitude but not
 digit for digit, so the \emph{centroids}, the \emph{shape} and the comparison
 between panels are the quotable part of this figure.
 
-\subsection*{Addendum: the pointing map and the target model}
+\subsection*{The pointing map, and the target model it exposed (fixed)}
 \label{sec:target-model}
 
 Rebuilding the footprint without simplifications --- WGS84 ray intersection,
@@ -879,10 +879,19 @@ geodetic vs geocentric latitude     & $645''$ \\
 so the payload has been aiming $21$\,km away from the place the coordinate names,
 and the pointing KPIs measure the error to the spherical stand-in, not to the
 target.  That is why the ground map and the angular histories could never be made
-to agree: they were describing two different points.  It also means the absolute
-pointing accuracy of the mission is not the $8$--$800''$ quoted here but those
-numbers plus a $645''$ target offset, until the kernel's target is moved onto the
-ellipsoid.
+to agree: they were describing two different points.  It also meant the absolute
+pointing accuracy of the mission was not the $8$--$800''$ quoted here but those
+numbers plus a $645''$ target offset --- until the kernel's target was moved onto
+the ellipsoid.  \textbf{That has been done}: the command and the KPI now both use
+the WGS84 geodetic point, and the kernel's reported angle agrees with an
+independent WGS84 recomputation to $0.00''$ (median and maximum) over the passes.
+The measure that guarded the outage had to move with it --- it compared the line
+of sight with the \emph{equatorial} radius, which rejects every frame once the
+target sits at its local radius of 6367--6371\,km, and left the target invisible
+for the whole mission until it was corrected to the target's own radius.  The
+footprint map is now centred on the real point (fused pair within 1\,km, one head
+$11$\,km south at $r_{68}=19$--$23$\,km), and the per-pass angles agree with the
+KPI: $45''$ and $19''$ for the fused pair, $708''$ and $1118''$ for one head.
 
 Two further consequences recorded for the next revision.  The
 km$\leftrightarrow$arcsec conversion is not a constant: at a $67^\circ$ off-nadir

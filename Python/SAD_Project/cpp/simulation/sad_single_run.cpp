@@ -1187,8 +1187,17 @@ void SingleRun::step() {
             const double theta = omega_e * t_;
             const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
             const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
-            const double r_e = 6378137.0;
-            Vec3 p_ecef(r_e*cos(lat)*cos(lon), r_e*cos(lat)*sin(lon), r_e*sin(lat));
+            // WGS84 geodetic surface point.  The old form placed the target on a
+            // sphere with the latitude read as *geocentric*, which sits 21 km /
+            // 645" away from the place the coordinate names (see the report's
+            // addendum): the payload was aiming at a stand-in, not the target.
+            const double wgs_a = 6378137.0;
+            const double wgs_f = 1.0 / 298.257223563;
+            const double wgs_e2 = wgs_f * (2.0 - wgs_f);
+            const double n_rad = wgs_a / std::sqrt(1.0 - wgs_e2 * std::sin(lat) * std::sin(lat));
+            Vec3 p_ecef(n_rad * cos(lat) * cos(lon),
+                        n_rad * cos(lat) * sin(lon),
+                        n_rad * (1.0 - wgs_e2) * sin(lat));
             Mat3 Rz; Rz << cos(theta), -sin(theta), 0, sin(theta), cos(theta), 0, 0,0,1;
             Vec3 p_eci = Rz * p_ecef;
             const Vec3 los = p_eci - dyn_.r;
@@ -1206,7 +1215,12 @@ void SingleRun::step() {
                 double sl = -r_sc.dot(nl) / dl;
                 if (sl < 0.0) sl = 0.0;
                 if (sl > 1.0) sl = 1.0;
-                return (r_sc + sl * l).norm() >= r_e * (1.0 - 1e-9);
+                // Occultation test against the target's OWN radius.  Comparing
+                // with the equatorial radius rejects every frame once the target
+                // sits on WGS84 (its local radius is 6367-6371 km, i.e. *below*
+                // the equatorial 6378), which is exactly what happened when the
+                // target moved off the sphere.
+                return (r_sc + sl * l).norm() >= p_ecef.norm() * (1.0 - 1e-9);
             };
             point_vis_ = visible_from(dyn_.r);
             if (point_vis_) {
@@ -1921,10 +1935,14 @@ void SingleRun::step() {
                 const double th_e = omega_e * t_;
                 const double lon_e = spec_.earth_target_lon_deg * M_PI / 180.0;
                 const double lat_e = spec_.earth_target_lat_deg * M_PI / 180.0;
-                const double r_e = 6378137.0;
-                const Vec3 p_ecef(r_e * std::cos(lat_e) * std::cos(lon_e),
-                                  r_e * std::cos(lat_e) * std::sin(lon_e),
-                                  r_e * std::sin(lat_e));
+                const double wgs_a = 6378137.0;
+                const double wgs_f = 1.0 / 298.257223563;
+                const double wgs_e2 = wgs_f * (2.0 - wgs_f);
+                const double n_rad = wgs_a / std::sqrt(
+                    1.0 - wgs_e2 * std::sin(lat_e) * std::sin(lat_e));
+                const Vec3 p_ecef(n_rad * std::cos(lat_e) * std::cos(lon_e),
+                                  n_rad * std::cos(lat_e) * std::sin(lon_e),
+                                  n_rad * (1.0 - wgs_e2) * std::sin(lat_e));
                 Mat3 Rz;
                 Rz << std::cos(th_e), -std::sin(th_e), 0.0,
                       std::sin(th_e),  std::cos(th_e), 0.0,
