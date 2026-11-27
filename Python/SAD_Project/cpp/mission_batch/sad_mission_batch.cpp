@@ -531,6 +531,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.star_tracker_model = bp.star_tracker_model;
         spec.catalogue_star.n_cat = bp.st_n_cat;
         spec.catalogue_star.noise_scale = bp.st_noise_scale;
+        spec.st_bias_obs_tau_s = bp.st_bias_obs_tau_s;
+        spec.st_bias_obs_max_deg = bp.st_bias_obs_max_deg;
         if (bp.st_sigma_static >= 0.0)
             spec.catalogue_star.sigma_static = bp.st_sigma_static;
         spec.catalogue_star.mount_cant_deg = bp.st_mount_cant_deg;

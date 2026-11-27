@@ -127,6 +127,13 @@ struct ScenarioSpec {
     // TermaStarTrackerParams; 0 = disabled).
     double st_acq_rate          = 0.0;  // acquisition rate [Hz]
     double st_acq_rate_sigma    = 0.0;  // acquisition interval jitter [s], 3-sigma
+    // The star tracker's measurement bias is real hardware (up to 10" per axis),
+    // so it has to be *estimated*, not averaged away.  A slow observer on the
+    // filter's own innovation does that per head, with no truth: tau is its time
+    // constant [s], 0 disables.  The correction is applied to the measurement
+    // before the fusion, and the bias is clamped to st_bias_obs_max_deg.
+    double st_bias_obs_tau_s    = 0.0;
+    double st_bias_obs_max_deg  = 0.005;   // ~18" per axis
     double st_failure_rate      = 0.0;  // failure hazard [1/s]
     double st_reacq_time        = 0.0;  // reacquisition time [s]
     double st_reacq_time_sigma  = 0.0;  // reacquisition time jitter [s], 3-sigma
@@ -877,6 +884,9 @@ private:
     long long est_bias_n_ = 0;
     double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
+    // Star-tracker measurement-bias estimate per head (rotvec, body frame [rad]).
+    // The observer runs on the filter's own innovation, so it needs no truth.
+    Vec3   st_bias_hat_[2] = {Vec3::Zero(), Vec3::Zero()};
     Vec3   last_st_err_vec_ = Vec3(std::nan("1"), std::nan("1"), std::nan("1"));
     double last_st_frame_err_deg_ = std::nan("1");   // DIAGNOSTIC: frame vs its own input
     double last_st_n_st_ = std::nan("1");            // DIAGNOSTIC: stars in the frame

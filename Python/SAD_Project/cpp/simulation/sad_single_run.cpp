@@ -1486,6 +1486,21 @@ void SingleRun::step() {
             if (use_qraukf) {
                 qraukfi_.omega_meas = omega_meas;
                 qraukfi_.q_meas = sto_.q_meas;
+                // remove the estimated sensor bias before the fusion: a constant
+                // rotation of the measurement by -bias_hat (body axes)
+                if (spec_.st_bias_obs_tau_s > 0.0) {
+                    const Vec3& bh = st_bias_hat_[0];
+                    const double a2 = bh.norm();
+                    if (a2 > 1e-12) {
+                        const Vec3 u = bh / a2;
+                        const Vec4 dq(std::sin(-0.5 * a2) * u[0],
+                                      std::sin(-0.5 * a2) * u[1],
+                                      std::sin(-0.5 * a2) * u[2],
+                                      std::cos(0.5 * a2));
+                        qraukfi_.q_meas = quat_normalize(
+                            quat_mul(qraukfi_.q_meas, quat_conj(dq)));
+                    }
+                }
                 qraukfi_.q_valid = sto_.valid && sto_.fresh;
                 qraukfi_.torque_cmd = last_tau_;
                 qraukfi_.dt = dt;
@@ -1856,6 +1871,19 @@ void SingleRun::step() {
                     qraukf_step(ip, qraukf_, qraukfo_, dt_plant);
                 } else {
                     qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
+                }
+                // ---- star-tracker bias observer (no truth) ------------------
+                // The sensor bias is a constant rotation per head; integrate the
+                // filter's own innovation slowly, clamp it, and correct the next
+                // measurement.  The innovation is in body axes, so the correction
+                // is a body-frame small rotation about the estimate.
+                if (spec_.st_bias_obs_tau_s > 0.0 && qraukf_.last_nis_valid) {
+                    const double k = dt_plant / spec_.st_bias_obs_tau_s;
+                    const double mx = spec_.st_bias_obs_max_deg * M_PI / 180.0;
+                    for (int ax = 0; ax < 3; ++ax)
+                        st_bias_hat_[0][ax] += k * qraukf_.last_innov[ax];
+                    const double n = st_bias_hat_[0].norm();
+                    if (n > mx) st_bias_hat_[0] *= mx / n;
                 }
                 if (spec_.st_secondary == 2 && catalogue_out2_.valid) {
                     QraUkfInput i2 = qraukfi_;

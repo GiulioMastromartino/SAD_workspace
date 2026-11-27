@@ -255,6 +255,8 @@ struct BatchParams {
     // floor on the catalogue tracker's attitude sigma [rad]; 0 keeps the sensor's
     // own band table.  Diagnostic: the frame error can be traced to this input.
     double st_sigma_static = -1.0;
+    double st_bias_obs_tau_s = 0.0;    // star-tracker bias observer time constant [s]
+    double st_bias_obs_max_deg = 0.005;
     double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
     double st_mount_cant_deg = 45.0;
     double st_mount_azim_deg = 0.0;

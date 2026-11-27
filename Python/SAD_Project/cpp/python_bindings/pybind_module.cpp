@@ -725,6 +725,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("st_n_cat", &BatchParams::st_n_cat)
   .def_readwrite("st_sigma_static", &BatchParams::st_sigma_static)
   .def_readwrite("st_noise_scale", &BatchParams::st_noise_scale)
+  .def_readwrite("st_bias_obs_tau_s", &BatchParams::st_bias_obs_tau_s)
+  .def_readwrite("st_bias_obs_max_deg", &BatchParams::st_bias_obs_max_deg)
   .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
         .def_readwrite("st_mount_azim_deg", &BatchParams::st_mount_azim_deg)
         .def_readwrite("imu_model", &BatchParams::imu_model)
