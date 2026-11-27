@@ -54,9 +54,11 @@ def theta(path):
 ROLL = dict(avoid=None, max_deg=None, rate=None)
 
 
-def one_run(th, two_heads, dt, seed, ctrl_est=False):
+def one_run(th, two_heads, dt, seed, ctrl_est=False, ctrl_predict_truth=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
+    if ctrl_predict_truth:
+        bp.ctrl_predict_truth = True
     if ROLL['avoid'] is not None:
         bp.point_roll_avoid = bool(ROLL['avoid'])
     if ROLL['max_deg'] is not None:
@@ -164,6 +166,9 @@ def main():
     ap.add_argument('--dt-two-head', type=float, default=0.2)
     ap.add_argument('--dt-floor', type=float, default=0.1,
                     help='step for the truth-loop floor overlay [s]')
+    ap.add_argument('--floor-no-predict', action='store_true',
+                    help='drop the floor\'s one-step prediction: it then carries '
+                         'the 0.1 s hold and reads ~67 arcsec instead of ~4')
     ap.add_argument('--runs', type=int, default=100)
     ap.add_argument('--seed', type=int, default=600000)
     ap.add_argument('--cone', type=float, default=None)
@@ -176,6 +181,7 @@ def main():
     a = ap.parse_args()
     if a.cone is None:
         a.cone = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
+    a.floor_predict = not a.floor_no_predict
     ROLL['avoid'] = True if a.roll_avoid else None
     ROLL['max_deg'] = a.roll_max
     ROLL['rate'] = a.roll_rate
@@ -187,7 +193,7 @@ def main():
     E1, S1, W1, P1, V1 = [], [], [], [], []
     E2, S2, W2, P2, perpass = [], [], [], [], []
     PE1, PE2 = [], []          # pointing with the loop closed on the estimate
-    PF = []                    # truth loop at the fine step: the control floor
+    PF, VF = [], []            # truth loop at the fine step: the control floor
     t_ref = None
     t2_ref = None
     tf_ref = None
@@ -211,8 +217,15 @@ def main():
         # one-step hold that the 1 s truth loop has.  Head count is irrelevant
         # here -- with the loop on the truth the estimator never enters -- so
         # one run serves both panels.
-        tf, _, _, _, pt_floor, _ = one_run(th1, False, a.dt_floor, sd)
+        # The floor is the truth loop at the fine step *with* the same one-step
+        # prediction the estimate loop uses: a perfect state and no hold, i.e.
+        # what the control law can do when the estimator is not in the way.  It
+        # lands at a few arcsec, which is the point -- the control is not the
+        # limit, the estimate is.  --floor-no-predict drops the prediction.
+        tf, _, _, _, pt_floor, vis_floor = one_run(th1, False, a.dt_floor, sd,
+                                                   ctrl_predict_truth=a.floor_predict)
         PF.append(pt_floor)
+        VF.append(vis_floor)
         if tf_ref is None:
             tf_ref = tf
         if (i + 1) % 25 == 0:
@@ -232,9 +245,10 @@ def main():
         P2 = np.vstack([np.interp(t, t2_ref, r) for r in P2])
     PE1 = np.vstack(PE1)
     PE2 = np.vstack(PE2)
-    PF = np.vstack(PF)
+    PF, VF = np.vstack(PF), np.vstack(VF)
     if tf_ref is not None and len(tf_ref) != len(t):
-        PF = np.vstack([np.interp(t, tf_ref, r) for r in PF])
+        PF = np.vstack([np.interp(t, tf_ref, r.astype(float)) for r in PF])
+        VF = np.vstack([np.interp(t, tf_ref, r.astype(float)) for r in VF])
     if t2_ref is not None and len(t2_ref) != len(t):
         PE2 = np.vstack([np.interp(t, t2_ref, r) for r in PE2])
     t0 = track_start(t, np.nanmedian(W1, axis=0))
@@ -291,7 +305,12 @@ def main():
         # the floor: truth loop at the fine step (no one-step hold).  Its 68.3 %
         # band is drawn so the two distributions can be compared, and the gap to
         # the estimate-loop median is the estimator's cost.
-        truth = np.where(keep_s[None, :], 3600.0 * PF, np.nan)
+        # the floor run sees the target set a fraction of a second before the
+        # 1 s run's smoothed visibility mask does; intersecting with its own flag
+        # keeps the 64 deg "pointing at nadir because the target is gone"
+        # samples out, which otherwise drag the curve up at the pass edges
+        keep_floor = keep_s & (np.nanmean(VF, axis=0) > 0.5)
+        truth = np.where(keep_floor[None, :], 3600.0 * PF, np.nan)
         tmed, tq = np.nanmedian(truth, axis=0), percentile_bands(truth)
         lo, hi = tq[1], tq[2]
         ax.fill_between(xc, lo, hi, color='#111111', alpha=0.16, lw=0,
@@ -310,7 +329,7 @@ def main():
             return np.median(v), np.sqrt(np.mean(v ** 2)), np.percentile(v, 99)
         me = _stat(shown)[0]
         mt = _stat(truth)[0]
-        ax.annotate('median:  estimate loop %.0f"   floor %.0f"   (x%.1f)'
+        ax.annotate('median:  estimate loop %.0f"   floor %.1f"   (x%.0f)'
                     % (me, mt, me / max(mt, 1e-9)),
                     (0.03, 0.34), xycoords='axes fraction', fontsize=7.5,
                     color='#333333', va='top',
@@ -349,7 +368,8 @@ def main():
                         100.0 * np.nanmean(Pk <= a.cone)), fontsize=9.5)
 
         ax.set_yscale('log')
-        ax.set_ylim(50.0, 1.25 * 3600.0 * a.cone)
+        flo = np.nanmedian(np.where(keep_s[None, :], 3600.0 * PF, np.nan))
+        ax.set_ylim(max(0.5, 0.4 * flo), 1.25 * 3600.0 * a.cone)
         ax.set_xlim(0, 100)
         # the axis is not a time axis any more: label a few positions inside
         # each expanded stretch with the mission time they correspond to

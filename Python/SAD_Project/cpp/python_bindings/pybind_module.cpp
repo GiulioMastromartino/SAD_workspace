@@ -753,6 +753,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("est_track_only", &BatchParams::est_track_only)
         .def_readwrite("ctrl_use_est", &BatchParams::ctrl_use_est)
         .def_readwrite("ctrl_predict", &BatchParams::ctrl_predict)
+        .def_readwrite("ctrl_predict_truth", &BatchParams::ctrl_predict_truth)
         .def_readwrite("ctrl_use_est_rate", &BatchParams::ctrl_use_est_rate)
         .def_readwrite("ctrl_delay", &BatchParams::ctrl_delay)
         .def_readwrite("ctrl_predict", &BatchParams::ctrl_predict)

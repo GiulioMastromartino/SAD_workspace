@@ -650,9 +650,9 @@ narrow sliver (58\,s).  Panels B$_1$/B$_2$: through the limb transit the one-hea
 loop now holds 70--200$''$ instead of climbing to 3200$''$, and the run-to-run
 band there narrows from 0.3$^\circ$ to under 100$''$.  Pass-2 quiet median
 243$''$, one frame 121$''$: the floor is untouched, as it must be --- the roll
-buys availability, not precision.  The dashed overlay is the $0.1$\,s truth-loop floor
-of panel B in Figure~\ref{fig:dashboard}, and the shaded gap to the estimate
-median is the estimator's cost in pointing.}
+buys availability, not precision.  The dashed overlay is the control floor of panel B in
+Figure~\ref{fig:dashboard} ($0.3''$ with a perfect state), and the shaded gap to
+the estimate median is the estimator's cost in pointing.}
 \label{fig:dashboard-roll90}
 \end{figure}
 
@@ -1025,16 +1025,19 @@ through the 409\,s limb outage and the pointing climbs to $3200''$ with the
 bands opening to $2000$--$3200''$, while the fused pair stays at
 $70$--$360''$ with a band under $70''$.  Both B panels are arcsec, log, as
 panel A, and both carry the control floor as a dashed overlay: the same attitude
-loop closed on the \emph{truth}, integrated and control-updated at $0.1$\,s so it
-does not carry the one-step zero-order hold of the $1$\,s truth loop (that hold
-is worth $0.19^\circ$ of pure lag, which would be read as a controller
-deficiency).  The floor is $67''$ --- identical for the two panels, because with
-the loop on the truth the estimator never enters --- against $92''$ for the one
-head and $89''$ for the pair: closing the loop on the estimate costs
-$\times1.4$ and $\times1.3$ in the median pointing.  The residual hump at
-$8.0$--$8.3$\,ks is present in the floor too, so it is the torque-limited
-tracking of the limb sweep, not the estimator.  (The shaded band around the
-dashed line is the floor's own 68.3\,\% spread across runs.)
+loop closed on the \emph{truth}, at a $0.1$\,s step and with the \emph{same}
+one-step prediction the estimate loop uses.  That floor is \textbf{$0.3''$}, and
+the number is the point --- given a perfect state the control law points
+essentially exactly, so the controller is not the limit of this mission at all.
+The shaded gap between the floor and the estimate-loop median ($91''$ for one
+head, $89''$ for the pair) is therefore the \emph{whole} pointing error, and it
+belongs to the estimator: $\times303$ and $\times293$.  Two cross-checks: with
+the prediction removed the same floor reads $67''$ (the $0.1$\,s hold alone), and
+with the flight's own $1$\,s hold it reads $0.19^\circ$ --- which is where the
+earlier idea that the controller was the limit came from.  The floor's own
+$68.3\,\%$ band is shaded; it stays inside a few arcsec across the passes, and
+the small rise it shows where the line of sight sweeps fastest is the only
+control-side feature left.
 \textbf{C}: body rate with the star tracker's $3^\circ$/s gate and the windows where
 the tracker is invalid for the majority of runs; the two 1\,$^\circ$/s bumps are the
 pre-rise hand-overs, now \emph{before} the target is visible.  \textbf{D}: per-pass

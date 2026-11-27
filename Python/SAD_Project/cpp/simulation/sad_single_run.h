@@ -211,6 +211,12 @@ struct ScenarioSpec {
     bool   ctrl_use_est = false;
     // When true, predict q_hat forward by one step before the controller
     // (proper LQG ordering, replaces the 1-step delay).
+    // Predict the *truth* state one step ahead before the PD uses it -- the same
+    // ordering the estimate path applies with ctrl_predict.  Off by default so the
+    // production truth loop keeps its published behaviour; switched on, it removes
+    // the one-step zero-order hold and makes the truth loop a fair control floor
+    // against the estimate loop.
+    bool   ctrl_predict_truth = false;
     bool   ctrl_predict = true;
     // Proper LQG ordering: run filter predict+measure before controller.
     bool   lqg_ordering = false;

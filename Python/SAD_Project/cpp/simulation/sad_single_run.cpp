@@ -567,6 +567,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.point_roll_rate_deg_s);
     hash_value(h, spec_.point_roll_margin_deg);
     hash_value(h, spec_.thruster_preset);
+    hash_value(h, spec_.ctrl_predict_truth);
     hash_value(h, spec_.point_hold_los);
     hash_value(h, spec_.est_update_then_predict);
     hash_value(h, spec_.st_secondary);
@@ -1537,6 +1538,17 @@ void SingleRun::step() {
             ? est_pub_q_
             : (spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat);
         qi_.q_current = q_est;
+    } else if (spec_.ctrl_predict_truth) {
+        // same one-step prediction the estimate path uses, applied to the truth
+        const double dt_ctrl = settle_phase ? spec_.dt_settle : spec_.dt_track;
+        const double a_w = dyn_.w.norm();
+        Vec4 dq(0, 0, 0, 1);
+        if (a_w > 1e-14) {
+            const double s_ = std::sin(0.5 * a_w * dt_ctrl) / a_w;
+            dq = Vec4(dyn_.w[0] * s_, dyn_.w[1] * s_, dyn_.w[2] * s_,
+                      std::cos(0.5 * a_w * dt_ctrl));
+        }
+        qi_.q_current = quat_normalize(quat_mul(dyn_.q, dq));
     } else if (spec_.ctrl_delay) {
         qi_.q_current = prev_q_;
     } else {

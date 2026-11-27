@@ -160,6 +160,7 @@ struct BatchParams {
     // true state.  Requires att_ukf or est_qraukf to be enabled.
     bool ctrl_use_est = false;
     bool ctrl_predict = true;             // predict q_hat forward before controller (LQG ordering)
+    bool ctrl_predict_truth = false;      // same prediction applied to the truth state
     bool lqg_ordering = false;            // proper LQG: filter predict+measure before controller
     bool ctrl_use_est_rate = false;       // controller uses estimator omega_hat for rate
     bool ctrl_delay = false;              // diagnostic: delay controller q_current by 1 step
