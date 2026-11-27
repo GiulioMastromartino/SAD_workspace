@@ -1553,6 +1553,42 @@ bias} of up to $10''$, which no amount of averaging inside a run can remove ---
 each head sees its own bias, and the filter can only average them down to
 $\sim10/\sqrt2$.  That is the floor the fused pair is now approaching.
 
+\paragraph{The 10$''$ bias is hardware, and the filter cannot see it.}  A per-head
+observer that integrates the filter's own innovation (no truth) was implemented
+and measured, because a 10$''$ bias is a state rather than noise and averaging
+cannot remove it:
+
+\begin{center}
+\small
+\begin{tabular}{lcc}
+\toprule
+observer time constant & quiet median ["] & track rms ["] \\
+\midrule
+off            & 16.8 & 48 \\
+60, 200, 600\,s & 16.8 & 48 \\
+0.01\,s (saturates in one step) & 19.2 & 41 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Identical for every finite constant: the observer is integrating zero, not badly
+tuned.  The filter carries an attitude state and a \emph{gyro}-bias state, and a
+constant rotation on the tracker measurement is indistinguishable from an attitude
+offset --- so the bias is absorbed into $\hat q$ and the innovation decays after
+convergence.  The quiet band confirms it: $16.8''$ against a $10''$ bias, i.e. the
+bias is \emph{in} the estimate.
+
+The only formulation in which it is observable is a **tracker-bias state** ---
+attitude $+$ gyro bias $+$ tracker bias, $P$ from $6\times6$ to $9\times9$ ---
+because during rotations the tracker bias turns with the body while the
+gyro-integrated attitude does not.  The bounded prize is
+$\sqrt{(10/\sqrt2)^2+(14/\sqrt2)^2}\approx12''$, i.e. $\times1.4$, not the
+$\times2.4$ estimated before splitting noise from bias.  The change touches the
+filter core, the state snapshot (ABI~10) and the Simulink mirror, so the design,
+the code sites and the acceptance criteria are written up in
+\texttt{docs/ST\_BIAS\_STATE\_PLAN.md} rather than rushed.
+
 \paragraph{What is left.}  Every knob now has zero slope, so further improvement
 has to come from the two remaining physical terms: the estimator lag at the
 0.2\,s cadence, and the tracker's $19''$ frame error (its own $10''$ bias plus
