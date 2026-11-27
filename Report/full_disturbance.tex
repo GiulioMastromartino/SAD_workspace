@@ -1520,6 +1520,39 @@ which is the same plateau the controller gains sit on ($\S$controller): the
 fused loop is limited by the estimator's $0.06$\,s lag and by the correlated part
 of the frame error, neither of which a gain or a process-noise knob can move.
 
+\paragraph{Exception: the bank \emph{was} too loose for the corrected sensor.}
+On the flight point (one head, 1\,s) every bank knob is flat, which is what the
+table above shows.  On the \emph{fused} point it is not, and the dashboard
+exposed it: with the frames at $14''$ the fused filter sat at $22''$ --- worse than
+a single frame.  A factor-four increase of $\gamma$ and $q_{\text{gyro}}$ (all
+members) fixes that without touching the flight:
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\toprule
+ & quiet median ["] & track rms ["] & worst ["] \\
+\midrule
+fused, shipped bank      & 20.6 $\pm$ 0.6 & 92 $\pm$ 6 & 1788 \\
+fused, $\gamma,q_{\text{gyro}}\times4$ & \textbf{18.9 $\pm$ 0.8} & \textbf{44 $\pm$ 4} & \textbf{681} \\
+\midrule
+flight, shipped          & 235.3 & 1871 & -- \\
+flight, $\times4$        & 236.9 & 1782 & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Ten seeds.  The fused track error halves and the worst case falls by 62\,\%, while
+the flight moves by $+0.7\,\%$ in the quiet band and $-5\,\%$ in track --- inside
+noise.  The vector in \texttt{bank\_current.json} carries the factor.
+
+The fused quiet band still sits above one frame ($18.9''$ against $14''$), and
+that is not a tuning residue: the frame error is dominated by a \emph{per-run
+bias} of up to $10''$, which no amount of averaging inside a run can remove ---
+each head sees its own bias, and the filter can only average them down to
+$\sim10/\sqrt2$.  That is the floor the fused pair is now approaching.
+
 \paragraph{What is left.}  Every knob now has zero slope, so further improvement
 has to come from the two remaining physical terms: the estimator lag at the
 0.2\,s cadence, and the tracker's $19''$ frame error (its own $10''$ bias plus
