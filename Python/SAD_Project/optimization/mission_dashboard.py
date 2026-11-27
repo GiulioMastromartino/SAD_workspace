@@ -162,6 +162,8 @@ def main():
     ap.add_argument('--two-head', default=os.path.join(here, '..', 'results_opt',
                                                        'bank_two_head.json'))
     ap.add_argument('--dt-two-head', type=float, default=0.2)
+    ap.add_argument('--dt-floor', type=float, default=0.1,
+                    help='step for the truth-loop floor overlay [s]')
     ap.add_argument('--runs', type=int, default=100)
     ap.add_argument('--seed', type=int, default=600000)
     ap.add_argument('--cone', type=float, default=None)
@@ -185,8 +187,10 @@ def main():
     E1, S1, W1, P1, V1 = [], [], [], [], []
     E2, S2, W2, P2, perpass = [], [], [], [], []
     PE1, PE2 = [], []          # pointing with the loop closed on the estimate
+    PF = []                    # truth loop at the fine step: the control floor
     t_ref = None
     t2_ref = None
+    tf_ref = None
     for i, sd in enumerate(seeds):
         t, e, st, wn, pt, vis = one_run(th1, False, 1.0, sd)
         if t_ref is None:
@@ -202,6 +206,15 @@ def main():
         PE1.append(pt_est)
         _, _, _, _, pt_est2, _ = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True)
         PE2.append(pt_est2)
+        # The floor: the same attitude loop closed on the truth, integrated and
+        # control-updated at a.roll-free fine step, so it does not carry the
+        # one-step hold that the 1 s truth loop has.  Head count is irrelevant
+        # here -- with the loop on the truth the estimator never enters -- so
+        # one run serves both panels.
+        tf, _, _, _, pt_floor, _ = one_run(th1, False, a.dt_floor, sd)
+        PF.append(pt_floor)
+        if tf_ref is None:
+            tf_ref = tf
         if (i + 1) % 25 == 0:
             print('  %d/%d runs' % (i + 1, len(seeds)), flush=True)
 
@@ -219,6 +232,9 @@ def main():
         P2 = np.vstack([np.interp(t, t2_ref, r) for r in P2])
     PE1 = np.vstack(PE1)
     PE2 = np.vstack(PE2)
+    PF = np.vstack(PF)
+    if tf_ref is not None and len(tf_ref) != len(t):
+        PF = np.vstack([np.interp(t, tf_ref, r) for r in PF])
     if t2_ref is not None and len(t2_ref) != len(t):
         PE2 = np.vstack([np.interp(t, t2_ref, r) for r in PE2])
     t0 = track_start(t, np.nanmedian(W1, axis=0))
@@ -265,20 +281,26 @@ def main():
     vis_major = np.mean(V1, axis=0) > 0.5
     keep = vis_major & (np.nanmedian(P1, axis=0) <= a.cone)
     xc, keep_s = compressed_time_axis(t, keep)
-    for sub, (Pk, Pk_truth, col, lbl) in enumerate((
-            (PE1, P1, '#4a6d8c', 'one head, 1 s'),
-            (PE2, P2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
+    for sub, (Pk, col, lbl) in enumerate((
+            (PE1, '#4a6d8c', 'one head, 1 s'),
+            (PE2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
         ax = fig.add_subplot(gs[1, 2 * sub:2 * sub + 2])
         shown = np.where(keep_s[None, :], 3600.0 * Pk, np.nan)   # deg -> arcsec
         med, _ = draw_bands(ax, xc, shown, col,
                             'median and 68.3/95.5/99.7 % bands')
-        # the same attitude loop closed on the truth: what the control law would
-        # achieve with a perfect estimate, i.e. the floor the estimator sits on
-        truth = np.where(keep_s[None, :], 3600.0 * Pk_truth, np.nan)
-        tmed = np.nanmedian(truth, axis=0)
+        # the floor: truth loop at the fine step (no one-step hold).  Its 68.3 %
+        # band is drawn so the two distributions can be compared, and the gap to
+        # the estimate-loop median is the estimator's cost.
+        truth = np.where(keep_s[None, :], 3600.0 * PF, np.nan)
+        tmed, tq = np.nanmedian(truth, axis=0), percentile_bands(truth)
+        lo, hi = tq[1], tq[2]
+        ax.fill_between(xc, lo, hi, color='#111111', alpha=0.16, lw=0,
+                        label='floor, truth loop @ %.2f s (68.3 %%)' % a.dt_floor,
+                        zorder=2)
         ax.plot(xc, tmed, ls='--', lw=1.2, color='#111111',
-                label='control on truth (floor)', zorder=4)
-        ax.fill_between(xc, tmed, med, color='#999999', alpha=0.18, lw=0,
+                label='floor median, truth loop @ %.2f s' % a.dt_floor, zorder=4)
+        ax.fill_between(xc, tmed, med, where=np.isfinite(tmed) & np.isfinite(med),
+                        color='#c2302b', alpha=0.12, lw=0,
                         label='cost of closing on the estimate', zorder=1)
         # the median inverts on purpose: the estimate loop forward-predicts the
         # filter state by one step (ctrl_predict), which cancels most of the
@@ -288,10 +310,8 @@ def main():
             return np.median(v), np.sqrt(np.mean(v ** 2)), np.percentile(v, 99)
         me = _stat(shown)[0]
         mt = _stat(truth)[0]
-        ax.annotate('median:  estimate %.0f"   truth %.0f"\n'
-                    '(the truth loop carries the one-step hold; the estimate\n'
-                    'loop forward-predicts it -- hence the inversion)'
-                    % (me, mt),
+        ax.annotate('median:  estimate loop %.0f"   floor %.0f"   (x%.1f)'
+                    % (me, mt, me / max(mt, 1e-9)),
                     (0.03, 0.34), xycoords='axes fraction', fontsize=7.5,
                     color='#333333', va='top',
                     bbox=dict(fc='white', ec='none', alpha=0.85, pad=1.5))
@@ -321,10 +341,11 @@ def main():
                         xycoords=ax.get_xaxis_transform(), ha='center',
                         va='center', fontsize=8, color='#888888', rotation=90)
         duty = 100.0 * np.mean(keep_s)
-        ax.set_title('B$_{%d}$ — %s\nestimate loop vs truth floor · %.1f %% in req.'
+        ax.set_title('B$_{%d}$ — %s\nestimate loop vs the %.2f s truth floor · %.1f %% in req.'
                      % (sub + 1,
                         'one head, 1 s' if sub == 0
                         else 'two heads fused, %.1f s' % a.dt_two_head,
+                        a.dt_floor,
                         100.0 * np.nanmean(Pk <= a.cone)), fontsize=9.5)
 
         ax.set_yscale('log')
