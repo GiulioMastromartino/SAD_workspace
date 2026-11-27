@@ -650,7 +650,8 @@ narrow sliver (58\,s).  Panels B$_1$/B$_2$: through the limb transit the one-hea
 loop now holds 70--200$''$ instead of climbing to 3200$''$, and the run-to-run
 band there narrows from 0.3$^\circ$ to under 100$''$.  Pass-2 quiet median
 243$''$, one frame 121$''$: the floor is untouched, as it must be --- the roll
-buys availability, not precision.}
+buys availability, not precision.  The dashed overlay is the same loop closed on
+the truth; panel B of Figure~\ref{fig:dashboard} explains why it sits above.}
 \label{fig:dashboard-roll90}
 \end{figure}
 
@@ -1022,7 +1023,16 @@ spread, and the only one where the head count shows: one head dead-reckons
 through the 409\,s limb outage and the pointing climbs to $3200''$ with the
 bands opening to $2000$--$3200''$, while the fused pair stays at
 $70$--$360''$ with a band under $70''$.  Both B panels are arcsec, log, as
-panel A.
+panel A, and both carry the same attitude loop closed on the \emph{truth} as a
+dashed overlay --- what the control law would do with a perfect estimate.  The
+overlay sits \emph{above} the estimate loop in the median ($670''$ against
+$92''$ for one head, $134''$ against $89''$ for the pair), and the inversion is
+the interesting part: the estimate loop advances the filter state by one step
+before using it (\texttt{ctrl\_predict}), which cancels most of the one-second
+zero-order hold the truth loop carries unchanged.  The like-for-like floor is
+therefore not the dashed line but the truth loop at a finer step --- $90''$ at
+$0.1$\,s, against $92''$ for the estimate loop at $1$\,s.  Closing on the
+estimate costs nothing in the median and a factor of three to four in the tail.
 \textbf{C}: body rate with the star tracker's $3^\circ$/s gate and the windows where
 the tracker is invalid for the majority of runs; the two 1\,$^\circ$/s bumps are the
 pre-rise hand-overs, now \emph{before} the target is visible.  \textbf{D}: per-pass

@@ -76,7 +76,11 @@ def one_run(th, two_heads, dt, seed, ctrl_est=False):
     st = np.array(r['hist_st_err_deg'], float) * 3600.0
     w = np.array(r['hist_w']).reshape(len(t), 3)
     wn = np.linalg.norm(w, axis=1) * 180.0 / np.pi
-    pt = np.array(r['hist_point_ang_deg'], float)
+    # the *physical* pointing error: the angle to the raw target, not to the
+    # blended command.  The blended metric is smooth by construction and can
+    # rank a lagging loop above a tight one; the report's guidance audit uses
+    # the raw angle for exactly that reason.
+    pt = np.array(r['hist_point_raw_ang_deg'], float)
     vis = np.array(r['hist_point_vis'], float) > 0.5
     return t, e, st, wn, pt, vis
 
@@ -261,12 +265,36 @@ def main():
     vis_major = np.mean(V1, axis=0) > 0.5
     keep = vis_major & (np.nanmedian(P1, axis=0) <= a.cone)
     xc, keep_s = compressed_time_axis(t, keep)
-    for sub, (Pk, col, lbl) in enumerate((
-            (PE1, '#4a6d8c', 'one head, 1 s'),
-            (PE2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
+    for sub, (Pk, Pk_truth, col, lbl) in enumerate((
+            (PE1, P1, '#4a6d8c', 'one head, 1 s'),
+            (PE2, P2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
         ax = fig.add_subplot(gs[1, 2 * sub:2 * sub + 2])
         shown = np.where(keep_s[None, :], 3600.0 * Pk, np.nan)   # deg -> arcsec
-        draw_bands(ax, xc, shown, col, 'median and 68.3/95.5/99.7 % bands')
+        med, _ = draw_bands(ax, xc, shown, col,
+                            'median and 68.3/95.5/99.7 % bands')
+        # the same attitude loop closed on the truth: what the control law would
+        # achieve with a perfect estimate, i.e. the floor the estimator sits on
+        truth = np.where(keep_s[None, :], 3600.0 * Pk_truth, np.nan)
+        tmed = np.nanmedian(truth, axis=0)
+        ax.plot(xc, tmed, ls='--', lw=1.2, color='#111111',
+                label='control on truth (floor)', zorder=4)
+        ax.fill_between(xc, tmed, med, color='#999999', alpha=0.18, lw=0,
+                        label='cost of closing on the estimate', zorder=1)
+        # the median inverts on purpose: the estimate loop forward-predicts the
+        # filter state by one step (ctrl_predict), which cancels most of the
+        # zero-order-hold lag the truth loop carries, and pays for it in the tail
+        def _stat(stack):
+            v = stack[np.isfinite(stack)]
+            return np.median(v), np.sqrt(np.mean(v ** 2)), np.percentile(v, 99)
+        me = _stat(shown)[0]
+        mt = _stat(truth)[0]
+        ax.annotate('median:  estimate %.0f"   truth %.0f"\n'
+                    '(the truth loop carries the one-step hold; the estimate\n'
+                    'loop forward-predicts it -- hence the inversion)'
+                    % (me, mt),
+                    (0.03, 0.34), xycoords='axes fraction', fontsize=7.5,
+                    color='#333333', va='top',
+                    bbox=dict(fc='white', ec='none', alpha=0.85, pad=1.5))
         ax.axhline(3600.0 * a.cone, ls='--', lw=1.0, color='#333333',
                    label='%.2f deg requirement (%d\")'
                          % (a.cone, round(3600.0 * a.cone)))
@@ -293,7 +321,7 @@ def main():
                         xycoords=ax.get_xaxis_transform(), ha='center',
                         va='center', fontsize=8, color='#888888', rotation=90)
         duty = 100.0 * np.mean(keep_s)
-        ax.set_title('B$_{%d}$ — %s\nloop on the estimate · %.1f %% in req.'
+        ax.set_title('B$_{%d}$ — %s\nestimate loop vs truth floor · %.1f %% in req.'
                      % (sub + 1,
                         'one head, 1 s' if sub == 0
                         else 'two heads fused, %.1f s' % a.dt_two_head,
