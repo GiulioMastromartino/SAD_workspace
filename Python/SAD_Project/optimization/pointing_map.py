@@ -365,6 +365,80 @@ def ground_log_figure(th, runs, seed, r_floor_km=1e-3):
     print('wrote %s' % out)
 
 
+def ground_meters_figure(th, runs, seed):
+    """The fused pair's footprint near the target, in metres.
+
+    Same samples as the km panels, but only the two-head configuration and a
+    window of a few hundred metres -- the regime the fused pair actually operates
+    in (45" at ~1.9 Mm is ~0.4 km before the obliquity stretch of 2-3, i.e. 1-1.5
+    km on the ground).  Rings are labelled in metres and in arcsec at the panel's
+    median range.
+    """
+    lat0 = float(C.EARTH_TARGET_LAT_DEG); lon0 = float(C.EARTH_TARGET_LON_DEG)
+    lbl, kw = CASES[1]
+    fig, axs = plt.subplots(1, 2, figsize=(11.0, 5.4))
+    acc = {0: ([], [], [], []), 1: ([], [], [], [])}
+    for k in range(runs):
+        t, q, rv, vis, keep = run(th, seed=seed + k, **kw)
+        lab, wins = passes(t, vis)
+        for pr in range(min(2, len(wins))):
+            for i in np.flatnonzero((lab == pr) & keep):
+                bx = body_x(q[i])
+                p = ellipsoid_hit(rv[i], bx)
+                if p is None:
+                    continue
+                th_e = OMEGA_E * t[i]; ct, st = np.cos(th_e), np.sin(th_e)
+                pe = np.array([ct * p[0] + st * p[1], -st * p[0] + ct * p[1], p[2]])
+                la, lo = geodetic(pe)
+                e, n = enu_km(lat0, lon0, la, lo)
+                los = los_unit(np.array([t[i]]), rv[i:i + 1])[0]
+                ang = np.degrees(np.arccos(np.clip(bx @ los, -1.0, 1.0))) * 3600.0
+                acc[pr][0].append(e * 1e3); acc[pr][1].append(n * 1e3)
+                acc[pr][2].append(ang); acc[pr][3].append(np.linalg.norm(p - rv[i]) / 1e3)
+
+    for pr in range(2):
+        ax = axs[pr]
+        e, n, ang, rng = acc[pr]
+        if not e:
+            continue
+        e = np.array(e); n = np.array(n); ang = np.array(ang); rng = np.array(rng)
+        r_m = np.hypot(e, n)
+        span_m = float(np.clip(1.5 * np.percentile(r_m, 95), 50.0, 4000.0))
+        sc = ax.scatter(e, n, c=ang, s=7, cmap='viridis', alpha=0.7, linewidths=0,
+                        norm=matplotlib.colors.LogNorm(vmin=max(1.0, ang.min()),
+                                                       vmax=max(2.0, ang.max())))
+        fig.colorbar(sc, ax=ax, pad=0.015, fraction=0.05,
+                     label='pointing error [arcsec]')
+        r_med = float(np.median(rng))
+        for r_mm in (100.0, 500.0, 1000.0, 2000.0):
+            if r_mm > 1.2 * span_m:
+                continue
+            ax.add_patch(plt.Circle((0, 0), r_mm, fill=False, lw=0.8, ls='--',
+                                    color='#777777'))
+            ax.annotate('%g m = %.0f"' % (r_mm, r_mm / 1e3 / r_med * AS),
+                        (r_mm * 0.70, -r_mm * 0.70), fontsize=7, color='#666666',
+                        rotation=-45, ha='center', va='top',
+                        bbox=dict(fc='white', ec='none', alpha=0.75, pad=0.8))
+        ax.plot(0, 0, marker='+', ms=14, mew=1.8, color='k', zorder=5)
+        ax.annotate('p50 %.0f"   r68 %.0f m   r95 %.0f m\n'
+                    'median range %.0f km  ->  1" = %.1f m there'
+                    % (np.median(ang), np.percentile(r_m, 68.3),
+                       np.percentile(r_m, 95.5), r_med, r_med * 1e3 / AS),
+                    (0.02, 0.02), xycoords='axes fraction', fontsize=7.5, va='bottom',
+                    bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
+        ax.set_aspect('equal', adjustable='box')
+        ax.set_xlim(-span_m, span_m); ax.set_ylim(-span_m, span_m)
+        ax.grid(alpha=0.22)
+        ax.set_xlabel('east of target [m]'); ax.set_ylabel('north of target [m]')
+        ax.set_title('%s — pass %d' % (lbl, pr + 1), fontsize=10)
+    fig.suptitle('Fused pair near the target, in metres — %d runs' % runs, fontsize=11.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                       'fig_pointing_map_ground_m.png')
+    fig.savefig(out, dpi=150, bbox_inches='tight')
+    print('wrote %s' % out)
+
+
 def main():
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
@@ -450,6 +524,7 @@ def main():
     ground_figure(th, a.runs, a.seed)
     if os.environ.get('SAD_MAP_LOG'):        # experimental: see the commit note
         ground_log_figure(th, a.runs, a.seed)
+    ground_meters_figure(th, a.runs, a.seed)
     ground_figure(th, a.runs, a.seed, p90_only=True,
                   out=os.path.join(here, '..', 'results_opt',
                                    'fig_pointing_map_ground_p90.png'))
