@@ -658,6 +658,7 @@ public:
     const std::vector<double>& hist_point_vis() const { return hist_point_vis_; }
     const std::vector<double>& hist_point_raw_ang_deg() const { return hist_point_raw_ang_deg_; }
     const std::vector<double>& hist_point_roll_deg() const { return hist_point_roll_deg_; }
+    const std::vector<double>& hist_point_alt_ang_deg() const { return hist_point_alt_ang_deg_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
@@ -845,6 +846,7 @@ private:
     std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)
+    std::vector<double> hist_point_alt_ang_deg_; // 1 per step: same error, transposed DCM
     std::vector<double> hist_point_roll_deg_;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
@@ -861,6 +863,7 @@ private:
     double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
     double last_point_raw_ang_deg_ = std::nan("1"); // last error to the raw target (deg)
+    double last_point_alt_ang_deg_ = std::nan("1"); // same with the DCM transposed
 
     // consistency accumulators
     double est_nis_last_ = std::nan("1");

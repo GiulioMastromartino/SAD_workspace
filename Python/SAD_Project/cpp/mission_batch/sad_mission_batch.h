@@ -421,6 +421,7 @@ struct BatchResult {
     std::vector<double> hist_point_ang_deg; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg; // 1 per step: error to the raw target (deg)
+    std::vector<double> hist_point_alt_ang_deg; // 1 per step: same, transposed DCM
     std::vector<double> hist_point_roll_deg;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_cons_t;      // measurement-time timestamps
     std::vector<double> hist_nis;         // 1 per filter sample

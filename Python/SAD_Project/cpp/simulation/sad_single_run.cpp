@@ -1910,6 +1910,14 @@ void SingleRun::step() {
             const Vec3 rb = Rbi * point_raw_i_;
             const double cr = std::min(std::max(rb[0], -1.0), 1.0);
             last_point_raw_ang_deg_ = deg(std::acos(cr));
+            // INSTRUMENT: the same angle with the DCM transposed.  If the two
+            // agree the orientation convention is irrelevant (the target is
+            // nearly on +X either way); if one is ~139 deg the DCM handedness is
+            // the problem.  Logged next to the history so the two can be
+            // compared with an independent geometric computation.
+            const Vec3 rt = Rbi.transpose() * point_raw_i_;
+            const double ct2 = std::min(std::max(rt[0], -1.0), 1.0);
+            last_point_alt_ang_deg_ = deg(std::acos(ct2));
         }
         // NOTE: this accumulation is conditioned on being inside the cone, which
         // is the *opposite* of what the raw-target KPI is for -- the hand-over
@@ -1998,6 +2006,7 @@ void SingleRun::step() {
         hist_point_vis_.push_back(point_vis_ ? 1.0 : 0.0);
         hist_point_roll_deg_.push_back(point_roll_bias_ * 180.0 / M_PI);
         hist_point_raw_ang_deg_.push_back(last_point_raw_ang_deg_);
+        hist_point_alt_ang_deg_.push_back(last_point_alt_ang_deg_);
         // commanded torque and estimated rate error (for Δτ analysis)
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
