@@ -183,6 +183,11 @@ def ground_figure(th, runs, seed, span_km=80.0):
                     p = ellipsoid_hit(rv[i], bx)
                     if p is None:
                         continue
+                    # No conditioning filter: pass 1 is intrinsically near-limb
+                    # (65-67 deg off nadir), so any incidence cut deletes it.  The
+                    # ill-conditioning is real and is stated in the title instead
+                    # -- near the limb a 50" error can land 50 km away, which is
+                    # what makes the ground map non-radial.
                     th_e = OMEGA_E * t[i]; ct, st = np.cos(th_e), np.sin(th_e)
                     pe = np.array([ct * p[0] + st * p[1], -st * p[0] + ct * p[1], p[2]])
                     la, lo = geodetic(pe)
@@ -196,18 +201,27 @@ def ground_figure(th, runs, seed, span_km=80.0):
         for col in range(2):
             ax = axs[pr, col]
             e, n, ang, rvec = acc[(pr, col)]
+            span = span_km
             if e:
+                rr = np.hypot(np.array(e), np.array(n))
+                span = float(np.clip(1.7 * np.percentile(rr, 99.5), 0.4, span_km))
                 e = np.array(e); n = np.array(n); ang = np.array(ang)
                 sc = ax.scatter(e, n, c=ang, s=4, cmap='viridis', alpha=0.6,
                                 linewidths=0,
+                                # full range: a percentile-capped norm paints the
+                                # high-error tail with the *low* colour, which is
+                                # what made the pass-edge arms look like good
+                                # pointing
                                 norm=matplotlib.colors.LogNorm(
-                                    vmin=max(1.0, np.percentile(ang, 2)),
-                                    vmax=max(2.0, np.percentile(ang, 98))))
+                                    vmin=max(1.0, ang.min()),
+                                    vmax=max(2.0, ang.max())))
                 fig.colorbar(sc, ax=ax, pad=0.015, fraction=0.045,
                              label='pointing error [arcsec]')
                 r_sc = np.mean(np.array(rvec), axis=0)
                 los0 = los_unit(np.array([0.0]), r_sc)[0]
-                for r_km in (20.0, 40.0, 60.0):
+                decade = 10.0 ** np.floor(np.log10(max(span / 6.0, 0.1)))
+                ring_set = [decade, 2 * decade, 5 * decade]
+                for r_km in ring_set:
                     ax.add_patch(plt.Circle((0, 0), r_km, fill=False, lw=0.8,
                                             ls='--', color='#777777'))
                     aa = []
@@ -238,7 +252,7 @@ def ground_figure(th, runs, seed, span_km=80.0):
                             bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
             ax.plot(0, 0, marker='+', ms=13, mew=1.8, color='k', zorder=5)
             ax.set_aspect('equal', adjustable='box')
-            ax.set_xlim(-span_km, span_km); ax.set_ylim(-span_km, span_km)
+            ax.set_xlim(-span, span); ax.set_ylim(-span, span)
             ax.grid(alpha=0.22)
             ax.set_title('%s — pass %d' % (CASES[col][0], pr + 1), fontsize=10)
             if pr == 1:
@@ -246,8 +260,9 @@ def ground_figure(th, runs, seed, span_km=80.0):
             if col == 0:
                 ax.set_ylabel('north of target [km]')
     fig.suptitle('The same samples where they land: ground offset from the target\n'
-                 '%d runs — ring angles from the WGS84 geometry, so they carry a '
-                 'range over azimuth' % runs, fontsize=11.5)
+                 '%d runs — near-limb rays are ill-conditioned (a 50" error can '
+                 'land 50 km out), so radius is not proportional to angle here' % runs,
+                 fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground.png')

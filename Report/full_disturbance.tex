@@ -844,11 +844,14 @@ because the tracker outage that dominates the one-head pass-2 error is covered.
 \centering
 \includegraphics[width=\textwidth]{Figures/fig_pointing_map_ground.png}
 \caption{The same samples, seen where they land: offset from the target in km,
-colour again the measured angle.  Ring labels give the angle \emph{range} that a
-given ground radius subtends --- computed from the WGS84 geometry at sixteen
-azimuths, because the range and the obliquity differ around the ring.  Read with
-the sky-plane figure this shows both halves of the story: the error is small
-(colour) and its ground footprint is not circular (the arcs).}
+colour again the measured angle, rings labelled with the angle \emph{range} they
+subtend (sixteen azimuths, WGS84 geometry).  The cross shape in the fused panels
+is not a control feature: pass 1 puts the target $65$--$67^\circ$ off nadir, i.e.
+on the horizon, where the ground intercept is ill-conditioned --- a $20$--$50''$
+aim change moves the intersection tens of kilometres, and rays that graze past the
+limb land on the far side.  The sky-plane figure is the one to read for pointing;
+this one shows where the aim lands, and how badly that question is posed at the
+limb.}
 \label{fig:footprint-ground}
 \end{figure}
 
