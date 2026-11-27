@@ -166,7 +166,7 @@ def enu_km(lat0, lon0, lat, lon):
     return east / 1e3, north / 1e3
 
 
-def ground_figure(th, runs, seed, span_km=80.0):
+def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     """Same samples, seen where they land: km east/north of the target."""
     import matplotlib
     lat0 = float(C.EARTH_TARGET_LAT_DEG); lon0 = float(C.EARTH_TARGET_LON_DEG)
@@ -202,6 +202,15 @@ def ground_figure(th, runs, seed, span_km=80.0):
             ax = axs[pr, col]
             e, n, ang, rvec = acc[(pr, col)]
             span = span_km
+            if e and p90_only:
+                # keep the bulk only: drop the upper decile of the ground radius,
+                # which is where the grazing-incidence samples live
+                rr = np.hypot(np.array(e), np.array(n))
+                keep_p90 = rr <= np.percentile(rr, 90.0)
+                e = [v for v, k in zip(e, keep_p90) if k]
+                n = [v for v, k in zip(n, keep_p90) if k]
+                ang = [v for v, k in zip(ang, keep_p90) if k]
+                rvec = [v for v, k in zip(rvec, keep_p90) if k]
             if e:
                 rr = np.hypot(np.array(e), np.array(n))
                 span = float(np.clip(1.7 * np.percentile(rr, 99.5), 0.4, span_km))
@@ -259,13 +268,19 @@ def ground_figure(th, runs, seed, span_km=80.0):
                 ax.set_xlabel('east of target [km]')
             if col == 0:
                 ax.set_ylabel('north of target [km]')
-    fig.suptitle('The same samples where they land: ground offset from the target\n'
-                 '%d runs — near-limb rays are ill-conditioned (a 50" error can '
-                 'land 50 km out), so radius is not proportional to angle here' % runs,
-                 fontsize=11.5)
+    if p90_only:
+        fig.suptitle('Ground offset from the target, bulk only (upper decile of the '
+                     'radius removed)\n%d runs — this is the well-conditioned part: '
+                     'radius tracks the angle' % runs, fontsize=11.5)
+    else:
+        fig.suptitle('The same samples where they land: ground offset from the target\n'
+                     '%d runs — near-limb rays are ill-conditioned (a 50" error can '
+                     'land 50 km out), so radius is not proportional to angle here'
+                     % runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
-                       'fig_pointing_map_ground.png')
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground.png')
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
 
@@ -353,6 +368,9 @@ def main():
                   % (CASES[col][0], pr + 1, np.median(ang),
                      np.percentile(ang, 90), ang.max()))
     ground_figure(th, a.runs, a.seed)
+    ground_figure(th, a.runs, a.seed, p90_only=True,
+                  out=os.path.join(here, '..', 'results_opt',
+                                   'fig_pointing_map_ground_p90.png'))
 
 
 if __name__ == '__main__':
