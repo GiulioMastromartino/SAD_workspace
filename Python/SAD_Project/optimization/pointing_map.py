@@ -285,6 +285,86 @@ def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     print('wrote %s' % out)
 
 
+def ground_log_figure(th, runs, seed, r_floor_km=1e-3):
+    """Ground offset with a LOG radial axis, so the core and the tail coexist.
+
+    The data span three decades (metres near the target to tens of km at the limb),
+    which no linear radius can show.  Plotted as a log-polar map: rho = log10(r /
+    r_floor) with the azimuth unchanged, rings at 0.01 / 0.1 / 1 / 10 / 100 km.
+    """
+    lat0 = float(C.EARTH_TARGET_LAT_DEG); lon0 = float(C.EARTH_TARGET_LON_DEG)
+    fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.8))
+    acc = {(pr, col): ([], [], []) for pr in range(2) for col in range(2)}
+    for k in range(runs):
+        for col, (lbl, kw) in enumerate(CASES):
+            t, q, rv, vis, keep = run(th, seed=seed + k, **kw)
+            lab, wins = passes(t, vis)
+            for pr in range(min(2, len(wins))):
+                for i in np.flatnonzero((lab == pr) & keep):
+                    bx = body_x(q[i])
+                    p = ellipsoid_hit(rv[i], bx)
+                    if p is None:
+                        continue
+                    th_e = OMEGA_E * t[i]; ct, st = np.cos(th_e), np.sin(th_e)
+                    pe = np.array([ct * p[0] + st * p[1], -st * p[0] + ct * p[1], p[2]])
+                    la, lo = geodetic(pe)
+                    e, n = enu_km(lat0, lon0, la, lo)
+                    los = los_unit(np.array([t[i]]), rv[i:i + 1])[0]
+                    ang = np.degrees(np.arccos(np.clip(bx @ los, -1.0, 1.0))) * 3600.0
+                    acc[(pr, col)][0].append(np.hypot(e, n))
+                    acc[(pr, col)][1].append(np.arctan2(n, e))
+                    acc[(pr, col)][2].append(ang)
+
+    for pr in range(2):
+        for col in range(2):
+            ax = axs[pr, col]
+            r, az, ang = acc[(pr, col)]
+            if r:
+                r = np.maximum(np.array(r), r_floor_km); az = np.array(az)
+                ang = np.array(ang)
+                rho = np.log10(r / r_floor_km)
+                sc = ax.scatter(rho * np.cos(az), rho * np.sin(az), c=ang, s=5,
+                                cmap='viridis', alpha=0.65, linewidths=0,
+                                norm=matplotlib.colors.LogNorm(vmin=max(1.0, ang.min()),
+                                                               vmax=max(2.0, ang.max())))
+                fig.colorbar(sc, ax=ax, pad=0.015, fraction=0.045,
+                             label='pointing error [arcsec]')
+                decades = [d for d in (-2, -1, 0, 1, 2)
+                           if r_floor_km * 10 ** d <= 1.3 * r.max()]
+                for d in decades:
+                    rr = np.log10(10.0 ** d)
+                    ax.add_patch(plt.Circle((0, 0), rr, fill=False, lw=0.8, ls='--',
+                                            color='#777777'))
+                    lab_km = (10.0 ** d)
+                    txt = ('%g m' % (lab_km * 1e3)) if lab_km < 1 else ('%g km' % lab_km)
+                    ax.annotate(txt, (rr * 0.70, -rr * 0.70), fontsize=7,
+                                color='#666666', rotation=-45, ha='center', va='top',
+                                bbox=dict(fc='white', ec='none', alpha=0.7, pad=0.8))
+                ax.annotate('p50 %.0f"   r68 %.1f km   max %.0f km'
+                            % (np.median(ang), np.percentile(r, 68.3), r.max()),
+                            (0.02, 0.02), xycoords='axes fraction', fontsize=7.5,
+                            va='bottom',
+                            bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
+            ax.plot(0, 0, marker='+', ms=13, mew=1.8, color='k', zorder=5)
+            ax.set_aspect('equal', adjustable='box')
+            lim = max(1.2, decades[-1] + 0.3) if decades else 3.0
+            ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
+            ax.grid(alpha=0.18)
+            ax.set_title('%s — pass %d' % (CASES[col][0], pr + 1), fontsize=10)
+            if pr == 1:
+                ax.set_xlabel('log-radial, east positive')
+            if col == 0:
+                ax.set_ylabel('log-radial, north positive')
+    fig.suptitle('Ground offset from the target on a LOG radial axis\n'
+                 '%d runs — rings at 1 m, 10 m, 100 m, 1 km, 10 km, 100 km; radius '
+                 'is log distance, colour is the angle' % runs, fontsize=11.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                       'fig_pointing_map_ground_log.png')
+    fig.savefig(out, dpi=150, bbox_inches='tight')
+    print('wrote %s' % out)
+
+
 def main():
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
@@ -368,6 +448,8 @@ def main():
                   % (CASES[col][0], pr + 1, np.median(ang),
                      np.percentile(ang, 90), ang.max()))
     ground_figure(th, a.runs, a.seed)
+    if os.environ.get('SAD_MAP_LOG'):        # experimental: see the commit note
+        ground_log_figure(th, a.runs, a.seed)
     ground_figure(th, a.runs, a.seed, p90_only=True,
                   out=os.path.join(here, '..', 'results_opt',
                                    'fig_pointing_map_ground_p90.png'))
