@@ -796,6 +796,114 @@ $30\times$ oversized and the 0.020\,N set is exactly at the edge.}
 \label{fig:thruster-presets}
 \end{figure}
 
+\subsection{Where the pointing error is: the sky-plane map}
+\label{sec:footprint}
+
+A footprint projected on the ground cannot be read as a pointing map, and the
+first version of this figure was misleading for exactly that reason.  A given
+angle $\theta$ displaces the intercept by $\theta R/\cos i$, and $\cos i$ changes
+about threefold across a pass (the target sits near the horizon for most of the
+window), so a \emph{small} error can land far from the target.  The map is
+therefore drawn where the error is radial by construction: the boresight offset
+from the line of sight, resolved along the target's apparent motion and across
+it, in arcsec.  Distance from the origin \emph{is} the pointing angle.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_pointing_map.png}
+\caption{Pointing error in the sky plane, per pass (rows) and configuration
+(columns), six runs, in-requirement samples.  Radius is the pointing angle;
+colour is the time since the pass began, so the sweep of the pass is visible.
+Rings at $10$, $100$ and $1000''$.  The annotated median agrees with the kernel's
+own KPI to the arcsecond, which is the check that the map and the metric describe
+the same quantity.}
+\label{fig:footprint}
+\end{figure}
+
+\noindent
+Three results, none of which the ground projection could show.
+
+\emph{The error is a lag, not a bias.}  Almost all of it lies along the apparent
+motion --- the cluster is displaced along one axis and centred on the other --- so
+the loop is tracking the sweep with a delay rather than pointing consistently off
+target.  That is consistent with the error being largest where the line of sight
+moves fastest, and it is why a pure gain increase does not help (\S9.4).
+
+\emph{The head count shows up as a scale change.}  One head sits at
+$697''$ (pass 1) and $1043''$ (pass 2) with a spread of the same order; the fused
+pair at $45''$ and $19''$.  The shape of the distribution is the same, the
+magnitude is twenty to fifty times smaller --- the second head buys precision
+without changing the error mechanism.
+
+\emph{Pass 2 is worse for one head and no worse for the pair.}  $1043''$ against
+$697''$ for one head, $19''$ against $45''$ for the pair, which inverts the
+single-head ordering: the fused pair's pass-2 samples sit closer to the target
+because the tracker outage that dominates the one-head pass-2 error is covered.
+
+For the record, the ground geometry still matters for the mission --- it is what
+decides where on the planet the payload looks and how the tracker sees the Earth
+--- and the WGS84 version of that calculation is retained behind the script's ground mode.  It is simply not the right projection for
+reading pointing performance.
+
+\subsection{Actuators: the 0.5\,N block is sized by the detumble, not by tracking}
+\label{sec:thruster-sizing}
+
+The flight set is twelve 0.5\,N cold-gas jets on the 6U edges (rank 6, three
+2-command blocks, $2$\,N of force per axis, $150/50/100$\,mN\,m of torque on
+$X/Y/Z$ --- the $Y$ axis is the weak one because the body is only 0.10\,m wide).
+Sized against what the control law actually asks for, it is two orders of
+magnitude too big: the demanded $|T_y|$ is below $1.5$\,mN\,m for 99.9\,\% of the
+track phase, and the mean torque is a few $\mu$N\,m.  Every pulse is therefore
+coarse against the control resolution, the duty cycle is 1\,\%, and the
+impulse bit is 500\,mN\,s.
+
+Two micro-thruster presets were added (\texttt{THRUSTER\_PRESET} $=1$ and $2$),
+keeping the validated geometry, allocator and block structure so that only the
+thrust and the authority scale:
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccccc}
+\toprule
+set & thrust & authority $X/Y/Z$ & ACS cap & estimate & quiet & in-pass & propellant & duty \\
+    & [N] & [mN\,m] & [mN\,m] & ["] & ["] & [$^\circ$] & [mg] & [\%] \\
+\midrule
+current & 0.500 & 150 / 50 / 100 & 50 & 1609 & 242 & 0.01 & 1.312 & 1.2 \\
+micro   & 0.050 &  15 /  5 /  10 &  5 & 1538 & 243 & 0.01 & 1.164 & 9.4 \\
+micro   & 0.020 &   6 /  2 /   4 &  2 & 1623 & 242 & 0.01 & 1.109 & 23.1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Eight seeds.  The pointing is identical to the third decimal in all three --- the
+control law is not torque-limited in track --- and the estimate differences are
+at the noise level.  What changes is the propellant ($-11\,\%$ and $-15\,\%$,
+because a fine set stops over-delivering when the allocator meets its clamp), the
+duty cycle (1\,\% $\rightarrow$ 9\,\% $\rightarrow$ 23\,\%) and the settle time
+(6.9 $\rightarrow$ 10.8 $\rightarrow$ 19.5\,s, against a 278\,s budget).
+
+So the micro sets buy resolution and propellant, and pay with duty cycle and
+settle time.  The 50\,mN set is the sensible point: its $5$\,mN\,m $Y$ authority
+covers the whole demand distribution, whereas the 20\,mN set sits exactly at the
+99.9th percentile and is saturated there.  Two caveats belong with the number:
+the ACS cap must follow the set (\texttt{ACS\_TAU\_MAX} $=$ the $Y$ authority,
+0.005 for the 50\,mN set), and the model has no minimum impulse bit --- the
+9--23\,\% duty is only realisable by a throttleable device (flow-controlled cold
+gas or electrospray), not by a bang-bang valve with a 20\,ms minimum pulse.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.99\textwidth]{Figures/fig_thruster_presets.png}
+\caption{Thruster sizing.  (a) track-phase estimate for the three presets: the
+estimate does not depend on the actuator size.  (b) empirical distribution of the
+demanded $|T_y|$ in track, against each set's authority: the demand is below
+1.5\,mN\,m for 99.9\,\% of the samples, so the 0.5\,N block (50\,mN\,m) is
+$30\times$ oversized and the 0.020\,N set is exactly at the edge.}
+\label{fig:thruster-presets}
+\end{figure}
+
 \subsection{The pointing footprint on the ground}
 \label{sec:footprint}
 
