@@ -805,6 +805,15 @@ intercept is projected into a local tangent plane centred on the target, in km
 east/north --- $1''$ at 528\,km is 2.4\,m, $1^\circ$ is 9.2\,km.  A perfect loop
 would draw a dot at the origin.
 
+The conversion between the two units is set by the \emph{slant range}, not by a
+constant: a ground offset $d$ at range $R$ is an angle $d/R$.  The rings on the
+figure therefore carry both units, anchored to the median range of the plotted
+samples ($R = 1818$\,km, spanning 815--2656\,km): $1$\,km $= 113''$, $2$\,km
+$=227''$, $4$\,km $=454''$.  At nadir ($R=528$\,km) the same kilometre is
+$390''$; at the far edge of the pass it is $78''$.  Comparing a footprint
+diameter with an arcsecond figure without stating the range is off by a factor of
+five across a single pass.
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.62\textwidth]{Figures/fig_pointing_map.png}

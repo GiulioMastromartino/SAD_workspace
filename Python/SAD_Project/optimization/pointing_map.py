@@ -70,7 +70,7 @@ def stretches(t, keep, gap_factor=3.0):
 
 def footprint(t, q, r, idx, lat0, lon0):
     """Ground intercept of body +X, in local km east/north of (lat0, lon0)."""
-    out_x, out_y = [], []
+    out_x, out_y, ranges = [], [], []
     for i in idx:
         d = body_x(q[i])
         b = float(np.dot(r[i], d))
@@ -81,6 +81,7 @@ def footprint(t, q, r, idx, lat0, lon0):
         if s <= 0.0:
             continue
         p = r[i] + s * d
+        p_eci = p
         th = OMEGA_E * t[i]                       # ECI -> ECEF
         ct, st = np.cos(th), np.sin(th)
         pe = np.array([ct * p[0] + st * p[1], -st * p[0] + ct * p[1], p[2]])
@@ -89,7 +90,8 @@ def footprint(t, q, r, idx, lat0, lon0):
         dlon = (lon - lon0 + 180.0) % 360.0 - 180.0
         out_x.append(np.radians(dlon) * R_E * np.cos(np.radians(lat0)) / 1e3)
         out_y.append(np.radians(lat - lat0) * R_E / 1e3)
-    return np.array(out_x), np.array(out_y)
+        ranges.append(np.linalg.norm(p_eci - r[i]) / 1e3)     # slant range [km]
+    return np.array(out_x), np.array(out_y), np.array(ranges)
 
 
 def run(th, dt, seed, ctrl_est, two=False, predict_truth=False):
@@ -135,15 +137,23 @@ def main():
 
     fig, ax = plt.subplots(figsize=(7.6, 7.0))
     rows = []
+    ranges = []
     for lbl, kw, col in CASES:
         xs, ys = [], []
         for k in range(a.runs):
             t, q, rv, keep = run(th, seed=a.seed + k, **kw)
-            for n, idx in enumerate(stretches(t, keep)):
-                x, y = footprint(t, q, rv, idx, lat0, lon0)
+            for n, idx in enumerate(stretches(t, keep, gap_factor=1.5)):
+                x, y, rg = footprint(t, q, rv, idx, lat0, lon0)
                 if len(x) < 3:
                     continue
-                ax.plot(x, y, lw=0.8, color=col, alpha=0.5,
+                ranges.append(rg)
+                # a segment that leaves the plotted window must not be drawn as a
+                # chord across it: those chords are what made the map look like a
+                # star, and they carry no information about the pointing
+                xc, yc = x.copy(), y.copy()
+                out = np.hypot(xc, yc) > 1.05 * a.span_km
+                xc[out] = np.nan
+                ax.plot(xc, yc, lw=0.8, color=col, alpha=0.5,
                         label=lbl if (k == 0 and n == 0) else None)
                 xs.append(x); ys.append(y)
         x = np.concatenate(xs); y = np.concatenate(ys)
@@ -156,11 +166,27 @@ def main():
     ax.plot(0.0, 0.0, marker='+', ms=14, mew=2.0, color='k', zorder=5)
     ax.annotate('target\n%.3f N, %.3f E' % (lat0, lon0), (0, 0), xytext=(8, -22),
                 textcoords='offset points', fontsize=8.5)
+    r_all = np.concatenate(ranges) if ranges else np.array([1.0])
+    r_med = float(np.median(r_all))
+    # ground offset -> angle: theta = offset / slant range.  Measured, not assumed:
+    # the median slant range of the plotted samples is r_med km, so 1 km on the
+    # ground is 1/r_med rad there, and the rings can carry both units.
     for r_km, ls in ((1.0, ':'), (2.0, '--'), (4.0, '-')):
+        ang = r_km / r_med * 206264.806          # arcsec at the median range
         ax.add_patch(plt.Circle((0, 0), r_km, fill=False, ls=ls, lw=0.8,
                                 color='#888888'))
-        ax.annotate('%g km' % r_km, (r_km * 0.72, r_km * 0.72), fontsize=7.5,
-                    color='#888888')
+        ax.annotate('%g km = %.0f\"' % (r_km, ang),
+                    (r_km * 0.707, -r_km * 0.707), fontsize=7.5, color='#666666',
+                    rotation=-45, ha='center', va='top',
+                    bbox=dict(fc='white', ec='none', alpha=0.75, pad=1.0))
+        print('ring %g km -> %.0f arcsec at the median slant range %.0f km'
+              % (r_km, ang, r_med))
+    ax.annotate('slant range median %.0f km (%.0f..%.0f)\n'
+                '1 km on the ground = %.0f\" of pointing here'
+                % (r_med, r_all.min(), r_all.max(), 206264.806 / r_med),
+                (0.02, 0.02), xycoords='axes fraction', fontsize=7.5,
+                color='#555555', va='bottom',
+                bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
     ax.set_aspect('equal', adjustable='box')
     ax.set_xlim(-a.span_km, a.span_km)
     ax.set_ylim(-a.span_km, a.span_km)
