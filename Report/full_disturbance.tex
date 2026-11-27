@@ -840,6 +840,39 @@ $697''$ for one head, $19''$ against $45''$ for the pair, which inverts the
 single-head ordering: the fused pair's pass-2 samples sit closer to the target
 because the tracker outage that dominates the one-head pass-2 error is covered.
 
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_pointing_map_ground.png}
+\caption{The same samples, seen where they land: offset from the target in km,
+colour again the measured angle.  Ring labels give the angle \emph{range} that a
+given ground radius subtends --- computed from the WGS84 geometry at sixteen
+azimuths, because the range and the obliquity differ around the ring.  Read with
+the sky-plane figure this shows both halves of the story: the error is small
+(colour) and its ground footprint is not circular (the arcs).}
+\label{fig:footprint-ground}
+\end{figure}
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{sky plane, p50 ["]} & \multicolumn{2}{c}{ground, $r_{68}$ [km]} \\
+ & pass 1 & pass 2 & pass 1 & pass 2 \\
+\midrule
+one head, 1\,s     & 697  & 1043 & 23.2 & 19.0 \\
+two heads, 0.2\,s  & 45   & 19   & 1.8  & 0.8  \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The two views agree where they must: the ground colour (the same measured angle)
+reproduces $708''$, $45''$, $1118''$ and $19''$, i.e. the sky-plane medians to
+within the sampling difference.  What the ground view adds is the \emph{shape} ---
+the error lands along a line, not in a circle, because the loop lags the sweep and
+the ground is viewed obliquely --- and that is also why the one-head footprint is
+$a$ long arc rather than a blob.
+
 For the record, the ground geometry still matters for the mission --- it is what
 decides where on the planet the payload looks and how the tracker sees the Earth
 --- and the WGS84 version of that calculation is retained behind the script's ground mode.  It is simply not the right projection for

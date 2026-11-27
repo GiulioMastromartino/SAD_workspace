@@ -132,6 +132,129 @@ CASES = [('one head, 1 s', dict(dt=1.0, ctrl_est=True)),
          ('two heads, 0.2 s', dict(dt=0.2, ctrl_est=True, two=True))]
 
 
+def ellipsoid_hit(r, d):
+    r = np.asarray(r, float)
+    d = np.asarray(d, float) / np.linalg.norm(d)
+    q = np.array([r[0] / A_E, r[1] / A_E, r[2] / B_E])
+    w = np.array([d[0] / A_E, d[1] / A_E, d[2] / B_E])
+    Aq = float(w @ w); Bq = 2.0 * float(q @ w); Cq = float(q @ q) - 1.0
+    disc = Bq * Bq - 4.0 * Aq * Cq
+    if disc <= 0.0 or Aq <= 0.0:
+        return None
+    t = (-Bq - np.sqrt(disc)) / (2.0 * Aq)
+    return None if t <= 0.0 else r + t * d
+
+
+def geodetic(p):
+    x, y, z = p
+    lon = np.arctan2(y, x)
+    pxy = np.hypot(x, y)
+    th = np.arctan2(z * A_E, pxy * B_E)
+    lat = np.arctan2(z + E2 * B_E * np.sin(th) ** 3,
+                     pxy - E2 * A_E * np.cos(th) ** 3)
+    return np.degrees(lat), np.degrees(lon)
+
+
+def enu_km(lat0, lon0, lat, lon):
+    sl, cl = np.sin(np.radians(lat0)), np.cos(np.radians(lat0))
+    W = np.sqrt(1.0 - E2 * sl * sl)
+    M = A_E * (1.0 - E2) / W ** 3
+    Nn = A_E / W
+    north = np.radians(lat - lat0) * M
+    dlon = (lon - lon0 + 180.0) % 360.0 - 180.0
+    east = np.radians(dlon) * Nn * cl
+    return east / 1e3, north / 1e3
+
+
+def ground_figure(th, runs, seed, span_km=80.0):
+    """Same samples, seen where they land: km east/north of the target."""
+    import matplotlib
+    lat0 = float(C.EARTH_TARGET_LAT_DEG); lon0 = float(C.EARTH_TARGET_LON_DEG)
+    fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.8))
+    acc = {(pr, col): ([], [], [], []) for pr in range(2) for col in range(2)}
+    for k in range(runs):
+        for col, (lbl, kw) in enumerate(CASES):
+            t, q, rv, vis, keep = run(th, seed=seed + k, **kw)
+            lab, wins = passes(t, vis)
+            for pr in range(min(2, len(wins))):
+                sel = (lab == pr) & keep
+                for i in np.flatnonzero(sel):
+                    bx = body_x(q[i])
+                    p = ellipsoid_hit(rv[i], bx)
+                    if p is None:
+                        continue
+                    th_e = OMEGA_E * t[i]; ct, st = np.cos(th_e), np.sin(th_e)
+                    pe = np.array([ct * p[0] + st * p[1], -st * p[0] + ct * p[1], p[2]])
+                    la, lo = geodetic(pe)
+                    e, n = enu_km(lat0, lon0, la, lo)
+                    los = los_unit(np.array([t[i]]), rv[i:i + 1])[0]
+                    ang = np.degrees(np.arccos(np.clip(bx @ los, -1.0, 1.0))) * 3600.0
+                    acc[(pr, col)][0].append(e); acc[(pr, col)][1].append(n)
+                    acc[(pr, col)][2].append(ang); acc[(pr, col)][3].append(rv[i].copy())
+
+    for pr in range(2):
+        for col in range(2):
+            ax = axs[pr, col]
+            e, n, ang, rvec = acc[(pr, col)]
+            if e:
+                e = np.array(e); n = np.array(n); ang = np.array(ang)
+                sc = ax.scatter(e, n, c=ang, s=4, cmap='viridis', alpha=0.6,
+                                linewidths=0,
+                                norm=matplotlib.colors.LogNorm(
+                                    vmin=max(1.0, np.percentile(ang, 2)),
+                                    vmax=max(2.0, np.percentile(ang, 98))))
+                fig.colorbar(sc, ax=ax, pad=0.015, fraction=0.045,
+                             label='pointing error [arcsec]')
+                r_sc = np.mean(np.array(rvec), axis=0)
+                los0 = los_unit(np.array([0.0]), r_sc)[0]
+                for r_km in (20.0, 40.0, 60.0):
+                    ax.add_patch(plt.Circle((0, 0), r_km, fill=False, lw=0.8,
+                                            ls='--', color='#777777'))
+                    aa = []
+                    for az in np.linspace(0, 2 * np.pi, 16, endpoint=False):
+                        lat_p = lat0 + np.degrees(r_km * np.sin(az) * 1e3 /
+                                                  (A_E * np.pi / 180))
+                        lon_p = lon0 + np.degrees(r_km * np.cos(az) * 1e3 /
+                                                  (A_E * np.cos(np.radians(lat0)) *
+                                                   np.pi / 180))
+                        sl, cl = np.sin(np.radians(lat_p)), np.cos(np.radians(lat_p))
+                        Nn = A_E / np.sqrt(1.0 - E2 * sl * sl)
+                        pp = np.array([Nn * cl * np.cos(np.radians(lon_p)),
+                                       Nn * cl * np.sin(np.radians(lon_p)),
+                                       Nn * (1.0 - E2) * sl])
+                        los_p = pp - r_sc
+                        los_p /= np.linalg.norm(los_p)
+                        aa.append(np.degrees(np.arccos(np.clip(los0 @ los_p, -1, 1))) * 3600)
+                    aa = np.array(aa)
+                    ax.annotate('%g km = %.0f-%.0f"' % (r_km, aa.min(), aa.max()),
+                                (r_km * 0.70, -r_km * 0.70), fontsize=7,
+                                color='#666666', rotation=-45, ha='center', va='top',
+                                bbox=dict(fc='white', ec='none', alpha=0.7, pad=0.8))
+                ax.annotate('centroid (%+.1f, %+.1f) km\nr68 %.1f km   p50 %.0f"'
+                            % (np.median(e), np.median(n),
+                               np.percentile(np.hypot(e, n), 68.3), np.median(ang)),
+                            (0.02, 0.02), xycoords='axes fraction', fontsize=7.5,
+                            va='bottom',
+                            bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
+            ax.plot(0, 0, marker='+', ms=13, mew=1.8, color='k', zorder=5)
+            ax.set_aspect('equal', adjustable='box')
+            ax.set_xlim(-span_km, span_km); ax.set_ylim(-span_km, span_km)
+            ax.grid(alpha=0.22)
+            ax.set_title('%s — pass %d' % (CASES[col][0], pr + 1), fontsize=10)
+            if pr == 1:
+                ax.set_xlabel('east of target [km]')
+            if col == 0:
+                ax.set_ylabel('north of target [km]')
+    fig.suptitle('The same samples where they land: ground offset from the target\n'
+                 '%d runs — ring angles from the WGS84 geometry, so they carry a '
+                 'range over azimuth' % runs, fontsize=11.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                       'fig_pointing_map_ground.png')
+    fig.savefig(out, dpi=150, bbox_inches='tight')
+    print('wrote %s' % out)
+
+
 def main():
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
@@ -214,6 +337,7 @@ def main():
             print('%-18s pass %d: median %5.0f"  p90 %5.0f"  max %6.0f"'
                   % (CASES[col][0], pr + 1, np.median(ang),
                      np.percentile(ang, 90), ang.max()))
+    ground_figure(th, a.runs, a.seed)
 
 
 if __name__ == '__main__':
