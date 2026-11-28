@@ -351,9 +351,9 @@ With those:
 | case | R used | true noise | quiet | track | NIS/dof |
 | --- | --- | --- | --- | --- | --- |
 | x1 adapt off | 20.0" | 8.8" | 17.3" | 20" | 0.13 |
-| x1 adapt on | **9.7"** | 8.8" | 18.2" | 21" | 0.19 |
+| x1 adapt on | **9.7"** | 8.8" | 17.4" | 20" | 0.44 |
 | x2 adapt off | 20.0" | 17.6" | 21.8" | 27" | 0.41 |
-| x2 adapt on | **18.2"** | 17.6" | 22.9" | 28" | 0.43 |
+| x2 adapt on | **18.1"** | 17.6" | 21.9" | 26" | 0.50 |
 
 The estimator now follows the actual noise at both levels.  **And the mission
 still does not care:**
@@ -365,11 +365,13 @@ still does not care:**
 | x1, fixed R = 19.9" (reported) | 17.3" | 20" |
 | x1, fixed R = 9.4" (calibrated) | 17.5" | 20" |
 
-A *perfect* R buys 0.0-0.1" at x2 and costs 0.2" at x1.  Continuous adaptation
-costs a further 0.7-1.0" because the gain fluctuates (adapt 18.2/21 against the
-fixed 9.4" value 17.5/20).  Calibrate-then-freeze with the differential estimate
-(`freeze@100`) costs 0.2" at x1 / 0.3" at x2 -- still no gain over the reported
-value, because the reported value is within 0.2" of the optimum.
+A *perfect* R buys 0.0-0.1" at x2 and costs 0.2" at x1.  After the
+asymmetric-pair fix (section 8.7) continuous adaptation costs 0.0-0.1" -- see
+that section; the earlier 0.7-1.0" was the pair miscalibration, not the
+fluctuation.  Calibrate-then-freeze with the differential estimate
+(`freeze@100/500/2000`) is likewise within 0.1-0.2" of the fixed reported
+value and still no gain, because the reported value is within 0.2" of the
+optimum.
 
 Verdict (final): **there is nothing for R adaptation to win.**  Fixing the
 estimator was necessary and is kept (it is a correct, P-free noise diagnostic),
@@ -382,3 +384,60 @@ of section 7.
 
 Full per-run data: `diagnostics/r_adapt_evidence.py` ->
 `results_opt/r_adapt_evidence.{csv,json,md}` and `fig_r_adapt_*.png`.
+
+### 8.7 The 1" cost was the asymmetric pair; the Huber is correctly scaled
+
+Three things settled after the first campaign, each with the data:
+
+**The ~1" adaptation cost was not the mean R.**  The joint update applied the
+adapted R to the head-1 block only; head 2 kept the raw reported sigma
+(`R0` block 1 = `r_diag`, block 2 = `sigma_2^2`).  With adaptation on the pair
+was therefore 9.7" against 20.6" -- a miscalibrated fusion, worth the 1" the
+data showed.  Fix: with `p.adapt` both blocks use the adapted value (the
+differential estimator measures the common R by construction).  Measured
+(six seeds, medians):
+
+| case | R used | quiet | track | NIS/dof |
+| --- | --- | --- | --- | --- |
+| x1 off | 20.0" | 17.3" | 20" | 0.13 |
+| x1 on | 9.7" | **17.4"** | 20" | 0.44 |
+| x2 off | 20.0" | 21.9" | 27" | 0.42 |
+| x2 on | 18.1" | **21.9"** | 26" | 0.50 |
+
+Adaptation is now free (0.0-0.1") and still buys nothing.  The per-axis
+values scatter ~+-20 % around the true mean (7.1/9.8/10.7" against a true
+8.99/8.31/8.99" at x1); the *mean* is right, so the dimensionless
+`k = mean((d/sigma_rep)^2)/2` refinement is not needed for this sensor.
+
+**The Hughes delta is not mis-scaled for the joint 6-d update** (it is 1.64 ->
+threshold 2.69 on the 6-d NIS, below the chi-square_6 median).  Sweeping it at
+fixed R, adapt off:
+
+| huber delta (threshold) | x1 quiet | x2 quiet | x2 track |
+| --- | --- | --- | --- |
+| 1.64 (2.7) | 17.28" | **21.81"** | **26.4"** |
+| 2.32 (5.4) | 17.33" | 22.20" | 26.9" |
+| 3.00 (9.0) | 17.33" | 22.33" | 27.3" |
+| off | 17.33" | 22.36" | 27.4" |
+
+At x1 it is inert (the raw NIS is below it); at x2 the tight threshold *helps*
+by down-weighting the contaminated samples.  Scaling it for 6 dof would cost
+0.5"/1".  Keep `huber_delta = 1.64`.
+
+**The synthetic estimator is unbiased** (the single-draw 9.59 was scatter).
+Twelve seeds, 1500 joint samples each, per-axis mean +- SEM:
+
+| true / reported | R mean | SEM |
+| --- | --- | --- |
+| 9" / 9" | 8.97 / 8.84 / 8.97" | 0.14 / 0.12 / 0.15 |
+| 18" / 18" | 17.94 / 17.68 / 17.94" | 0.29 / 0.23 / 0.30 |
+| 9" / 18" | 8.97 / 8.84 / 8.97" | - |
+| 18" / 9" | 17.94 / 17.68 / 17.94" | - |
+
+i.e. 0.992x the truth, independent of the reported sigma.
+
+**What is left.**  With adaptation free but valueless, the only remaining lever
+for the NIS (0.13-0.44) is P: the consistent point is R ~ 6", *below* the true
+8.8", so gamma/the process noise is ~8x too conservative for the innovation
+covariance it produces.  That is a P re-calibration with a controller co-tune,
+not an R estimator.

@@ -321,7 +321,12 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         for (int r = 0; r < nm; ++r) {
             // One adapted diagonal for the sensor model: with two heads the
             // differential estimator (below) is what updates it.
-            if (r == 0) {
+            if (r == 0 || p.adapt) {
+                // The differential estimator measures the COMMON R of the two
+                // heads (var(z1-z2) = R1 + R2).  Applying it to one block only
+                // and leaving the other at the reported sigma would make the
+                // pair asymmetric (9.7" vs 20.6") and cost ~1" of fusion.  With
+                // adaptation on, both blocks get the adapted value.
                 R0.template block<3, 3>(3 * r, 3 * r) =
                     s.r_diag.asDiagonal();
             } else {
