@@ -146,6 +146,7 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.qraukf_kappa = float(getattr(C, 'QRAUKF_KAPPA', 0.0))
     bp.qraukf_gamma = float(getattr(C, 'QRAUKF_GAMMA', 30.0))
     bp.qraukf_q_obs = float(getattr(C, 'QRAUKF_Q_OBS', 1e-8))
+    bp.qraukf_adapt = bool(getattr(C, 'QRAUKF_ADAPT', True))
     bp.qraukf_q_gyro = float(getattr(C, 'QRAUKF_Q_GYRO', 1e-8))
     bp.qraukf_q_bias = float(getattr(C, 'QRAUKF_Q_BIAS', 1e-10))
     bp.qraukf_p0_att = float(getattr(C, 'QRAUKF_P0_ATT', 1e-8))
