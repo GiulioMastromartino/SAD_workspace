@@ -39,7 +39,7 @@ def theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
-def one(th, seed, heads, bias_arc):
+def one(th, seed, heads, bias_arc, filter_heads=1):
     bp = B._bp(th, 4, True)
     bp.track_dt = 0.2
     bp.ctrl_use_est = True
@@ -49,6 +49,7 @@ def one(th, seed, heads, bias_arc):
         bp.st2_mount_cant_deg = 100.0
         bp.st2_mount_azim_deg = 180.0
     bp.st_bias_max = float(bias_arc) / AS
+    bp.qraukf_n_st_heads = int(filter_heads)
     r = sad_py.run_mission_batch(1, int(seed), bp)
 
     t = np.array(r['hist_t'], float)
@@ -69,7 +70,10 @@ def one(th, seed, heads, bias_arc):
         frame_band=float(np.array(r['st_meas_rms_band'], float)[0] * AS),
         frame_all=float(np.array(r['st_meas_rms'], float)[0] * AS),
         coast_frac=float(np.mean(coast[quiet])) if quiet.any() else np.nan,
-        gap=float(np.array(r['st_max_outage_s'], float)[0]))
+        gap=float(np.array(r['st_max_outage_s'], float)[0]),
+        bias1=float(np.array(r['est_st_bias_err_rms'], float)[0] * AS),
+        bias2=float(np.array(r['est_st_bias2_err_rms'], float)[0] * AS),
+        bias_diff=float(np.array(r['est_st_bias_diff_err_rms'], float)[0] * AS))
 
 
 def main():
@@ -85,21 +89,26 @@ def main():
     th = theta(a.vector)
 
     out = {}
-    print('%-22s %9s %9s %9s %9s %9s' % ('case', 'quiet p50', 'quiet rms',
-                                         'track rms', 'frame band', 'coast %'))
-    for heads in (1, 2):
-        for bias in (0.0, 10.0):
-            rows = [one(th, a.seed + k, heads, bias) for k in range(a.runs)]
-            g = lambda k: float(np.nanmedian([r[k] for r in rows]))
-            tag = '%d head%s, bias %s' % (heads, 's' if heads > 1 else '',
-                                          'off' if bias == 0 else '10"')
-            print('%-22s %8.1f" %8.1f" %8.1f" %8.1f" %8.1f%%'
-                  % (tag, g('quiet_median'), g('quiet_rms'), g('track_rms'),
-                     g('frame_band'), 100.0 * g('coast_frac')))
-            out[tag] = {k: g(k) for k in rows[0]}
+    cases = [(1, 1, 0.0), (1, 1, 10.0),
+             (2, 1, 0.0), (2, 1, 10.0),      # 9-state baseline on the fused pair
+             (2, 2, 0.0), (2, 2, 10.0)]      # per-head 12-state
+    print('%-30s %9s %9s %9s %9s %8s' % ('case', 'quiet p50', 'track rms',
+                                         'diff err', 'bias1', 'bias2'))
+    for heads, fh, bias in cases:
+        rows = [one(th, a.seed + k, heads, bias, fh) for k in range(a.runs)]
+        g = lambda k: float(np.nanmedian([r[k] for r in rows]))
+        tag = '%d head%s, filter %d, bias %s' % (
+            heads, 's' if heads > 1 else '', fh,
+            'off' if bias == 0 else '10"')
+        print('%-30s %8.1f" %8.1f" %8.1f" %8.1f" %8.1f"'
+              % (tag, g('quiet_median'), g('track_rms'), g('bias_diff'),
+                 g('bias1'), g('bias2')))
+        out[tag] = {k: g(k) for k in rows[0] if k != 'coast_frac'}
+        out[tag]['coast_frac'] = g('coast_frac')
 
-    floor = out['2 heads, bias off']['quiet_median']
-    biased = out['2 heads, bias 10"']['quiet_median']
+    floor = out['2 heads, filter 1, bias off']['quiet_median']
+    biased = out['2 heads, filter 1, bias 10"']['quiet_median']
+    per = out['2 heads, filter 2, bias 10"']['quiet_median']
     gap = float(np.sqrt(max(biased ** 2 - floor ** 2, 0.0)))
     a2a = 10.9
     a2b = float(np.sqrt(floor ** 2 + 7.1 ** 2))
@@ -107,7 +116,8 @@ def main():
           % gap)
     print('A2a (quiet <= 13")      requires a floor <= %.1f"; measured %.1f"  -> %s'
           % (a2a, floor, 'possible' if floor <= a2a else 'IMPOSSIBLE'))
-    print('A2b (floor-audited)      target quiet <= %.1f"' % a2b)
+    print('A2b (floor-audited)      target quiet <= %.1f"; per-head measured %.1f"'
+          % (a2b, per))
     print('A2c (sensor/mounting)    needed if 13" is a hard requirement: the floor '
           'itself is %.1f"' % floor)
     json.dump(out, open(a.json, 'w'), indent=1)

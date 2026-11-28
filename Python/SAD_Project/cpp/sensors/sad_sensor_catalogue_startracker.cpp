@@ -34,6 +34,10 @@ void draw_bias(CatalogueStarTrackerState& s) {
           th[2],     0.0, -th[0],
          -th[1],   th[0],     0.0;
     s.A_eps = s.A_SB.transpose() * (Eigen::Matrix3d::Identity() - S) * s.A_SB;
+    // Effective body-frame bias of the applied rotation (the measurement
+    // is rotated by -theta about the body axis, so the filter's state
+    // estimates -A_SB' theta).
+    s.bias_body = -s.A_SB.transpose() * th;
 }
 
 // sensor-from-body for a boresight given as (cant from +Z, azimuth from +X).

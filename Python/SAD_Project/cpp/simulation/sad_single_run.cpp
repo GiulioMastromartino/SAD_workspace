@@ -900,7 +900,11 @@ void SingleRun::step_filter_bank_(const Vec3& omega_meas, const Vec3& tau, doubl
     // so the kernel and the Simulink block (which has no sigma port) feed the
     // members exactly the same numbers.  The *primary* keeps its own path.
     in.st_rate              = 0.0;
-    in.meas_sigma           = 0.0;
+    // The bank's members normally use their own tuned q_obs.  The fused-pair
+    // configuration is the exception: with per-head bias states R has to be
+    // the sensor's own sigma for BOTH heads, otherwise R = 0 lets the bias
+    // state absorb the frame noise (sad_filter_bank.cpp explains why).
+    in.meas_sigma           = (spec_.qraukf.n_st_heads >= 2) ? sto_.sigma : 0.0;
     in.sun_dir_b            = sti_.sun_dir_b;
     in.r_orbit_i            = dyn_.r;
     in.disturbance_enabled  = spec_.qraukf.disturbance_feedforward;
@@ -1002,9 +1006,22 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
     }
 
     // ---- truth-vs-estimate attitude / bias error -------------------------
+    // The published estimate is the posterior at this frame epoch propagated
+    // to the NEXT control epoch: the controller reads it one step later.  It
+    // is therefore scored against the truth of that epoch, i.e. the previous
+    // call's estimate against this call's truth.  Scoring the fresh estimate
+    // against the older truth would charge one propagation step (w*dt, ~45"
+    // in track) to the filter -- a KPI artefact, not an estimation error.
+    // After a gap (estimator off, phase change) the fresh estimate is used,
+    // which affects a single sample.
+    const bool use_prev = est_prev_valid_ && (t_ - est_prev_t_) < 1.0;
+    const Vec4 q_score = use_prev ? est_prev_q_ : q_hat;
     const double e =
-        quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q_hat))).norm() *
+        quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q_score))).norm() *
         180.0 / kPi;
+    est_prev_q_ = q_hat;
+    est_prev_valid_ = initialized;
+    est_prev_t_ = t_;
     est_err_last_deg_ = std::nan("1");
     if (initialized) {
         est_err_last_deg_ = e;
@@ -1077,13 +1094,27 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
         // off (est_track_only) or model-limited, so including those samples
         // would measure the transient, not the bias estimator.
         if (use_qraukf && ms_.phase == MissionPhase::Track) {
-            const Vec3 e1 = qraukf_.st_bias[0] - catalogue_star_.bias_rotvec;
+            const Vec3 e1 = qraukf_.st_bias[0] - catalogue_star_.bias_body;
             est_st_bias_sq_ += e1.squaredNorm();
             est_st_bias_n_++;
             if (spec_.star_tracker_model == 2 && spec_.st_secondary == 2) {
-                const Vec3 e2 = qraukf_.st_bias[0] - catalogue_star2_.bias_rotvec;
+                // With per-head states the second head has its own block; with
+                // the 9-state filter the single block is compared with both
+                // drawn biases, which is what the old KPI measured.
+                const Vec3 b2 = (spec_.qraukf.n_st_heads >= 2)
+                                    ? qraukf_.st_bias[1] : qraukf_.st_bias[0];
+                const Vec3 e2 = b2 - catalogue_star2_.bias_body;
                 est_st_bias2_sq_ += e2.squaredNorm();
                 est_st_bias2_n_++;
+                // The observable quantity with two heads: the bias difference.
+                // Their common mode is a gauge (ST_BIAS_STATE_FIX_PLAN 3).
+                if (spec_.qraukf.n_st_heads >= 2) {
+                    const Vec3 d_hat = qraukf_.st_bias[1] - qraukf_.st_bias[0];
+                    const Vec3 d_true = catalogue_star2_.bias_body -
+                                        catalogue_star_.bias_body;
+                    est_st_bias_diff_sq_ += (d_hat - d_true).squaredNorm();
+                    est_st_bias_diff_n_++;
+                }
             }
         }
     }
@@ -1882,6 +1913,22 @@ void SingleRun::step() {
                     qraukfi_.r_orbit_i         = dyn_.r;
                     qraukfi_.disturbance_enabled =
                         spec_.qraukf.disturbance_feedforward;
+                    // ---- fused pair: both heads at the SAME epoch ----------
+                    // The second head's frame must be fused before the step
+                    // that propagates to the next epoch.  Fusing it after that
+                    // step feeds the filter a frame one dt stale: in track the
+                    // body rate turns 0.2 s into ~40", which the bias states
+                    // then absorb (that was the per-head z drift).
+                    if (spec_.st_secondary == 2 && catalogue_out2_.valid &&
+                        catalogue_out2_.fresh) {
+                    QraUkfInput i2 = qraukfi_;
+                    i2.q_meas = catalogue_out2_.q_meas;
+                    i2.q_valid = true;
+                    i2.meas_sigma = catalogue_out2_.sigma;
+                    i2.st_rate = 0.0;
+                    i2.st_head = 1;   // its own bias block
+                    qraukf_step(i2, qraukf_, qraukfo_, 0.0);
+                }
                     if (spec_.est_update_then_predict) {
                     // update at the frame epoch (dt = 0: no propagation), then
                     // propagate without a measurement
@@ -1893,14 +1940,6 @@ void SingleRun::step() {
                     qraukf_step(ip, qraukf_, qraukfo_, dt_plant);
                 } else {
                     qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
-                }
-                if (spec_.st_secondary == 2 && catalogue_out2_.valid) {
-                    QraUkfInput i2 = qraukfi_;
-                    i2.q_meas = catalogue_out2_.q_meas;
-                    i2.q_valid = true;
-                    i2.meas_sigma = catalogue_out2_.sigma;
-                    i2.st_rate = 0.0;
-                    qraukf_step(i2, qraukf_, qraukfo_, 0.0);
                 }
                     // Whole mission: detumble, slew and track all feed the
                     // on-line objective.  Rows are recorded at filter rate in
@@ -2179,13 +2218,18 @@ void SingleRun::finish_summary() {
     // ---- 9-state QRAUKF tracker-bias KPI ---------------------------------
     const bool use_qraukf = spec_.qraukf.enabled;
     sum_.est_st_bias_hat      = use_qraukf ? qraukf_.st_bias[0] : Vec3::Zero();
-    sum_.est_st_bias_drawn    = catalogue_star_.bias_rotvec;
-    sum_.est_st_bias2_drawn   = catalogue_star2_.bias_rotvec;
+    sum_.est_st_bias2_hat     = use_qraukf ? qraukf_.st_bias[1] : Vec3::Zero();
+    sum_.est_st_bias_drawn    = catalogue_star_.bias_body;
+    sum_.est_st_bias2_drawn   = catalogue_star2_.bias_body;
     sum_.est_st_bias_err_rms  = (use_qraukf && est_st_bias_n_ > 0)
         ? std::sqrt(est_st_bias_sq_ / (3.0 * (double)est_st_bias_n_))
         : std::nan("1");
     sum_.est_st_bias2_err_rms = (use_qraukf && est_st_bias2_n_ > 0)
         ? std::sqrt(est_st_bias2_sq_ / (3.0 * (double)est_st_bias2_n_))
+        : std::nan("1");
+    sum_.est_st_bias_diff_err_rms =
+        (use_qraukf && est_st_bias_diff_n_ > 0)
+        ? std::sqrt(est_st_bias_diff_sq_ / (3.0 * (double)est_st_bias_diff_n_))
         : std::nan("1");
     // geometric duty cycle of the catalogue star tracker (star_tracker_model 2)
     // ---- filter bank -----------------------------------------------------
@@ -2350,7 +2394,7 @@ void SingleRun::finish_summary() {
 std::string SingleRun::save() const {
     std::ostringstream os;
     os << std::setprecision(17);
-    os << "sad_single_run 4\n";
+    os << "sad_single_run 5\n";
     os << "cfg " << cfg_hash_ << "\n";
 
     os << "clock " << t_ << ' ' << last_dt_ << ' ' << track_start_ << ' '
@@ -2441,6 +2485,7 @@ std::string SingleRun::save() const {
         for (int i = 0; i < 4; ++i) os << ' ' << qraukf_.q[i];
         for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.bias[i];
         for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.st_bias[0][i];
+        for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.st_bias[1][i];
         for (int r = 0; r < kQraUkfN; ++r)
             for (int c = 0; c < kQraUkfN; ++c) os << ' ' << qraukf_.P(r, c);
         os << ' ' << (qraukf_.initialized ? 1 : 0)
@@ -2478,7 +2523,7 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     int version = 0;
     if (!(is >> tag >> version) || tag != "sad_single_run")
         return fail("not a sad_single_run snapshot");
-    if (version != 4)
+    if (version != 5)
         return fail("unsupported snapshot version");
 
     std::uint64_t hash = 0;
@@ -2583,6 +2628,7 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
         for (int i = 0; i < 4; ++i) is >> qraukf_.q[i];
         for (int i = 0; i < 3; ++i) is >> qraukf_.bias[i];
         for (int i = 0; i < 3; ++i) is >> qraukf_.st_bias[0][i];
+        for (int i = 0; i < 3; ++i) is >> qraukf_.st_bias[1][i];
         for (int r = 0; r < kQraUkfN; ++r)
             for (int c = 0; c < kQraUkfN; ++c) is >> qraukf_.P(r, c);
         int q_init = 0;

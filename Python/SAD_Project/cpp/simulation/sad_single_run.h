@@ -436,10 +436,15 @@ struct RunSummary {
     // their biases, and the RMS against each is the honest measure.  NaN for
     // the second head when st_secondary != 2.
     Vec3   est_st_bias_hat      = Vec3::Zero();
+    Vec3   est_st_bias2_hat     = Vec3::Zero();
     Vec3   est_st_bias_drawn    = Vec3::Zero();
     Vec3   est_st_bias2_drawn   = Vec3::Zero();
     double est_st_bias_err_rms  = std::nan("1");
     double est_st_bias2_err_rms = std::nan("1");
+    // The observable combination with two heads: (b2 - b1) against the drawn
+    // difference.  The common mode is a gauge and is not scored
+    // (docs/ST_BIAS_STATE_FIX_PLAN.md section 3).
+    double est_st_bias_diff_err_rms = std::nan("1");
     // Star-tracker duty cycle: fraction of the sensor frames where the geometry
     // (rate limit, Sun cone, Earth limb, minimum star count) allows a
     // measurement.  NaN when the run does not use the catalogue model.
@@ -858,6 +863,12 @@ private:
     Vec4         prev_q_ = Vec4(0,0,0,1);   // for ctrl_delay diagnostic
     bool         est_initialized_ = false;
     double est_err_last_deg_ = std::nan("1");
+    // One-step-delayed scoring: the published estimate is the posterior at
+    // this frame epoch propagated to the next control epoch, so it is
+    // compared with the truth of THAT epoch (see accumulate_est_diagnostics).
+    Vec4   est_prev_q_ = Vec4(0, 0, 0, 1);
+    bool   est_prev_valid_ = false;
+    double est_prev_t_ = -1.0;
     std::vector<double> hist_t_;
     std::vector<double> hist_r_;   // 3 per step
     std::vector<double> hist_v_;
@@ -901,8 +912,10 @@ private:
     // bias), one 3-vector per sample, summed as squared norms.
     double est_st_bias_sq_ = 0.0;
     double est_st_bias2_sq_ = 0.0;
+    double est_st_bias_diff_sq_ = 0.0;
     long long est_st_bias_n_ = 0;
     long long est_st_bias2_n_ = 0;
+    long long est_st_bias_diff_n_ = 0;
     double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
     bool   est_reset_done_ = false;

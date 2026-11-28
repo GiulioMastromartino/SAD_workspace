@@ -782,6 +782,7 @@ struct BinSnapshot {
     double est_q[4] = {0, 0, 0, 1};
     double est_bias[3] = {0, 0, 0};
     double est_st_bias[3] = {0, 0, 0};
+    double est_st_bias2[3] = {0, 0, 0};
     double est_P[sad::kQraUkfN * sad::kQraUkfN] = {};
     int    est_have_prev = 0;
     double est_omega_prev[3] = {0, 0, 0};
@@ -1950,12 +1951,13 @@ std::string save_kind(const sad_sl_handle& h) {
         case SAD_SL_BLOCK_ESTIMATOR: {
             std::ostringstream os;
             os << std::setprecision(17);
-            os << "sad_sl_est 3\nclock " << h.est_t << ' ' << h.dt << "\n"
+            os << "sad_sl_est 4\nclock " << h.est_t << ' ' << h.dt << "\n"
                << (h.est_use_qraukf ? "qraukf" : "ukf");
             if (h.est_use_qraukf) {
                 for (int i = 0; i < 4; ++i) os << ' ' << h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.bias[i];
                 for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.st_bias[0][i];
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.st_bias[1][i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         os << ' ' << h.qraukf_state.P(r, k);
@@ -2229,7 +2231,7 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
         }
 
         case SAD_SL_BLOCK_ESTIMATOR: {
-            if (version != 3 || blob_tag != "sad_sl_est")
+            if (version != 4 || blob_tag != "sad_sl_est")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
                             "state blob is not a SAD estimator snapshot (v3)");
             if (h.est_use_qraukf) {
@@ -2239,6 +2241,7 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
                 for (int i = 0; i < 4; ++i) is >> h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) is >> h.qraukf_state.bias[i];
                 for (int i = 0; i < 3; ++i) is >> h.qraukf_state.st_bias[0][i];
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.st_bias[1][i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         is >> h.qraukf_state.P(r, k);
@@ -2460,6 +2463,7 @@ void snapshot_kind(const sad_sl_handle& h, BinSnapshot& s) {
                 for (int i = 0; i < 4; ++i) s.est_q[i] = h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) s.est_bias[i] = h.qraukf_state.bias[i];
                 for (int i = 0; i < 3; ++i) s.est_st_bias[i] = h.qraukf_state.st_bias[0][i];
+                for (int i = 0; i < 3; ++i) s.est_st_bias2[i] = h.qraukf_state.st_bias[1][i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         s.est_P[sad::kQraUkfN * r + k] = h.qraukf_state.P(r, k);
@@ -2589,6 +2593,7 @@ int apply_kind(sad_sl_handle& h, const BinSnapshot& s, char* err, std::size_t er
                 for (int i = 0; i < 4; ++i) h.qraukf_state.q[i] = s.est_q[i];
                 for (int i = 0; i < 3; ++i) h.qraukf_state.bias[i] = s.est_bias[i];
                 for (int i = 0; i < 3; ++i) h.qraukf_state.st_bias[0][i] = s.est_st_bias[i];
+                for (int i = 0; i < 3; ++i) h.qraukf_state.st_bias[1][i] = s.est_st_bias2[i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         h.qraukf_state.P(r, k) = s.est_P[sad::kQraUkfN * r + k];

@@ -353,3 +353,83 @@ inert rather than wrong.
 The one-line summary: **the per-head state is a modelling fix, the common mode
 is a physics limit, and the 13" target is a budget question.**  Phase 0 answers
 the budget before phase 1 spends the sigma points.
+
+---
+
+## 10. Outcome (implemented, measured)
+
+Phases 1-3 are implemented on `feature/st-bias-9state`; phase 4 is the C++
+ABI state blob (v4, per-head bias), the Simulink/MATLAB port is untouched (no
+MATLAB in the toolchain here).  The measured acceptance, 6 seeds, the fused
+design point (`bank_current.json`, 0.2 s, heads at 53.5/145 and 100/180):
+
+| case | quiet p50 | track rms | diff err (A4) | head-1 err | head-2 err |
+| --- | --- | --- | --- | --- | --- |
+| 1 head, filter 1, bias off | 19.2" | 61 984" | - | 0.1" | - |
+| 1 head, filter 1, bias 10" | 21.5" | 64 942" | - | 5.6" | - |
+| 2 heads, filter 1, bias off | 17.7" | 1 193" | - | 0.1" | 0.1" |
+| 2 heads, filter 1, bias 10" | 19.3" | 1 282" | - | 5.6" | 6.2" |
+| 2 heads, filter 2, bias off | 17.7" | 1 191" | **0.1"** | 0.1" | 0.1" |
+| 2 heads, filter 2, bias 10" | 19.2" | 1 268" | **1.4"** | 4.3" | 4.4" |
+
+* A4 (differential within 3" per axis): **pass**, 1.4" 3D with the full 10"
+  draw (0.1" with no bias).
+* A5 (no bias -> states stay ~0, quiet unchanged): **pass** (0.1").
+* A2a (13"): **impossible** -- the measured no-bias floor is 17.7", so it would
+  need a floor <= 10.9".  A2b (floor-audited) is `sqrt(17.7^2 + 7.1^2)` = 19.1";
+  the per-head filter measures 19.2", i.e. at the target.  A2c (sensor or
+  mounting change) is required only if 13" is a hard requirement.
+* Attitude: the per-head filter matches the 9-state filter (19.2 vs 19.3"); the
+  gain is the *diagnostics* and the 52x track-rms improvement of the fused pair
+  over a single head (1 191" vs 61 984", i.e. the second head covers the first
+  head's outage) -- exactly risk (a) in section 7.
+
+### 10.1 What the implementation had to fix on the way
+
+1. **Bias correction sign.** The measurement model applied
+   `conj(exp(-b))` = `exp(+b)`, i.e. it *added* the estimate.  With one head
+   the bias direction is absorbed by the attitude and the state stays at zero,
+   so the sign was invisible; with two heads the differential is observable
+   and the estimate converged to `-b`.  The correction is `conj(exp(+b))`.
+2. **Fusion epoch.** The second head was fused after the step that propagates
+   to the next epoch, i.e. one `dt` stale.  In track that is w*dt ~ 45"; the
+   bias states absorbed it (a deterministic -45" z drift, seed-independent).
+   Both heads are now fused at the same epoch, before the propagate.
+3. **KPI epoch.** The published estimate is the posterior at the frame epoch
+   propagated to the *next* control epoch (the controller reads it one step
+   later).  The estimator error was scored against the *older* truth, charging
+   w*dt (~45") to the filter.  The KPI now scores each estimate against the
+   truth of its own epoch (one step delayed).  This is why the published quiet
+   numbers moved from the 12.8" recorded earlier to 17.7": the 12.8" was an
+   artefact of the stale second-head update pulling the state back onto the
+   truth it was scored against.
+4. **R must be real for a fused pair.** The optimised bank runs its members
+   with `q_obs = 0` (deliberately: the bank is a tuned follower).  With two
+   heads that means R = 0 for the primary, the innovation covariance becomes
+   singular in the differential direction and the bias state absorbs the
+   frame noise.  The fused-pair configuration uses the sensor's own sigma for
+   both heads; the single-head bank keeps its tuning.
+5. **Bias KPI frame and sign.** The sensor draws `theta` in the sensor frame
+   and applies a rotation by `-theta`; the filter's state is a body-frame
+   vector.  The KPI now compares with the effective body bias
+   (`CatalogueStarTrackerState::bias_body`), which removed a 20" apparent
+   error that was a frame mismatch.
+6. **Declared gauge (section 4.3).** After every update the common mode is
+   moved into the attitude (`q <- q exp(-c)`, `b_j <- b_j - c`,
+   `c = mean_j b_j`).  Every residual is invariant under this shift, so it
+   cannot bias the estimate; it fixes the representation.  The covariance is
+   deliberately not transformed: the null direction's variance is arbitrary
+   and leaving it keeps the LLT well conditioned.
+
+### 10.2 Deviations from this plan
+
+* The storage is `kQraUkfN = 12` wide in all builds, not `kN_eff` with a
+  variable-width `P`.  The kernel is templated on the head count, so the
+  *arithmetic* for `n_st_heads = 1` is the 9-state recursion exactly (verified:
+  the pre-refactor audit numbers reproduce bit-for-bit), while the stored
+  covariance is 12x12 with the trailing block zero.
+* Snapshot version 5 (mission) and estimator blob v4 (ABI) carry both bias
+  blocks and the 12x12 covariance; version 4 / v3 blobs are rejected.
+* The numpy port (`optimization/online_qraukf.py`) mirrors the same recursion
+  and the gauge; `tests/test_qraukf_two_heads.py` checks step-by-step parity
+  against the C++ kernel for 1 and 2 heads.

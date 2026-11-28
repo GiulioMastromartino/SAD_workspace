@@ -27,24 +27,38 @@ void step_member(BankMemberState& m, const BankInput& in) {
         i.dt = in.dt;
         i.st_rate = in.st_rate;
         i.meas_sigma = in.meas_sigma;
+        // The bank's members normally run with their own tuned q_obs, and the
+        // single-run path passes meas_sigma = 0 on purpose.  With per-head
+        // bias states that is no longer harmless: q_obs = 0 means R = 0, so a
+        // fused pair treats every frame as exact and the bias state absorbs
+        // the frame noise (the differential then drifts with the fusion
+        // order).  The fused-pair mode uses the sensor's own sigma for both
+        // heads; the single-head flight configuration keeps its tuning.
+        if (m.qs.params.n_st_heads >= 2 && in.meas_sigma > 0.0) {
+            i.meas_sigma = in.meas_sigma;
+        }
         i.sun_dir_b = in.sun_dir_b;
         i.r_orbit_i = in.r_orbit_i;
         i.disturbance_enabled = in.disturbance_enabled;
         i.torque_midpoint = in.torque_midpoint;
         m.qs.params.store_nees = false;   // only the primary reports NEES
-        qraukf_step(i, m.qs, m.qo, in.dt);
         // Fusion: the second head's frame is an independent measurement of the
-        // same attitude, so it is a second sequential update at dt = 0 (no
-        // propagation between them).  The covariance shrinks by the extra
-        // information, which is what lowers the effective floor.
+        // same attitude at the SAME epoch, so it is fused *before* the step
+        // that propagates to the next one.  Fusing it after that step would
+        // feed the filter a frame one dt stale: in track the body rate turns
+        // 0.2 s into ~40", which the per-head bias states then absorb.
         if (in.q_valid2) {
             QraUkfInput i2 = i;
             i2.q_meas = in.q_meas2;
             i2.q_valid = true;
             i2.meas_sigma = in.meas_sigma2;
             i2.st_rate = 0.0;
+            // This frame belongs to the second head: with per-head bias
+            // states it must correct that block, not the primary's.
+            i2.st_head = 1;
             qraukf_step(i2, m.qs, m.qo, 0.0);
         }
+        qraukf_step(i, m.qs, m.qo, in.dt);
     } else {
         AttUkfInput i;
         i.omega_meas = in.omega_meas;
@@ -224,7 +238,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         if (primary_qra) {
             src_qra = true;
             st = primary_qra->st_bias[0];
-            P = primary_qra->P;
+            P = primary_qra->P.topLeftCorner<9, 9>();
             init = primary_qra->initialized;
         } else if (primary_att) {
             P.topLeftCorner<6, 6>() = primary_att->P;
@@ -238,7 +252,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         if (m.kind == BankKind::QraUkf) {
             q = m.qs.q;  b = m.qs.bias;  st = m.qs.st_bias[0];
             init = m.qs.initialized;  src_qra = true;
-            P = m.qs.P;
+            P = m.qs.P.topLeftCorner<9, 9>();
         } else {
             q = m.as.q;  b = m.as.bias;  init = m.as.initialized;
             P.topLeftCorner<6, 6>() = m.as.P;
@@ -255,7 +269,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
             primary_qra->bias = b;
             if (src_qra) {
                 primary_qra->st_bias[0] = st;
-                primary_qra->P = P;
+                primary_qra->P.topLeftCorner<9, 9>() = P;
             }
             primary_qra->initialized = true;
         } else if (primary_att) {
@@ -270,7 +284,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
             m.qs.q = q;  m.qs.bias = b;  m.qs.initialized = true;
             if (src_qra) {
                 m.qs.st_bias[0] = st;
-                m.qs.P = P;
+                m.qs.P.topLeftCorner<9, 9>() = P;
             }
         } else {
             m.as.q = q;  m.as.bias = b;  m.as.initialized = true;

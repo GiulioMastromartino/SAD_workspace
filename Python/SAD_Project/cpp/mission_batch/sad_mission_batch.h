@@ -200,6 +200,9 @@ struct BatchParams {
     // star-tracker bias state (9-state QRAUKF)
     double qraukf_q_st = 1.63e-15;         // bias random walk [rad^2/s]
     double qraukf_p0_st = 2.35044305390979e-9;  // (10 arcsec)^2 [rad^2]
+    // Number of tracker-bias blocks: 1 = the 9-state filter (default,
+    // flight), 2 = per-head states for the fused pair (12 states).
+    int    qraukf_n_st_heads = 1;
     double qraukf_p0_att = 1e-8;
     double qraukf_p0_bias = 1e-8;
     double qraukf_gate_sigma = 5.0;
@@ -397,10 +400,12 @@ struct BatchResult {
     // error RMS is against the primary (head 1) and, when the second head is
     // fused, against head 2.  NaN when the filter is not QRAUKF.
     std::vector<double> est_st_bias_hat;     // 3 per run
+    std::vector<double> est_st_bias2_hat;    // 3 per run (secondary head)
     std::vector<double> est_st_bias_drawn;   // 3 per run (primary head)
     std::vector<double> est_st_bias2_drawn;  // 3 per run (secondary head)
     std::vector<double> est_st_bias_err_rms; // per run [rad]
     std::vector<double> est_st_bias2_err_rms; // per run [rad], NaN if no head 2
+    std::vector<double> est_st_bias_diff_err_rms;  // per run [rad], NaN if < 2 heads
     std::vector<double> st_geom_frac;   // catalogue tracker geometric duty
     // filter bank, N x 4 row-major: per-member RMS/worst error [deg] and the
     // fraction of steps each member was the published estimate

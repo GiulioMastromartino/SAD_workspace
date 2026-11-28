@@ -416,6 +416,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("p0_bias", &QraUkfParams::p0_bias)
         .def_readwrite("p0_rate", &QraUkfParams::p0_rate)
         .def_readwrite("p0_st", &QraUkfParams::p0_st)
+        .def_readwrite("n_st_heads", &QraUkfParams::n_st_heads)
         .def_readwrite("q0", &QraUkfParams::q0)
         .def_readwrite("inertia", &QraUkfParams::inertia)
         .def_readwrite("r_rate", &QraUkfParams::r_rate)
@@ -442,6 +443,17 @@ PYBIND11_MODULE(sad_py, m) {
         .def_property("st_bias",
         [](const QraUkfState& s) { return s.st_bias[0]; },
         [](QraUkfState& s, const Vec3& v) { s.st_bias[0] = v; })
+        .def_property("st_bias_all",
+        [](const QraUkfState& s) {
+            Eigen::Matrix<double, kMaxStHeads, 3> M;
+            for (int j = 0; j < kMaxStHeads; ++j)
+                M.row(j) = s.st_bias[j].transpose();
+            return M;
+        },
+        [](QraUkfState& s, const Eigen::Matrix<double, kMaxStHeads, 3>& M) {
+            for (int j = 0; j < kMaxStHeads; ++j)
+                s.st_bias[j] = M.row(j).transpose();
+        })
         .def_readwrite("P", &QraUkfState::P)
         .def_readwrite("initialized", &QraUkfState::initialized)
         .def_readwrite("r_diag", &QraUkfState::r_diag)
@@ -454,11 +466,13 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("last_r_diag", &QraUkfState::last_r_diag)
         .def_readwrite("last_S", &QraUkfState::last_S)
         .def_readwrite("measurements_used", &QraUkfState::measurements_used)
-        .def_readwrite("measurements_rejected", &QraUkfState::measurements_rejected);
+        .def_readwrite("measurements_rejected", &QraUkfState::measurements_rejected)
+        .def_readwrite("reset_after", &QraUkfState::reset_after);
     py::class_<QraUkfInput>(m, "QraUkfInput").def(py::init<>())
         .def_readwrite("omega_meas", &QraUkfInput::omega_meas)
         .def_readwrite("q_meas", &QraUkfInput::q_meas)
         .def_readwrite("q_valid", &QraUkfInput::q_valid)
+        .def_readwrite("st_head", &QraUkfInput::st_head)
         .def_readwrite("torque_cmd", &QraUkfInput::torque_cmd)
         .def_readwrite("dt", &QraUkfInput::dt)
         .def_readwrite("st_rate", &QraUkfInput::st_rate)
@@ -472,6 +486,13 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("bias_hat", &QraUkfOutput::bias_hat)
         .def_property_readonly("st_bias_hat",
         [](const QraUkfOutput& o) { return o.st_bias_hat[0]; })
+        .def_property_readonly("st_bias_hat_all",
+        [](const QraUkfOutput& o) {
+            Eigen::Matrix<double, kMaxStHeads, 3> M;
+            for (int j = 0; j < kMaxStHeads; ++j)
+                M.row(j) = o.st_bias_hat[j].transpose();
+            return M;
+        })
         .def_readwrite("omega_hat", &QraUkfOutput::omega_hat)
         .def_readwrite("updated", &QraUkfOutput::updated)
         .def_readwrite("rejected", &QraUkfOutput::rejected)
@@ -485,6 +506,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("r_diag", &QraUkfOutput::r_diag)
         .def_readwrite("S", &QraUkfOutput::S)
         .def_readwrite("nis", &QraUkfOutput::nis);
+    m.attr("kQraUkfN") = kQraUkfN;
+    m.attr("kMaxStHeads") = kMaxStHeads;
     m.def("qraukf_init", &qraukf_init);
     m.def("qraukf_reset", &qraukf_reset);
     m.def("qraukf_step", &qraukf_step);
@@ -788,6 +811,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_q_st", &BatchParams::qraukf_q_st)
         .def_readwrite("qraukf_p0_att", &BatchParams::qraukf_p0_att)
         .def_readwrite("qraukf_p0_st", &BatchParams::qraukf_p0_st)
+        .def_readwrite("qraukf_n_st_heads", &BatchParams::qraukf_n_st_heads)
         .def_readwrite("qraukf_p0_bias", &BatchParams::qraukf_p0_bias)
         .def_readwrite("qraukf_gate_sigma", &BatchParams::qraukf_gate_sigma)
         .def_readwrite("qraukf_gate_bias_sigma", &BatchParams::qraukf_gate_bias_sigma)
@@ -1066,10 +1090,12 @@ PYBIND11_MODULE(sad_py, m) {
         d["est_att_max_track"] = out.est_att_max_track;
         d["est_bias_rms"] = out.est_bias_rms;
         d["est_st_bias_hat"] = out.est_st_bias_hat;
+        d["est_st_bias2_hat"] = out.est_st_bias2_hat;
         d["est_st_bias_drawn"] = out.est_st_bias_drawn;
         d["est_st_bias2_drawn"] = out.est_st_bias2_drawn;
         d["est_st_bias_err_rms"] = out.est_st_bias_err_rms;
         d["est_st_bias2_err_rms"] = out.est_st_bias2_err_rms;
+        d["est_st_bias_diff_err_rms"] = out.est_st_bias_diff_err_rms;
         d["st_geom_frac"] = out.st_geom_frac;
         d["bank_rms"] = out.bank_rms;
         d["bank_max"] = out.bank_max;

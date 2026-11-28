@@ -45,7 +45,11 @@
 namespace sad {
 
 inline constexpr int kMaxStHeads = 2;   // per-head tracker-bias blocks
-inline constexpr int kQraUkfN = 9;     // 3 attitude + 3 gyro + 3 tracker (one head)
+// Storage dimension: 3 attitude + 3 gyro + 3 tracker bias per head.  A
+// run with n_st_heads = 1 uses the leading 9x9 block only (the 9-state
+// recursion, bit-identical to the single-head filter); n_st_heads = 2
+// uses all 12.
+inline constexpr int kQraUkfN = 6 + 3 * kMaxStHeads;
 using QraUkfVec = Eigen::Matrix<double, kQraUkfN, 1>;
 using QraUkfMat = Eigen::Matrix<double, kQraUkfN, kQraUkfN>;
 
@@ -69,6 +73,10 @@ struct QraUkfParams {
     double p0_bias = 1e-8;   // bias variance [(rad/s)^2]
     double p0_rate = 2.5e-3; // rate-error variance [(rad/s)^2]
     double p0_st   = 2.35044305390979e-9; // (10 arcsec)^2 [rad^2]
+    // Number of star-tracker heads the filter estimates a bias for.
+    // 1 = the 9-state filter (flight configuration); 2 = the fused
+    // pair with one 3-state bias block per head (12 states).
+    int    n_st_heads = 1;
     Vec4   q0 = Vec4(0, 0, 0, 1);
 
     // ---- rate source ----
@@ -136,6 +144,9 @@ struct QraUkfInput {
     Vec3 omega_meas = Vec3::Zero();  // gyro measurement [rad/s]
     Vec4 q_meas = Vec4(0, 0, 0, 1);  // star-tracker measurement
     bool q_valid = false;
+    // Which tracker produced q_meas (0 = primary, 1 = secondary).  With
+    // n_st_heads = 2 the measurement corrects that head's bias block.
+    int  st_head = 0;
     Vec3 torque_cmd = Vec3::Zero();  // commanded body torque [N m]
     double dt = 0.1;
     double st_rate = 0.0;

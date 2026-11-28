@@ -107,7 +107,12 @@ def test_filter_estimates_the_gyro_bias():
     w = np.array([0.005, 0.0, 0.0])
     bias = np.array([5e-5, -3e-5, 2e-5])
     st = sad_py.QraUkfState()
-    sad_py.qraukf_init(st, _params())
+    # This test is about the bias ESTIMATOR, not about the attitude process
+    # tuning: with the flight-like gamma/q_gyro the bias covariance settles at
+    # ~13" (the attitude is allowed to absorb the bias), so the 0.8|bias| bound
+    # would test the tuning.  A tighter attitude model makes the bias
+    # observable and the estimator's convergence is then the thing measured.
+    sad_py.qraukf_init(st, _params(gamma=1.0, q_gyro=1e-10, q_bias=1e-12))
     q = np.array([0.0, 0.0, 0.0, 1.0])
     berr = []
     for _ in range(600):
@@ -158,10 +163,17 @@ def test_adaptation_learns_a_larger_measurement_noise():
     st = sad_py.QraUkfState()
     p = _params(q_obs=1e-8, rho=0.2)
     p.adapt = True
+    # The windowed estimator is fed clean samples by design ("an outlier that
+    # was down-weighted is exactly the sample that must not end up in R"), so
+    # this test disables the gate instead of relying on it to pass everything.
+    p.gate_sigma = 0.0
+    p.huber_delta = 0.0
+    p.gate_bias_sigma = 0.0
     sad_py.qraukf_init(st, p)
     q = np.array([0.0, 0.0, 0.0, 1.0])
     _step(st, q, q, np.zeros(3), dt)
     r0 = float(st.r_diag[0])
+    # The unbiased windowed form needs 64 samples before it starts adapting.
     for _ in range(200):
         e = rng.normal(0.0, 1e-3, 3)
         qe = np.array([e[0], e[1], e[2], 1.0]); qe /= np.linalg.norm(qe)
@@ -238,7 +250,9 @@ def _known_attitude_state(p0_st):
     st = sad_py.QraUkfState()
     sad_py.qraukf_init(st, p)
     st.q = np.array([0.0, 0.0, 0.0, 1.0])
-    P = np.zeros((9, 9))
+    # Storage is kQraUkfN = 12 wide (one 3-state bias block per head); a
+    # single-head filter uses the leading 9x9 block and leaves the rest zero.
+    P = np.zeros((sad_py.kQraUkfN, sad_py.kQraUkfN))
     P[:3, :3] = p.p0_att * np.eye(3)
     P[3:6, 3:6] = p.p0_bias * np.eye(3)
     P[6:9, 6:9] = p0_st * np.eye(3)
@@ -248,9 +262,15 @@ def _known_attitude_state(p0_st):
 
 
 def test_tracker_bias_state_is_nine_dimensional():
+    # The single-head filter is still the 9-state recursion; the storage is
+    # 12 wide so the same struct can hold the fused pair's second block.
     st = sad_py.QraUkfState()
     sad_py.qraukf_init(st, _params())
-    assert np.array(st.P).shape == (9, 9)
+    assert np.array(st.P).shape == (sad_py.kQraUkfN, sad_py.kQraUkfN)
+    assert _params().n_st_heads == 1
+    # the block the 9-state recursion actually uses
+    assert np.count_nonzero(np.array(st.P)[9:, :]) == 0
+    assert np.count_nonzero(np.array(st.P)[:, 9:]) == 0
     assert np.allclose(np.array(st.st_bias), 0.0)
     o = _step(st, np.array([0.0, 0.0, 0.0, 1.0]), np.array([0.0, 0.0, 0.0, 1.0]),
               np.zeros(3), 0.1)

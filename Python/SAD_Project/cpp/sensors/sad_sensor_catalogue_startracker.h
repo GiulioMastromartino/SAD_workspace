@@ -107,6 +107,12 @@ struct CatalogueStarTrackerState {
     // so the measurement is the true star field rotated by -theta: the QRAUKF
     // tracker-bias state estimates this vector.  Kept for the bias KPI.
     Vec3 bias_rotvec = Vec3::Zero();
+    // The bias the filter's state actually sees: the sensor-frame draw
+    // mapped into the body axes, with the sign of the applied rotation
+    // (the star field is rotated by -theta, so the effective vector is
+    // -A_SB' theta).  This is the truth for the per-head bias KPIs; the
+    // raw `bias_rotvec` is the lab's sensor-frame draw.
+    Vec3 bias_body = Vec3::Zero();
     // held outputs (the ZOH between frames)
     Vec4 q_meas = Vec4(0, 0, 0, 1);
     bool valid = false;

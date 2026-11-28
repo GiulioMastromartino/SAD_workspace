@@ -104,6 +104,15 @@ above the measurement floor, and it is the only one that a filter change can
 remove.
 ## 7. Implementation result (measured)
 
+> **Status: superseded for the fused pair.**  The single tracker-bias state is
+> the *flight* configuration (`n_st_heads = 1`, verified bit-identical to the
+> 9-state recursion).  For the fused pair the bias is estimated per head
+> (`n_st_heads = 2`, 12 states) with a declared common-mode gauge; the design,
+> the fixes it required and the measured acceptance are in
+> `ST_BIAS_STATE_FIX_PLAN.md` section 10.  Key numbers: differential error
+> 1.4" against the 3" target, quiet 19.2" against the 19.1" floor-audited
+> target, states at ~0 with no bias drawn.
+
 Implemented:
 
 * `cpp/estimation/sad_qraukf.{h,cpp}` — `kN = 9`, `kSP = 19`, `P` 9x9,

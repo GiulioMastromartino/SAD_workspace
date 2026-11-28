@@ -54,6 +54,7 @@ import numpy as np
 
 import cma
 
+from SAD_Project.core import config as C
 from SAD_Project.optimization.qraukf_params import (
     space as qraukf_space, online_tuned_theta, tuned_theta, VARIANT_CODE)
 
@@ -99,7 +100,7 @@ DEFAULT_PARAMS = {
     'gate_sigma': 5.0,
     'gate_bias_sigma': 3.0,
     'huber_delta': 1.0006600069038458,
-    'adapt': True,
+    'adapt': bool(getattr(C, 'QRAUKF_ADAPT', False)),   # production decision
     'rho': 0.1684777281285375,
     'r_min': 1e-10,
     'r_max': 1e-4,
@@ -177,10 +178,10 @@ def q_to_rotvec(q):
 def _psd_clamp(P, floor=1e-18):
     S = 0.5 * (P + P.T)
     if not np.all(np.isfinite(S)):
-        return floor * np.eye(_KN)
+        return floor * np.eye(P.shape[0])
     ev, E = np.linalg.eigh(S)
     if not np.all(np.isfinite(ev)):
-        return floor * np.eye(_KN)
+        return floor * np.eye(P.shape[0])
     if np.any(ev < floor):
         ev = np.maximum(ev, floor)
         return E @ np.diag(ev) @ E.T
@@ -196,7 +197,7 @@ def _chol(P):
         try:
             return np.linalg.cholesky(Ps)
         except np.linalg.LinAlgError:
-            return np.linalg.cholesky(1e-12 * np.eye(_KN))
+            return np.linalg.cholesky(1e-12 * np.eye(P.shape[0]))
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +215,9 @@ def params_from_theta(theta, variant='imu', base=None):
     p['q_obs'] = d['q_obs']
     p['rho'] = d['rho']
     p['huber_delta'] = d['delta']
-    p['adapt'] = True
+    # Follow the production decision (core/config.QRAUKF_ADAPT): the C++ stream
+    # the parity test replays is generated with the same switch.
+    p['adapt'] = bool(getattr(C, 'QRAUKF_ADAPT', False))
     if 'q_gyro' in d:
         p['q_gyro'] = d['q_gyro']
         p['q_bias'] = d['q_bias']
@@ -252,22 +255,35 @@ class NumpyQraUkf:
     # -- state ------------------------------------------------------------
     def set_params(self, params, reset=False):
         self.p = params
+        # Per-head tracker-bias blocks: 1 = the 9-state filter, 2 = the fused
+        # pair (12 states).  Runtime sizes, because numpy has no reason to
+        # template it; the C++ kernel dispatches on the same parameter.
+        self.n_st_heads = int(params.get('n_st_heads', 1) or 1)
+        self._kn = 6 + 3 * self.n_st_heads
+        self._ksp = 2 * self._kn + 1
         if reset:
             p = params
             self.q = qnormalize(np.asarray(p['q0'], dtype=float))
             self.bias = np.zeros(3)
-            self.st_bias = np.zeros(3)
-            self.P = np.zeros((_KN, _KN))
+            self.st_bias = np.zeros((self.n_st_heads, 3))
+            self.P = np.zeros((self._kn, self._kn))
             self.P[:3, :3] = float(p['p0_att']) * np.eye(3)
             p0_slow = (float(p['p0_rate']) if p['rate_source'] == 'actuator'
                        else float(p['p0_bias']))
             self.P[3:6, 3:6] = p0_slow * np.eye(3)
-            self.P[6:9, 6:9] = float(p['p0_st']) * np.eye(3)
+            for j in range(self.n_st_heads):
+                self.P[6 + 3 * j:9 + 3 * j, 6 + 3 * j:9 + 3 * j] = \
+                    float(p['p0_st']) * np.eye(3)
             self.initialized = False
             self.omega_prev = np.zeros(3)
             self.have_prev = False
             self.omega_nom = np.zeros(3)
             self.r_diag = np.full(3, float(p['q_obs']))
+            self.k_r_win = 256
+            self.r_dz = np.zeros((self.k_r_win, 3))
+            self.r_pzz = np.zeros((self.k_r_win, 3))
+            self.r_win_n = 0
+            self.r_win_i = 0
             self.q_factor = 1.0
             self.coast_steps = 0
             self.reject_streak = 0
@@ -279,42 +295,47 @@ class NumpyQraUkf:
     # -- helpers ----------------------------------------------------------
     def _weights(self):
         p = self.p
-        lam = p['alpha'] * p['alpha'] * (_KN + p['kappa']) - _KN
-        c = _KN + lam
+        lam = p['alpha'] * p['alpha'] * (self._kn + p['kappa']) - self._kn
+        c = self._kn + lam
         if not (c > 1e-12):
             return None
-        wM = np.empty(_KSP)
-        wC = np.empty(_KSP)
+        wM = np.empty(self._ksp)
+        wC = np.empty(self._ksp)
         wM[0] = lam / c
         wC[0] = wM[0] + (1.0 - p['alpha'] * p['alpha'] + p['beta'])
         wM[1:] = 1.0 / (2.0 * c)
         wC[1:] = wM[1:]
         return c, wM, wC
 
-    @staticmethod
-    def _build_sigma(q, b, bst, P, c):
+    def _build_sigma(self, q, b, bst, P, c):
         L = _chol(P)
-        xs = np.zeros((_KSP, _KN))
+        kn, ksp = self._kn, self._ksp
+        xs = np.zeros((ksp, kn))
         xs[0, 3:6] = b
-        xs[0, 6:9] = bst
+        for j in range(self.n_st_heads):
+            xs[0, 6 + 3 * j:9 + 3 * j] = bst[j]
         s = math.sqrt(c)
-        for i in range(_KN):
+        for i in range(kn):
             d = s * L[:, i]
             xs[1 + i] = xs[0] + d
-            xs[1 + _KN + i] = xs[0] - d
-        qs = np.empty((_KSP, 4))
-        for i in range(_KSP):
+            xs[1 + kn + i] = xs[0] - d
+        qs = np.empty((ksp, 4))
+        for i in range(ksp):
             qs[i] = qnormalize(qmul(q, q_from_rotvec(xs[i, :3])))
         return xs, qs
 
     # -- one filter step --------------------------------------------------
     def step(self, q_meas, omega_meas, torque_cmd, q_valid, dt,
-             st_rate=0.0, meas_sigma=0.0):
+             st_rate=0.0, meas_sigma=0.0, st_head=0):
         p = self.p
+        h = int(st_head)
+        if h < 0 or h >= self.n_st_heads:
+            h = 0
         out = {
             'q_hat': self.q.copy(),
             'bias_hat': self.bias.copy(),
-            'st_bias_hat': self.st_bias.copy(),
+            'st_bias_hat': (self.st_bias[0].copy()
+                            if self.n_st_heads == 1 else self.st_bias.copy()),
             'omega_hat': (np.asarray(omega_meas) - self.bias
                           if p['rate_source'] == 'imu'
                           else self.omega_nom + self.bias),
@@ -362,14 +383,16 @@ class NumpyQraUkf:
             if q_valid:
                 self.q = qnormalize(q_meas)
                 self.bias = np.zeros(3)
-                self.st_bias = np.zeros(3)
-                self.P = np.zeros((_KN, _KN))
+                self.st_bias = np.zeros((self.n_st_heads, 3))
+                self.P = np.zeros((self._kn, self._kn))
                 self.P[:3, :3] = float(p['p0_att']) * np.eye(3)
                 p0_slow = (float(p['p0_rate'])
                            if p['rate_source'] == 'actuator'
                            else float(p['p0_bias']))
                 self.P[3:6, 3:6] = p0_slow * np.eye(3)
-                self.P[6:9, 6:9] = float(p['p0_st']) * np.eye(3)
+                for j in range(self.n_st_heads):
+                    self.P[6 + 3 * j:9 + 3 * j, 6 + 3 * j:9 + 3 * j] = \
+                        float(p['p0_st']) * np.eye(3)
                 self.r_diag = np.full(3, r_base)
                 self.q_factor = 1.0
                 self.initialized = True
@@ -378,9 +401,9 @@ class NumpyQraUkf:
         elif q_valid:
             # ---- measurement update ------------------------------------
             xs, qs = self._build_sigma(self.q, self.bias, self.st_bias, self.P, c)
-            zs = np.empty((_KSP, 3))
-            for i in range(_KSP):
-                bst_i = xs[i, 6:9]
+            zs = np.empty((self._ksp, 3))
+            for i in range(self._ksp):
+                bst_i = xs[i, 6 + 3 * h:9 + 3 * h]
                 q_meas_i = qmul(q_meas, qconj(q_from_rotvec(-bst_i)))
                 zs[i] = q_to_rotvec(qmul(q_meas_i, qconj(qs[i])))
             zbar = wM @ zs
@@ -415,14 +438,16 @@ class NumpyQraUkf:
                 if self.reject_streak > p['reset_after']:
                     self.q = qnormalize(q_meas)
                     self.bias = np.zeros(3)
-                    self.st_bias = np.zeros(3)
-                    self.P = np.zeros((_KN, _KN))
+                    self.st_bias = np.zeros((self.n_st_heads, 3))
+                    self.P = np.zeros((self._kn, self._kn))
                     self.P[:3, :3] = float(p['p0_att']) * np.eye(3)
                     p0_slow = (float(p['p0_rate'])
                                if p['rate_source'] == 'actuator'
                                else float(p['p0_bias']))
                     self.P[3:6, 3:6] = p0_slow * np.eye(3)
-                    self.P[6:9, 6:9] = float(p['p0_st']) * np.eye(3)
+                    for j in range(self.n_st_heads):
+                        self.P[6 + 3 * j:9 + 3 * j, 6 + 3 * j:9 + 3 * j] = \
+                            float(p['p0_st']) * np.eye(3)
                     self.r_diag = np.full(3, r_base)
                     self.q_factor = 1.0
                     self.reject_streak = 0
@@ -454,21 +479,48 @@ class NumpyQraUkf:
 
                 self.q = qnormalize(qmul(self.q, q_from_rotvec(dx[:3])))
                 self.bias = self.bias + dx[3:6]
-                self.st_bias = self.st_bias + dx[6:9]
+                self.st_bias[h] = self.st_bias[h] + dx[6 + 3 * h:9 + 3 * h]
                 self.P = self.P - K @ Seff @ K.T
                 self.P = 0.5 * (self.P + self.P.T)
                 self.measurements_used += 1
                 out['updated'] = True
 
                 if p['adapt'] and not bias_gated and hw > 0.999:
-                    hp = np.array([S0[0, 0], S0[1, 1], S0[2, 2]])
-                    target = innov * innov + hp
-                    self.r_diag = ((1.0 - p['rho']) * self.r_diag
-                                   + p['rho'] * target)
-                    self.r_diag = np.clip(self.r_diag,
-                                          p['r_min'], p['r_max'])
+                    # Windowed, unbiased R estimator (mirror of the C++ kernel,
+                    # docs/R_ADAPT_PROPOSAL.md): R = var_window(dz) - mean(P_zz).
+                    i = self.r_win_i
+                    self.r_dz[i] = innov
+                    self.r_pzz[i] = np.array([S0[0, 0], S0[1, 1], S0[2, 2]])
+                    self.r_win_i = (i + 1) % self.k_r_win
+                    if self.r_win_n < self.k_r_win:
+                        self.r_win_n += 1
+                    if self.r_win_n >= 64:
+                        n = self.r_win_n
+                        m = self.r_dz[:n].mean(axis=0)
+                        dd = self.r_dz[:n] - m
+                        v = (dd * dd).mean(axis=0)
+                        pz = self.r_pzz[:n].mean(axis=0)
+                        sig_m = (meas_sigma if meas_sigma > 0.0
+                                 else math.sqrt(max(r_base, 1e-20)))
+                        lo = 0.09 * sig_m * sig_m
+                        hi = 9.00 * sig_m * sig_m
+                        tgt = np.clip(v - pz, lo, hi)
+                        self.r_diag = ((1.0 - p['rho']) * self.r_diag
+                                       + p['rho'] * tgt)
+                        self.r_diag = np.clip(self.r_diag,
+                                              p['r_min'], p['r_max'])
                     # q_factor is held at 1.0: Q comes from the gyro spec, not
                     # from NIS-driven adaptation (same as the C++ kernel).
+
+        # ---- declared gauge (per-head filters) --------------------------
+        # Only the difference of the per-head biases is observable.  Hold the
+        # common mode at its prior (zero mean) by moving it into the attitude:
+        #   q <- q (x) exp(-c),  b_j <- b_j - c,  c = mean_j b_j
+        # Every residual is invariant, so this only fixes the representation.
+        if self.n_st_heads > 1:
+            cg = self.st_bias.mean(axis=0)
+            self.q = qnormalize(qmul(self.q, q_from_rotvec(-cg)))
+            self.st_bias = self.st_bias - cg
 
         # ---- hybrid rate measurement -----------------------------------
         if p['rate_source'] == 'imu_actuator' and self.initialized:
@@ -494,9 +546,9 @@ class NumpyQraUkf:
 
         # ---- time update -----------------------------------------------
         xs, qs = self._build_sigma(self.q, self.bias, self.st_bias, self.P, c)
-        qpred = np.empty((_KSP, 4))
-        xpred = np.zeros((_KSP, _KN))
-        for i in range(_KSP):
+        qpred = np.empty((self._ksp, 4))
+        xpred = np.zeros((self._ksp, self._kn))
+        for i in range(self._ksp):
             b_i = xs[i, 3:6]
             if p['rate_source'] == 'imu':
                 wi = omega_meas - b_i
@@ -507,13 +559,15 @@ class NumpyQraUkf:
                 wi = self.omega_nom + b_i
             qpred[i] = qnormalize(qmul(qs[i], q_from_rotvec(wi * dt)))
             xpred[i, 3:6] = b_i
-            xpred[i, 6:9] = xs[i, 6:9]
+            for j in range(self.n_st_heads):
+                xpred[i, 6 + 3 * j:9 + 3 * j] = xs[i, 6 + 3 * j:9 + 3 * j]
 
-        d = np.empty((_KSP, _KN))
-        for i in range(_KSP):
+        d = np.empty((self._ksp, self._kn))
+        for i in range(self._ksp):
             d[i, :3] = q_to_rotvec(qmul(qconj(qpred[0]), qpred[i]))
             d[i, 3:6] = xpred[i, 3:6]
-            d[i, 6:9] = xpred[i, 6:9]
+            for j in range(self.n_st_heads):
+                d[i, 6 + 3 * j:9 + 3 * j] = xpred[i, 6 + 3 * j:9 + 3 * j]
         dmean = wM @ d
         dd = d - dmean
         Pbar = (dd.T * wC) @ dd
@@ -528,12 +582,14 @@ class NumpyQraUkf:
             Pbar[i, i] += var_att
         for i in range(3, 6):
             Pbar[i, i] += var_slow
-        for i in range(6, 9):
-            Pbar[i, i] += var_st
+        for j in range(self.n_st_heads):
+            for i in range(6 + 3 * j, 9 + 3 * j):
+                Pbar[i, i] += var_st
 
         self.q = qnormalize(qmul(qpred[0], q_from_rotvec(dmean[:3])))
         self.bias = dmean[3:6]
-        self.st_bias = dmean[6:9]
+        for j in range(self.n_st_heads):
+            self.st_bias[j] = dmean[6 + 3 * j:9 + 3 * j]
         Pnew = 0.5 * (Pbar + Pbar.T)
         if not (np.all(np.isfinite(Pnew)) and np.all(np.isfinite(self.q))
                 and np.all(np.isfinite(self.bias))):
@@ -543,7 +599,7 @@ class NumpyQraUkf:
             if not np.all(np.isfinite(self.bias)):
                 self.bias = np.zeros(3)
             if not np.all(np.isfinite(self.st_bias)):
-                self.st_bias = np.zeros(3)
+                self.st_bias = np.zeros((self.n_st_heads, 3))
         self.P = Pnew
 
         # ---- dropout coast ---------------------------------------------
@@ -579,7 +635,8 @@ class NumpyQraUkf:
 
         out['q_hat'] = self.q.copy()
         out['bias_hat'] = self.bias.copy()
-        out['st_bias_hat'] = self.st_bias.copy()
+        out['st_bias_hat'] = (self.st_bias[0].copy()
+                              if self.n_st_heads == 1 else self.st_bias.copy())
         out['omega_hat'] = (omega_meas - self.bias
                             if p['rate_source'] == 'imu'
                             else self.omega_nom + self.bias)
