@@ -1580,10 +1580,14 @@ void SingleRun::step() {
                     safrani_.omega_true = dyn_.w;
                     safran_imu_step(safrani_, safran_imu_, safrano_, dt);
                     omega_meas = safrano_.omega_meas;
+                    last_omega_meas_ = omega_meas;
+                    last_omega_valid_ = true;
                 } else {
                     imui_.omega_true = dyn_.w;
                     imu_step(imui_, imu_, imuo_, dt);
                     omega_meas = imuo_.omega_meas;
+                    last_omega_meas_ = omega_meas;
+                    last_omega_valid_ = true;
                 }
             }
             // Filter (predict + measure)
@@ -1654,7 +1658,9 @@ void SingleRun::step() {
     if (spec_.ctrl_use_est && est_initialized_ && spec_.ctrl_predict) {
         // Predict q_hat forward by one step to eliminate 1-step delay
         const Vec4 q_est = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
-        const Vec3 w_est = spec_.qraukf.enabled ? qraukfo_.omega_hat : ukfo_.omega_hat;
+        const Vec3 w_est = spec_.ctrl_predict_true_rate
+            ? dyn_.w
+            : (spec_.qraukf.enabled ? qraukfo_.omega_hat : ukfo_.omega_hat);
         const double dt_ctrl = settle_phase ? spec_.dt_settle : spec_.dt_track;
         const double a = w_est.norm();
         Vec4 dq(0, 0, 0, 1);
@@ -1698,6 +1704,8 @@ void SingleRun::step() {
             ? est_pub_omega_
             : (spec_.qraukf.enabled ? qraukfo_.omega_hat : ukfo_.omega_hat);
         qi_.omega = w_est;
+    } else if (spec_.ctrl_use_imu_rate && last_omega_valid_) {
+        qi_.omega = last_omega_meas_;
     }
     qi_.q_desired = mo_.q_desired;
     qi_.mode = mo_.ctrl_mode;
@@ -1944,10 +1952,14 @@ void SingleRun::step() {
                         safrani_.omega_true = dyn_.w;
                         safran_imu_step(safrani_, safran_imu_, safrano_, dt_plant);
                         omega_meas = safrano_.omega_meas;
+                        last_omega_meas_ = omega_meas;
+                        last_omega_valid_ = true;
                     } else {
                         imui_.omega_true = dyn_.w;
                         imu_step(imui_, imu_, imuo_, dt_plant);
                         omega_meas = imuo_.omega_meas;
+                        last_omega_meas_ = omega_meas;
+                        last_omega_valid_ = true;
                     }
                 }
                 // No IMU: the star tracker is the only sensor, and the rate comes

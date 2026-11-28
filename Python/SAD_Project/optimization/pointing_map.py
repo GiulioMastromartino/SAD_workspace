@@ -60,12 +60,18 @@ def body_x(q):
 # Filter head count for the fused case: 1 = the single-bias-state (9-state)
 # budget the report has always shown, 2 = the per-head (12-state) design point.
 NST = 1
+# The controller hand-off.  The estimate aligns with the control epoch, so
+# the one-step q_hat prediction is a lead unless the reference is led too
+# (R_ADAPT_PROPOSAL 8.10/8.11).  Never rely on the batch default: it is
+# explicit here and printed on every figure.
+CTRL_PREDICT = False
 
 
 def run(th, dt, seed, ctrl_est, two=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
+    bp.ctrl_predict = bool(CTRL_PREDICT)
     if two:
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = 100.0
@@ -287,6 +293,8 @@ def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground.png')
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+             fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
 
@@ -373,6 +381,8 @@ def ground_log_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_log.png')
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+             fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
 
@@ -447,6 +457,8 @@ def ground_meters_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_m.png')
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+             fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
 
@@ -458,13 +470,19 @@ def main():
                                                      'bank_current.json'))
     ap.add_argument('--runs', type=int, default=6)
     ap.add_argument('--seed', type=int, default=990000)
+    ap.add_argument('--ctrl-predict', action='store_true',
+                    help='one-step q_hat prediction at the controller hand-off '
+                         '(default: off; a lead unless the reference is led too)')
     ap.add_argument('--filter-heads', type=int, default=1, choices=(1, 2),
                     help='bias states in the fused case: 1 = 9-state, '
                          '2 = per-head design point')
     a = ap.parse_args()
 
     global NST
+    global CTRL_PREDICT
     NST = int(a.filter_heads)
+    CTRL_PREDICT = bool(a.ctrl_predict)
+    print('pointing: filter_heads=%d ctrl_predict=%s' % (NST, CTRL_PREDICT))
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
@@ -527,6 +545,8 @@ def main():
                  'pass' % a.runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map.png')
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+             fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
     for pr in range(2):

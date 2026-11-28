@@ -421,6 +421,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.est_track_only     = bp.est_track_only;
         spec.ctrl_use_est      = bp.ctrl_use_est;
         spec.ctrl_predict     = bp.ctrl_predict;
+        spec.ctrl_predict_true_rate = bp.ctrl_predict_true_rate;
+        spec.ctrl_use_imu_rate = bp.ctrl_use_imu_rate;
         spec.ctrl_predict_truth = bp.ctrl_predict_truth;
         spec.lqg_ordering     = bp.lqg_ordering;
         spec.ctrl_use_est_rate = bp.ctrl_use_est_rate;

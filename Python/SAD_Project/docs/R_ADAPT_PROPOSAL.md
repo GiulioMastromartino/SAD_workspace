@@ -624,13 +624,10 @@ the old tables used the inverted command metric):
 | x4 | 4.97" | 17.71" |
 | x16 | 6.82" | 19.07" |
 
-The pointing was never flat in gamma or R; the stale metric made it look so.
-gamma <= 0.3 degrades (22" at x0.03); gamma >= 1 is the plateau (the x2-x8 gain is
-marginal).  Smaller R is mildly better; the floor of ~3.8-4.1" is the transverse
-estimate/guidance error, so the remaining levers are the guidance/blend accuracy
-and the estimation quality, not a global gamma.  The R-adaptation verdict
-("buys nothing") must be restated in the physical metric: a 4x smaller R buys
-~0.3", so adaptation is still marginal, but the earlier flatness argument is void.
+The one-seed numbers above are superseded by the paired six-seed sweep and the
+cross-boresight metric in 8.11.  The "plateau" and "mildly better" readings were
+an artifact of one seed and of the 3-D (roll-dominated) error; on the paired
+physical metric the adaptation wins and gamma keeps giving a little through x64.
 
 **Actuators.**  Torque p50 0.034 mN m, p99 0.10 mN m, max 152 mN m; the clamp is
 reached on 7e-5 of steps.  No saturation.  A 2.36 Hz torque ripple (P-term
@@ -638,17 +635,106 @@ response to the 5 Hz estimate noise) coexists with a 0.002 Hz pointing drift.
 
 **lqg_ordering** degrades both the estimate and the pointing; not the fix.
 
-**Gates (run after the diagnostics were added).**  `test_qraukf` +
-`test_qraukf_two_heads` + `test_est_kernel`: 28/28.  `test_cpp_parity` +
-`test_est_kernel`: 20/20.  The full `tests/` suite: 111 passed, 19 failed, all in
-modules the diagnostics cannot reach (`test_disturbance` 9, `test_environment_provider`
-3, `test_cost_shaping` 3, `test_online_qraukf` 2, `test_att_ukf` mission-loop 2);
-every new branch is guarded by a zero default, so these are not caused by the
-diagnostics.  The MATLAB/Simulink golden gates remain blocked (no MATLAB in the
-toolchain).
+**Gates.**  The 19 full-suite failures were reproduced byte-for-byte at the
+pre-work commit (`9a485f74`): same 19 test IDs, so they pre-date this work.  See
+8.11 for the current numbers.
 
-**Action.**  Set `ctrl_predict = false` in the pointing configuration and
-regenerate the maps; any candidate map produced with the batch default carries the
-one-step lead (132-168", not 6-11").  The diagnostics added here
-(`ctrl_lead_ref_steps`, `ctrl_est_shift_steps`, `ctrl_noise_sigma_deg`) stay
+**Action.**  `ctrl_predict` now defaults to false and `pointing_map.py` sets it
+explicitly; the maps carry the setting.  Regenerate them before approval.  The
+diagnostics (`ctrl_lead_ref_steps`, `ctrl_est_shift_steps`,
+`ctrl_noise_sigma_deg`, `ctrl_predict_true_rate`, `ctrl_use_imu_rate`) stay
 default-off.
+
+
+### 8.11 Paired seeds, cross-boresight, adaptation, and rate sources
+
+**Method.**  Six seeds (600000-600005), paired by seed against the reference
+configuration: the accepted vector's gamma (208.12), R = the reported sensor
+sigma, adapt off, `ctrl_predict` off.  The physical metric is the ephemeris
+pointing.  The new **cross-boresight estimate error** is the angle between the
+estimated and true body +X -- the part of the estimate error that moves the LOS;
+the 3-D `hist_est_err_deg` is roll-dominated and hides it.  Script:
+`diagnostics/pointing_sweep.py` -> `results_opt/pointing_sweep.json`.
+
+**gamma (6 seeds, paired).**
+
+| gamma | pointing p50 | cross-boresight | 3-D err | d vs 208 | seeds better |
+|---|---|---|---|---|---|
+| 30 | 5.63" | 12.96" | 17.89" | +1.54" | 0/6 |
+| 120 | 4.36" | 12.03" | 17.28" | +0.25" | 0/6 |
+| **208 (tuned)** | **4.10"** | **12.01"** | **17.33"** | - | - |
+| 240 | 4.05" | 11.97" | 17.36" | -0.05" | 6/6 |
+| 480 | 3.96" | 11.91" | 17.36" | -0.20" | 6/6 |
+| 960 | 3.88" | 11.91" | 17.55" | -0.30" | 6/6 |
+| 1920 | 3.83" | 11.91" | 17.64" | -0.34" | 6/6 |
+
+The pointing is still falling at x64 of the old base, so it is not a plateau.
+But the cross-boresight error is flat from gamma ~240 (11.9") while the 3-D error
+rises: the residual gain (-0.34" total, 8%) is a loop/phase effect, not a better
+estimate.  The accepted gamma=208 is at the cross-boresight optimum within 0.1".
+
+**R (6 seeds, paired).**
+
+| R scale | pointing p50 | cross-boresight | d vs x1 | seeds better |
+|---|---|---|---|---|
+| x1/4 | 3.90" | 11.90" | -0.27" | 6/6 |
+| x1 | 4.10" | 12.01" | - | - |
+| x4 | 4.99" | 12.46" | +0.89" | 0/6 |
+| x16 | 6.98" | 14.19" | +2.80" | 0/6 |
+
+A badly mis-reported sensor does cost (R x16: +2.8"), which the old masked metric
+hid.
+
+**R adaptation (6 seeds, paired).**
+
+| configuration | pointing p50 | paired diff | seeds better |
+|---|---|---|---|
+| nominal R, adapt off | 4.10" | - | - |
+| nominal R, adapt on | 3.86" | **-0.30"** | 6/6 |
+| R x4 misreport, adapt off | 4.99" | - | - |
+| R x4 misreport, adapt on | 3.92" | **-1.14"** | 6/6 |
+
+The adaptation wins at the calibrated R and recovers most of the misreported
+sensor's cost.  The earlier "adaptation buys nothing" verdict came from the
+inverted command metric; on the physical metric the production decision
+(`QRAUKF_ADAPT = False`) should be reversed.
+
+**The bank cost.**  `bank_optimizer.evaluate` scores `est_att_rms_track/settle` --
+the published estimate's 3-D mission error -- not the pointing and not the
+blended metric.  The vector was therefore not tuned on the broken loop.  But the
+3-D objective is roll-dominated: the cross-boresight table shows the tuning room
+left is <=0.1" (gamma), so no re-optimisation is needed for the pointing.  The
+Huber and x2 decisions were judged on the 3-D error and remain valid for it;
+re-adjudicating them on the cross-boresight metric is a separate, small exercise.
+
+**Rate sources (flight caveat).**  One seed (the effects are three orders of
+magnitude):
+
+| D rate / prediction | pointing p50 |
+|---|---|
+| D on the true rate (the results above) | 4.1" |
+| D on the estimated rate (`ctrl_use_est_rate`) | 1528.6" |
+| D on the IMU rate (`ctrl_use_imu_rate`) | 1587.3" |
+| predict with the estimated rate + lead +1 | 6.6" |
+| predict with the true rate + lead +1 | 3.9" |
+| predict with the true rate + lead 0 | 133.4" |
+
+`y.omega_hat = omega_meas - bias` is the bias-corrected IMU rate, not a smoothed
+one; its noise through the D term destabilizes the loop.  The 4.1" is therefore
+conditional on the true gyro rate in D.  The prediction-rate test confirms the
+2.5" gap between the lead-paired forms is the `omega_hat` noise (3.9" with the
+true rate).  Flight needs a filtered rate (or a rate state) for D -- not a
+low-pass on the attitude input; this is an open design item.
+
+**Gates.**  The 19 full-suite failures were reproduced byte-for-byte at the
+pre-work commit `9a485f74` (same build, same 19 test IDs): pre-existing and
+unrelated to this work.  `test_qraukf` + `test_qraukf_two_heads` +
+`test_est_kernel`: 28/28.  `test_cpp_parity` + `test_est_kernel` (the ABI/kernel
+interface): 20/20.  The batch default is now `ctrl_predict = false`, and
+`tests/test_pointing_handoff.py` locks it and asserts the reference scenario's
+physical pointing < 20" (2/2 passed, 1.7 s).  MATLAB/Simulink golden gates remain
+blocked (no MATLAB).
+
+**Figure.**  `pointing_map.py` sets `ctrl_predict` explicitly (CLI
+`--ctrl-predict`, default off), prints it, and annotates every figure with
+`hand-off: ctrl_predict=%s`.  Regenerate the maps before approving them.

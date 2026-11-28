@@ -243,7 +243,14 @@ struct ScenarioSpec {
     // the one-step zero-order hold and makes the truth loop a fair control floor
     // against the estimate loop.
     bool   ctrl_predict_truth = false;
-    bool   ctrl_predict = true;
+    // One-step prediction of q_hat at the controller hand-off.  DEFAULT OFF:
+    // the estimate aligns with the control epoch (shift 0), so the prediction
+    // is a one-step lead unless the reference is evaluated at the same epoch.
+    // Left on silently it cost 132-168" in the pointing; see R_ADAPT_PROPOSAL
+    // 8.10.  In flight, enable it only together with a matching reference lead.
+    bool   ctrl_predict = false;
+    bool   ctrl_predict_true_rate = false;  // DIAGNOSTIC: predict with the true rate
+    bool   ctrl_use_imu_rate = false;       // DIAGNOSTIC: D on the IMU rate
     // Proper LQG ordering: run filter predict+measure before controller.
     bool   lqg_ordering = false;
     // When true, the controller uses the estimator's omega_hat for rate.
@@ -889,6 +896,8 @@ private:
     bool record_history_ = false;
     bool record_filter_diag_ = false;
     Vec4         prev_q_ = Vec4(0,0,0,1);   // for ctrl_delay diagnostic
+    Vec3         last_omega_meas_ = Vec3::Zero();
+    bool         last_omega_valid_ = false;
     bool         est_initialized_ = false;
     double est_err_last_deg_ = std::nan("1");
     // One-step-delayed scoring: the published estimate is the posterior at

@@ -159,7 +159,9 @@ struct BatchParams {
     // When true, the controller uses the estimator's q_hat instead of the
     // true state.  Requires att_ukf or est_qraukf to be enabled.
     bool ctrl_use_est = false;
-    bool ctrl_predict = true;             // predict q_hat forward before controller (LQG ordering)
+    bool ctrl_predict = false;            // one-step q_hat prediction (off: see R_ADAPT_PROPOSAL 8.10)
+    bool ctrl_predict_true_rate = false;  // DIAGNOSTIC: predict with the true rate
+    bool ctrl_use_imu_rate = false;       // DIAGNOSTIC: D on the IMU rate
     bool ctrl_predict_truth = false;      // same prediction applied to the truth state
     bool lqg_ordering = false;            // proper LQG: filter predict+measure before controller
     bool ctrl_use_est_rate = false;       // controller uses estimator omega_hat for rate
