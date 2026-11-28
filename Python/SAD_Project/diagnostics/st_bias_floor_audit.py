@@ -106,9 +106,12 @@ def main():
         out[tag] = {k: g(k) for k in rows[0] if k != 'coast_frac'}
         out[tag]['coast_frac'] = g('coast_frac')
 
-    floor = out['2 heads, filter 1, bias off']['quiet_median']
-    biased = out['2 heads, filter 1, bias 10"']['quiet_median']
-    per = out['2 heads, filter 2, bias 10"']['quiet_median']
+    # The fused DESIGN POINT is the per-head filter (n_st_heads = 2, R = the
+    # sensor sigma, joint update).  The 9-state row is the baseline the report
+    # carries for comparison only.
+    floor = out['2 heads, filter 2, bias off']['quiet_median']
+    biased = out['2 heads, filter 2, bias 10"']['quiet_median']
+    per = biased
     gap = float(np.sqrt(max(biased ** 2 - floor ** 2, 0.0)))
     a2a = 10.9
     a2b = float(np.sqrt(floor ** 2 + 7.1 ** 2))

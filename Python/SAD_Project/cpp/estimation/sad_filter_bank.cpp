@@ -42,16 +42,32 @@ void step_member(BankMemberState& m, const BankInput& in) {
         i.disturbance_enabled = in.disturbance_enabled;
         i.torque_midpoint = in.torque_midpoint;
         m.qs.params.store_nees = false;   // only the primary reports NEES
-        // Fusion: the second head's frame is an independent measurement of the
-        // same attitude at the SAME epoch, so it goes into the same update.
-        // The joint 3/6-dimension form is the correct fusion and the only one
+        // Fusion.  The PER-HEAD filter (n_st_heads >= 2) takes both frames in
+        // one joint update: that is the correct 6-d fusion, and the only form
         // in which both innovations share the prior (the differential R
-        // estimator needs that; docs/R_ADAPT_PROPOSAL.md section 8).
-        i.q_meas2 = in.q_meas2;
-        i.q_valid2 = in.q_valid2;
-        i.meas_sigma2 = in.meas_sigma2;
-        i.st_head2 = 1;
-        qraukf_step(i, m.qs, m.qo, in.dt);
+        // estimator needs it; docs/R_ADAPT_PROPOSAL.md section 8).
+        // The single-bias-state filter must keep the sequential pair: with the
+        // bank's tuned q_obs = 0 the joint 6-d innovation covariance is
+        // singular (both frames are the same function of the state), and the
+        // per-head fusion that motivated the joint form does not exist there.
+        if (m.qs.params.n_st_heads >= 2) {
+            i.q_meas2 = in.q_meas2;
+            i.q_valid2 = in.q_valid2;
+            i.meas_sigma2 = in.meas_sigma2;
+            i.st_head2 = 1;
+            qraukf_step(i, m.qs, m.qo, in.dt);
+        } else {
+            qraukf_step(i, m.qs, m.qo, in.dt);
+            if (in.q_valid2) {
+                QraUkfInput i2 = i;
+                i2.q_meas = in.q_meas2;
+                i2.q_valid = true;
+                i2.meas_sigma = in.meas_sigma2;
+                i2.st_rate = 0.0;
+                i2.st_head = 1;
+                qraukf_step(i2, m.qs, m.qo, 0.0);
+            }
+        }
     } else {
         AttUkfInput i;
         i.omega_meas = in.omega_meas;

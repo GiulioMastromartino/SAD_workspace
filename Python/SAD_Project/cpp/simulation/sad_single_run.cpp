@@ -1934,13 +1934,20 @@ void SingleRun::step() {
                     qraukfi_.r_orbit_i         = dyn_.r;
                     qraukfi_.disturbance_enabled =
                         spec_.qraukf.disturbance_feedforward;
-                    // ---- fused pair: both heads, one joint update ---------
-                    // The second head's frame is at the same epoch, so it goes
-                    // into the same 6-d measurement.  Sequential updates would
-                    // form the second innovation against the first update's
-                    // posterior, which breaks the differential R estimator
-                    // (docs/R_ADAPT_PROPOSAL.md section 8).
-                    qraukfi_.q_valid2 = (spec_.st_secondary == 2 &&
+                    // ---- fused pair ---------------------------------------
+                    // The PER-HEAD filter (n_st_heads >= 2) takes both frames
+                    // in one joint 6-d update: that is the correct fusion and
+                    // the only form in which both innovations share the prior
+                    // (the differential R estimator needs it, section 8 of
+                    // docs/R_ADAPT_PROPOSAL.md).
+                    // The single-bias-state filter keeps the sequential pair:
+                    // with the bank's tuned q_obs = 0 the joint innovation
+                    // covariance is singular (both frames are the same
+                    // function of the state), so the joint form is used only
+                    // where R > 0 for both heads.
+                    const bool joint_pair = (spec_.qraukf.n_st_heads >= 2);
+                    qraukfi_.q_valid2 = joint_pair &&
+                                        (spec_.st_secondary == 2 &&
                                          catalogue_out2_.valid &&
                                          catalogue_out2_.fresh);
                     if (qraukfi_.q_valid2) {
@@ -1960,6 +1967,16 @@ void SingleRun::step() {
                 } else {
                     qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
                 }
+                    if (!joint_pair && spec_.st_secondary == 2 &&
+                        catalogue_out2_.valid) {
+                        QraUkfInput i2 = qraukfi_;
+                        i2.q_meas = catalogue_out2_.q_meas;
+                        i2.q_valid = true;
+                        i2.meas_sigma = catalogue_out2_.sigma;
+                        i2.st_rate = 0.0;
+                        i2.st_head = 1;
+                        qraukf_step(i2, qraukf_, qraukfo_, 0.0);
+                    }
                     // Whole mission: detumble, slew and track all feed the
                     // on-line objective.  Rows are recorded at filter rate in
                     // every phase where the filter is active.
