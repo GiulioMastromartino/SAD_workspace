@@ -609,6 +609,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.record_history = bp.record_history;
         spec.record_filter_diag = bp.record_filter_diag;
         spec.ctrl_noise_sigma_deg = bp.ctrl_noise_sigma_deg;
+        spec.ctrl_rate_noise_sigma_deg_s = bp.ctrl_rate_noise_sigma_deg_s;
+        spec.ctrl_rate_delay_steps = bp.ctrl_rate_delay_steps;
         spec.ctrl_lead_ref_steps = bp.ctrl_lead_ref_steps;
         spec.ctrl_est_shift_steps = bp.ctrl_est_shift_steps;
 
@@ -897,6 +899,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_v(), out.hist_v);
             append(sim.hist_q(), out.hist_q);
             append(sim.hist_w(), out.hist_w);
+            append(sim.hist_omega_imu(), out.hist_omega_imu);
             append(sim.hist_thr(), out.hist_thr);
             append(sim.hist_qhat(), out.hist_qhat);
             append(sim.hist_tau_cmd(), out.hist_tau_cmd);

@@ -268,6 +268,9 @@ struct BatchParams {
     // own band table.  Diagnostic: the frame error can be traced to this input.
     double st_sigma_static = -1.0;
     double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
+    // DIAGNOSTIC: white rate noise on the D input [deg/s per axis].
+    double ctrl_rate_noise_sigma_deg_s = 0.0;
+    int ctrl_rate_delay_steps = 0;   // DIAGNOSTIC: D rate epoch test
     // DIAGNOSTIC: scale the sigma REPORTED to the filter, noise unchanged
     // (a fixed-noise R sweep).
     double st_sigma_report_scale = 1.0;
@@ -464,6 +467,7 @@ struct BatchResult {
     std::vector<double> hist_v;   // 3 per step
     std::vector<double> hist_q;   // 4 per step
     std::vector<double> hist_w;   // 3 per step
+    std::vector<double> hist_omega_imu;  // 3 per step: last IMU sample
     std::vector<double> hist_thr; // n_thr per step
     std::vector<double> hist_qhat; // 4 per step (QRAUKF estimate)
     std::vector<double> hist_tau_cmd;   // 3 per step: commanded torque

@@ -763,6 +763,8 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("st_noise_scale", &BatchParams::st_noise_scale)
   .def_readwrite("st_sigma_report_scale", &BatchParams::st_sigma_report_scale)
   .def_readwrite("ctrl_noise_sigma_deg", &BatchParams::ctrl_noise_sigma_deg)
+  .def_readwrite("ctrl_rate_noise_sigma_deg_s", &BatchParams::ctrl_rate_noise_sigma_deg_s)
+  .def_readwrite("ctrl_rate_delay_steps", &BatchParams::ctrl_rate_delay_steps)
   .def_readwrite("ctrl_lead_ref_steps", &BatchParams::ctrl_lead_ref_steps)
   .def_readwrite("ctrl_est_shift_steps", &BatchParams::ctrl_est_shift_steps)
   .def_readwrite("st_bias_max", &BatchParams::st_bias_max)
@@ -1135,6 +1137,7 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_v"] = out.hist_v;
             d["hist_q"] = out.hist_q;
             d["hist_w"] = out.hist_w;
+            d["hist_omega_imu"] = out.hist_omega_imu;
             d["hist_thr"] = out.hist_thr;
             d["hist_n_thr"] = out.hist_n_thr;
             d["hist_qhat"] = out.hist_qhat;

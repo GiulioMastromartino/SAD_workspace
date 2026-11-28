@@ -669,9 +669,10 @@ the 3-D `hist_est_err_deg` is roll-dominated and hides it.  Script:
 | 1920 | 3.83" | 11.91" | 17.64" | -0.34" | 6/6 |
 
 The pointing is still falling at x64 of the old base, so it is not a plateau.
-But the cross-boresight error is flat from gamma ~240 (11.9") while the 3-D error
-rises: the residual gain (-0.34" total, 8%) is a loop/phase effect, not a better
-estimate.  The accepted gamma=208 is at the cross-boresight optimum within 0.1".
+But the cross-LOS estimate error is flat from gamma ~240 (11.9") while the 3-D
+error rises: the residual pointing gain (-0.34" total, 8%) is a loop/targeting
+effect, not a better estimate.  No "optimum" is claimed until the metric
+decomposition below is applied to every gamma point (see 8.12).
 
 **R (6 seeds, paired).**
 
@@ -694,10 +695,15 @@ hid.
 | R x4 misreport, adapt off | 4.99" | - | - |
 | R x4 misreport, adapt on | 3.92" | **-1.14"** | 6/6 |
 
-The adaptation wins at the calibrated R and recovers most of the misreported
-sensor's cost.  The earlier "adaptation buys nothing" verdict came from the
-inverted command metric; on the physical metric the production decision
-(`QRAUKF_ADAPT = False`) should be reversed.
+At the calibrated R the adaptation's gain (3.86 vs 4.10, -0.30, 6/6) is matched
+by a fixed R x0.25 (3.90) and nearly by a fixed R x0.5 (3.99; the adaptation is
+0.15" better).  At the nominal it therefore acts as a smaller-R tuning constant,
+not as a unique robustness gain.  The real value is the misreported sensor:
+R x4 4.99 -> 3.92 (-1.14, 6/6), R x16 6.98 -> 4.12 (-2.85, 6/6).  A x2 *actual*
+noise with R reported nominal (an under-report) improves only 4.56 -> 4.50
+(-0.11, 6/6).  So the production decision should not be reversed on a claimed
+nominal gain: the adaptation is a misreport safeguard, and its limitations
+(8.12) are the shared R, the outage freeze and common-mode blindness.
 
 **The bank cost.**  `bank_optimizer.evaluate` scores `est_att_rms_track/settle` --
 the published estimate's 3-D mission error -- not the pointing and not the
@@ -713,24 +719,37 @@ magnitude):
 | D rate / prediction | pointing p50 |
 |---|---|
 | D on the true rate (the results above) | 4.1" |
+| true rate delayed one control step (`ctrl_rate_delay_steps`) | 17 844" (diverged) |
+| rate noise only, 0.006 deg/s on the D input | 12.0" |
 | D on the estimated rate (`ctrl_use_est_rate`) | 1528.6" |
-| D on the IMU rate (`ctrl_use_imu_rate`) | 1587.3" |
+| D on the IMU rate (`ctrl_use_imu_rate`, model 0) | 1567.1" |
+| D on the IMU rate (`ctrl_use_imu_rate`, model 1) | 1587.3" |
 | predict with the estimated rate + lead +1 | 6.6" |
 | predict with the true rate + lead +1 | 3.9" |
 | predict with the true rate + lead 0 | 133.4" |
 
-`y.omega_hat = omega_meas - bias` is the bias-corrected IMU rate, not a smoothed
-one; its noise through the D term destabilizes the loop.  The 4.1" is therefore
-conditional on the true gyro rate in D.  The prediction-rate test confirms the
-2.5" gap between the lead-paired forms is the `omega_hat` noise (3.9" with the
-true rate).  Flight needs a filtered rate (or a rate state) for D -- not a
-low-pass on the attitude input; this is an open design item.
+The failure is a **rate epoch**, not noise.  Injecting white noise on the true
+rate gives ~1300-1870" per (deg/s) of D-rate noise; the measured IMU error has a
+0.006 deg/s residual noise, which predicts only ~12.0".  The IMU rate error is
+correlated with d(omega)/dt at -0.79..-0.97, i.e. it is a *lagged* sample: the
+fit gives ~0.10-0.14 s for the Safran model and 0.28-0.52 s for the simple
+model.  A one-control-step delay of the *true* rate diverges the loop
+(17 844").  So the 1500" is the D term running on a held/filtered rate; a
+correctly timed noisy rate would leave ~12".  The 4.1" remains conditional on
+the true rate.  The fix is the rate epoch (a sample at the control epoch, or a
+one-step rate prediction), not a rate filter and not a low-pass on the attitude
+input.  The prediction-rate test confirms the 2.5" gap between the lead-paired
+forms is the `omega_hat` noise (3.9" with the true rate).
 
 **Gates.**  The 19 full-suite failures were reproduced byte-for-byte at the
 pre-work commit `9a485f74` (same build, same 19 test IDs): pre-existing and
 unrelated to this work.  `test_qraukf` + `test_qraukf_two_heads` +
 `test_est_kernel`: 28/28.  `test_cpp_parity` + `test_est_kernel` (the ABI/kernel
-interface): 20/20.  The batch default is now `ctrl_predict = false`, and
+interface): 20/20.  **The "ABI 1167/0" figure is retracted**: a repository-wide
+search finds no script, test or artifact that produces it (the only "1167"
+matches are coincidental digit substrings in result JSONs).  The reproducible
+ABI/kernel-interface gate is `test_est_kernel` (9/9), and the C ABI structs were
+not modified.  The batch default is now `ctrl_predict = false`, and
 `tests/test_pointing_handoff.py` locks it and asserts the reference scenario's
 physical pointing < 20" (2/2 passed, 1.7 s).  MATLAB/Simulink golden gates remain
 blocked (no MATLAB).
@@ -738,3 +757,96 @@ blocked (no MATLAB).
 **Figure.**  `pointing_map.py` sets `ctrl_predict` explicitly (CLI
 `--ctrl-predict`, default off), prints it, and annotates every figure with
 `hand-off: ctrl_predict=%s`.  Regenerate the maps before approving them.
+
+### 8.12 Metric decomposition, gamma restatement, adaptation limits
+
+**The cross-LOS metric and the 4.1" vs 12" inversion.**  The estimate error
+projected onto the plane perpendicular to the payload LOS -- computed from the
+*difference* of the two boresight directions, not from each direction separately
+(which is ill-conditioned when the boresight is within a few arcsec of the LOS)
+-- is numerically the boresight-angle error: 12.0" vs 12.0" at the reference
+point and 1050" vs 1067" in the IMU-rate loop.  The axis was right; the
+projection is a second-order correction.  The inversion is a *cancellation*,
+measured per step at the reference point:
+
+| quantity | p50 |
+|---|---|
+| truth boresight vs LOS, P_true (the physical pointing) | 4.1" |
+| estimate boresight vs LOS, P_est | 12.6" |
+| estimate vs truth, cross-LOS (the estimate error) | 12.0" |
+
+The controller leaves the *estimate* 12.6" from the LOS (the targeting error of
+the reference/loop), and the estimate error (12.0") points toward the LOS; the
+truth lands 4.1" away as their difference.  The physical pointing therefore
+understates both the targeting error and the estimate error by roughly 3x and is
+not an estimate-accuracy proxy.  Every pointing claim in the report should be
+quoted together with P_est and the cross-LOS error.
+
+Consequences for the gamma reading:
+
+* the cross-LOS estimate error is flat from gamma ~240 (11.9"), so the residual
+  pointing gain (-0.34" total at gamma x64 of the old base) is *not* an estimate-
+  accuracy gain;
+* the same decomposition applies to R: the R x1/4 gain (-0.27") and the R x16
+  loss (+2.80") are pointing/targeting effects unless P_est and the cross-LOS
+  error move together;
+* no gamma "optimum" is claimed; the tuned 208 is simply where the accepted
+  vector sits.
+
+**Rate epoch, not noise (recap of 8.11).**  A one-control-step delay of the
+*true* D rate diverges the loop (17 844"); the IMU rate error is a lagged sample
+(0.10-0.14 s for the Safran model, 0.28-0.52 s for the simple model; correlation
+with d(omega)/dt of -0.79..-0.97), and the residual noise alone (0.006 deg/s)
+gives 12.0" through the ~1300-1870"/(deg/s) D-noise slope.  The ~1500" is the
+epoch.  The 4.1" is conditional on the true rate; with a correctly timed noisy
+rate the floor is ~12", and with a one-step-lagged rate the loop is unstable.
+
+**Six-seed decomposition (paired, pointing_sweep2.json).**
+
+| gamma | P_true | P_est | cross-LOS | dP_true | seeds better |
+|---|---|---|---|---|---|
+| 30 | 5.63" | 13.24" | 12.96" | +1.54" | 0/6 |
+| 120 | 4.36" | 12.57" | 12.03" | +0.25" | 0/6 |
+| 208 | 4.10" | 12.53" | 12.01" | - | - |
+| 240 | 4.05" | 12.52" | 11.97" | -0.05" | 6/6 |
+| 480 | 3.96" | 12.53" | 11.91" | -0.20" | 6/6 |
+| 960 | 3.88" | 12.47" | 11.91" | -0.30" | 6/6 |
+| 1920 | 3.83" | 12.51" | 11.91" | -0.34" | 6/6 |
+
+| R | P_true | P_est | cross-LOS | dP_true | seeds better |
+|---|---|---|---|---|---|
+| x0.25 | 3.90" | 12.51" | 11.90" | -0.27" | 6/6 |
+| x0.5 | 3.99" | 12.51" | 11.89" | -0.17" | 6/6 |
+| x1 | 4.10" | 12.53" | 12.01" | - | - |
+| x4 | 4.99" | 12.82" | 12.46" | +0.89" | 0/6 |
+| x16 | 6.98" | 14.09" | 14.19" | +2.80" | 0/6 |
+
+In both sweeps the *pointing* moves while P_est and the cross-LOS error are
+flat: the gamma x2..x64 gain (-0.34" total) and the small-R gain (-0.27") are
+cancellation effects, not estimate-accuracy gains.  The R x16 loss is partly
+real: the cross-LOS error rises to 14.19".
+
+| adaptation | P_true | paired d | seeds better |
+|---|---|---|---|
+| nominal, off | 4.10" | - | - |
+| nominal, on | 3.86" | -0.30" | 6/6 |
+| R x4 reported, off / on | 4.99 / 3.92" | -1.14" | 6/6 |
+| R x16 reported, off / on | 6.98 / 4.12" | -2.85" | 6/6 |
+| actual noise x2, R nominal, off / on | 4.56 / 4.50" | -0.11" | 6/6 |
+
+**Adaptation limits (stated, not tested away).**
+
+* *Shared R.*  The joint differential gives only the mean of the two heads'
+  variances (the code applies one adapted diagonal to both blocks).  A head
+  made noisy (e.g. the Sun near its boresight) therefore inflates the R applied
+  to the good head.  A per-head R would need a per-head differential, which the
+  cross-head innovation difference cannot provide.
+* *One head out.*  The differential requires the joint 6-d update.  With one
+  head valid the fused-pair filter takes the single-head measurement path, and
+  the code deliberately does not fall back to the single-head window (it is
+  negative by construction there); R is frozen at its last value.  The R
+  adaptation is therefore unavailable during a single-head outage, and the
+  outage performance is not characterised by these runs (both heads valid).
+* *Common-mode error.*  The differential cancels the common attitude error by
+  construction, so R is under-estimated against any common-mode error source.
+

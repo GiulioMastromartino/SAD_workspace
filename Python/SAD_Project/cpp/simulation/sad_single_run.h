@@ -148,6 +148,10 @@ struct ScenarioSpec {
     // into the attitude the controller sees, with no filter involved:
     // isolates the loop's transfer from estimate error to pointing.
     double ctrl_noise_sigma_deg = 0.0;
+    // DIAGNOSTIC: white rate noise on the D input [deg/s per axis].
+    // The slope of pointing vs this sigma is compared with the measured
+    // IMU rate error to separate noise amplification from an epoch/frame bug.
+    double ctrl_rate_noise_sigma_deg_s = 0.0;
     // DIAGNOSTIC: lead the commanded reference by N control steps along the
     // analytic target LOS rate (omega_ref).  The guidance evaluates the
     // target at the start of the interval while the pointing is scored at
@@ -157,6 +161,8 @@ struct ScenarioSpec {
     // body rate before the controller consumes it (+1 = propagate forward).
     // Isolates the epoch of the hand-off from the filter itself.
     int ctrl_est_shift_steps = 0;
+    // DIAGNOSTIC: use the D rate from N control steps ago (epoch test).
+    int ctrl_rate_delay_steps = 0;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).
@@ -697,6 +703,7 @@ public:
     const std::vector<double>& hist_v()    const { return hist_v_; }
     const std::vector<double>& hist_q()    const { return hist_q_; }
     const std::vector<double>& hist_w()    const { return hist_w_; }
+    const std::vector<double>& hist_omega_imu() const { return hist_omega_imu_; }
     const std::vector<double>& hist_thr()  const { return hist_thr_; }
     const std::vector<double>& hist_qhat() const { return hist_qhat_; }
     const std::vector<int>& hist_est_valid() const { return hist_est_valid_; }
@@ -908,11 +915,16 @@ private:
     double est_prev_t_ = -1.0;
     std::mt19937 ctrl_noise_rng_{1u};
     std::normal_distribution<double> ctrl_noise_nd_{0.0, 1.0};
+    std::mt19937 ctrl_rate_noise_rng_{2u};
+    std::normal_distribution<double> ctrl_rate_noise_nd_{0.0, 1.0};
+    Vec3         prev_ctrl_rate_ = Vec3::Zero();
+    bool         prev_ctrl_rate_valid_ = false;
     std::vector<double> hist_t_;
     std::vector<double> hist_r_;   // 3 per step
     std::vector<double> hist_v_;
     std::vector<double> hist_q_;   // 4 per step
     std::vector<double> hist_w_;   // 3 per step
+    std::vector<double> hist_omega_imu_;  // 3 per step: last IMU sample
     std::vector<double> hist_thr_; // n_thr per step
     std::vector<double> hist_qhat_; // 4 per step (QRAUKF estimate)
     std::vector<int> hist_est_valid_; // 1 per step: filter initialized

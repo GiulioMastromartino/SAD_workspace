@@ -375,6 +375,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     record_history_ = s.record_history;
     record_filter_diag_ = s.record_filter_diag && s.record_history;
     ctrl_noise_rng_.seed(s.seed ^ 0x5bd1e995u);
+    ctrl_rate_noise_rng_.seed(s.seed ^ 0x27d4eb2fu);
     est_initialized_ = false;
     prev_q_ = spec_.q0;
     est_err_last_deg_ = std::nan("1");
@@ -1707,6 +1708,21 @@ void SingleRun::step() {
     } else if (spec_.ctrl_use_imu_rate && last_omega_valid_) {
         qi_.omega = last_omega_meas_;
     }
+    if (spec_.ctrl_rate_noise_sigma_deg_s > 0.0) {
+        const double sgr = spec_.ctrl_rate_noise_sigma_deg_s * M_PI / 180.0;
+        qi_.omega += Vec3(sgr * ctrl_rate_noise_nd_(ctrl_rate_noise_rng_),
+                          sgr * ctrl_rate_noise_nd_(ctrl_rate_noise_rng_),
+                          sgr * ctrl_rate_noise_nd_(ctrl_rate_noise_rng_));
+    }
+    if (spec_.ctrl_rate_delay_steps > 0 && prev_ctrl_rate_valid_) {
+        const Vec3 cur = qi_.omega;
+        qi_.omega = prev_ctrl_rate_;
+        prev_ctrl_rate_ = cur;
+        prev_ctrl_rate_valid_ = true;
+    } else {
+        prev_ctrl_rate_ = qi_.omega;
+        prev_ctrl_rate_valid_ = true;
+    }
     qi_.q_desired = mo_.q_desired;
     qi_.mode = mo_.ctrl_mode;
 
@@ -2217,6 +2233,9 @@ void SingleRun::step() {
         hist_v_.push_back(dyn_.v[0]); hist_v_.push_back(dyn_.v[1]); hist_v_.push_back(dyn_.v[2]);
         hist_q_.push_back(dyn_.q[0]); hist_q_.push_back(dyn_.q[1]); hist_q_.push_back(dyn_.q[2]); hist_q_.push_back(dyn_.q[3]);
         hist_w_.push_back(dyn_.w[0]); hist_w_.push_back(dyn_.w[1]); hist_w_.push_back(dyn_.w[2]);
+        hist_omega_imu_.push_back(last_omega_meas_[0]);
+        hist_omega_imu_.push_back(last_omega_meas_[1]);
+        hist_omega_imu_.push_back(last_omega_meas_[2]);
         // whichever filter is active (QRAUKF or production UKF)
         const Vec4 qh = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
         hist_qhat_.push_back(qh[0]); hist_qhat_.push_back(qh[1]);

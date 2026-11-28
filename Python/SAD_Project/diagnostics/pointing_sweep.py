@@ -1,21 +1,24 @@
-"""Paired-seed gamma/R sweep on the FIXED pointing loop (ctrl_predict=False).
+"""Paired-seed gamma/R/adaptation sweep on the FIXED pointing loop.
 
-The earlier sweeps used one seed and the inverted command metric
-(`hist_point_ang_deg`).  This one:
+Supersedes the first sweep (one seed, body-boresight metric only).  Here:
 
-  * sets `ctrl_predict = False` explicitly (the no-prediction hand-off);
-  * measures the physical pointing from the ephemeris (body +X vs the WGS84
-    LOS at the same timestamp) -- identical to the raw history, but computed
-    here so the metric is self-contained;
-  * adds the cross-boresight estimate error (angle between the estimated and
-    true boresight), the quantity that actually moves the LOS; the 3-D
-    `hist_est_err_deg` is roll-dominated and hides it;
-  * runs 6 seeds per point and keeps every per-seed value, so the paired
-    differences are computed, not inferred from two medians.
+  * `ctrl_predict = False` explicitly (the aligned hand-off);
+  * the physical pointing from the ephemeris (body +X vs the WGS84 LOS at the
+    same timestamp);
+  * the estimate's own pointing and the **cross-LOS estimate error**: the
+    difference of the two boresight directions projected onto the plane
+    perpendicular to the payload LOS (this is the quantity the loop sees;
+    the 3-D `hist_est_err_deg` is roll-dominated);
+  * the decomposition P_true vs P_est vs the cross-LOS error, so the
+    cancellation (P_true < the estimate error) is visible instead of hidden;
+  * paired seeds (6) for every point;
+  * fixed R at x0.5 (the "is adaptation just a tuning constant" test), R x16
+    with adaptation, and a x2 *actual* frame-noise run (R correctly reported
+    is then 4x too small) with adaptation off/on.
 
-Writes results_opt/pointing_sweep.json incrementally.
+Writes results_opt/pointing_sweep2.json incrementally.
 
-Usage: python -m SAD_Project.diagnostics.pointing_sweep
+Usage: python SAD_Project/diagnostics/pointing_sweep.py
 """
 import json
 import os
@@ -33,13 +36,14 @@ from SAD_Project.optimization import pointing_map as PM
 import sad_py
 
 D2A = 3600.0
+RAD2ARCSEC = 206264.806
 SEEDS = [600000, 600001, 600002, 600003, 600004, 600005]
 OUT = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
-                   'pointing_sweep.json')
-THETA = json.load(open(os.path.join(os.path.dirname(__file__), '..',
-                                    'results_opt',
-                                    'bank_result_bank4_twohead_v2.json')))
-TH = np.array([THETA['params'][n] for n in BP.space(4)[0]], float)
+                   'pointing_sweep2.json')
+VEC = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                   'bank_result_bank4_twohead_v2.json')
+DOC = json.load(open(VEC))
+TH = np.array([DOC['params'][n] for n in BP.space(4)[0]], float)
 
 
 def _bx(q):
@@ -51,13 +55,18 @@ def _bx(q):
                      2 * (x * z - y * w)], axis=1)
 
 
-def one(seed, gamma=None, rscale=None, adapt=False):
+def _ang(a, b):
+    return np.degrees(np.arccos(np.clip(np.sum(a * b, axis=1), -1, 1))) * D2A
+
+
+def one(seed, gamma=None, rscale=None, adapt=False, noise_scale=None):
     bp = B._bp(TH, 4, True)
     bp.est_bank_n = 1
     bp.track_dt = 0.2
     bp.ctrl_use_est = True
-    bp.ctrl_predict = False           # the fixed hand-off, explicit
+    bp.ctrl_predict = False
     bp.record_history = True
+    bp.imu_model = 0                   # keep comparability with the first sweep
     bp.st_secondary = 2
     bp.st2_mount_cant_deg = 100.0
     bp.st2_mount_azim_deg = 180.0
@@ -68,6 +77,8 @@ def one(seed, gamma=None, rscale=None, adapt=False):
         bp.qraukf_gamma = float(gamma)
     if rscale is not None:
         bp.st_sigma_report_scale = float(rscale)
+    if noise_scale is not None:
+        bp.st_noise_scale = float(noise_scale)
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'], float)
     q = np.array(r['hist_q'], float).reshape(len(t), 4)
@@ -78,43 +89,48 @@ def one(seed, gamma=None, rscale=None, adapt=False):
     e3 = np.array(r['hist_est_err_deg'], float) * D2A
     vis = np.array(r['hist_point_vis'], float).ravel() > 0.5
     los = PM.los_unit(t, rv)
-    eph = np.degrees(np.arccos(np.clip(
-        np.sum(_bx(q) * los, axis=1), -1, 1))) * D2A
-    # cross-boresight estimate error: estimated vs true body +X
-    cb = np.degrees(np.arccos(np.clip(
-        np.sum(_bx(qh) * _bx(q), axis=1), -1, 1))) * D2A
+    bt = _bx(q)
+    be = _bx(qh)
+    p_true = _ang(bt, los)
+    p_est = _ang(be, los)
+    xbore = _ang(bt, be)
+    d = bt - be
+    dperp = d - (np.sum(d * los, axis=1))[:, None] * los
+    sky = np.linalg.norm(dperp, axis=1) * RAD2ARCSEC
     return {
         'seed': int(seed),
         'gamma': float(bp.qraukf_gamma),
         'rscale': float(bp.st_sigma_report_scale),
+        'noise_scale': float(bp.st_noise_scale),
         'adapt': bool(adapt),
-        'eph_p50': float(np.median(eph[vis])),
-        'eph_p90': float(np.percentile(eph[vis], 90)),
+        'eph_p50': float(np.median(p_true[vis])),
+        'eph_p90': float(np.percentile(p_true[vis], 90)),
+        'est_p50': float(np.median(p_est[vis])),
+        'cross_los_p50': float(np.median(sky[vis])),
+        'cross_bore_p50': float(np.median(xbore[vis])),
+        'err3d_p50': float(np.median(e3[vis])),
         'cmd_p50': float(np.median(trk[vis])),
         'raw_p50': float(np.median(raw[vis])),
-        'cross_boresight_p50': float(np.median(cb[vis])),
-        'err3d_p50': float(np.median(e3[vis])),
     }
 
 
 def main():
     rows = []
-    g_tuned = None
-    # the tuned gamma from the accepted vector, and the absolute set
-    base = B._bp(TH, 4, True)
-    g_tuned = float(base.qraukf_gamma)
-    gammas = [30.0, 120.0, g_tuned, 240.0, 480.0, 960.0, 1920.0]
-    for g in gammas:
+    g_tuned = float(B._bp(TH, 4, True).qraukf_gamma)
+    for g in (30.0, 120.0, g_tuned, 240.0, 480.0, 960.0, 1920.0):
         for s in SEEDS:
             rows.append(one(s, gamma=g))
-    for rs in (0.5, 1.0, 2.0, 4.0):
+    for rs in (0.5, 0.70710678, 1.0, 2.0, 4.0):
         for s in SEEDS:
             rows.append(one(s, gamma=g_tuned, rscale=rs))
-    # adaptation on the misreported sensor (report x2 -> R x4)
-    for s in SEEDS:
-        rows.append(one(s, gamma=g_tuned, rscale=2.0, adapt=True))
+    for rs in (2.0, 4.0):
+        for s in SEEDS:
+            rows.append(one(s, gamma=g_tuned, rscale=rs, adapt=True))
+    for ad in (False, True):
+        for s in SEEDS:
+            rows.append(one(s, gamma=g_tuned, rscale=1.0, adapt=ad,
+                            noise_scale=2.0))
     doc = {'g_tuned': g_tuned, 'rows': rows}
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w') as f:
         json.dump(doc, f, indent=1)
     print('wrote', OUT, 'rows', len(rows))
