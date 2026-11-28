@@ -534,7 +534,11 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                 m.qra.huber_delta = mb[k]->delta;
                 m.qra.gate_sigma  = mb[k]->gate_sigma;
                 m.qra.gate_bias_sigma = 3.0;
-                m.qra.adapt    = true;
+                // The members follow the production adaptation switch (the
+                // primary already does, at spec.qraukf.adapt).  Hardcoding
+                // true here made them run the single-head estimator even
+                // when the filter was configured with R fixed.
+                m.qra.adapt    = spec.qraukf.adapt;
                 m.qra.rate_source = static_cast<QraUkfParams::RateSource>(mb[k]->rate_source);
             }
         }

@@ -280,3 +280,43 @@ Regression tests: `tests/test_qraukf_two_heads.py` -- the joint update is not
 worse than the sequential approximation on the differential, and the
 differential estimator recovers the actual noise (9" delivered, 19.9"
 reported).
+
+### 8.5 Verification of the implemented estimator (two-head design point)
+
+Kernel, synthetic joint feed (1500 samples, reported sigma held at 9"):
+
+| true noise | reported | R used |
+| --- | --- | --- |
+| 9" | 9" | 9.59" |
+| 18" | 9" | **18.00"** |
+| 9" | 18" | **9.59"** |
+
+The differential estimator follows the ACTUAL noise, not the report, in both
+directions.
+
+Mission, two-head candidate vector, one seed, track phase:
+
+| case | R used | actual noise | NIS | quiet | track |
+| --- | --- | --- | --- | --- | --- |
+| noise x1, adapt off | 19.9" | 8.8" | 0.75 | 17.3" | 20" |
+| noise x1, adapt **on** | **10.5"** | 8.8-9.3" | **1.12** | 17.9" | 21" |
+| noise x2, adapt off | 19.9" | 17.6" | 2.49 | 21.8" | 26" |
+| noise x2, adapt **on** | 10.8" | 17.6" | 3.83 | 23.4" | 29" |
+
+Offline on the same runs, `std(z1-z2)/sqrt2` = 9.3" at x1 and **17.5"** at x2
+against a true 8.8" / 17.6", so the observable is correct at both levels.  The
+failure at x2 is in the closed loop: the 256-sample window mixes the
+bias-difference drift with the noise, and the adapted R feeds back into the
+gain, so the estimator settles low (10.8" for 17.6") and the filter
+over-trusts (NIS 2.49 -> 3.83).
+
+Verdict: **R adaptation works at the design point** -- it corrects the
+over-reported 19.9" to the actual ~10" and moves the NIS from 0.75 to 1.12 --
+and the observable itself is unbiased.  It is **not robust to a large (2x)
+misreport in the closed loop**.  Production therefore keeps
+`QRAUKF_ADAPT = False`; if adaptive R is wanted, freeze it after convergence
+(or use a median of windows) and keep the [0.5, 2] sigma clamps.
+
+Also fixed in the same pass: the bank MEMBERS hardcoded `adapt = true`
+(`sad_mission_batch.cpp`), against the production `QRAUKF_ADAPT = False`; they
+now follow the same switch as the primary.
