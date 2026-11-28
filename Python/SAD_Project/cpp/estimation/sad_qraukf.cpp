@@ -487,7 +487,6 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             const bool r_frozen = (p.adapt_freeze_after > 0 &&
                                    s.r_adapt_updates >= p.adapt_freeze_after);
             if (p.adapt && !bias_gated && w > 0.999 && !r_frozen) {
-                s.r_adapt_updates++;
                 if (two) {
                     // P-free differential estimator (docs/R_ADAPT_PROPOSAL.md
                     // section 8): the common attitude error cancels in
@@ -496,6 +495,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
                     s.r_diff[s.r_win_i] = d;
                     s.r_win_i = (s.r_win_i + 1) % QraUkfState::kRWin;
                     if (s.r_win_n < QraUkfState::kRWin) s.r_win_n++;
+                    s.r_adapt_updates++;   // window samples fed (freeze clock)
                     if (s.r_win_n >= 64) {
                         Vec3 m = Vec3::Zero();
                         for (int i = 0; i < s.r_win_n; ++i) m += s.r_diff[i];
@@ -530,6 +530,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
                     s.r_pzz[s.r_win_i] = Eigen::Vector3d(S0(0, 0), S0(1, 1), S0(2, 2));
                     s.r_win_i = (s.r_win_i + 1) % QraUkfState::kRWin;
                     if (s.r_win_n < QraUkfState::kRWin) s.r_win_n++;
+                    s.r_adapt_updates++;   // window samples fed (freeze clock)
                     if (s.r_win_n >= 64) {
                         Eigen::Vector3d m = Eigen::Vector3d::Zero();
                         for (int i = 0; i < s.r_win_n; ++i) m += s.r_dz[i];

@@ -321,44 +321,60 @@ Also fixed in the same pass: the bank MEMBERS hardcoded `adapt = true`
 (`sad_mission_batch.cpp`), against the production `QRAUKF_ADAPT = False`; they
 now follow the same switch as the primary.
 
-### 8.6 The honest R curve: performance is flat, adaptation only costs
+### 8.6 The honest R curve: performance flat, adaptation only costs
 
 The earlier "smaller R is better" sweep was confounded: `st_sigma_static` scales
-the sigma the sensor *generates* as well as the one it *reports*
-(`sig_star = sig_att/k_N`), so "smaller R" was really "quieter sensor".  A
-report-only scale (`sigma_report_scale`, noise unchanged) is the correct
-experiment.  Two-head design point, one seed, noise fixed at 8.8":
+the sigma the sensor *generates* as well as the one it *reports*, so "smaller R"
+was really "quieter sensor".  A report-only scale (`sigma_report_scale`, noise
+unchanged) is the correct experiment.  Six seeds, two-head design point, sensor
+noise fixed at 8.9":
 
-| R reported | quiet | track rms | NIS |
+| R reported | quiet p50 | track rms | NIS/dof |
 | --- | --- | --- | --- |
-| 6.0" | 17.5" | 20" | 5.47 |
-| 9.9" | 17.4" | 20" | 2.19 |
-| 13.9" | 17.4" | 20" | 1.27 |
-| **19.9" (reported)** | **17.3"** | **20"** | 0.75 |
-| 29.8" | 17.3" | 20" | 0.44 |
-| 39.8" | 17.5" | 20" | 0.30 |
+| 6.0" | 17.5" | 20" | 0.92 |
+| 10.0" | 17.5" | 20" | 0.37 |
+| 14.0" | 17.4" | 20" | 0.21 |
+| **20.0" (reported)** | **17.3"** | **20"** | 0.13 |
+| 30.0" | 17.4" | 20" | 0.07 |
+| 40.1" | 17.5" | 20" | 0.05 |
 
-**The closed-loop performance is flat across a 6.6x range of R** (17.3-17.5"
-quiet, 20" track).  R controls the calibration (NIS 0.30-5.47), not the
-accuracy: the reported 19.9" already sits on the flat optimum.
+`NIS/dof` is the raw NIS mean divided by 6 (the design point runs the joint 6-d
+update; 1 = calibrated).
 
-Consequences:
+**The closed-loop performance is flat** (17.3-17.5" quiet, 20" track) across a
+6.7x range of R.  R controls only the calibration, and the consistent value is
+R ~ 6" -- *below* the actual 8.9" noise, i.e. the over-confidence is in **P**
+(the process noise), not in R.  Adapting R to the true sensor noise therefore
+cannot improve the mission.
 
-* `adapt` at noise x1 (R 19.9 -> 10.5") gives 17.9" quiet and 21" track: it is
-  0.6"/1" worse than *any* fixed R in the table, including the same 10.5" --
-  the loss is the gain fluctuation of the continuously adapted R, not its mean.
-* adapt-then-freeze (`qraukf_adapt_freeze`, implemented) does not recover it:
-  freeze at 2 000/10 000 accepted samples gives 17.7"/17.9", still above the
-  fixed 17.3" (the pre-freeze transient and the adapted mean are the flat part
-  anyway).
-* at noise x2 the estimator still goes the wrong way (10.8" against a true
-  17.6", NIS 2.49 -> 3.83).
+| adaptation (six seeds) | R used | quiet | track | NIS/dof |
+| --- | --- | --- | --- | --- |
+| noise x1, off | 20.0" | 17.3" | 20" | 0.13 |
+| noise x1, continuous | 10.6" | 18.0" | 21" | 0.19 |
+| noise x1, freeze@100 | 16.7" | 17.5" | 20" | 0.14 |
+| noise x1, freeze@500 / 2000 | 10.6" | 18.0" | 21" | 0.19 |
+| noise x2, off | 20.0" | 21.9" | 27" | 0.42 |
+| noise x2, continuous | 10.9" | 23.4" | 29" | 0.64 |
+| noise x2, freeze@100 | 16.9" | 22.2" | 27" | 0.48 |
 
-Verdict, corrected: **there is nothing for R adaptation to win.**  The
-performance is R-insensitive, so making R "honest" cannot improve the mission
-and the adaptation's own fluctuation only costs.  Keep `QRAUKF_ADAPT = False`
-and `adapt_freeze_after = 0`; the differential estimator is a diagnostic (it
-does recover the actual frame noise, section 8.5) and the NIS is the calibration
-read-out.  The only route to a gain would be to move the *process noise* with R
-(the pair is what sets the bandwidth), which is the identifiability problem of
-section 7 -- not an R estimator.
+* At the correct sigma, adaptation costs **0.7"/1"** (quiet/track).  Freezing
+  early (100 window samples, R still 16.7") recovers most of it (0.2") because
+  R has barely moved; freezing after convergence (500) is identical to
+  continuous -- the estimator converges in under 500 samples, so there is no
+  "freeze after convergence" regime that helps.
+* At noise x2 the estimator still moves the *wrong way* (10.9" against a true
+  17.6", NIS 0.42 -> 0.64): the closed-loop window sees the filter's own
+  state, which follows the frames with an R-dependent gain, so a common noise
+  change is not recovered in the loop (the *offline* observable is correct --
+  `std(z1-z2)/sqrt2` = 17.7" -- because it is measured on a run with R fixed).
+
+Verdict: **nothing for R adaptation to win.**  Performance is R-insensitive;
+adaptation only costs, and it is not robust to a common misreport.  Keep
+`QRAUKF_ADAPT = False` (and `adapt_freeze_after = 0`).  The differential
+estimator remains a diagnostic: it recovers the actual sensor noise (section
+8.5) and the NIS is the calibration read-out -- which points at **P**, not R,
+if consistency is the goal.
+
+Full per-run data and the plots: `diagnostics/r_adapt_evidence.py` writes
+`results_opt/r_adapt_evidence.{csv,json,md}` and
+`fig_r_adapt_{curve,modes,observable}.png`.
