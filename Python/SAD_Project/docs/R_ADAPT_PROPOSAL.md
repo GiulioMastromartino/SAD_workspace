@@ -441,3 +441,50 @@ for the NIS (0.13-0.44) is P: the consistent point is R ~ 6", *below* the true
 8.8", so gamma/the process noise is ~8x too conservative for the innovation
 covariance it produces.  That is a P re-calibration with a controller co-tune,
 not an R estimator.
+
+### 8.8 Mode-resolved NIS, the truth floor, and the colour of d
+
+The `est_nis_mean/6` used in 8.6/8.7 mixed phases and both update forms (3-dof
+single-head steps, 6-dof joint steps) and is not a chi-square per dof; the
+"consistent R ~ 6" read from it was an accounting artefact.  The joint update now
+reports its two modes separately (kernel: `last_nis_diff`, `last_nis_common`;
+summary: `est_nis_{diff,common}_per_dof`, track phase, both-head updates only):
+
+    d = (z1 - z2)/sqrt2,  Sdd = (R1 + R2)/2          (independent of P)
+    c = (z1 + z2)/sqrt2,  Scc = 2P + (R1 + R2)/2
+
+| case (6 seeds, track) | R used | NIS diff/3 | NIS comm/3 | quiet |
+| --- | --- | --- | --- | --- |
+| x1 adapt off | 20.0" | 0.20 | 0.10 | 17.3" |
+| x1 adapt on | 9.7" | **1.01** | 0.11 | 17.4" |
+| x2 adapt off | 20.0" | 0.82 | 0.21 | 21.9" |
+| x2 adapt on | 18.1" | **1.05** | 0.21 | 21.9" |
+
+* The difference mode is calibrated (1.01/1.05) once R follows the noise: R is
+  right.  At the reported 20" it reads 0.20 (x1) as expected.
+* The common mode is 0.10-0.21, *independent of R*: P is ~5-10x
+  over-conservative.  That is now a supported statement (it was not before).
+
+**The truth floor: the controller is not the limit, but the loop amplifies.**
+Loop on truth (`ctrl_use_est = False`), same cadence/heads: pointing quiet p50
+= **1.0"** at both noise levels, against **81"** with the loop on the estimate.
+So the pointing is estimator-limited -- and the estimate error (17") is
+amplified ~5x into the pointing.  A smoother estimate is worth more than a
+noisier-but-unbiased one; that is why the over-conservative P may be a
+deliberate loop choice, and why a gamma correction must be judged on the
+*pointing*, not on NIS_common alone.
+
+**The colour of d: white.**  Integrated autocorrelation time of `d` = 1.0
+sample per axis, so a 64-sample window has N_eff = 64 and the +-18 % per-axis
+scatter of R is pure chi-square sampling (std 17.7 %).  The time-averaged
+axis-mean is the right anchor for any calibration; instantaneous per-axis values
+are not.
+
+**Winsorised recovery is not slowed by a bad start.**  Starting 4x low
+(reported 9", true 36") R reaches 35" by step 300; starting 4x high (reported
+36", true 9") it reaches 9" by step 300.
+
+**Open item.**  The only remaining calibration gap is P (NIS_common).  Whether
+correcting it helps the mission is now a pointing question, not a filter
+question: the 5x amplification says it probably does not, unless the controller
+is re-tuned with it.  That is the next experiment, not an R estimator.

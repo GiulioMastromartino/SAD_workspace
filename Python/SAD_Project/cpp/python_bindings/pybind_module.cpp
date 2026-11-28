@@ -1105,6 +1105,8 @@ PYBIND11_MODULE(sad_py, m) {
         d["est_st_bias_err_rms"] = out.est_st_bias_err_rms;
         d["est_st_bias2_err_rms"] = out.est_st_bias2_err_rms;
         d["est_st_bias_diff_err_rms"] = out.est_st_bias_diff_err_rms;
+        d["est_nis_diff_per_dof"] = out.est_nis_diff_per_dof;
+        d["est_nis_common_per_dof"] = out.est_nis_common_per_dof;
         d["st_geom_frac"] = out.st_geom_frac;
         d["bank_rms"] = out.bank_rms;
         d["bank_max"] = out.bank_max;

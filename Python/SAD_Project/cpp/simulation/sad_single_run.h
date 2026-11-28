@@ -449,6 +449,10 @@ struct RunSummary {
     // difference.  The common mode is a gauge and is not scored
     // (docs/ST_BIAS_STATE_FIX_PLAN.md section 3).
     double est_st_bias_diff_err_rms = std::nan("1");
+    // Mode-resolved NIS per dof, track phase, both-head joint updates only:
+    // diff tests R (independent of P), common tests P.
+    double est_nis_diff_per_dof = std::nan("1");
+    double est_nis_common_per_dof = std::nan("1");
     // Star-tracker duty cycle: fraction of the sensor frames where the geometry
     // (rate limit, Sun cone, Earth limb, minimum star count) allows a
     // measurement.  NaN when the run does not use the catalogue model.
@@ -930,6 +934,9 @@ private:
     double est_st_bias_sq_ = 0.0;
     double est_st_bias2_sq_ = 0.0;
     double est_st_bias_diff_sq_ = 0.0;
+    double est_nis_diff_sum_ = 0.0;
+    double est_nis_common_sum_ = 0.0;
+    long long est_nis_modes_n_ = 0;
     long long est_st_bias_n_ = 0;
     long long est_st_bias2_n_ = 0;
     long long est_st_bias_diff_n_ = 0;

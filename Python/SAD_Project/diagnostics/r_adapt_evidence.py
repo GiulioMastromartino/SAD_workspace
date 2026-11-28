@@ -60,7 +60,8 @@ FIELDS = ['suite', 'case', 'seed', 'noise_scale', 'report_scale', 'adapt',
           'freeze', 'r_reported_as', 'r_used_as', 'r_last20_as',
           'true_frame_sigma_as', 'var_d_over_sqrt2_as', 'quiet_p50_as',
           'quiet_p90_as', 'track_rms_as', 'settle_rms_as', 'nis_mean',
-          'nis_per_dof', 'bias_diff_as']
+          'nis_diff_per_dof', 'nis_common_per_dof',
+          'pt_quiet_p50_as', 'bias_diff_as']
 
 
 def theta(path):
@@ -69,12 +70,19 @@ def theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
+def _pt_quiet(r, wn):
+    """Pointing p50 over the quiet (in-cone) samples, arcsec."""
+    pt = np.array(r['hist_point_raw_ang_deg'], float) * D2A
+    m = np.isfinite(pt) & (pt <= 3600.0) & (wn < 0.16)
+    return float(np.median(pt[m])) if m.any() else np.nan
+
+
 def run_mission(th, seed, noise_scale=1.0, report_scale=1.0, adapt=False,
-                freeze=0):
+                freeze=0, ctrl_est=True):
     bp = B._bp(th, 4, True)
     bp.est_bank_n = 1
     bp.track_dt = 0.2
-    bp.ctrl_use_est = True
+    bp.ctrl_use_est = bool(ctrl_est)
     bp.record_history = True
     bp.record_filter_diag = True
     bp.st_secondary = 2
@@ -129,7 +137,9 @@ def run_mission(th, seed, noise_scale=1.0, report_scale=1.0, adapt=False,
         track_rms_as=float(np.array(r['est_att_rms_track'], float)[0] * D2A),
         settle_rms_as=float(np.array(r['est_att_rms_settle'], float)[0] * D2A),
         nis_mean=float(np.array(r['est_nis_mean'], float)[0]),
-        nis_per_dof=float(np.array(r['est_nis_mean'], float)[0] / 6.0),
+        nis_diff_per_dof=float(np.array(r['est_nis_diff_per_dof'], float)[0]),
+        nis_common_per_dof=float(np.array(r['est_nis_common_per_dof'], float)[0]),
+        pt_quiet_p50_as=_pt_quiet(r, wn),
         bias_diff_as=float(np.array(r['est_st_bias_diff_err_rms'], float)[0] * AS),
     )
 
@@ -208,6 +218,9 @@ def main():
             cases.append(('modes', 'noise x%.0f %s' % (ns, tag),
                           dict(noise_scale=ns, **kw)))
 
+    for ns in (1.0, 2.0):
+        cases.append(('truth_loop', 'noise x%.0f truth loop' % ns,
+                      dict(noise_scale=ns, ctrl_est=False)))
     for suite, case, kw in cases:
         for sd in seeds:
             m = run_mission(th, sd, **kw)
@@ -228,7 +241,8 @@ def main():
                              var_d_over_sqrt2_as=np.nan,
                              quiet_p50_as=np.nan, quiet_p90_as=np.nan,
                              track_rms_as=np.nan, settle_rms_as=np.nan,
-                             nis_mean=np.nan, nis_per_dof=np.nan,
+                             nis_mean=np.nan, nis_diff_per_dof=np.nan,
+                             nis_common_per_dof=np.nan, pt_quiet_p50_as=np.nan,
                              bias_diff_as=np.nan))
 
     csv_path = os.path.join(RES, 'r_adapt_evidence.csv')
@@ -252,33 +266,36 @@ def main():
           ', '.join('`%s`' % f for f in FIELDS) + ').',
           '',
           'Units: arcsec for the angle columns, degrees for nothing; '
-          '`nis_per_dof` is the raw NIS mean divided by 6 (the design point runs '
-          'the joint 6-d update; 1 = calibrated).',
+          '`nis_diff_per_dof` / `nis_common_per_dof` are the two modes of the joint '
+          'update, each /3: diff tests R (independent of P), common tests P. '
+          '1 = calibrated.  `pt_quiet_p50_as` is the pointing (in-cone, quiet).',
           '',
           '## Fixed-noise R curve (the report scale changes only what the '
           'filter is told; the noise stays at the sensor value)',
           '',
-          '| case | R used | true noise | quiet p50 | track rms | NIS/dof |',
-          '| --- | --- | --- | --- | --- | --- |']
+          '| case | R used | true noise | quiet p50 | track rms | NIS diff/3 | NIS comm/3 |',
+          '| --- | --- | --- | --- | --- | --- | --- |']
     for sc in (0.3, 0.5, 0.7, 1.0, 1.5, 2.0):
         c = 'report x%.1f' % sc
-        md.append('| %s | %.1f | %.1f | %.1f | %.0f | %.2f |' % (
+        md.append('| %s | %.1f | %.1f | %.1f | %.0f | %.2f | %.2f |' % (
             c, med('r_sweep', c, 'r_used_as'),
             med('r_sweep', c, 'true_frame_sigma_as'),
             med('r_sweep', c, 'quiet_p50_as'),
             med('r_sweep', c, 'track_rms_as'),
-            med('r_sweep', c, 'nis_per_dof')))
+            med('r_sweep', c, 'nis_diff_per_dof'),
+            med('r_sweep', c, 'nis_common_per_dof')))
     md += ['', '## Adaptation modes', '',
-           '| case | R used | quiet p50 | track rms | NIS/dof | var(d)/sqrt2 |',
-           '| --- | --- | --- | --- | --- | --- |']
+           '| case | R used | quiet p50 | track rms | NIS diff/3 | NIS comm/3 | var(d)/sqrt2 |',
+           '| --- | --- | --- | --- | --- | --- | --- |']
     for ns in (1.0, 2.0):
         for tag in ('adapt off', 'adapt on', 'freeze@100', 'freeze@500', 'freeze@2000'):
             c = 'noise x%.0f %s' % (ns, tag)
-            md.append('| %s | %.1f | %.1f | %.0f | %.2f | %.1f |' % (
+            md.append('| %s | %.1f | %.1f | %.0f | %.2f | %.2f | %.1f |' % (
                 c, med('modes', c, 'r_used_as'),
                 med('modes', c, 'quiet_p50_as'),
                 med('modes', c, 'track_rms_as'),
-                med('modes', c, 'nis_per_dof'),
+                med('modes', c, 'nis_diff_per_dof'),
+                med('modes', c, 'nis_common_per_dof'),
                 med('modes', c, 'var_d_over_sqrt2_as')))
     md += ['', '## Synthetic estimator check', '',
            '| case | R used |', '| --- | --- |']
@@ -290,9 +307,9 @@ def main():
 
     # ---- plots ----
     fig, axs = plt.subplots(1, 3, figsize=(12.0, 3.6))
-    for ax, key, lab in zip(axs, ('quiet_p50_as', 'track_rms_as', 'nis_per_dof'),
+    for ax, key, lab in zip(axs, ('quiet_p50_as', 'track_rms_as', 'nis_diff_per_dof'),
                             ('quiet p50 [arcsec]', 'track rms [arcsec]',
-                             'NIS per dof (raw / 6)')):
+                             'NIS diff / 3')):
         xm, ym = [], []
         for sc in (0.3, 0.5, 0.7, 1.0, 1.5, 2.0):
             c = 'report x%.1f' % sc
@@ -315,9 +332,9 @@ def main():
 
     fig, axs = plt.subplots(1, 3, figsize=(12.0, 3.6))
     tags = ('adapt off', 'adapt on', 'freeze@100', 'freeze@500', 'freeze@2000')
-    for ax, key, lab in zip(axs, ('quiet_p50_as', 'track_rms_as', 'nis_per_dof'),
+    for ax, key, lab in zip(axs, ('quiet_p50_as', 'track_rms_as', 'nis_diff_per_dof'),
                             ('quiet p50 [arcsec]', 'track rms [arcsec]',
-                             'NIS per dof (raw / 6)')):
+                             'NIS diff / 3')):
         for i, ns in enumerate((1.0, 2.0)):
             data = []
             for tag in tags:

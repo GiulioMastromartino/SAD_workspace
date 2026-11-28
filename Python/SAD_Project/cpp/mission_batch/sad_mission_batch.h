@@ -423,6 +423,8 @@ struct BatchResult {
     std::vector<double> hist_filt_r;
     std::vector<double> hist_filt_S;
     std::vector<double> est_st_bias_diff_err_rms;  // per run [rad], NaN if < 2 heads
+    std::vector<double> est_nis_diff_per_dof;      // R-mode NIS / 3
+    std::vector<double> est_nis_common_per_dof;    // P-mode NIS / 3
     std::vector<double> st_geom_frac;   // catalogue tracker geometric duty
     // filter bank, N x 4 row-major: per-member RMS/worst error [deg] and the
     // fraction of steps each member was the published estimate

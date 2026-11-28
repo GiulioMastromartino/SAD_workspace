@@ -339,6 +339,34 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         // Hard gate first: a gross outlier is rejected before the Huber
         // weight gets a chance to make it look acceptable.
         const Eigen::VectorXd innov = zbar;           // residual of the mean
+        // Mode-resolved NIS (two heads only).  With the transform
+        // (d, c) = ((z1-z2), (z1+z2))/sqrt2 the joint covariance becomes
+        // block-diagonal when R1 = R2 (the adaptation case): Sdd = R,
+        // Scc = 2P + R.  The cross block is kept in the general formula but
+        // only the diagonal blocks are used for the two NIS readings.
+        s.last_modes_valid = false;
+        if (two) {
+            const Eigen::Vector3d z1v(innov.head<3>());
+            const Eigen::Vector3d z2v(innov.tail<3>());
+            const Eigen::Vector3d dv((z1v - z2v) * 0.7071067811865476);
+            const Eigen::Vector3d cv((z1v + z2v) * 0.7071067811865476);
+            const Eigen::Matrix3d S11 = S.topLeftCorner<3, 3>();
+            const Eigen::Matrix3d S22 = S.bottomRightCorner<3, 3>();
+            const Eigen::Matrix3d S12 = S.topRightCorner<3, 3>();
+            const Eigen::Matrix3d S21 = S.bottomLeftCorner<3, 3>();
+            const Eigen::Matrix3d Sdd = 0.5 * (S11 + S22 - S12 - S21);
+            const Eigen::Matrix3d Scc = 0.5 * (S11 + S22 + S12 + S21);
+            // Sdd/Scc are the marginal variances of the two modes; the cross
+            // block (S11-S22+S21-S12)/2 is zero when both heads share R, i.e.
+            // exactly the adaptation case, and small otherwise.
+            if (Sdd.allFinite() && Scc.allFinite()) {
+                s.last_nis_diff = dv.dot(Sdd.inverse() * dv);
+                s.last_nis_common = cv.dot(Scc.inverse() * cv);
+                s.last_modes_valid = std::isfinite(s.last_nis_diff) &&
+                                     std::isfinite(s.last_nis_common);
+            }
+        }
+
         if (!S.allFinite() || !Pxz.allFinite() || !innov.allFinite()) {
             s.measurements_rejected++;
             s.reject_streak++;

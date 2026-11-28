@@ -222,6 +222,14 @@ struct QraUkfState {
     // the in-flight consistency statistic.
     double last_nis = 0.0;
     bool   last_nis_valid = false;
+    // Joint-update NIS decomposed into its two modes:
+    //   d = (z1 - z2)/sqrt2  -> covariance Sdd = (R1+R2)/2, INDEPENDENT of P
+    //   c = (z1 + z2)/sqrt2  -> covariance Scc = 2P + (R1+R2)/2
+    // NIS_diff/3 tests R, NIS_common/3 tests P.  Valid only when both heads
+    // were fused in the same update.
+    double last_nis_diff = 0.0;
+    double last_nis_common = 0.0;
+    bool   last_modes_valid = false;
     bool   last_downweighted = false;
     // Innovation diagnostics of the last fused measurement.  `last_innov` is
     // the mean residual z = q_meas (-) q_pred, `last_r_diag` the adapted R

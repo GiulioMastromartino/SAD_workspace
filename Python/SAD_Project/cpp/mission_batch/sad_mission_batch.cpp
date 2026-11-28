@@ -170,6 +170,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.est_st_bias_err_rms.assign(N, std::nan("1"));
     out.est_st_bias2_err_rms.assign(N, std::nan("1"));
     out.est_st_bias_diff_err_rms.assign(N, std::nan("1"));
+    out.est_nis_diff_per_dof.assign(N, std::nan("1"));
+    out.est_nis_common_per_dof.assign(N, std::nan("1"));
     out.st_geom_frac.assign(N, std::nan("1"));
     out.bank_rms.assign(static_cast<std::size_t>(N) * 4, 0.0);
     out.bank_max.assign(static_cast<std::size_t>(N) * 4, 0.0);
@@ -855,6 +857,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         out.est_st_bias_err_rms[run]  = rs.est_st_bias_err_rms;
         out.est_st_bias2_err_rms[run] = rs.est_st_bias2_err_rms;
         out.est_st_bias_diff_err_rms[run] = rs.est_st_bias_diff_err_rms;
+        out.est_nis_diff_per_dof[run] = rs.est_nis_diff_per_dof;
+        out.est_nis_common_per_dof[run] = rs.est_nis_common_per_dof;
         out.st_geom_frac[run] = rs.st_geom_frac;
         for (int k = 0; k < 4; ++k) {
             out.bank_rms[static_cast<std::size_t>(run) * 4 + k] = rs.bank_rms_deg[k];

@@ -1007,6 +1007,12 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             est_nis_track_n_++;
         }
     }
+    if (use_qraukf && qraukf_.last_modes_valid &&
+        ms_.phase == MissionPhase::Track) {
+        est_nis_diff_sum_ += qraukf_.last_nis_diff;
+        est_nis_common_sum_ += qraukf_.last_nis_common;
+        est_nis_modes_n_++;
+    }
     if (std::isfinite(nees)) {
         est_nees_sum_ += nees;
         est_nees_n_++;
@@ -2262,6 +2268,12 @@ void SingleRun::finish_summary() {
         : std::nan("1");
     sum_.est_st_bias2_err_rms = (use_qraukf && est_st_bias2_n_ > 0)
         ? std::sqrt(est_st_bias2_sq_ / (3.0 * (double)est_st_bias2_n_))
+        : std::nan("1");
+    sum_.est_nis_diff_per_dof = (est_nis_modes_n_ > 0)
+        ? est_nis_diff_sum_ / (3.0 * static_cast<double>(est_nis_modes_n_))
+        : std::nan("1");
+    sum_.est_nis_common_per_dof = (est_nis_modes_n_ > 0)
+        ? est_nis_common_sum_ / (3.0 * static_cast<double>(est_nis_modes_n_))
         : std::nan("1");
     sum_.est_st_bias_diff_err_rms =
         (use_qraukf && est_st_bias_diff_n_ > 0)
