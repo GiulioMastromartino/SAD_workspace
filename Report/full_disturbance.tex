@@ -1098,14 +1098,14 @@ update path, so both measurements enter the covariance.
 \caption{One head against two fused, quiet band and mission.
 Selection uses one frame per epoch, fusion both.}
 \label{tab:twohead}
-\begin{tabular}{p{5.4cm}ccc}
+\begin{tabular}{p{6.2cm}cc}
 \toprule
-configuration & quiet median & quiet rms & longest gap \\
+configuration & quiet p50 & longest gap \\
 \midrule
-one head, 1.0\,s cadence (flight) & 252$''$ & 513$''$ & 432\,s \\
-two heads, selection & 253$''$ & -- & 85\,s \\
-two heads, fusion, 1.0\,s & 117$''$ & 158$''$ & 22\,s \\
-two heads, fusion, 0.2\,s (retuned) & \textbf{52--60$''$} & \textbf{65$''$} & \textbf{21\,s} \\
+one head, 1.0\,s cadence (flight) & 236$''$ & 422\,s \\
+two heads, selection, 1.0\,s & 237$''$ & 22\,s \\
+two heads, fusion, 1.0\,s & 236$''$ & 22\,s \\
+two heads, fusion, 0.2\,s (design point) & \textbf{17.8$''$} & \textbf{21\,s} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1119,12 +1119,16 @@ $\sigma$ to the achieved error.}
 \label{fig:budget-twohead}
 \end{figure}
 
-Two structural findings.  \emph{Selection buys availability only}: it collapses
-the outage (432\,s to 85\,s) without moving the effective floor (253$''$ against
-252$''$).  \emph{Fusion buys the floor}: the quiet median halves because the
-white part of the frame error averages over two independent frames, while the
-correlated part -- which is per-head -- does not cancel, which is exactly why a
-second head beats any further tuning of the first.
+Three findings, one of which the corrected tracker changed.  \emph{Selection buys
+availability only}: it collapses the outage (422\,s to 22\,s) without moving the
+quiet band (237$''$ against 236$''$).  \emph{Fusion at 1\,s also buys availability
+only}: with the frame error now the corrected 19$''$ instead of the pre-fix
+180$''$, the 1\,s quiet band is prediction-limited and is the same 236$''$ at one and
+two heads -- the pre-fix table halved it because the \emph{frame noise} was then the
+limit.  \emph{Fusion buys the floor at the design cadence}: at 0.2\,s the
+prediction error is five times smaller, the frame error is the limit again, and
+the fused quiet band is 17.8$''$ against a 19$''$ single frame -- with the per-head
+bias states the observable bias \emph{difference} is estimated to 1.4$''$.
 
 \subsection{Where to put the second head}
 
@@ -1241,21 +1245,21 @@ estimation error where the variant has one.}
 \toprule
 source & loop & est rms & worst & NIS \\
 \midrule
-IMU & open (truth) & 0.54$^\circ$ & 5.6$^\circ$ & 0.55 \\
-IMU & closed (estimate) & 0.57$^\circ$ & 5.7$^\circ$ & 0.59 \\
-no IMU (actuator) & open & 116.6$^\circ$ & 180$^\circ$ & 1124 \\
-hybrid & open & 0.54$^\circ$ & \textbf{19.5$^\circ$} & 0.00 \\
-hybrid & closed & 8.97$^\circ$ & 22.6$^\circ$ & 0.01 \\
+IMU & open (truth) & 0.53$^\circ$ & 5.5$^\circ$ & 0.62 \\
+IMU & closed (estimate) & 0.47$^\circ$ & 4.7$^\circ$ & 0.93 \\
+no IMU (actuator) & open & 129.7$^\circ$ & 180$^\circ$ & 2220 \\
+hybrid & open & 152.1$^\circ$ & 180$^\circ$ & 152 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 The torque model carries no information about the unmodelled disturbance torque,
-so ``no IMU'' fails outright (116$^\circ$ even as an observer) and the hybrid
-survives steady state only -- its worst error of 19.5$^\circ$ is the tracker
-outage, where the absolute rate follows the model.  The IMU remains the only
-viable rate source, which also corrects the earlier statement that variants 2--3
-``remain available for observer mode''.
+so both non-IMU configurations are now retired: with the corrected catalogue
+tracker their filters diverge (130--152$^\circ$, NIS 150--2200) because their
+November tuning assumed a tracker nine times noisier ($q_{\text{obs}} = 0$).  The
+earlier entries (116$^\circ$ actuator, 19.5$^\circ$ hybrid) are superseded and must
+not be quoted.  The IMU remains the only viable rate source; re-tuning the other
+two under the corrected sensor is future work.
 
 \begin{figure}[H]
 \centering
@@ -1413,14 +1417,18 @@ Reading the panels:
 \centering
 \includegraphics[width=0.95\textwidth]{Figures/fig_mc_track_rms.png}
 \caption{QRAUKF track-phase RMS distributions (offline vs. online), N=1000,
-all five disturbances. Left: histograms; right: CDFs.}
+all five disturbances. Left: histograms; right: CDFs.  Produced before the
+catalogue-tracker correction; retained as the reference for the online/offline
+comparison (both sides share the same ruler).}
 \label{fig:mc-track-rms}
 \end{figure}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\textwidth]{Figures/fig_mc_summary.png}
-\caption{QRAUKF track RMS p50 by variant, offline vs. online, N=1000.}
+\caption{QRAUKF track RMS p50 by variant, offline vs. online, N=1000.  As
+above, pre-correction and retained for the comparison; the actuator and hybrid
+configurations are retired (Section~\ref{tab:variants}).}
 \label{fig:mc-summary}
 \end{figure}
 
