@@ -1586,8 +1586,11 @@ $\rho$ slowed to $3.4\times10^{-4}$ & 18.2 / 28 & -- \\
 Eight seeds, fused point; six for the flight.  Slow adaptation recovers the track
 rms but not the quiet band --- the 1.5$''$ is structural, not a convergence rate.
 So the adaptation is not redundant, it is \emph{doing something} and that something
-is now wrong; the entry is \texttt{QRAUKF\_ADAPT}, left \texttt{True} so no
-published number moves silently, with the measurement recorded for the decision.
+is now wrong; the entry is \texttt{QRAUKF\_ADAPT}, now \texttt{False}.  The
+four-case matrix (R and P are not jointly identifiable from the innovation, so a
+fixed $R=\sigma^{2}$ is the only consistent choice) is recorded in
+\texttt{docs/R\_ADAPT\_PROPOSAL.md} \S7; the windowed unbiased estimator stays in
+the code for a sensor whose $\sigma$ genuinely drifts.
 
 \paragraph{The 10$''$ bias is hardware, and the filter cannot see it.}  A per-head
 observer that integrates the filter's own innovation (no truth) was implemented
@@ -1624,6 +1627,21 @@ $\times2.4$ estimated before splitting noise from bias.  The change touches the
 filter core, the state snapshot (ABI~10) and the Simulink mirror, so the design,
 the code sites and the acceptance criteria are written up in
 \texttt{docs/ST\_BIAS\_STATE\_PLAN.md} rather than rushed.
+
+\paragraph{Measurement note (estimator KPIs).}  The absolute quiet/track values in
+this subsection were produced before a timing correction in the estimator scorer.
+The published estimate is the posterior at the frame epoch propagated to the
+\emph{next} control epoch --- the controller reads it one step later --- so scoring
+it against the older truth charged one propagation step, $|\omega|\Delta t\approx45''$
+in track, to the filter.  Each estimate is now scored against the truth of its own
+epoch.  The corrected numbers (six seeds, fused point, \texttt{st\_bias\_max}
+sweep) are: one head $19.2''$ quiet without bias and $21.5''$ with the $10''$ draw;
+the fused pair $17.7''$ and $19.3''$ (single common bias state), $17.7''$ and
+$19.2''$ (per-head states, with the observable bias \emph{difference} estimated to
+$1.4''$ against the $3''$ target).  The relative comparisons in the tables above
+were scored with the same (pre-correction) ruler on both sides and remain valid as
+comparisons; they are not quoted as absolute performance.  The full table and the
+per-head design are in \texttt{docs/ST\_BIAS\_STATE\_FIX\_PLAN.md} \S10.
 
 \paragraph{What is left.}  Every knob now has zero slope, so further improvement
 has to come from the two remaining physical terms: the estimator lag at the
