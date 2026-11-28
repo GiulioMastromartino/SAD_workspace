@@ -477,7 +477,9 @@ struct BatchResult {
     std::vector<int> hist_est_valid; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
     std::vector<double> hist_st_err_deg;
-    std::vector<double> hist_st_diff_err_deg;  // 1 per step  // 1 per step: tracker frame error (NaN if none)
+    std::vector<double> hist_st_diff_err_deg;  // 1 per step
+    std::vector<double> hist_st_err1_deg;
+    std::vector<double> hist_st_err2_deg;  // 1 per step: tracker frame error (NaN if none)
     std::vector<double> hist_st_valid;    // 1 per step: the frame's valid flag
     std::vector<double> hist_st_err_vec;  // 3 per step: frame error rotvec, body [deg]
     std::vector<double> hist_st_frame_err; // 1 per step: frame vs the truth it was solved from

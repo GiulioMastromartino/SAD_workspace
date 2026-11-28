@@ -1156,6 +1156,8 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_est_err_deg"] = out.hist_est_err_deg;
             d["hist_st_err_deg"] = out.hist_st_err_deg;
             d["hist_st_diff_err_deg"] = out.hist_st_diff_err_deg;
+            d["hist_st_err1_deg"] = out.hist_st_err1_deg;
+            d["hist_st_err2_deg"] = out.hist_st_err2_deg;
             d["hist_st_avg_err_deg"] = out.hist_st_avg_err_deg;
             d["hist_st_valid"] = out.hist_st_valid;
             d["hist_st_err_vec"] = out.hist_st_err_vec;

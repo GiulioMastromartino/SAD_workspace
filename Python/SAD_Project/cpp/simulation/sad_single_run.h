@@ -714,6 +714,8 @@ public:
     const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
     const std::vector<double>& hist_st_err_deg() const { return hist_st_err_deg_; }
     const std::vector<double>& hist_st_diff_err_deg() const { return hist_st_diff_err_deg_; }
+    const std::vector<double>& hist_st_err1_deg() const { return hist_st_err1_deg_; }
+    const std::vector<double>& hist_st_err2_deg() const { return hist_st_err2_deg_; }
     const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
     const std::vector<double>& hist_st_err_vec() const { return hist_st_err_vec_; }
     const std::vector<double>& hist_st_frame_err() const { return hist_st_frame_err_; }
@@ -881,6 +883,8 @@ private:
     double st_meas_sq_ = 0.0, st_meas_max_ = 0.0, st_meas_last_deg_ = std::nan("1");
     double st_avg_err_last_deg_ = std::nan("1");   // raw two-head average vs truth
     double st_diff_err_last_deg_ = std::nan("1");  // head1 vs head2 frame angle
+    double st_err1_last_deg_ = std::nan("1");      // head 1 frame vs truth
+    double st_err2_last_deg_ = std::nan("1");      // head 2 frame vs truth
     bool   st_valid_last_ = false;
     long long st_meas_n_ = 0;
     double st_meas_band_sq_ = 0.0, st_meas_band_max_ = 0.0;
@@ -944,6 +948,8 @@ private:
     // step, NaN when no valid frame), so a fixed direction can be told apart from
     // isotropic noise.
     std::vector<double> hist_st_diff_err_deg_;  // 1 per step: head1-head2 angle
+    std::vector<double> hist_st_err1_deg_;      // 1 per step: head 1 frame error
+    std::vector<double> hist_st_err2_deg_;      // 1 per step: head 2 frame error
     std::vector<double> hist_st_err_vec_;
     std::vector<double> hist_st_frame_err_;
     std::vector<double> hist_st_n_st_;

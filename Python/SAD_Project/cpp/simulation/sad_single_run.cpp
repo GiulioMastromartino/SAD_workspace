@@ -1089,6 +1089,12 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
                 st_diff_err_last_deg_ =
                     quat_to_rotvec(quat_mul(quat_conj(q1), q2)).norm() *
                     180.0 / kPi;
+                st_err1_last_deg_ =
+                    quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q1))).norm() *
+                    180.0 / kPi;
+                st_err2_last_deg_ =
+                    quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q2))).norm() *
+                    180.0 / kPi;
             }
             const double w_lim = (spec_.star_tracker_model == 2)
                 ? spec_.catalogue_star.w_max : 1e30;
@@ -2269,6 +2275,8 @@ void SingleRun::step() {
             // reference the estimate has to beat.
             hist_st_avg_err_deg_.push_back(st_avg_err_last_deg_);
             hist_st_diff_err_deg_.push_back(st_diff_err_last_deg_);
+            hist_st_err1_deg_.push_back(st_err1_last_deg_);
+            hist_st_err2_deg_.push_back(st_err2_last_deg_);
         }
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
         hist_st_err_vec_.push_back(last_st_err_vec_[0]);

@@ -599,9 +599,12 @@ workaround for the hand-off, not a fix.
 regression, not a model property.
 
 **Dose response (truth loop, white attitude noise on the control input).**
-0.05 / 0.25 / 1.0"/axis -> 53.6 / 267.4 / 1065.8" (visible p50): linear, gain
-~1070, soft saturation by 2"/axis.  The truth-at-t loop is a knife-edge
-equilibrium; the earlier "cliff" was the in-cone mask truncating the distribution.
+The knob is in **degrees**: 0.05 / 0.25 / 1.0 deg/axis -> 53.6 / 267.4 / 1065.8"
+(visible p50).  That is a ~0.30 pass-through (1069" per 1 deg), linear.  The
+earlier "1070x per arcsecond" was a 3600x unit slip (the sigma is in degrees,
+not arcseconds); the "knife-edge"/"cliff" reading is withdrawn (0.05 deg is 180"
+and the loop simply passes ~0.3 of it).  The low-pass result (4.1/12 ~ 0.34)
+agrees.
 
 **gamma and R on the fixed loop** (`predict F`, two-head vector, ephemeris metric;
 the old tables used the inverted command metric):
@@ -768,14 +771,14 @@ no cancellation mechanism to claim.  P_true therefore cannot validate the
 estimate or a flight pointing in this sim; the estimate error must be quoted
 separately.
 
-**Injection, re-measured.**  On the fixed loop, white attitude noise at the
-control input gives 1084 / 6801 / 9738 / 18527" for 1 / 4 / 8.8 / 16"/axis.  The
-~1070"/(deg) gain stands, but it is the *unfiltered control-input* gain (a timing
-sensitivity -- a one-step rate delay diverges), not the frame-noise gain.  8.8" of
-*frame* noise is attenuated by the filter to ~1-2" at the control input and then
-filtered again by the loop, which is why the pointing is 4".  The old
-"knife-edge" reading of the injection as a sensor-noise statement is retired; it
-is kept as the control-input/timing gain.
+**Injection (units corrected).**  `ctrl_noise_sigma_deg` is in **degrees**:
+1 / 4 / 8.8 / 16 deg/axis -> 1084 / 6801 / 9738 / 18527" (visible p50), i.e. a
+~0.30 pass-through (1084" per 1 deg = 0.30 deg/deg).  This matches the low-pass
+result (4.1/12 ~ 0.34) and is all the injection says: the loop passes about 0.3
+of a white attitude input.  The earlier "1070x per arcsecond" was a 3600x unit
+slip; the "timing sensitivity"/"filter attenuates 8.8 inches" reinterpretations
+are withdrawn.  Delay sensitivity is established by the delay tests, not by the
+injection.
 
 **Rate margin.**  A half-step (0.5) delay of the true rate is tolerated (4.1" at
 every gain scale from 1 down to 1/8); a full-step delay diverges at 1, 1/2, 1/4
@@ -796,9 +799,10 @@ common mode is *not* the 12".  The fused filter's cross-LOS error (12.0") is
 *worse* than the raw average (5.1"): in the no-fixed-bias scenario the filter adds
 ~7".  The white-noise-limited fusion is already achieved by the raw average; the fused
 filter adds ~7" in this no-bias scenario.  Zeroing the ST-bias prior/process noise
-(p0_st = 1e-14, q_st = 0) changes nothing, so the bias states are not the cause;
-the gap is in the attitude processing (update/process model), not gamma, R, q_st
-or p0_st.  Scenario note: these runs use `st_bias_max = 0`.  With the production
+(p0_st = 1e-14, q_st = 0) changes nothing, so the bias states are not the cause.
+The cause is the R over-report of 8.13: the reported sigma is the legacy 20.6"
+fallback against a realized 5-9" frame error, so the filter underweights the
+frames; fixed R x0.25 (5.2") recovers the frame level.  Scenario note: these runs use `st_bias_max = 0`.  With the production
 default (10" drawn bias) the raw average is 15.1" and the filter 14.1" -- the
 filter only marginally removes the bias, and the earlier "17.1" vs 46.5" pair is
 not reproduced by this configuration.  The common-mode hypothesis is therefore
@@ -831,3 +835,71 @@ safeguard, not a nominal feature: keep `QRAUKF_ADAPT = False`.
   characterised by these runs.
 * *Common-mode error.*  The differential cancels it by construction, so R is
   under-estimated against any common-mode error source.
+
+
+### 8.13 Where the 12" actually comes from: the reported sigma, not the filter
+
+**Sub-step epoch: rejected.**  The boresight estimate error (12.5" p50, the DCM
+row difference -- the `quat_error_vec` 0.15" was a pybind-convention artifact)
+decomposes as: along-track mean **+0.00"**, cross-track **12.48"**.  Interpolating
+the truth at t+delta gives a symmetric minimum at **0 ms** (12.5 at 0, 14.2/14.4
+at +/-5, 18.2/18.4 at +/-10, 29.8/30.4 at +/-20).  There is no sub-step epoch
+offset: the 12" is a cross-track estimate error.  The raw-average 5.07" is a 3-D
+error at the frame epoch; the fused 12.5" is the cross-track error at the control
+epoch.  The raw average's cross-track is bounded by its 3-D norm (5.07"), so the
+filter is worse like-for-like by ~7"; this is not a 3-D/2-D artifact.
+
+**Per-head: the heads are equal.**  Head 1 frame error 5.41", head 2 4.86"
+(3-D, frame epochs, both against truth).  The head-to-head angle is 10.33" versus
+7.27" expected from independent 5.41/4.86 heads: a mild anti-correlation (roll
+geometry), not a noisy second head.  The shared-R concern is therefore secondary
+(the heads are similar); the optimal equal-weight fusion would be ~3.6-4.6", far
+from the filter's 12.5".
+
+**The real cause: the reported sigma is the legacy fallback.**  The catalogue
+tracker's `sigma_static` is 0 by default, and `sad_single_run.cpp` replaces it
+with the legacy `spec_.star.sigma` = 1e-4 rad = **20.6"** ("only when the
+catalogue's own floor is unset").  The realized frame error is 5-9".  The filter
+therefore uses R = (20.6")^2, underweights the frames, and its posterior is the
+model prediction (12.5") rather than the frames (5-9").  This explains:
+the 12" floor; why fixed R x0.25 (5.2" ~ the actual) drops the pointing to 3.8-
+3.9"; why the adaptation at the nominal (3.86") matches fixed R x0.25 (3.90");
+and why the raw average (5.07") beats the filter.  **The lever is the R
+calibration** (report the realized frame error, or set the catalogue
+`sigma_static` to the datasheet floor and stop the legacy fallback), not gamma,
+R adaptation or the filter structure.
+
+**Adaptation on real under-reports (actual noise x4/x8, R reported 20.6").**
+Off -> on: x4 5.9" -> 6.2", x8 8.8" -> 9.9".  The adaptation raises R toward the
+true noise, but the pointing objective prefers a smaller R (a higher gain, less
+lag), so it slightly hurts.  The adaptation's only clear win is the *reported*
+over-report (R x4/x16: -1.14"/-2.85"), i.e. when R is already too large.  With
+the sigma calibrated, keep `QRAUKF_ADAPT = False`.
+
+**Rate decomposition and the gain law.**
+
+| configuration | P_true |
+|---|---|
+| lag 0.5 step only | 4.1" |
+| lag 0.7 step only | 4.4" |
+| noise 0.006 deg/s only | 12.0" |
+| lag 0.5 + noise | 12.4" |
+| lag 0.5 + noise, extrap 0.5 | 12.3" |
+| lag 0.7 + noise, extrap 0.7 (a lead) | 29 017" (diverged) |
+| Safran actual | 1587.3" |
+| Safran + extrap 0.3 | 1240.3" |
+| Safran + extrap 0.7 | 288 117" (diverged) |
+
+The pure lag (4.1-4.4") and the pure noise (12.0") add (12.4"); the extrapolation
+is harmless at the matching e (12.3") but an over-extrapolation is a lead, and a
+0.7-step lead diverges just as a 1-step lag does -- the loop is symmetric in
+lead/lag.  The Safran's 1587" is *not* the pure lag+white-noise (which gives
+12.4"); its rate error has a structural/coloured part that the simple model does
+not reproduce.
+
+For the delay margin, the *law* matters: uniform scaling of K and P (my earlier
+"1/8") never tolerates a full step (17.5 km at 1/2, 16.2 km at 1/4), but the
+**bandwidth law K x g^2, P x g** at g = 0.25 gives **3.5"** with the 1-step
+delay.  Reducing the attitude bandwidth while keeping the damping ratio is the
+lever; detuning D alone is not.  A rate state (or a correctly timed model-based
+rate) remains the flight answer, together with that bandwidth margin.
