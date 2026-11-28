@@ -121,6 +121,39 @@ int main() {
         check(a.summary().fuel_used == b.summary().fuel_used, "restore: fuel identical");
     }
 
+    // ---- 3b. save / restore with the 9-state QRAUKF ------------------------
+    // The QRAUKF snapshot carries the tracker-bias state and the 9x9
+    // covariance; a resumed run must reproduce the same trajectory (QRAUKF-001
+    // snapshot version 4).
+    {
+        sad::ScenarioSpec spec = base;
+        spec.qraukf.enabled = true;
+        spec.est_track_only = false;
+
+        sad::SingleRun a;
+        a.init(spec);
+        run(a, 250);
+
+        sad::SingleRun b;
+        b.init(spec);
+        std::string err;
+        const std::string blob = a.save();
+        check(b.restore(blob, &err), "qraukf restore: snapshot accepted", err.c_str());
+        check((a.qraukf_state().st_bias - b.qraukf_state().st_bias).norm() == 0.0,
+              "qraukf restore: tracker-bias state identical");
+        check(a.qraukf_state().P.rows() == sad::kQraUkfN &&
+              a.qraukf_state().P.cols() == sad::kQraUkfN,
+              "qraukf restore: 9x9 covariance");
+
+        bool identical = true;
+        for (int i = 0; i < 200; ++i) {
+            a.step();
+            b.step();
+            if (!same(a.telemetry(), b.telemetry())) { identical = false; break; }
+        }
+        check(identical, "qraukf restore: continues the identical trajectory");
+    }
+
     // ---- 4. configuration identity ----------------------------------------
     {
         sad::ScenarioSpec other = base;

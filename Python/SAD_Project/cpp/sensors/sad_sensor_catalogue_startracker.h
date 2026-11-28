@@ -102,6 +102,11 @@ struct CatalogueStarTrackerState {
     std::vector<Vec3> cat;                 // unit vectors in N
     Mat3 A_SB = Mat3::Identity();          // sensor-from-body, from the angles
     Mat3 A_eps = Mat3::Identity();         // sensor bias, body axes
+    // The rotation vector the bias matrix is built from (the lab's theta,
+    // uniform in +-bias_max per axis).  A_eps = A_SB' (I - [theta x]) A_SB,
+    // so the measurement is the true star field rotated by -theta: the QRAUKF
+    // tracker-bias state estimates this vector.  Kept for the bias KPI.
+    Vec3 bias_rotvec = Vec3::Zero();
     // held outputs (the ZOH between frames)
     Vec4 q_meas = Vec4(0, 0, 0, 1);
     bool valid = false;

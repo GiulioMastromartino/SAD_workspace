@@ -115,6 +115,11 @@ VARIANT_CODE = {'imu': 1, 'actuator': 2, 'hybrid': 3}
 # above are the start points of the search (QRAUKF_PROPOSAL section 6); these
 # are the points the design is shipped with.  Keep the two separate so a new
 # campaign still explores instead of restarting at the previous optimum.
+#
+# The 9-state tracker-bias knobs (``q_st``, ``p0_st``) are deliberately not in
+# the vector: they are the sensor specification (bias stability and a 10"
+# prior), not a tuning knob.  BatchParams exposes them for the manual sweep
+# recorded in docs/ST_BIAS_STATE_PLAN.md section 7.
 TUNED = {
     'imu': {
         'gamma': 37.28870631160345,

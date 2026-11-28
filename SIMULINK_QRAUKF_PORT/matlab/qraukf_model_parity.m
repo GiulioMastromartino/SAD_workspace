@@ -89,8 +89,8 @@ function r = qraukf_model_parity(name, varargin)
     end
 
     % ---- compare ---------------------------------------------------------
-    yMat = zeros(n, 34);
-    sMat = zeros(n, 60);
+    yMat = zeros(n, 37);
+    sMat = zeros(n, 108);
     for k = 1:n
         yMat(k, :) = pack_output(yv(k));
         sMat(k, :) = pack_state(sv(k));
@@ -112,10 +112,10 @@ function r = qraukf_model_parity(name, varargin)
     r.vec = max(r.vec, col_rel(sMat(:, iVecS), refS(:, iVecS)));
 
     for k = 1:n
-        S = reshape(yMat(k, 25:33), 3, 3);
-        P = reshape(sMat(k, 8:43), 6, 6);
-        r.mat = max(r.mat, frob(S, reshape(refY(k, 25:33), 3, 3)));
-        r.mat = max(r.mat, frob(P, reshape(refS(k, 8:43), 6, 6)));
+        S = reshape(yMat(k, 28:36), 3, 3);
+        P = reshape(sMat(k, 11:91), 9, 9);
+        r.mat = max(r.mat, frob(S, reshape(refY(k, 28:36), 3, 3)));
+        r.mat = max(r.mat, frob(P, reshape(refS(k, 11:91), 9, 9)));
     end
 
     if r.vec > opt.TolVec
@@ -220,18 +220,18 @@ function r = cmp_exact(r, got, ref, where)
 end
 
 function [iExact, iVec] = split_out()
-    iExact = [11 12 13 14 15 16 18];
-    iVec = setdiff(1:34, [iExact, 25:33]);
+    iExact = [14 15 16 17 18 19 21];
+    iVec = setdiff(1:37, [iExact, 28:36]);
 end
 
 function [iExact, iVec] = split_state()
-    iExact = [48 50 51 52 53 54 58];
-    iVec = setdiff(1:60, [iExact, 8:43, 59 60]);
+    iExact = [96 98 99 100 101 102 106];
+    iVec = setdiff(1:108, [iExact, 11:91, 107 108]);
 end
 
 % ---------------------------------------------------------------------------
 function v = pack_output(y)
-    v = [y.q_hat(:).', y.bias_hat(:).', y.omega_hat(:).', ...
+    v = [y.q_hat(:).', y.bias_hat(:).', y.st_bias_hat(:).', y.omega_hat(:).', ...
          y.updated, y.rejected, y.downweighted, y.coasting, ...
          y.coast_steps, y.jae_fault, y.jae_beta, ...
          y.innov_valid, y.innov(:).', y.r_diag(:).', ...
@@ -239,7 +239,7 @@ function v = pack_output(y)
 end
 
 function v = pack_state(s)
-    v = [s.q(:).', s.bias(:).', reshape(s.P, 1, 36), ...
+    v = [s.q(:).', s.bias(:).', s.st_bias(:).', reshape(s.P, 1, 81), ...
          s.r_diag(:).', s.q_factor, s.coast_steps, ...
          s.last_nis, s.last_downweighted, s.initialized, ...
          s.measurements_used, s.measurements_rejected, s.reject_streak, ...

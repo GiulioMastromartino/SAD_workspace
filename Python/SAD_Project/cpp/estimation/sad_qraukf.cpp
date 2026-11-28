@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <cstdio>
 #include "sad_qraukf.h"
 #include "dynamics/sad_disturbance.h"
 #include "sad_timing.h"
@@ -10,10 +12,10 @@ namespace sad {
 
 namespace {
 
-constexpr int kN = 6;             // 3 attitude tangent + 3 bias / rate error
-constexpr int kSP = 2 * kN + 1;   // 13 sigma points
-using Mat6 = Eigen::Matrix<double, 6, 6>;
-using Vec6 = Eigen::Matrix<double, 6, 1>;
+constexpr int kN = kQraUkfN;       // 3 attitude + 3 bias/rate error + 3 tracker bias
+constexpr int kSP = 2 * kN + 1;   // 19 sigma points
+using MatN = QraUkfMat;
+using VecN = QraUkfVec;
 
 inline double clampd(double v, double lo, double hi) {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
@@ -65,19 +67,19 @@ inline void store_nees(QraUkfState& s) {
     s.nees_valid = true;
 }
 
-// Sigma points in the tangent space at (q, b): column 0 is the nominal, the
-// next kN columns are +sqrt(c) L_i, the last kN are -sqrt(c) L_i.  The
+// Sigma points in the tangent space at (q, b, b_st): column 0 is the nominal,
+// the next kN columns are +sqrt(c) L_i, the last kN are -sqrt(c) L_i.  The
 // attitude part of every column is a local rotation vector; the quaternion of
 // each sigma point is returned alongside, so the measurement model never
 // re-converts a chart.
-inline Mat6 psd_clamp(const Mat6& P, double floor = 1e-18) {
-    Mat6 S = 0.5 * (P + P.transpose());
-    if (!S.allFinite()) return floor * Mat6::Identity();
-    Eigen::SelfAdjointEigenSolver<Mat6> es(S);
-    if (es.info() != Eigen::Success) return floor * Mat6::Identity();
-    Eigen::Matrix<double, 6, 1> ev = es.eigenvalues();
+inline MatN psd_clamp(const MatN& P, double floor = 1e-18) {
+    MatN S = 0.5 * (P + P.transpose());
+    if (!S.allFinite()) return floor * MatN::Identity();
+    Eigen::SelfAdjointEigenSolver<MatN> es(S);
+    if (es.info() != Eigen::Success) return floor * MatN::Identity();
+    Eigen::Matrix<double, kN, 1> ev = es.eigenvalues();
     bool changed = false;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < kN; ++i) {
         if (!std::isfinite(ev[i]) || ev[i] < floor) {
             ev[i] = floor;
             changed = true;
@@ -88,10 +90,11 @@ inline Mat6 psd_clamp(const Mat6& P, double floor = 1e-18) {
            es.eigenvectors().transpose();
 }
 
-inline void build_sigma(const Vec4& q, const Vec3& b, const Mat6& P, double c,
-                        Vec6* xs, std::array<Vec4, kSP>& qs) {
-    Mat6 Ps = 0.5 * (P + P.transpose());
-    Eigen::LLT<Mat6> llt(Ps);
+inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3& bst,
+                        const MatN& P, double c, VecN* xs,
+                        std::array<Vec4, kSP>& qs) {
+    MatN Ps = 0.5 * (P + P.transpose());
+    Eigen::LLT<MatN> llt(Ps);
     if (llt.info() != Eigen::Success) {
         // A negative eigenvalue can appear when the scaled-UKF central weight
         // is negative (alpha < 1).  Rebuild the factor from a clamped
@@ -99,14 +102,14 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Mat6& P, double c,
         Ps = psd_clamp(Ps);
         llt.compute(Ps);
         if (llt.info() != Eigen::Success) {
-            Ps = 1e-12 * Mat6::Identity();
+            Ps = 1e-12 * MatN::Identity();
             llt.compute(Ps);
         }
     }
-    const Mat6 L = llt.matrixL();
-    xs[0] << 0.0, 0.0, 0.0, b[0], b[1], b[2];
+    const MatN L = llt.matrixL();
+    xs[0] << 0.0, 0.0, 0.0, b[0], b[1], b[2], bst[0], bst[1], bst[2];
     for (int i = 0; i < kN; ++i) {
-        const Vec6 d = std::sqrt(c) * L.col(i);
+        const VecN d = std::sqrt(c) * L.col(i);
         xs[1 + i] = xs[0] + d;
         xs[1 + kN + i] = xs[0] - d;
     }
@@ -117,19 +120,19 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Mat6& P, double c,
 }
 
 // Weighted quaternion increments: return the weighted mean of the tangent
-// deviations of qs[i] relative to q_ref, and store the deviations.
-inline Vec6 mean_tangent(const std::array<Vec4, kSP>& qs,
-                         const Vec6* xs, const double* wM, int n,
-                         Vec6* dout) {
-    Vec6 mean = Vec6::Zero();
+// deviations of qs[i] relative to q_ref, and store the deviations.  The two
+// slow blocks are already absolute, so their means are direct; the attitude
+// part is a local increment relative to qs[0].
+inline VecN mean_tangent(const std::array<Vec4, kSP>& qs,
+                         const VecN* xs, const double* wM, int n,
+                         VecN* dout) {
+    VecN mean = VecN::Zero();
     for (int i = 0; i < n; ++i) {
         const Vec3 d = quat_to_rotvec_impl(quat_mul(quat_conj(qs[0]), qs[i]));
-        dout[i] << d[0], d[1], d[2],
-                   xs[i](3), xs[i](4), xs[i](5);
+        dout[i].head<3>() << d[0], d[1], d[2];
+        dout[i].segment<3>(3) = xs[i].segment<3>(3);
+        dout[i].segment<3>(6) = xs[i].segment<3>(6);
     }
-    // The bias part is already absolute, so its weighted mean is direct; the
-    // attitude part is a local increment relative to qs[0].  The reference
-    // column's own bias is xs[0].tail, which is the nominal bias.
     for (int i = 0; i < n; ++i) mean += wM[i] * dout[i];
     return mean;
 }
@@ -140,11 +143,13 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.params = p;
     s.q = quat_normalize(p.q0);
     s.bias.setZero();
+    s.st_bias.setZero();
     s.P.setZero();
     s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
     const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
                                ? p.p0_rate : p.p0_bias;
-    s.P.bottomRightCorner<3, 3>() = p0_slow * Eigen::Matrix3d::Identity();
+    s.P.block<3, 3>(3, 3) = p0_slow * Eigen::Matrix3d::Identity();
+    s.P.block<3, 3>(6, 6) = p.p0_st * Eigen::Matrix3d::Identity();
     s.initialized = false;
     s.omega_prev.setZero();
     s.have_prev = false;
@@ -179,6 +184,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
     y.q_hat = s.q;
     y.bias_hat = s.bias;
+    y.st_bias_hat = s.st_bias;
     y.omega_hat = (p.rate_source == QraUkfParams::RateSource::Imu)
                       ? Vec3(u.omega_meas - s.bias)
                       : Vec3(s.omega_nom + s.bias);
@@ -231,11 +237,13 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         if (q_valid_eff) {
             s.q = quat_normalize(u.q_meas);
             s.bias.setZero();
+            s.st_bias.setZero();
             s.P.setZero();
             s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
             const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
                                        ? p.p0_rate : p.p0_bias;
-            s.P.bottomRightCorner<3, 3>() = p0_slow * Eigen::Matrix3d::Identity();
+            s.P.block<3, 3>(3, 3) = p0_slow * Eigen::Matrix3d::Identity();
+            s.P.block<3, 3>(6, 6) = p.p0_st * Eigen::Matrix3d::Identity();
             s.r_diag = Vec3::Constant(r_base);
             s.q_factor = 1.0;
             s.initialized = true;
@@ -245,18 +253,25 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         }
     } else if (q_valid_eff) {
         // ---------------- measurement update (at the current time) ---------
-        Vec6 xs[kSP];
+        VecN xs[kSP];
         std::array<Vec4, kSP> qs;
-        build_sigma(s.q, s.bias, s.P, c, xs, qs);
+        build_sigma(s.q, s.bias, s.st_bias, s.P, c, xs, qs);
 
         Eigen::Matrix<double, 3, kSP> zs;
         for (int i = 0; i < kSP; ++i) {
-            zs.col(i) = quat_to_rotvec_impl(quat_mul(u.q_meas, quat_conj(qs[i])));
+            const Vec3 bst_i(xs[i](6), xs[i](7), xs[i](8));
+            // q_meas_i = q_meas (x) conj(exp(-b_st_i/2)): the correction is
+            // applied per sigma point, so the derivative with respect to the
+            // tracker bias is part of the same sigma-point spread as the
+            // attitude derivative (no analytic Jacobian, no linearisation).
+            const Vec4 q_meas_i = quat_mul(
+                u.q_meas, quat_conj(quat_from_rotvec(-bst_i)));
+            zs.col(i) = quat_to_rotvec_impl(quat_mul(q_meas_i, quat_conj(qs[i])));
         }
         Eigen::Vector3d zbar = Eigen::Vector3d::Zero();
         for (int i = 0; i < kSP; ++i) zbar += wM[i] * zs.col(i);
         Eigen::Matrix3d S = Eigen::Matrix3d::Zero();
-        Eigen::Matrix<double, 6, 3> Pxz = Eigen::Matrix<double, 6, 3>::Zero();
+        Eigen::Matrix<double, kN, 3> Pxz = Eigen::Matrix<double, kN, 3>::Zero();
         for (int i = 0; i < kSP; ++i) {
             const Eigen::Vector3d dz = zs.col(i) - zbar;
             S += wC[i] * dz * dz.transpose();
@@ -314,11 +329,14 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
                                     s.consistent_rejects >= p.reset_consistent_after);
             if (reset_now) {
                 s.q = quat_normalize(u.q_meas);
+                s.bias.setZero();
+                s.st_bias.setZero();
                 s.P.setZero();
                 s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
                 const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
                                            ? p.p0_rate : p.p0_bias;
-                s.P.bottomRightCorner<3, 3>() = p0_slow * Eigen::Matrix3d::Identity();
+                s.P.block<3, 3>(3, 3) = p0_slow * Eigen::Matrix3d::Identity();
+                s.P.block<3, 3>(6, 6) = p.p0_st * Eigen::Matrix3d::Identity();
                 s.r_diag = Vec3::Constant(r_base);
                 s.q_factor = 1.0;
                 s.reject_streak = 0;
@@ -359,15 +377,19 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             }
 
             const Eigen::Matrix3d Si = Seff.inverse();
-            const Eigen::Matrix<double, 6, 3> K = Pxz * Si;
-            Vec6 dx = -K * innov;
+            const Eigen::Matrix<double, kN, 3> K = Pxz * Si;
+            VecN dx = -K * innov;
 
-            // The slow state has its own gate: during a manoeuvre the model
-            // error must not be absorbed as a bias (EST-001 section 4.2).
+            // The gyro-bias/rate-error state has its own gate: during a manoeuvre the
+            // model error must not be absorbed as a bias (EST-001 section 4.2).
+            // The tracker-bias state is deliberately *not* gated: its only
+            // observation is this innovation, and the bias is present in every
+            // sample, so gating it would freeze the estimate at zero forever
+            // (the same structural no-op the external observer suffered).
             bool bias_gated = false;
             if (p.gate_bias_sigma > 0.0 &&
                 nis > p.gate_bias_sigma * p.gate_bias_sigma) {
-                dx.tail<3>().setZero();
+                dx.segment<3>(3).setZero();
                 bias_gated = true;
                 s.measurements_rejected++;
                 y.rejected = true;
@@ -375,7 +397,19 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
             const Vec3 dtheta(dx[0], dx[1], dx[2]);
             s.q = quat_normalize(quat_mul(s.q, quat_from_rotvec(dtheta)));
-            s.bias += dx.tail<3>();
+            s.bias += dx.segment<3>(3);
+            s.st_bias += dx.segment<3>(6);
+            if (std::getenv("SAD_DEBUG_ST_BIAS")) {
+                static int dbg = 0;
+                if (dbg < 6) {
+                    ++dbg;
+                    std::fprintf(stderr,
+                        "[st_bias] innov|%.2e| dx_st|%.2e| Pxz_st|%.2e| "
+                        "P66|%.2e| S|%.2e|\n",
+                        innov.norm(), dx.segment<3>(6).norm(),
+                        Pxz.block<3, 3>(6, 0).norm(), s.P(6, 6), S.norm());
+                }
+            }
             s.P = s.P - K * Seff * K.transpose();
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
@@ -436,9 +470,9 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
     if (p.rate_source == QraUkfParams::RateSource::ImuAndActuator &&
         s.initialized) {
         const Vec3 z = u.omega_meas - s.omega_nom;
-        Eigen::Matrix3d S = s.P.bottomRightCorner<3, 3>() +
+        Eigen::Matrix3d S = s.P.block<3, 3>(3, 3) +
                             p.r_rate * Eigen::Matrix3d::Identity();
-        const Eigen::Matrix<double, 6, 3> Pbb = s.P.rightCols<3>();
+        const Eigen::Matrix<double, kN, 3> Pbb = s.P.block<kN, 3>(0, 3);
         const Eigen::RowVector3d innov = (z - s.bias).transpose();
         bool accept = true;
         if (p.gate_rate_sigma > 0.0) {
@@ -447,9 +481,9 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         }
         if (accept) {
             const Eigen::Matrix3d Si = S.inverse();
-            const Eigen::Matrix<double, 6, 3> K = Pbb * Si;
-            const Vec6 dx = K * innov.transpose();
-            s.bias += dx.tail<3>();
+            const Eigen::Matrix<double, kN, 3> K = Pbb * Si;
+            const VecN dx = K * innov.transpose();
+            s.bias += dx.segment<3>(3);
             s.P = s.P - K * S * K.transpose();
             s.P = 0.5 * (s.P + s.P.transpose());
             s.measurements_used++;
@@ -463,11 +497,11 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
     // ---------------- time update (predict forward by dt) -----------------
     {
-        Vec6 xs[kSP];
+        VecN xs[kSP];
         std::array<Vec4, kSP> qs;
-        build_sigma(s.q, s.bias, s.P, c, xs, qs);
+        build_sigma(s.q, s.bias, s.st_bias, s.P, c, xs, qs);
 
-        Vec6 xpred[kSP];
+        VecN xpred[kSP];
         std::array<Vec4, kSP> qpred;
 
         // ---- disturbance-torque feedforward (onboard model) ---------------
@@ -503,6 +537,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
         for (int i = 0; i < kSP; ++i) {
             const Vec3 b_i(xs[i](3), xs[i](4), xs[i](5));
+            const Vec3 bst_i(xs[i](6), xs[i](7), xs[i](8));
             Vec3 w;
             if (p.rate_source == QraUkfParams::RateSource::Imu) {
                 w = u.omega_meas - b_i;
@@ -526,18 +561,21 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
                 w = s.omega_nom + b_i;
             }
             qpred[i] = quat_normalize(quat_mul(qs[i], quat_from_rotvec(w * dt)));
-            xpred[i] << 0.0, 0.0, 0.0, b_i[0], b_i[1], b_i[2];
+            xpred[i].head<3>().setZero();
+            xpred[i].segment<3>(3) = b_i;
+            xpred[i].segment<3>(6) = bst_i;
         }
 
         // Tangent mean relative to the propagated central point.
-        Vec6 d[kSP];
-        const Vec6 dmean = mean_tangent(qpred, xpred, wM, kSP, d);
+        VecN d[kSP];
+        const VecN dmean = mean_tangent(qpred, xpred, wM, kSP, d);
         const Vec3 dbar(dmean[0], dmean[1], dmean[2]);
         const Vec3 bbar(dmean[3], dmean[4], dmean[5]);
+        const Vec3 stbar(dmean[6], dmean[7], dmean[8]);
 
-        Mat6 Pbar = Mat6::Zero();
+        MatN Pbar = MatN::Zero();
         for (int i = 0; i < kSP; ++i) {
-            Vec6 dd = d[i] - dmean;
+            VecN dd = d[i] - dmean;
             Pbar += wC[i] * dd * dd.transpose();
         }
 
@@ -548,16 +586,23 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         const double var_slow = p.gamma *
             ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_bias : p.q_rate) *
             dt * s.q_factor;
+        // The tracker bias is constant hardware per run; q_st is its bias
+        // stability, not a process scale, so it is not multiplied by gamma.
+        const double var_st = p.q_st * dt * s.q_factor;
         for (int i = 0; i < 3; ++i) Pbar(i, i) += var_att;
         for (int i = 3; i < 6; ++i) Pbar(i, i) += var_slow;
+        for (int i = 6; i < 9; ++i) Pbar(i, i) += var_st;
 
         s.q = quat_normalize(quat_mul(qpred[0], quat_from_rotvec(dbar)));
         s.bias = bbar;
-        Mat6 Pnew = 0.5 * (Pbar + Pbar.transpose());
-        if (!Pnew.allFinite() || !s.q.allFinite() || !s.bias.allFinite()) {
+        s.st_bias = stbar;
+        MatN Pnew = 0.5 * (Pbar + Pbar.transpose());
+        if (!Pnew.allFinite() || !s.q.allFinite() || !s.bias.allFinite() ||
+            !s.st_bias.allFinite()) {
             Pnew = psd_clamp(Pnew);
             if (!s.q.allFinite()) s.q = Vec4(0, 0, 0, 1);
             if (!s.bias.allFinite()) s.bias.setZero();
+            if (!s.st_bias.allFinite()) s.st_bias.setZero();
         }
         s.P = Pnew;
     }
@@ -572,8 +617,10 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         if (s.coast_steps < cap) {
             s.coast_steps++;
             if (p.coast_inflate > 1.0) {
-                s.P.topLeftCorner<3, 3>() *= p.coast_inflate;
-                s.P.bottomRightCorner<3, 3>() *= p.coast_inflate;
+                // A tracker dropout says nothing new about the tracker bias,
+                // so only the attitude and gyro-bias blocks grow.
+                s.P.block<3, 3>(0, 0) *= p.coast_inflate;
+                s.P.block<3, 3>(3, 3) *= p.coast_inflate;
                 s.P = 0.5 * (s.P + s.P.transpose());
             }
         }
@@ -613,6 +660,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
     y.q_hat = s.q;
     y.bias_hat = s.bias;
+    y.st_bias_hat = s.st_bias;
     y.omega_hat = (p.rate_source == QraUkfParams::RateSource::Imu)
                       ? Vec3(u.omega_meas - s.bias)
                       : Vec3(s.omega_nom + s.bias);
@@ -623,14 +671,18 @@ double qraukf_nees(const QraUkfState& s, const Vec4& q_true,
                    const Vec3& slow_true) {
     if (!s.nees_valid) return std::nan("1");
     // The QRAUKF covariance is already expressed in the local rotation
-    // tangent, so the quaternion error is the rotation vector.
+    // tangent, so the quaternion error is the rotation vector.  The tracker
+    // bias block is excluded because the caller's truth does not carry it;
+    // the 6x6 attitude+slow block is the same quantity a 6-state filter would
+    // report.
     const Vec3 e_att = quat_to_rotvec_impl(quat_mul(q_true, quat_conj(s.nees_q)));
     const Vec3 e_slow = slow_true - s.nees_slow;
-    Vec6 e;
+    Eigen::Matrix<double, 6, 1> e;
     e << e_att, e_slow;
-    Eigen::LDLT<Mat6> ldlt(s.nees_P);
+    const Eigen::Matrix<double, 6, 6> P6 = s.nees_P.topLeftCorner<6, 6>();
+    Eigen::LDLT<Eigen::Matrix<double, 6, 6>> ldlt(P6);
     if (ldlt.info() != Eigen::Success) return std::nan("1");
-    const Vec6 w = ldlt.solve(e);
+    const Eigen::Matrix<double, 6, 1> w = ldlt.solve(e);
     const double nees = e.dot(w);
     return std::isfinite(nees) ? nees : std::nan("1");
 }

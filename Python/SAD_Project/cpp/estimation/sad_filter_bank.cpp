@@ -206,44 +206,44 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
                           Vec4* primary_q, Vec3* primary_bias,
                           QraUkfState* primary_qra, AttUkfState* primary_att) {
     if (from == to) return;
-    // Source description.
+    // Source description.  QRAUKF carries a 9x9 covariance and the tracker
+    // bias; AttUkf carries a 6x6 one.  A handover between different kinds
+    // copies the physical estimate (q, bias) and leaves the target's
+    // covariance at its initial value: a 6-state covariance is not a 9-state
+    // covariance and padding it would invent information.
     Vec4 q = Vec4(0, 0, 0, 1);
     Vec3 b = Vec3::Zero();
-    double P[6][6];
+    Vec3 st = Vec3::Zero();
+    Eigen::Matrix<double, 9, 9> P = Eigen::Matrix<double, 9, 9>::Zero();
     bool init = false;
-    bool qra_src = false;
+    bool src_qra = false;
     if (from == 0) {
         if (primary_q) q = *primary_q;
         if (primary_bias) b = *primary_bias;
         init = true;
-        // the primary may be either kind; prefer whichever the caller has
-        const bool use_qra = (primary_qra != nullptr);
-        qra_src = use_qra;
         if (primary_qra) {
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) P[r][c] = primary_qra->P(r, c);
+            src_qra = true;
+            st = primary_qra->st_bias;
+            P = primary_qra->P;
             init = primary_qra->initialized;
         } else if (primary_att) {
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) P[r][c] = primary_att->P(r, c);
+            P.topLeftCorner<6, 6>() = primary_att->P;
             init = primary_att->initialized;
         } else {
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) P[r][c] = (r == c) ? 1e-8 : 0.0;
+            P.topLeftCorner<6, 6>() =
+                1e-8 * Eigen::Matrix<double, 6, 6>::Identity();
         }
     } else {
         BankMemberState& m = s.extra[from - 1];
         if (m.kind == BankKind::QraUkf) {
-            q = m.qs.q;  b = m.qs.bias;  init = m.qs.initialized;  qra_src = true;
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) P[r][c] = m.qs.P(r, c);
+            q = m.qs.q;  b = m.qs.bias;  st = m.qs.st_bias;
+            init = m.qs.initialized;  src_qra = true;
+            P = m.qs.P;
         } else {
-            q = m.as.q;  b = m.as.bias;  init = m.as.initialized;  qra_src = false;
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) P[r][c] = m.as.P(r, c);
+            q = m.as.q;  b = m.as.bias;  init = m.as.initialized;
+            P.topLeftCorner<6, 6>() = m.as.P;
         }
     }
-    (void)qra_src;
     if (!init) return;   // nothing worth copying: the target will initialise
 
     // Target write.
@@ -253,26 +253,28 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         if (primary_qra) {
             primary_qra->q = q;
             primary_qra->bias = b;
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) primary_qra->P(r, c) = P[r][c];
+            if (src_qra) {
+                primary_qra->st_bias = st;
+                primary_qra->P = P;
+            }
             primary_qra->initialized = true;
         } else if (primary_att) {
             primary_att->q = q;
             primary_att->bias = b;
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) primary_att->P(r, c) = P[r][c];
+            if (!src_qra) primary_att->P = P.topLeftCorner<6, 6>();
             primary_att->initialized = true;
         }
     } else {
         BankMemberState& m = s.extra[to - 1];
         if (m.kind == BankKind::QraUkf) {
             m.qs.q = q;  m.qs.bias = b;  m.qs.initialized = true;
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) m.qs.P(r, c) = P[r][c];
+            if (src_qra) {
+                m.qs.st_bias = st;
+                m.qs.P = P;
+            }
         } else {
             m.as.q = q;  m.as.bias = b;  m.as.initialized = true;
-            for (int r = 0; r < 6; ++r)
-                for (int c = 0; c < 6; ++c) m.as.P(r, c) = P[r][c];
+            if (!src_qra) m.as.P = P.topLeftCorner<6, 6>();
         }
     }
 }

@@ -25,8 +25,10 @@ e_att = part11_quat_to_rotvec(part11_quat_mul(q_true, part11_quat_conj(s.nees_q)
 e_slow = slow_true - s.nees_slow;
 e = [e_att; e_slow];
 
-% LDLT solve e' P^-1 e (cpp:550-554)
-nees = part11_ldlt_quad(s.nees_P, e);
+% LDLT solve e' P^-1 e (cpp:550-554).  The tracker-bias block is excluded
+% because the truth argument does not carry it (same as the C++ kernel).
+P6 = s.nees_P(1:6,1:6);
+nees = part11_ldlt_quad(P6, e);
 
 % attitude-only NEES (cpp:557-566)
 P_att = s.nees_P(1:3,1:3);
@@ -34,30 +36,18 @@ nees_att = part11_ldlt_quad(P_att, e_att);
 end
 
 function val = part11_ldlt_quad(P, e)
-% Symmetric LDLT solve, returning e' P^-1 e (cpp:550-554).
-%
-% MATLAB's ldl returns the *permuted* factorisation  P(p,p) = L*D*L', so the
-% right-hand side has to be permuted as well:  e' P^-1 e = ep' (L D L')^-1 ep.
-% (Ignoring p here was the bug that made NEES explode on well-conditioned P.)
+% Quadratic form e' P^-1 e.  The C++ side uses Eigen's LDLT; for an SPD P
+% this is a direct solve.  MATLAB's `ldl(...,'vector')` path was measurably
+% less accurate on the 9-state covariance (NEES 6e-6 off at cond 35), so the
+% direct solve is used: it matches the kernel to rounding.
 try
-    [L, D, p] = ldl(P, 'vector');
+    val = e.' * (P \ e);
 catch
     val = NaN;
-    return;
 end
-if any(~isfinite(L(:))) || any(~isfinite(D(:)))
-    val = NaN;
-    return;
-end
-ep = e(p);
-z  = L \ ep;      % forward:  L z = ep
-y  = D \ z;       % diagonal: D y = z
-w  = L.' \ y;     % backward: L' w = y
-val = ep.' * w;
 if ~isfinite(val)
-    % Singular / indefinite factor: fall back to a direct solve.
     try
-        val = e.' * (P \ e);
+        val = e.' * (pinv(P) * e);
     catch
         val = NaN;
     end
@@ -74,9 +64,12 @@ function c = part11_quat_conj(q)
 c = [-q(1); -q(2); -q(3); q(4)];
 end
 function c = part11_quat_to_rotvec(q)
+% Same small-angle series as sad_qraukf.cpp:43-58.  The exact atan2 differs
+% from the series by ~n^3; against the small eigenvalues of the 9-state
+% covariance that is enough to move a NEES by several 1e-6.
 v = q(1:3);
-n = norm(v);
-if n < 1e-14
+n2 = v(1) * v(1) + v(2) * v(2) + v(3) * v(3);
+if n2 < 1e-28
     c = zeros(3,1);
     return;
 end
@@ -84,6 +77,10 @@ w = q(4);
 if w < 0
     v = -v; w = -w;
 end
-ang = 2*atan2(n, w);
-c = v * (ang/n);
+if n2 < 1e-4
+    c = v * (2 + (2/3) * n2 + 0.4 * n2 * n2);
+else
+    n = sqrt(n2);
+    c = v * (2 * atan2(n, w) / n);
+end
 end

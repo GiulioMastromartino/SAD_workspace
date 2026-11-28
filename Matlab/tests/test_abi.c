@@ -925,6 +925,12 @@ static void test_tierb_kinds(void) {
     u[SAD_SL_EST_U_VALID] = 1.0;
     kind_roundtrip(cfg, u, SAD_SL_EST_Y_COUNT, "attitude filter");
 
+    /* the 9-state QRAUKF: same block, tracker-bias state + 9x9 covariance in
+     * the snapshot (sad_sl_est 3) */
+    cfg.qraukf = 1;
+    kind_roundtrip(cfg, u, SAD_SL_EST_Y_COUNT, "attitude filter (QRAUKF)");
+    cfg.qraukf = 0;
+
     h = sad_sl_create();
     CHECK(sad_sl_init(h, &cfg, err, sizeof(err)) == SAD_SL_OK, "est init: %s", err);
     /* before the first measurement the block publishes a neutral estimate */
@@ -1470,6 +1476,54 @@ static void test_codec(void) {
     }
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* The QRAUKF estimator branch has a 9x9 covariance and the tracker-bias     */
+/* state; the binary codec must match the text one bit for bit.              */
+/* ------------------------------------------------------------------------- */
+static void test_codec_qraukf(void) {
+    sad_sl_config cfg;
+    char err[SAD_SL_ERR_LEN];
+    double u[SAD_SL_MAX_INPUTS];
+    double yt[SAD_SL_MAX_OUTPUTS], yb[SAD_SL_MAX_OUTPUTS];
+    sad_sl_handle *ht, *hb;
+    int k, i, nout;
+
+    print_section("state codec: QRAUKF estimator");
+
+    sad_sl_config_default(&cfg);
+    cfg.block_kind = SAD_SL_BLOCK_ESTIMATOR;
+    cfg.qraukf = 1;
+    nout = sad_sl_output_width(&cfg);
+    zeros(u, SAD_SL_EST_U_COUNT);
+    u[SAD_SL_EST_U_Q_MEAS + 3] = 1.0;
+    u[SAD_SL_EST_U_VALID] = 1.0;
+
+    ht = sad_sl_create();
+    hb = sad_sl_create();
+    CHECK(ht != NULL && hb != NULL, "qraukf codec: create failed");
+    if (ht == NULL || hb == NULL) { sad_sl_destroy(ht); sad_sl_destroy(hb); return; }
+
+    CHECK(sad_sl_init(ht, &cfg, err, sizeof(err)) == SAD_SL_OK,
+          "qraukf codec init (text): %s", err);
+    CHECK(sad_sl_init(hb, &cfg, err, sizeof(err)) == SAD_SL_OK,
+          "qraukf codec init (binary): %s", err);
+    CHECK(sad_sl_set_codec(hb, 1) == SAD_SL_OK, "qraukf codec: set_codec(1) refused");
+
+    for (k = 0; k < 12; ++k) {
+        CHECK(sad_sl_step(ht, u, yt, err, sizeof(err)) == SAD_SL_OK,
+              "qraukf codec step (text): %s", err);
+        CHECK(sad_sl_step(hb, u, yb, err, sizeof(err)) == SAD_SL_OK,
+              "qraukf codec step (binary): %s", err);
+        for (i = 0; i < nout; ++i)
+            CHECK(yt[i] == yb[i],
+                  "qraukf codec: output %d differs (%.17g vs %.17g)",
+                  i, yt[i], yb[i]);
+    }
+    sad_sl_destroy(ht);
+    sad_sl_destroy(hb);
+}
+
 /* ------------------------------------------------------------------------- */
 int main(void) {
     printf("SAD C ABI tests (ABI %d)\n", SAD_SL_ABI_VERSION);
@@ -1486,6 +1540,7 @@ int main(void) {
     test_imu();
     test_feedthrough();
     test_codec();
+    test_codec_qraukf();
 
     printf("\n%d checks, %d failure(s)\n", g_checks, g_fail);
     return g_fail == 0 ? 0 : 1;

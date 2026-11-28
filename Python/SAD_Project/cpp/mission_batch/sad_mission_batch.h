@@ -197,6 +197,9 @@ struct BatchParams {
     double qraukf_q_obs = 1e-8;
     double qraukf_q_gyro = 1e-8;
     double qraukf_q_bias = 1e-10;
+    // star-tracker bias state (9-state QRAUKF)
+    double qraukf_q_st = 1.63e-15;         // bias random walk [rad^2/s]
+    double qraukf_p0_st = 2.35044305390979e-9;  // (10 arcsec)^2 [rad^2]
     double qraukf_p0_att = 1e-8;
     double qraukf_p0_bias = 1e-8;
     double qraukf_gate_sigma = 5.0;
@@ -255,9 +258,9 @@ struct BatchParams {
     // floor on the catalogue tracker's attitude sigma [rad]; 0 keeps the sensor's
     // own band table.  Diagnostic: the frame error can be traced to this input.
     double st_sigma_static = -1.0;
-    double st_bias_obs_tau_s = 0.0;    // star-tracker bias observer time constant [s]
-    double st_bias_obs_max_deg = 0.005;
     double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
+    // catalogue tracker drawn bias envelope per axis [rad]; 0 = no bias run
+    double st_bias_max = 4.84813681109536e-05;  // 10 arcsec
     double st_mount_cant_deg = 45.0;
     double st_mount_azim_deg = 0.0;
     // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
@@ -389,6 +392,15 @@ struct BatchResult {
     std::vector<double> est_att_max_slew;
     std::vector<double> est_att_max_track;
     std::vector<double> est_bias_rms;
+    // 9-state QRAUKF star-tracker-bias diagnostics.  The estimate and the
+    // drawn bias of each head are 3-vectors in the body frame [rad]; the
+    // error RMS is against the primary (head 1) and, when the second head is
+    // fused, against head 2.  NaN when the filter is not QRAUKF.
+    std::vector<double> est_st_bias_hat;     // 3 per run
+    std::vector<double> est_st_bias_drawn;   // 3 per run (primary head)
+    std::vector<double> est_st_bias2_drawn;  // 3 per run (secondary head)
+    std::vector<double> est_st_bias_err_rms; // per run [rad]
+    std::vector<double> est_st_bias2_err_rms; // per run [rad], NaN if no head 2
     std::vector<double> st_geom_frac;   // catalogue tracker geometric duty
     // filter bank, N x 4 row-major: per-member RMS/worst error [deg] and the
     // fraction of steps each member was the published estimate
@@ -425,6 +437,7 @@ struct BatchResult {
     std::vector<double> hist_qhat; // 4 per step (QRAUKF estimate)
     std::vector<double> hist_tau_cmd;   // 3 per step: commanded torque
     std::vector<double> hist_bias_hat;  // 3 per step: estimated rate error (QRAUKF)
+    std::vector<double> hist_st_bias_hat; // 3 per step: tracker-bias estimate (QRAUKF)
     std::vector<int> hist_est_valid; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
     std::vector<double> hist_st_err_deg;  // 1 per step: tracker frame error (NaN if none)

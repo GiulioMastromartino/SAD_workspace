@@ -29,6 +29,7 @@ end
 % initial output guess (cpp:159-163)
 y.q_hat = s.q;
 y.bias_hat = s.bias;
+y.st_bias_hat = s.st_bias;
 if s.params.rate_source == 0
     y.omega_hat = u.omega_meas - s.bias;
 else
@@ -47,7 +48,8 @@ function s = part10_qraukf_init(s, p)
 s.params = p;
 s.q = part10_qnormalize(p.q0);
 s.bias = zeros(3,1);
-s.P = zeros(6);
+s.st_bias = zeros(3,1);
+s.P = zeros(9);
 s.P(1:3,1:3) = p.p0_att * eye(3);
 if p.rate_source == 1
     p0_slow = p.p0_rate;
@@ -55,6 +57,7 @@ else
     p0_slow = p.p0_bias;
 end
 s.P(4:6,4:6) = p0_slow * eye(3);
+s.P(7:9,7:9) = p.p0_st * eye(3);
 s.initialized = false;
 s.omega_prev = zeros(3,1);
 s.have_prev = false;
@@ -79,6 +82,8 @@ s.measurements_used = 0;
 s.measurements_rejected = 0;
 s.reject_streak = 0;
 s.reset_after = 10;
+s.prev_reject_innov = zeros(3,1);
+s.consistent_rejects = 0;
 end
 
 function q = part10_qnormalize(v)

@@ -1,9 +1,10 @@
 function [updated, rejected, downweighted, innov, nis, S, r_diag_out, ...
-          jae_beta, jae_fault, q_out, bias_out, P_out, w, bias_gated, ...
-          reject_streak_out] = part4_meas(xs, zs, wM, wC, q, bias, P, ...
-          r_diag, q_meas, gate_sigma, huber_delta, gate_bias_sigma, ...
-          reset_after, p0_att, p0_slow, r_base, jae_fault_detect, ...
-          jae_chi2_threshold, adapt, rho, r_min, r_max, reject_streak)
+          jae_beta, jae_fault, q_out, bias_out, st_bias_out, P_out, w, ...
+          bias_gated, reject_streak_out] = part4_meas(xs, zs, wM, wC, q, bias, ...
+          st_bias, P, r_diag, q_meas, gate_sigma, huber_delta, ...
+          gate_bias_sigma, reset_after, p0_att, p0_slow, p0_st, r_base, ...
+          jae_fault_detect, jae_chi2_threshold, adapt, rho, r_min, r_max, ...
+          reject_streak)
 % Part 4 — Measurement update with hard gate + Huber weight + bias gate.
 % Traces C++ golden: sad_qraukf.cpp:227-364 (measurement update in
 % qraukf_step), assuming xs (Part 2), zs/wM/wC (Part 3) are built upstream.
@@ -31,7 +32,7 @@ nSP = size(zs, 2);
 % ---- sigma pass (cpp:235-243) ----
 zbar = zeros(3, 1);
 S0 = zeros(3, 3);
-Pxz = zeros(6, 3);
+Pxz = zeros(9, 3);
 xs0 = xs(:, 1);
 zbar = zs * wM;
 for i = 1:nSP
@@ -58,6 +59,7 @@ jae_fault = false;
 
 q_out = q;
 bias_out = bias;
+st_bias_out = st_bias;
 P_out = P;
 r_diag_out = r_diag;
 reject_streak_out = reject_streak;
@@ -78,9 +80,12 @@ if (all(all(isfinite(S))) && all(all(isfinite(Pxz))) && all(isfinite(innov)))
         jae_fault = jae_fault_detect && (nis > jae_chi2_threshold); % cpp:280
         if reject_streak_out > reset_after      % cpp:281-291 reset
             q_out = quat_normalize(q_meas);
-            P_out = zeros(6, 6);
+            bias_out = zeros(3, 1);
+            st_bias_out = zeros(3, 1);
+            P_out = zeros(9, 9);
             P_out(1:3, 1:3) = p0_att * eye(3);
             P_out(4:6, 4:6) = p0_slow * eye(3);
+            P_out(7:9, 7:9) = p0_st * eye(3);
             r_diag_out = r_base * ones(3, 1);
             reject_streak_out = 0;
         end
@@ -128,6 +133,7 @@ if (all(all(isfinite(S))) && all(all(isfinite(Pxz))) && all(isfinite(innov)))
         dtheta = dx(1:3);
         q_out = quat_normalize(quat_mul(q, quat_from_rotvec(dtheta)));
         bias_out = bias + dx(4:6);
+        st_bias_out = st_bias + dx(7:9);
         P_out = P - K * Seff * K.';
         P_out = 0.5 * (P_out + P_out.');
 

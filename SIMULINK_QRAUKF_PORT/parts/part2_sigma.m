@@ -26,11 +26,11 @@
 % ===========================================================================
 %#codegen
 
-function [xs, qs] = part2_sigma(q, b, P, c)
+function [xs, qs] = part2_sigma(q, b, bst, P, c)
 %#codegen
     % Part 2 traces sad_qraukf.cpp:56-100 (psd_clamp + build_sigma)
-    kN = 6;
-    kSP = 2 * kN + 1;   % 13 sigma points
+    kN = 9;
+    kSP = 2 * kN + 1;   % 19 sigma points
 
     % Symmetrise input covariance, exactly as C++: Ps = 0.5 * (P + P')
     Ps = 0.5 * (P + P.');
@@ -41,10 +41,13 @@ function [xs, qs] = part2_sigma(q, b, P, c)
     sqrtc = sqrt(c);
 
     % Column 0: nominal sigma point [0 0 0 b]
-    xs = zeros(kSP, 6);
+    xs = zeros(kSP, 9);
     xs(1, 4) = b(1);
     xs(1, 5) = b(2);
     xs(1, 6) = b(3);
+    xs(1, 7) = bst(1);
+    xs(1, 8) = bst(2);
+    xs(1, 9) = bst(3);
 
     % Columns 1:kN and kN+1:2*kN: +/- sqrt(c) * L(:, i)
     for i = 1:kN
@@ -76,14 +79,14 @@ function S = psd_clamp(P, floor)
     S = 0.5 * (P + P.');
 
     if ~all(all(isfinite(S)))
-        S = floor * eye(6);
+        S = floor * eye(9);
         return;
     end
 
     [V, D] = eig(S);
     ev = diag(D);
     changed = false;
-    for i = 1:6
+    for i = 1:9
         if (~isfinite(ev(i))) || (ev(i) < floor)
             ev(i) = floor;
             changed = true;
@@ -109,7 +112,7 @@ function L = chol_llt(P)
         try
             L = chol(Pc, 'lower');
         catch
-            L = chol(1e-12 * eye(6), 'lower');
+            L = chol(1e-12 * eye(9), 'lower');
         end
     end
 end

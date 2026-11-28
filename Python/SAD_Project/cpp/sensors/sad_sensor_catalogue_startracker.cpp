@@ -28,6 +28,7 @@ void draw_bias(CatalogueStarTrackerState& s) {
     const CatalogueStarTrackerParams& p = s.params;
     std::uniform_real_distribution<double> ud(-1.0, 1.0);
     const Vec3 th(ud(s.rng) * p.bias_max, ud(s.rng) * p.bias_max, ud(s.rng) * p.bias_max);
+    s.bias_rotvec = th;
     Eigen::Matrix3d S;
     S <<      0.0, -th[2],  th[1],
           th[2],     0.0, -th[0],

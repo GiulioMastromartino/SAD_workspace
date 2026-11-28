@@ -66,7 +66,7 @@ function or line range.
   | flags / counters | `updated`, `rejected`, `downweighted`, `coasting`, `jae_*`, `initialized`, `nees_valid`, counters | exact |
   | first step | every continuous field at step 1 (no recursion upstream) | `1e-13` relative |
   | vectors | quaternion, bias, rates, `r_diag`, innovations, NIS, `omega_nom` | `1e-8` relative to the column scale |
-  | matrices | `P` (6x6), `S` (3x3) | `1e-10` Frobenius relative |
+  | matrices | `P` (9x9), `S` (3x3) | `1e-10` Frobenius relative |
 
   A single number cannot gate a flag, a covariance off-diagonal that is
   near zero by construction, and a NEES that is a ratio of traces.
@@ -117,29 +117,29 @@ Latest run, block level (`qraukf_parity`):
 
 | scenario | steps | step 1 | vec | mat | nees |
 |----------|-------|--------|-----|-----|------|
-| actuator_fixed | 300 | 0 | 2.2e-09 | 5.4e-11 | 1.2e-08 |
+| actuator_fixed | 300 | 3.1e-18 | 4.1e-09 | 6.1e-11 | 2.2e-08 |
 | disabled | 40 | 0 | 0 | 0 | 0 |
-| disturbance_ff | 200 | 1.1e-16 | 8.4e-10 | 2.1e-12 | 4.3e-10 |
-| huber_band | 180 | 2.7e-20 | 7.4e-11 | 7.0e-12 | 3.7e-10 |
-| hybrid_gated | 300 | 1.1e-16 | 9.5e-11 | 7.8e-11 | 6.4e-09 |
-| imu_adapt | 320 | 2.7e-20 | 9.2e-10 | 4.2e-12 | 1.0e-09 |
-| jae_open | 220 | 2.7e-20 | 2.2e-11 | 2.2e-12 | 3.9e-10 |
-| reject_storm | 200 | 7.9e-15 | 3.6e-10 | 2.0e-12 | 8.5e-10 |
-| tight_gate | 160 | 0 | 2.5e-10 | 1.8e-12 | 2.8e-10 |
+| disturbance_ff | 200 | 1.1e-16 | 4.1e-10 | 8.8e-12 | 6.2e-11 |
+| huber_band | 180 | 5.4e-17 | 5.9e-11 | 1.2e-11 | 5.9e-11 |
+| hybrid_gated | 300 | 1.1e-16 | 1.0e-10 | 3.7e-11 | 3.1e-10 |
+| imu_adapt | 320 | 3.0e-17 | 6.3e-10 | 1.3e-11 | 1.3e-10 |
+| jae_open | 220 | 1.9e-17 | 4.0e-10 | 7.9e-12 | 6.3e-11 |
+| reject_storm | 200 | 2.2e-15 | 5.8e-10 | 1.2e-11 | 1.1e-10 |
+| tight_gate | 160 | 2.2e-17 | 4.3e-10 | 1.7e-12 | 8.3e-10 |
 
 Model level (`qraukf_model_parity_all`) reaches the same order on every scenario:
 
 | scenario | steps | vec | mat |
 |----------|-------|-----|-----|
-| imu_adapt | 320 | 1.2e-09 | 3.9e-12 |
-| actuator_fixed | 300 | 2.6e-09 | 4.2e-11 |
-| hybrid_gated | 300 | 1.2e-10 | 7.3e-11 |
-| reject_storm | 200 | 4.5e-10 | 2.3e-12 |
-| disturbance_ff | 200 | 7.7e-10 | 2.6e-12 |
-| jae_open | 220 | 2.0e-11 | 2.2e-12 |
+| imu_adapt | 320 | 9.0e-10 | 1.0e-11 |
+| actuator_fixed | 300 | 4.4e-09 | 5.7e-11 |
+| hybrid_gated | 300 | 9.2e-11 | 3.3e-11 |
+| reject_storm | 200 | 6.1e-10 | 1.2e-11 |
+| disturbance_ff | 200 | 4.3e-10 | 9.4e-12 |
+| jae_open | 220 | 4.2e-10 | 5.1e-12 |
 | disabled | 40 | 0 | 0 |
-| tight_gate | 160 | 2.7e-10 | 2.0e-12 |
-| huber_band | 180 | 8.7e-11 | 5.1e-12 |
+| tight_gate | 160 | 3.3e-10 | 2.1e-12 |
+| huber_band | 180 | 1.0e-10 | 1.8e-11 |
 
 Flags and counters are identical on every scenario (exact match).
 
@@ -275,7 +275,7 @@ Parity verified: all 9 scenarios pass (vec ≤ 2.6e-09, mat ≤ 7.3e-11, flags e
 one externalised group per stage. Stage 1 moves the scaled-UKF weights (cpp:196-206)
 out of the chart into a `UkfWeights` subsystem built from base blocks only
 (Constant / Sum / Product / Gain / Vector Concatenate) and feeds them back through a
-single numeric inport `v` = `[lambda, c, wM(13), wC(13)]` (28x1).
+single numeric inport `v` = `[lambda, c, wM(19), wC(19)]` (40x1).  (The 9-state kernel uses `kN = 9`; the stage-1 model has not been re-generated for it yet.)
 
 Two R2026b API facts, both found by introspection and both previously wrong:
 

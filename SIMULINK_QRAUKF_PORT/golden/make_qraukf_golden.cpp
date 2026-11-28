@@ -32,7 +32,7 @@
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr int kN = 6;
+constexpr int kN = 9;
 constexpr int kSP = 2 * kN + 1;
 
 // ---- deterministic pseudo-noise (xorshift64*), so a run is reproducible ----
@@ -245,10 +245,12 @@ void write_params_m(const Scenario& sc, const std::string& dir) {
     std::fprintf(f, "p.q_obs = %.17g;\n", p.q_obs);
     std::fprintf(f, "p.q_gyro = %.17g;\n", p.q_gyro);
     std::fprintf(f, "p.q_bias = %.17g;\n", p.q_bias);
+    std::fprintf(f, "p.q_st = %.17g;\n", p.q_st);
     std::fprintf(f, "p.q_rate = %.17g;\n", p.q_rate);
     std::fprintf(f, "p.q_att = %.17g;\n", p.q_att);
     std::fprintf(f, "p.p0_att = %.17g;\n", p.p0_att);
     std::fprintf(f, "p.p0_bias = %.17g;\n", p.p0_bias);
+    std::fprintf(f, "p.p0_st = %.17g;\n", p.p0_st);
     std::fprintf(f, "p.p0_rate = %.17g;\n", p.p0_rate);
     // Column vectors: the model's buses declare [4 1] / [3 1] to match Eigen's
     // column-major vectors, and a row literal here would silently transpose the
@@ -264,6 +266,8 @@ void write_params_m(const Scenario& sc, const std::string& dir) {
     std::fprintf(f, "p.gate_sigma = %.17g;\n", p.gate_sigma);
     std::fprintf(f, "p.gate_bias_sigma = %.17g;\n", p.gate_bias_sigma);
     std::fprintf(f, "p.huber_delta = %.17g;\n", p.huber_delta);
+    std::fprintf(f, "p.reset_consistent_after = %d;\n", p.reset_consistent_after);
+    std::fprintf(f, "p.reset_consistent_tol = %.17g;\n", p.reset_consistent_tol);
     std::fprintf(f, "p.adapt = %s;\n", p.adapt ? "true" : "false");
     std::fprintf(f, "p.rho = %.17g;\n", p.rho);
     std::fprintf(f, "p.r_min = %.17g;\n", p.r_min);
@@ -286,8 +290,9 @@ void write_params_m(const Scenario& sc, const std::string& dir) {
 
 void write_state_header(std::FILE* f) {
     std::fprintf(f, "q_1,q_2,q_3,q_4,bias_1,bias_2,bias_3");
-    for (int r = 0; r < 6; ++r)
-        for (int c = 0; c < 6; ++c) std::fprintf(f, ",P_%d%d", r + 1, c + 1);
+    std::fprintf(f, ",st_bias_1,st_bias_2,st_bias_3");
+    for (int r = 0; r < kN; ++r)
+        for (int c = 0; c < kN; ++c) std::fprintf(f, ",P_%d%d", r + 1, c + 1);
     std::fprintf(f, ",r_diag_1,r_diag_2,r_diag_3,q_factor,coast_steps");
     std::fprintf(f, ",last_nis,last_downweighted,initialized");
     std::fprintf(f, ",measurements_used,measurements_rejected,reject_streak");
@@ -300,8 +305,9 @@ void write_state_row(std::FILE* f, const sad::QraUkfState& s, double nees,
     for (int i = 0; i < 4; ++i)
         std::fprintf(f, "%s%.17g", i ? "," : "", s.q[i]);
     for (int i = 0; i < 3; ++i) std::fprintf(f, ",%.17g", s.bias[i]);
-    for (int r = 0; r < 6; ++r)
-        for (int c = 0; c < 6; ++c)
+    for (int i = 0; i < 3; ++i) std::fprintf(f, ",%.17g", s.st_bias[i]);
+    for (int r = 0; r < kN; ++r)
+        for (int c = 0; c < kN; ++c)
             std::fprintf(f, ",%.17g", s.P(r, c));
     for (int i = 0; i < 3; ++i) std::fprintf(f, ",%.17g", s.r_diag[i]);
     std::fprintf(f, ",%.17g,%d", s.q_factor, s.coast_steps);
@@ -377,6 +383,7 @@ void write_step_csvs(const Scenario& sc, const Trace& tr,
         if (!f) { std::perror(path.c_str()); std::exit(1); }
         write_header(f, {"q_hat_1", "q_hat_2", "q_hat_3", "q_hat_4",
                          "bias_1", "bias_2", "bias_3",
+                         "st_bias_1", "st_bias_2", "st_bias_3",
                          "omega_1", "omega_2", "omega_3",
                          "updated", "rejected", "downweighted", "coasting",
                          "coast_steps", "jae_fault", "jae_beta",
@@ -388,6 +395,7 @@ void write_step_csvs(const Scenario& sc, const Trace& tr,
             for (int i = 0; i < 4; ++i)
                 std::fprintf(f, "%s%.17g", i ? "," : "", y.q_hat[i]);
             for (int i = 0; i < 3; ++i) std::fprintf(f, ",%.17g", y.bias_hat[i]);
+            for (int i = 0; i < 3; ++i) std::fprintf(f, ",%.17g", y.st_bias_hat[i]);
             for (int i = 0; i < 3; ++i) std::fprintf(f, ",%.17g", y.omega_hat[i]);
             std::fprintf(f, ","); write_flag(f, y.updated);
             std::fprintf(f, ","); write_flag(f, y.rejected);

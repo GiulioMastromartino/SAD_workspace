@@ -781,13 +781,17 @@ struct BinSnapshot {
     int    est_initialized = 0;
     double est_q[4] = {0, 0, 0, 1};
     double est_bias[3] = {0, 0, 0};
-    double est_P[36] = {};
+    double est_st_bias[3] = {0, 0, 0};
+    double est_P[sad::kQraUkfN * sad::kQraUkfN] = {};
     int    est_have_prev = 0;
     double est_omega_prev[3] = {0, 0, 0};
     double est_omega_nom[3] = {0, 0, 0};
     long long est_used = 0;
     long long est_rejected = 0;
     int    est_streak = 0;
+    int    est_coast_steps = 0;
+    double est_q_factor = 1.0;
+    double est_r_diag[3] = {0, 0, 0};
     double est_omega_hat[3] = {0, 0, 0};
 
     // IMU
@@ -1946,17 +1950,22 @@ std::string save_kind(const sad_sl_handle& h) {
         case SAD_SL_BLOCK_ESTIMATOR: {
             std::ostringstream os;
             os << std::setprecision(17);
-            os << "sad_sl_est 2\nclock " << h.est_t << ' ' << h.dt << "\n"
+            os << "sad_sl_est 3\nclock " << h.est_t << ' ' << h.dt << "\n"
                << (h.est_use_qraukf ? "qraukf" : "ukf");
             if (h.est_use_qraukf) {
                 for (int i = 0; i < 4; ++i) os << ' ' << h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.bias[i];
-                for (int r = 0; r < 6; ++r)
-                    for (int k = 0; k < 6; ++k) os << ' ' << h.qraukf_state.P(r, k);
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.st_bias[i];
+                for (int r = 0; r < sad::kQraUkfN; ++r)
+                    for (int k = 0; k < sad::kQraUkfN; ++k)
+                        os << ' ' << h.qraukf_state.P(r, k);
                 os << ' ' << (h.qraukf_state.initialized ? 1 : 0)
                    << ' ' << h.qraukf_state.measurements_used
                    << ' ' << h.qraukf_state.measurements_rejected
-                   << ' ' << h.qraukf_state.reject_streak;
+                   << ' ' << h.qraukf_state.reject_streak
+                   << ' ' << h.qraukf_state.coast_steps
+                   << ' ' << h.qraukf_state.q_factor;
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.r_diag[i];
                 for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.omega_prev[i];
                 os << ' ' << (h.qraukf_state.have_prev ? 1 : 0);
                 for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.omega_nom[i];
@@ -2220,20 +2229,24 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
         }
 
         case SAD_SL_BLOCK_ESTIMATOR: {
-            if (version != 2 || blob_tag != "sad_sl_est")
+            if (version != 3 || blob_tag != "sad_sl_est")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
-                            "state blob is not a SAD estimator snapshot");
+                            "state blob is not a SAD estimator snapshot (v3)");
             if (h.est_use_qraukf) {
                 if (!(is >> tag) || tag != "qraukf")
                     return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
                                 "malformed estimator snapshot (qraukf)");
                 for (int i = 0; i < 4; ++i) is >> h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) is >> h.qraukf_state.bias[i];
-                for (int r = 0; r < 6; ++r)
-                    for (int k = 0; k < 6; ++k) is >> h.qraukf_state.P(r, k);
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.st_bias[i];
+                for (int r = 0; r < sad::kQraUkfN; ++r)
+                    for (int k = 0; k < sad::kQraUkfN; ++k)
+                        is >> h.qraukf_state.P(r, k);
                 int init = 0, have_prev = 0;
                 is >> init >> h.qraukf_state.measurements_used
-                   >> h.qraukf_state.measurements_rejected >> h.qraukf_state.reject_streak;
+                   >> h.qraukf_state.measurements_rejected >> h.qraukf_state.reject_streak
+                   >> h.qraukf_state.coast_steps >> h.qraukf_state.q_factor;
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.r_diag[i];
                 for (int i = 0; i < 3; ++i) is >> h.qraukf_state.omega_prev[i];
                 is >> have_prev;
                 for (int i = 0; i < 3; ++i) is >> h.qraukf_state.omega_nom[i];
@@ -2446,14 +2459,19 @@ void snapshot_kind(const sad_sl_handle& h, BinSnapshot& s) {
                 s.est_initialized = h.qraukf_state.initialized ? 1 : 0;
                 for (int i = 0; i < 4; ++i) s.est_q[i] = h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) s.est_bias[i] = h.qraukf_state.bias[i];
-                for (int r = 0; r < 6; ++r)
-                    for (int k = 0; k < 6; ++k) s.est_P[6 * r + k] = h.qraukf_state.P(r, k);
+                for (int i = 0; i < 3; ++i) s.est_st_bias[i] = h.qraukf_state.st_bias[i];
+                for (int r = 0; r < sad::kQraUkfN; ++r)
+                    for (int k = 0; k < sad::kQraUkfN; ++k)
+                        s.est_P[sad::kQraUkfN * r + k] = h.qraukf_state.P(r, k);
                 s.est_have_prev = h.qraukf_state.have_prev ? 1 : 0;
                 for (int i = 0; i < 3; ++i) s.est_omega_prev[i] = h.qraukf_state.omega_prev[i];
                 for (int i = 0; i < 3; ++i) s.est_omega_nom[i] = h.qraukf_state.omega_nom[i];
                 s.est_used = h.qraukf_state.measurements_used;
                 s.est_rejected = h.qraukf_state.measurements_rejected;
                 s.est_streak = h.qraukf_state.reject_streak;
+                s.est_coast_steps = h.qraukf_state.coast_steps;
+                s.est_q_factor = h.qraukf_state.q_factor;
+                for (int i = 0; i < 3; ++i) s.est_r_diag[i] = h.qraukf_state.r_diag[i];
                 for (int i = 0; i < 3; ++i) s.est_omega_hat[i] = h.qraukf_out.omega_hat[i];
             } else {
                 s.est_initialized = h.est_state.initialized ? 1 : 0;
@@ -2570,14 +2588,19 @@ int apply_kind(sad_sl_handle& h, const BinSnapshot& s, char* err, std::size_t er
                 h.qraukf_state.initialized = (s.est_initialized != 0);
                 for (int i = 0; i < 4; ++i) h.qraukf_state.q[i] = s.est_q[i];
                 for (int i = 0; i < 3; ++i) h.qraukf_state.bias[i] = s.est_bias[i];
-                for (int r = 0; r < 6; ++r)
-                    for (int k = 0; k < 6; ++k) h.qraukf_state.P(r, k) = s.est_P[6 * r + k];
+                for (int i = 0; i < 3; ++i) h.qraukf_state.st_bias[i] = s.est_st_bias[i];
+                for (int r = 0; r < sad::kQraUkfN; ++r)
+                    for (int k = 0; k < sad::kQraUkfN; ++k)
+                        h.qraukf_state.P(r, k) = s.est_P[sad::kQraUkfN * r + k];
                 h.qraukf_state.have_prev = (s.est_have_prev != 0);
                 for (int i = 0; i < 3; ++i) h.qraukf_state.omega_prev[i] = s.est_omega_prev[i];
                 for (int i = 0; i < 3; ++i) h.qraukf_state.omega_nom[i] = s.est_omega_nom[i];
                 h.qraukf_state.measurements_used = s.est_used;
                 h.qraukf_state.measurements_rejected = s.est_rejected;
                 h.qraukf_state.reject_streak = s.est_streak;
+                h.qraukf_state.coast_steps = s.est_coast_steps;
+                h.qraukf_state.q_factor = s.est_q_factor;
+                for (int i = 0; i < 3; ++i) h.qraukf_state.r_diag[i] = s.est_r_diag[i];
                 for (int i = 0; i < 3; ++i) h.qraukf_out.omega_hat[i] = s.est_omega_hat[i];
             } else {
                 h.est_state.initialized = (s.est_initialized != 0);

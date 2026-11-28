@@ -139,7 +139,7 @@ function r = run_scenario(name, golden, opt)
     v0 = pack_state(s, -1, -1);
     r = compare_vec(r, 'init', v0(iVecS), refI(iVecS), opt.TolStep);
     r = compare_exact(r, 'init', v0(iExactS), refI(iExactS));
-    r = compare_mat(r, 'init', s.P, reshape(refI(1, 8:43), 6, 6), opt.TolStep);
+    r = compare_mat(r, 'init', s.P, reshape(refI(1, 11:91), 9, 9), opt.TolStep);
 
     % ---- parts 9 + 11: the step loop -------------------------------------
     gotY = zeros(n, numel(iVecY));
@@ -155,20 +155,20 @@ function r = run_scenario(name, golden, opt)
 
         r = compare_exact(r, sprintf('step %d out', k), vy(iExactY), refY(k, iExactY));
         r = compare_exact(r, sprintf('step %d state', k), vs(iExactS), refS(k, iExactS));
-        r = compare_mat(r, sprintf('step %d S', k), y.S, reshape(refY(k, 25:33), 3, 3), opt.TolMat);
-        r = compare_mat(r, sprintf('step %d P', k), s.P, reshape(refS(k, 8:43), 6, 6), opt.TolMat);
+        r = compare_mat(r, sprintf('step %d S', k), y.S, reshape(refY(k, 28:36), 3, 3), opt.TolMat);
+        r = compare_mat(r, sprintf('step %d P', k), s.P, reshape(refS(k, 11:91), 9, 9), opt.TolMat);
 
         if k == 1
             r = compare_vec(r, 'step1 out', gotY(1, :), refY(1, iVecY), opt.TolStep);
             r = compare_vec(r, 'step1 state', gotS(1, :), refS(1, iVecS), opt.TolStep);
         end
 
-        d_nees = abs(nees - refS(k, 59)) / max(1, abs(refS(k, 59)));
-        d_natt = abs(nees_att - refS(k, 60)) / max(1, abs(refS(k, 60)));
+        d_nees = abs(nees - refS(k, 107)) / max(1, abs(refS(k, 107)));
+        d_natt = abs(nees_att - refS(k, 108)) / max(1, abs(refS(k, 108)));
         if ~s.nees_valid
             % No posterior yet (or p.enabled = false): the kernel returns NaN,
             % and the generator writes the -1 sentinel for it.
-            if refS(k, 58) ~= 0 || refS(k, 59) ~= -1
+            if refS(k, 106) ~= 0 || refS(k, 107) ~= -1
                 r = fail(r, sprintf('step %d: no posterior, expected -1', k));
             end
         elseif any(~isfinite([nees, nees_att]))
@@ -177,7 +177,7 @@ function r = run_scenario(name, golden, opt)
             r.nees = max([r.nees, d_nees, d_natt]);
             if max(d_nees, d_natt) > opt.TolNees
                 r = fail(r, sprintf('step %d NEES d=%.3e (ref %.6g)', ...
-                                    k, max(d_nees, d_natt), refS(k, 59)));
+                                    k, max(d_nees, d_natt), refS(k, 107)));
             end
         end
     end
@@ -239,21 +239,22 @@ end
 % ---------------------------------------------------------------------------
 % Column layouts.  Every trace column is in exactly one of the three groups.
 function [iExact, iVec] = split_out()
-    all  = 1:34;
-    iExact = [11 12 13 14 15 16 18];   % updated rejected downweighted coasting
-                                       % coast_steps jae_fault innov_valid
-    iVec = setdiff(all, iExact);       % q, bias, omega, jae_beta, innov,
-                                       % r_diag, S (checked separately), nis
-    iVec = setdiff(iVec, 25:33);       % S handled by compare_mat
+    all  = 1:37;
+    iExact = [14 15 16 17 18 19 21];   % updated rejected downweighted
+                                       % coasting coast_steps jae_fault
+                                       % innov_valid
+    iVec = setdiff(all, iExact);       % q, bias, st_bias, omega, jae_beta,
+                                       % innov, r_diag, S, nis
+    iVec = setdiff(iVec, 28:36);       % S handled by compare_mat
 end
 
 function [iExact, iVec] = split_state()
-    all = 1:60;
-    iExact = [48 50 51 52 53 54 58];   % coast_steps last_downweighted
-                                       % initialized counters nees_valid
+    all = 1:108;
+    iExact = [96 98 99 100 101 102 106]; % coast_steps last_downweighted
+                                         % initialized counters nees_valid
     iVec = setdiff(all, iExact);
-    iVec = setdiff(iVec, 8:43);        % P handled by compare_mat
-    iVec = setdiff(iVec, [59 60]);     % NEES handled separately
+    iVec = setdiff(iVec, 11:91);       % P handled by compare_mat
+    iVec = setdiff(iVec, [107 108]);   % NEES handled separately
 end
 
 % ---------------------------------------------------------------------------
@@ -272,7 +273,7 @@ function u = make_input(row)
 end
 
 function v = pack_output(y)
-    v = [y.q_hat(:).', y.bias_hat(:).', y.omega_hat(:).', ...
+    v = [y.q_hat(:).', y.bias_hat(:).', y.st_bias_hat(:).', y.omega_hat(:).', ...
          y.updated, y.rejected, y.downweighted, y.coasting, ...
          y.coast_steps, y.jae_fault, y.jae_beta, ...
          y.innov_valid, y.innov(:).', y.r_diag(:).', ...
@@ -280,7 +281,7 @@ function v = pack_output(y)
 end
 
 function v = pack_state(s, nees, nees_att)
-    v = [s.q(:).', s.bias(:).', reshape(s.P, 1, 36), ...
+    v = [s.q(:).', s.bias(:).', s.st_bias(:).', reshape(s.P, 1, 81), ...
          s.r_diag(:).', s.q_factor, s.coast_steps, ...
          s.last_nis, s.last_downweighted, s.initialized, ...
          s.measurements_used, s.measurements_rejected, s.reject_streak, ...

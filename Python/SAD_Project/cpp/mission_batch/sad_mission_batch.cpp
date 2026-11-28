@@ -163,6 +163,11 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.est_att_max_slew.assign(N, 0.0);
     out.est_att_max_track.assign(N, 0.0);
     out.est_bias_rms.assign(N, 0.0);
+    out.est_st_bias_hat.assign(static_cast<std::size_t>(N) * 3, 0.0);
+    out.est_st_bias_drawn.assign(static_cast<std::size_t>(N) * 3, 0.0);
+    out.est_st_bias2_drawn.assign(static_cast<std::size_t>(N) * 3, 0.0);
+    out.est_st_bias_err_rms.assign(N, std::nan("1"));
+    out.est_st_bias2_err_rms.assign(N, std::nan("1"));
     out.st_geom_frac.assign(N, std::nan("1"));
     out.bank_rms.assign(static_cast<std::size_t>(N) * 4, 0.0);
     out.bank_max.assign(static_cast<std::size_t>(N) * 4, 0.0);
@@ -452,8 +457,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.qraukf.q_obs      = bp.qraukf_q_obs;
         spec.qraukf.q_gyro     = bp.qraukf_q_gyro;
         spec.qraukf.q_bias     = bp.qraukf_q_bias;
+        spec.qraukf.q_st       = bp.qraukf_q_st;
         spec.qraukf.p0_att     = bp.qraukf_p0_att;
         spec.qraukf.p0_bias    = bp.qraukf_p0_bias;
+        spec.qraukf.p0_st      = bp.qraukf_p0_st;
         spec.qraukf.gate_sigma = bp.qraukf_gate_sigma;
         spec.qraukf.gate_bias_sigma = bp.qraukf_gate_bias_sigma;
         spec.qraukf.huber_delta = bp.qraukf_huber_delta;
@@ -531,8 +538,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.star_tracker_model = bp.star_tracker_model;
         spec.catalogue_star.n_cat = bp.st_n_cat;
         spec.catalogue_star.noise_scale = bp.st_noise_scale;
-        spec.st_bias_obs_tau_s = bp.st_bias_obs_tau_s;
-        spec.st_bias_obs_max_deg = bp.st_bias_obs_max_deg;
+        spec.catalogue_star.bias_max = bp.st_bias_max;
         if (bp.st_sigma_static >= 0.0)
             spec.catalogue_star.sigma_static = bp.st_sigma_static;
         spec.catalogue_star.mount_cant_deg = bp.st_mount_cant_deg;
@@ -825,6 +831,16 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         out.est_att_max_slew[run] = rs.est_att_max_slew_deg;
         out.est_att_max_track[run] = rs.est_att_max_track_deg;
         out.est_bias_rms[run] = rs.est_bias_rms;
+        for (int k = 0; k < 3; ++k) {
+            out.est_st_bias_hat[static_cast<std::size_t>(run) * 3 + k] =
+                rs.est_st_bias_hat[k];
+            out.est_st_bias_drawn[static_cast<std::size_t>(run) * 3 + k] =
+                rs.est_st_bias_drawn[k];
+            out.est_st_bias2_drawn[static_cast<std::size_t>(run) * 3 + k] =
+                rs.est_st_bias2_drawn[k];
+        }
+        out.est_st_bias_err_rms[run]  = rs.est_st_bias_err_rms;
+        out.est_st_bias2_err_rms[run] = rs.est_st_bias2_err_rms;
         out.st_geom_frac[run] = rs.st_geom_frac;
         for (int k = 0; k < 4; ++k) {
             out.bank_rms[static_cast<std::size_t>(run) * 4 + k] = rs.bank_rms_deg[k];

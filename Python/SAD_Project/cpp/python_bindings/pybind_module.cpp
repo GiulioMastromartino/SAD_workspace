@@ -411,9 +411,11 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("q_bias", &QraUkfParams::q_bias)
         .def_readwrite("q_rate", &QraUkfParams::q_rate)
         .def_readwrite("q_att", &QraUkfParams::q_att)
+        .def_readwrite("q_st", &QraUkfParams::q_st)
         .def_readwrite("p0_att", &QraUkfParams::p0_att)
         .def_readwrite("p0_bias", &QraUkfParams::p0_bias)
         .def_readwrite("p0_rate", &QraUkfParams::p0_rate)
+        .def_readwrite("p0_st", &QraUkfParams::p0_st)
         .def_readwrite("q0", &QraUkfParams::q0)
         .def_readwrite("inertia", &QraUkfParams::inertia)
         .def_readwrite("r_rate", &QraUkfParams::r_rate)
@@ -437,6 +439,7 @@ PYBIND11_MODULE(sad_py, m) {
     py::class_<QraUkfState>(m, "QraUkfState").def(py::init<>())
         .def_readwrite("q", &QraUkfState::q)
         .def_readwrite("bias", &QraUkfState::bias)
+        .def_readwrite("st_bias", &QraUkfState::st_bias)
         .def_readwrite("P", &QraUkfState::P)
         .def_readwrite("initialized", &QraUkfState::initialized)
         .def_readwrite("r_diag", &QraUkfState::r_diag)
@@ -465,6 +468,7 @@ PYBIND11_MODULE(sad_py, m) {
     py::class_<QraUkfOutput>(m, "QraUkfOutput").def(py::init<>())
         .def_readwrite("q_hat", &QraUkfOutput::q_hat)
         .def_readwrite("bias_hat", &QraUkfOutput::bias_hat)
+        .def_readwrite("st_bias_hat", &QraUkfOutput::st_bias_hat)
         .def_readwrite("omega_hat", &QraUkfOutput::omega_hat)
         .def_readwrite("updated", &QraUkfOutput::updated)
         .def_readwrite("rejected", &QraUkfOutput::rejected)
@@ -725,8 +729,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("st_n_cat", &BatchParams::st_n_cat)
   .def_readwrite("st_sigma_static", &BatchParams::st_sigma_static)
   .def_readwrite("st_noise_scale", &BatchParams::st_noise_scale)
-  .def_readwrite("st_bias_obs_tau_s", &BatchParams::st_bias_obs_tau_s)
-  .def_readwrite("st_bias_obs_max_deg", &BatchParams::st_bias_obs_max_deg)
+  .def_readwrite("st_bias_max", &BatchParams::st_bias_max)
   .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
         .def_readwrite("st_mount_azim_deg", &BatchParams::st_mount_azim_deg)
         .def_readwrite("imu_model", &BatchParams::imu_model)
@@ -779,7 +782,9 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_q_obs", &BatchParams::qraukf_q_obs)
         .def_readwrite("qraukf_q_gyro", &BatchParams::qraukf_q_gyro)
         .def_readwrite("qraukf_q_bias", &BatchParams::qraukf_q_bias)
+        .def_readwrite("qraukf_q_st", &BatchParams::qraukf_q_st)
         .def_readwrite("qraukf_p0_att", &BatchParams::qraukf_p0_att)
+        .def_readwrite("qraukf_p0_st", &BatchParams::qraukf_p0_st)
         .def_readwrite("qraukf_p0_bias", &BatchParams::qraukf_p0_bias)
         .def_readwrite("qraukf_gate_sigma", &BatchParams::qraukf_gate_sigma)
         .def_readwrite("qraukf_gate_bias_sigma", &BatchParams::qraukf_gate_bias_sigma)
@@ -892,8 +897,10 @@ PYBIND11_MODULE(sad_py, m) {
         d["q_obs"]    = s.qraukf.q_obs;
         d["q_gyro"]   = s.qraukf.q_gyro;
         d["q_bias"]   = s.qraukf.q_bias;
+        d["q_st"]     = s.qraukf.q_st;
         d["p0_att"]   = s.qraukf.p0_att;
         d["p0_bias"]  = s.qraukf.p0_bias;
+        d["p0_st"]    = s.qraukf.p0_st;
         d["gate_sigma"]      = s.qraukf.gate_sigma;
         d["gate_bias_sigma"] = s.qraukf.gate_bias_sigma;
         d["huber_delta"]     = s.qraukf.huber_delta;
@@ -1055,6 +1062,11 @@ PYBIND11_MODULE(sad_py, m) {
         d["est_att_max_slew"] = out.est_att_max_slew;
         d["est_att_max_track"] = out.est_att_max_track;
         d["est_bias_rms"] = out.est_bias_rms;
+        d["est_st_bias_hat"] = out.est_st_bias_hat;
+        d["est_st_bias_drawn"] = out.est_st_bias_drawn;
+        d["est_st_bias2_drawn"] = out.est_st_bias2_drawn;
+        d["est_st_bias_err_rms"] = out.est_st_bias_err_rms;
+        d["est_st_bias2_err_rms"] = out.est_st_bias2_err_rms;
         d["st_geom_frac"] = out.st_geom_frac;
         d["bank_rms"] = out.bank_rms;
         d["bank_max"] = out.bank_max;
@@ -1084,6 +1096,7 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_qhat"] = out.hist_qhat;
             d["hist_tau_cmd"] = out.hist_tau_cmd;
             d["hist_bias_hat"] = out.hist_bias_hat;
+            d["hist_st_bias_hat"] = out.hist_st_bias_hat;
             d["hist_est_valid"] = out.hist_est_valid;
             d["hist_est_err_deg"] = out.hist_est_err_deg;
             d["hist_st_err_deg"] = out.hist_st_err_deg;

@@ -520,10 +520,12 @@ void SingleRun::init(const ScenarioSpec& s) {
         hash_value(h, spec_.qraukf.q_obs);
         hash_value(h, spec_.qraukf.q_gyro);
         hash_value(h, spec_.qraukf.q_bias);
+        hash_value(h, spec_.qraukf.q_st);
         hash_value(h, spec_.qraukf.q_rate);
         hash_value(h, spec_.qraukf.q_att);
         hash_value(h, spec_.qraukf.p0_att);
         hash_value(h, spec_.qraukf.p0_bias);
+        hash_value(h, spec_.qraukf.p0_st);
         hash_value(h, spec_.qraukf.p0_rate);
         hash_vec(h, spec_.qraukf.inertia);
         hash_value(h, static_cast<int>(spec_.qraukf.rate_source));
@@ -603,6 +605,8 @@ void SingleRun::init(const ScenarioSpec& s) {
     point_blend_dir_ = Vec3(1, 0, 0);
     est_pub_member_ = 0;
     est_att_sq_ = 0.0; est_att_max_ = 0.0; est_bias_sq_ = 0.0;
+    est_st_bias_sq_ = 0.0; est_st_bias2_sq_ = 0.0;
+    est_st_bias_n_ = 0; est_st_bias2_n_ = 0;
     est_att_max_track_ = 0.0; est_att_max_detumble_ = 0.0; est_att_max_slew_ = 0.0;
     est_n_ = 0; est_bias_n_ = 0;
     est_att_sq_track_ = 0.0; est_att_max_track_ = 0.0; est_n_track_ = 0;
@@ -1066,6 +1070,22 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             est_bias_sq_ += be.squaredNorm();
             est_bias_n_++;
         }
+        // ---- 9-state QRAUKF: tracker-bias estimate against the drawn bias ---
+        // The estimate is the filter's own state, so this is the only place
+        // the mission can check it without a separate observer.  Track phase
+        // only: during detumble/slew the tracker is blind and the filter is
+        // off (est_track_only) or model-limited, so including those samples
+        // would measure the transient, not the bias estimator.
+        if (use_qraukf && ms_.phase == MissionPhase::Track) {
+            const Vec3 e1 = qraukf_.st_bias - catalogue_star_.bias_rotvec;
+            est_st_bias_sq_ += e1.squaredNorm();
+            est_st_bias_n_++;
+            if (spec_.star_tracker_model == 2 && spec_.st_secondary == 2) {
+                const Vec3 e2 = qraukf_.st_bias - catalogue_star2_.bias_rotvec;
+                est_st_bias2_sq_ += e2.squaredNorm();
+                est_st_bias2_n_++;
+            }
+        }
     }
 }
 
@@ -1499,21 +1519,10 @@ void SingleRun::step() {
             if (use_qraukf) {
                 qraukfi_.omega_meas = omega_meas;
                 qraukfi_.q_meas = sto_.q_meas;
-                // remove the estimated sensor bias before the fusion: a constant
-                // rotation of the measurement by -bias_hat (body axes)
-                if (spec_.st_bias_obs_tau_s > 0.0) {
-                    const Vec3& bh = st_bias_hat_[0];
-                    const double a2 = bh.norm();
-                    if (a2 > 1e-12) {
-                        const Vec3 u = bh / a2;
-                        const Vec4 dq(std::sin(-0.5 * a2) * u[0],
-                                      std::sin(-0.5 * a2) * u[1],
-                                      std::sin(-0.5 * a2) * u[2],
-                                      std::cos(0.5 * a2));
-                        qraukfi_.q_meas = quat_normalize(
-                            quat_mul(qraukfi_.q_meas, quat_conj(dq)));
-                    }
-                }
+                // The tracker bias is a state of the 9-state filter and its
+                // correction happens inside the sigma-point measurement model
+                // (sad_qraukf.cpp).  Correcting here as well would apply the
+                // same rotation twice.
                 qraukfi_.q_valid = sto_.valid && sto_.fresh;
                 qraukfi_.torque_cmd = last_tau_;
                 qraukfi_.dt = dt;
@@ -1885,19 +1894,6 @@ void SingleRun::step() {
                 } else {
                     qraukf_step(qraukfi_, qraukf_, qraukfo_, dt_plant);
                 }
-                // ---- star-tracker bias observer (no truth) ------------------
-                // The sensor bias is a constant rotation per head; integrate the
-                // filter's own innovation slowly, clamp it, and correct the next
-                // measurement.  The innovation is in body axes, so the correction
-                // is a body-frame small rotation about the estimate.
-                if (spec_.st_bias_obs_tau_s > 0.0 && qraukf_.last_nis_valid) {
-                    const double k = dt_plant / spec_.st_bias_obs_tau_s;
-                    const double mx = spec_.st_bias_obs_max_deg * M_PI / 180.0;
-                    for (int ax = 0; ax < 3; ++ax)
-                        st_bias_hat_[0][ax] += k * qraukf_.last_innov[ax];
-                    const double n = st_bias_hat_[0].norm();
-                    if (n > mx) st_bias_hat_[0] *= mx / n;
-                }
                 if (spec_.st_secondary == 2 && catalogue_out2_.valid) {
                     QraUkfInput i2 = qraukfi_;
                     i2.q_meas = catalogue_out2_.q_meas;
@@ -2118,6 +2114,10 @@ void SingleRun::step() {
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
         hist_bias_hat_.push_back(bh[0]); hist_bias_hat_.push_back(bh[1]); hist_bias_hat_.push_back(bh[2]);
+        const Vec3 sbh = spec_.qraukf.enabled ? qraukfo_.st_bias_hat : Vec3::Zero();
+        hist_st_bias_hat_.push_back(sbh[0]);
+        hist_st_bias_hat_.push_back(sbh[1]);
+        hist_st_bias_hat_.push_back(sbh[2]);
         const auto &thr = ti_.u;
         hist_n_thr_ = static_cast<int>(thr.size());
         hist_thr_.insert(hist_thr_.end(), thr.begin(), thr.end());
@@ -2176,6 +2176,17 @@ void SingleRun::finish_summary() {
     sum_.est_att_rms_deg = (est_n_ > 0) ? std::sqrt(est_att_sq_ / (double)est_n_) : 0.0;
     sum_.est_att_max_deg = est_att_max_;
     sum_.est_bias_rms = (est_bias_n_ > 0) ? std::sqrt(est_bias_sq_ / (3.0 * (double)est_bias_n_)) : 0.0;
+    // ---- 9-state QRAUKF tracker-bias KPI ---------------------------------
+    const bool use_qraukf = spec_.qraukf.enabled;
+    sum_.est_st_bias_hat      = use_qraukf ? qraukf_.st_bias : Vec3::Zero();
+    sum_.est_st_bias_drawn    = catalogue_star_.bias_rotvec;
+    sum_.est_st_bias2_drawn   = catalogue_star2_.bias_rotvec;
+    sum_.est_st_bias_err_rms  = (use_qraukf && est_st_bias_n_ > 0)
+        ? std::sqrt(est_st_bias_sq_ / (3.0 * (double)est_st_bias_n_))
+        : std::nan("1");
+    sum_.est_st_bias2_err_rms = (use_qraukf && est_st_bias2_n_ > 0)
+        ? std::sqrt(est_st_bias2_sq_ / (3.0 * (double)est_st_bias2_n_))
+        : std::nan("1");
     // geometric duty cycle of the catalogue star tracker (star_tracker_model 2)
     // ---- filter bank -----------------------------------------------------
     sum_.bank_n = bank_.n_extra + 1;
@@ -2339,7 +2350,7 @@ void SingleRun::finish_summary() {
 std::string SingleRun::save() const {
     std::ostringstream os;
     os << std::setprecision(17);
-    os << "sad_single_run 3\n";
+    os << "sad_single_run 4\n";
     os << "cfg " << cfg_hash_ << "\n";
 
     os << "clock " << t_ << ' ' << last_dt_ << ' ' << track_start_ << ' '
@@ -2429,8 +2440,9 @@ std::string SingleRun::save() const {
         os << "qraukf";
         for (int i = 0; i < 4; ++i) os << ' ' << qraukf_.q[i];
         for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.bias[i];
-        for (int r = 0; r < 6; ++r)
-            for (int c = 0; c < 6; ++c) os << ' ' << qraukf_.P(r, c);
+        for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.st_bias[i];
+        for (int r = 0; r < kQraUkfN; ++r)
+            for (int c = 0; c < kQraUkfN; ++c) os << ' ' << qraukf_.P(r, c);
         os << ' ' << (qraukf_.initialized ? 1 : 0)
            << ' ' << qraukf_.measurements_used
            << ' ' << qraukf_.measurements_rejected
@@ -2466,7 +2478,7 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     int version = 0;
     if (!(is >> tag >> version) || tag != "sad_single_run")
         return fail("not a sad_single_run snapshot");
-    if (version != 3)
+    if (version != 4)
         return fail("unsupported snapshot version");
 
     std::uint64_t hash = 0;
@@ -2570,8 +2582,9 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     if (tag == "qraukf") {
         for (int i = 0; i < 4; ++i) is >> qraukf_.q[i];
         for (int i = 0; i < 3; ++i) is >> qraukf_.bias[i];
-        for (int r = 0; r < 6; ++r)
-            for (int c = 0; c < 6; ++c) is >> qraukf_.P(r, c);
+        for (int i = 0; i < 3; ++i) is >> qraukf_.st_bias[i];
+        for (int r = 0; r < kQraUkfN; ++r)
+            for (int c = 0; c < kQraUkfN; ++c) is >> qraukf_.P(r, c);
         int q_init = 0;
         is >> q_init
            >> qraukf_.measurements_used

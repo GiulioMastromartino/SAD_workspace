@@ -132,13 +132,10 @@ struct ScenarioSpec {
     // comparing the two passes: a cold filter at the second pass must lose the
     // converged state, the adapted R and the bias estimate.
     double est_reset_t_s        = 0.0;
-    // The star tracker's measurement bias is real hardware (up to 10" per axis),
-    // so it has to be *estimated*, not averaged away.  A slow observer on the
-    // filter's own innovation does that per head, with no truth: tau is its time
-    // constant [s], 0 disables.  The correction is applied to the measurement
-    // before the fusion, and the bias is clamped to st_bias_obs_max_deg.
-    double st_bias_obs_tau_s    = 0.0;
-    double st_bias_obs_max_deg  = 0.005;   // ~18" per axis
+    // The star tracker's measurement bias is real hardware (up to 10" per axis)
+    // and the QRAUKF now estimates it as a filter state; no external observer is
+    // needed (an innovation integrator is a structural no-op here, see
+    // docs/ST_BIAS_STATE_PLAN.md).
     double st_failure_rate      = 0.0;  // failure hazard [1/s]
     double st_reacq_time        = 0.0;  // reacquisition time [s]
     double st_reacq_time_sigma  = 0.0;  // reacquisition time jitter [s], 3-sigma
@@ -432,6 +429,17 @@ struct RunSummary {
     double est_att_rms_deg = 0.0;   // RMS over the run
     double est_att_max_deg = 0.0;   // worst over the run
     double est_bias_rms    = 0.0;   // RMS gyro-bias error [rad/s]
+    // 9-state QRAUKF tracker-bias diagnostics: the final estimate, the drawn
+    // bias of each head (the catalogue model's theta), and the RMS of the
+    // estimate error against each head over the run [rad].  The estimate is a
+    // single common-mode vector: with two independent heads it lands between
+    // their biases, and the RMS against each is the honest measure.  NaN for
+    // the second head when st_secondary != 2.
+    Vec3   est_st_bias_hat      = Vec3::Zero();
+    Vec3   est_st_bias_drawn    = Vec3::Zero();
+    Vec3   est_st_bias2_drawn   = Vec3::Zero();
+    double est_st_bias_err_rms  = std::nan("1");
+    double est_st_bias2_err_rms = std::nan("1");
     // Star-tracker duty cycle: fraction of the sensor frames where the geometry
     // (rate limit, Sun cone, Earth limb, minimum star count) allows a
     // measurement.  NaN when the run does not use the catalogue model.
@@ -678,6 +686,7 @@ public:
     const std::vector<double>& hist_kpi_q() const { return hist_kpi_q_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
+    const std::vector<double>& hist_st_bias_hat() const { return hist_st_bias_hat_; }
     // Consistency history has its own time vector: NIS is evaluated at the
     // measurement time, before the plant advances, so it cannot share the
     // post-step hist_t() timestamp.
@@ -877,6 +886,7 @@ private:
     std::vector<double> hist_point_roll_deg_;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
+    std::vector<double> hist_st_bias_hat_;  // 3 per step: tracker-bias estimate
     // consistency history (measurement-time timestamps)
     std::vector<double> hist_cons_t_;
     std::vector<double> hist_nis_;
@@ -887,11 +897,14 @@ private:
     double est_bias_sq_ = 0.0;
     long long est_n_ = 0;
     long long est_bias_n_ = 0;
+    // tracker-bias estimate error accumulators (against each head's drawn
+    // bias), one 3-vector per sample, summed as squared norms.
+    double est_st_bias_sq_ = 0.0;
+    double est_st_bias2_sq_ = 0.0;
+    long long est_st_bias_n_ = 0;
+    long long est_st_bias2_n_ = 0;
     double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
-    // Star-tracker measurement-bias estimate per head (rotvec, body frame [rad]).
-    // The observer runs on the filter's own innovation, so it needs no truth.
-    Vec3   st_bias_hat_[2] = {Vec3::Zero(), Vec3::Zero()};
     bool   est_reset_done_ = false;
     Vec3   last_st_err_vec_ = Vec3(std::nan("1"), std::nan("1"), std::nan("1"));
     double last_st_frame_err_deg_ = std::nan("1");   // DIAGNOSTIC: frame vs its own input

@@ -165,8 +165,10 @@ QraUkfParams make_qra_params(const BatchParams& bp) {
     p.q_obs = bp.qraukf_q_obs;
     p.q_gyro = bp.qraukf_q_gyro;
     p.q_bias = bp.qraukf_q_bias;
+    p.q_st = bp.qraukf_q_st;
     p.p0_att = bp.qraukf_p0_att;
     p.p0_bias = bp.qraukf_p0_bias;
+    p.p0_st = bp.qraukf_p0_st;
     p.p0_rate = bp.qraukf_p0_rate;
     p.q_rate = bp.qraukf_q_rate;
     p.q_att = bp.qraukf_q_att;

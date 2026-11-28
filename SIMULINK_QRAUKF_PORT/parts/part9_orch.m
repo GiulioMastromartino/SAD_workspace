@@ -14,12 +14,13 @@
 
 function [y, s] = part9_orch(u, s)
 %#codegen
-kN = 6;
+kN = 9;
 kSP = 2 * kN + 1;
 
 % ---- output defaults (cpp:159-171) --------------------------------------
 y.q_hat = s.q;
 y.bias_hat = s.bias;
+y.st_bias_hat = s.st_bias;
 if s.params.rate_source == 0
     y.omega_hat = u.omega_meas - s.bias;
 else
@@ -97,7 +98,8 @@ if ~s.initialized
     if q_valid_eff
         s.q = qnorm9(u.q_meas);
         s.bias = zeros(3, 1);
-        s.P = zeros(6);
+        s.st_bias = zeros(3, 1);
+        s.P = zeros(9);
         s.P(1:3, 1:3) = s.params.p0_att * eye(3);
         if s.params.rate_source == 1
             p0_slow = s.params.p0_rate;
@@ -105,6 +107,7 @@ if ~s.initialized
             p0_slow = s.params.p0_bias;
         end
         s.P(4:6, 4:6) = p0_slow * eye(3);
+        s.P(7:9, 7:9) = s.params.p0_st * eye(3);
         s.r_diag = [r_base; r_base; r_base];
         s.q_factor = 1.0;
         s.initialized = true;
@@ -114,18 +117,20 @@ if ~s.initialized
     end
 elseif q_valid_eff
     % ---- measurement update (cpp:225-364) -------------------------------
-    [xs, qs] = build_sigma(s.q, s.bias, s.P, c, kN, kSP);
+    [xs, qs] = build_sigma(s.q, s.bias, s.st_bias, s.P, c, kN, kSP);
 
     zs = zeros(3, kSP);
     for i = 1:kSP
-        zs(:, i) = q_to_rotvec(qmul(u.q_meas, qconj(qs(:, i))));
+        bst_i = xs(7:9, i);
+        q_meas_i = qmul(u.q_meas, qconj(from_rotvec(-bst_i)));
+        zs(:, i) = q_to_rotvec(qmul(q_meas_i, qconj(qs(:, i))));
     end
     zbar = zeros(3, 1);
     for i = 1:kSP
         zbar = zbar + wM(i) * zs(:, i);
     end
     S0 = zeros(3);
-    Pxz = zeros(6, 3);
+    Pxz = zeros(9, 3);
     for i = 1:kSP
         dz = zs(:, i) - zbar;
         S0 = S0 + wC(i) * (dz * dz.');
@@ -165,9 +170,28 @@ elseif q_valid_eff
         y.jae_beta = nis_raw;
         y.jae_fault = s.params.jae_fault_detect && ...
             (nis_raw > s.params.jae_chi2_threshold);
-        if s.reject_streak > s.reset_after
+        mag = sqrt(innov(1) * innov(1) + innov(2) * innov(2) + innov(3) * innov(3));
+        pmag = sqrt(s.prev_reject_innov(1) * s.prev_reject_innov(1) + ...
+                    s.prev_reject_innov(2) * s.prev_reject_innov(2) + ...
+                    s.prev_reject_innov(3) * s.prev_reject_innov(3));
+        agree_tol = s.params.reset_consistent_tol * max(mag, pmag);
+        diff = innov - s.prev_reject_innov;
+        agrees = (s.reject_streak > 1) && ...
+                 (sqrt(diff(1) * diff(1) + diff(2) * diff(2) + diff(3) * diff(3)) < agree_tol);
+        if agrees
+            s.consistent_rejects = s.consistent_rejects + 1;
+        else
+            s.consistent_rejects = 0;
+        end
+        s.prev_reject_innov = innov;
+        reset_now = (s.reject_streak > s.reset_after) || ...
+                    (s.params.reset_consistent_after > 0 && ...
+                     s.consistent_rejects >= s.params.reset_consistent_after);
+        if reset_now
             s.q = qnorm9(u.q_meas);
-            s.P = zeros(6);
+            s.bias = zeros(3, 1);
+            s.st_bias = zeros(3, 1);
+            s.P = zeros(9);
             s.P(1:3, 1:3) = s.params.p0_att * eye(3);
             if s.params.rate_source == 1
                 p0_slow = s.params.p0_rate;
@@ -175,14 +199,19 @@ elseif q_valid_eff
                 p0_slow = s.params.p0_bias;
             end
             s.P(4:6, 4:6) = p0_slow * eye(3);
+            s.P(7:9, 7:9) = s.params.p0_st * eye(3);
             s.r_diag = [r_base; r_base; r_base];
             s.q_factor = 1.0;
             s.reject_streak = 0;
+            s.consistent_rejects = 0;
+            s.prev_reject_innov = zeros(3, 1);
         end
     end
 
     if ~hard_reject
         s.reject_streak = 0;
+        s.consistent_rejects = 0;
+        s.prev_reject_innov = zeros(3, 1);
         % Huber information weight (cpp:296-305)
         w = 1.0;
         if s.params.huber_delta > 0.0 && nis_raw > s.params.huber_delta * s.params.huber_delta
@@ -217,7 +246,7 @@ elseif q_valid_eff
                 nis > s.params.gate_bias_sigma * s.params.gate_bias_sigma
             % complete assignment, not a partial write: codegen rejects
             % creating an array through subscripted assignment
-            dx = [dx_all(1:3); 0.0; 0.0; 0.0];
+            dx = [dx_all(1:3); 0.0; 0.0; 0.0; dx_all(7:9)];
             bias_gated = true;
             s.measurements_rejected = s.measurements_rejected + 1;
             y.rejected = true;
@@ -227,6 +256,7 @@ elseif q_valid_eff
 
         s.q = qnorm9(qmul(s.q, from_rotvec(dx(1:3))));
         s.bias = s.bias + dx(4:6);
+        s.st_bias = s.st_bias + dx(7:9);
         s.P = s.P - K * Seff * K.';
         s.P = 0.5 * (s.P + s.P.');
         s.measurements_used = s.measurements_used + 1;
@@ -270,12 +300,12 @@ if s.params.rate_source == 2 && s.initialized
 end
 
 % ---- time update (predict) (cpp:396-489) -------------------------------
-[xs, qs] = build_sigma(s.q, s.bias, s.P, c, kN, kSP);
+[xs, qs] = build_sigma(s.q, s.bias, s.st_bias, s.P, c, kN, kSP);
 
 % disturbance-torque feedforward (cpp:405-434)
 [tau_dist, inv_I_wrong] = dist_feedforward(u, s);
 
-xpred = zeros(6, kSP);
+xpred = zeros(9, kSP);
 qpred = zeros(4, kSP);
 for i = 1:kSP
     b_i = xs(4:6, i);
@@ -293,21 +323,22 @@ for i = 1:kSP
         om = s.omega_nom + b_i;
     end
     qpred(:, i) = qnorm9(qmul(qs(:, i), from_rotvec(om * u.dt)));
-    xpred(:, i) = [0.0; 0.0; 0.0; b_i];
+    xpred(:, i) = [0.0; 0.0; 0.0; b_i; xs(7:9, i)];
 end
 
 % tangent mean relative to the propagated central point (cpp:458-462)
-d = zeros(6, kSP);
-dmean = zeros(6, 1);
+d = zeros(9, kSP);
+dmean = zeros(9, 1);
 for i = 1:kSP
     d(:, i) = [q_to_rotvec(qmul(qconj(qpred(:, 1)), qpred(:, i))); ...
-               xpred(4:6, i)];
+               xpred(4:6, i); xpred(7:9, i)];
     dmean = dmean + wM(i) * d(:, i);
 end
 dbar = dmean(1:3);
 bbar = dmean(4:6);
+stbar = dmean(7:9);
 
-Pbar = zeros(6);
+Pbar = zeros(9);
 for i = 1:kSP
     dd = d(:, i) - dmean;
     Pbar = Pbar + wC(i) * (dd * dd.');
@@ -327,17 +358,26 @@ end
 for i = 4:6
     Pbar(i, i) = Pbar(i, i) + var_slow;
 end
+var_st = s.params.q_st * u.dt * s.q_factor;
+for i = 7:9
+    Pbar(i, i) = Pbar(i, i) + var_st;
+end
 
 s.q = qnorm9(qmul(qpred(:, 1), from_rotvec(dbar)));
 s.bias = bbar;
+s.st_bias = stbar;
 Pnew = 0.5 * (Pbar + Pbar.');
-if ~all(isfinite(Pnew(:))) || ~all(isfinite(s.q)) || ~all(isfinite(s.bias))
+if ~all(isfinite(Pnew(:))) || ~all(isfinite(s.q)) || ~all(isfinite(s.bias)) || ...
+        ~all(isfinite(s.st_bias))
     Pnew = psd_clamp(Pnew, 1e-18);
     if ~all(isfinite(s.q))
         s.q = [0.0; 0.0; 0.0; 1.0];
     end
     if ~all(isfinite(s.bias))
         s.bias = zeros(3, 1);
+    end
+    if ~all(isfinite(s.st_bias))
+        s.st_bias = zeros(3, 1);
     end
 end
 s.P = Pnew;
@@ -383,6 +423,7 @@ s.have_prev = true;
 
 y.q_hat = s.q;
 y.bias_hat = s.bias;
+y.st_bias_hat = s.st_bias;
 if s.params.rate_source == 0
     y.omega_hat = u.omega_meas - s.bias;
 else
@@ -393,12 +434,13 @@ end
 
 %% ======================= local helpers ===================================
 
-function [xs, qs] = build_sigma(q, b, P, c, kN, kSP)
+function [xs, qs] = build_sigma(q, b, bst, P, c, kN, kSP)
 % Sigma points in the tangent at (q, b).  cpp:74-100.
 Ps = 0.5 * (P + P.');
 L = chol_llt(Ps);
-xs = zeros(6, kSP);
+xs = zeros(9, kSP);
 xs(4:6, 1) = b;
+xs(7:9, 1) = bst;
 sc = sqrt(c);
 for i = 1:kN
     di = sc * L(:, i);
@@ -427,9 +469,9 @@ end
 if ok
     return;
 end
-[L, ok] = chol_llt_once(1e-12 * eye(6));
+[L, ok] = chol_llt_once(1e-12 * eye(9));
 if ~ok
-    L = 1e-6 * eye(6);   % unreachable: 1e-12 * I is positive definite
+    L = 1e-6 * eye(9);   % unreachable: 1e-12 * I is positive definite
 end
 end
 
@@ -464,13 +506,13 @@ function Pc = psd_clamp(P, floorv)
 % cpp:56-72
 S = 0.5 * (P + P.');
 if ~all(isfinite(S(:)))
-    Pc = floorv * eye(6);
+    Pc = floorv * eye(9);
     return;
 end
 [E, D] = eig(S);
 ev = diag(D);
 changed = false;
-for i = 1:6
+for i = 1:9
     if ~isfinite(ev(i)) || ev(i) < floorv
         ev(i) = floorv;
         changed = true;
@@ -564,20 +606,25 @@ end
 end
 
 function r = from_rotvec(v)
-a = sqrt(v(1) * v(1) + v(2) * v(2) + v(3) * v(3));
-if a < 1e-14
-    r = [0.0; 0.0; 0.0; 1.0];
+% Small-angle series for |v|^2 < 2.5e-3, exactly as sad_qraukf.cpp:26-41.
+a2 = v(1) * v(1) + v(2) * v(2) + v(3) * v(3);
+if a2 < 2.5e-3
+    s = 0.5 - a2 / 48.0 + a2 * a2 / 3840.0;
+    c = 1.0 - a2 / 8.0 + a2 * a2 / 384.0;
+    r = [v(1) * s; v(2) * s; v(3) * s; c];
 else
+    a = sqrt(a2);
     s = sin(0.5 * a) / a;
     r = [v(1) * s; v(2) * s; v(3) * s; cos(0.5 * a)];
 end
 end
 
 function r = q_to_rotvec(q)
+% Small-angle series for n^2 < 1e-4, exactly as sad_qraukf.cpp:43-58.
 v = [q(1); q(2); q(3)];
-n = sqrt(v(1) * v(1) + v(2) * v(2) + v(3) * v(3));
+n2 = v(1) * v(1) + v(2) * v(2) + v(3) * v(3);
 r = zeros(3, 1);
-if n < 1e-14
+if n2 < 1e-28
     return;
 end
 w = q(4);
@@ -585,8 +632,13 @@ if w < 0.0
     v = -v;
     w = -w;
 end
-ang = 2.0 * atan2(n, w);
-r = v * (ang / n);
+if n2 < 1e-4
+    r = v * (2.0 + (2.0 / 3.0) * n2 + 0.4 * n2 * n2);
+else
+    n = sqrt(n2);
+    ang = 2.0 * atan2(n, w);
+    r = v * (ang / n);
+end
 end
 
 function c = cross3(a, b)
