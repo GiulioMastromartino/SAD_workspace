@@ -209,7 +209,13 @@ QRAUKF_GATE_SIGMA = 5.0
 QRAUKF_GATE_BIAS_SIGMA = 3.0
 QRAUKF_HUBER_DELTA = 1.0006600069038458
 QRAUKF_RHO = 0.1684777281285375
-QRAUKF_ADAPT = True
+# Decided by the four-case matrix in docs/R_ADAPT_PROPOSAL.md: with R = meas_sigma^2
+# (the sensor's own, verified 19"), a fixed R is both the best performer and the only
+# consistent one.  Adaptation cannot recover a wrong R because R and P are not
+# jointly identifiable from the innovation: the biased old form inflated R (NIS
+# 0.2), the unbiased windowed form collapses it (NIS 34), and both inherit P's
+# over-estimation.  Fixed R: 15.6" quiet / 27" track, NIS ~1 (ideal ~3 raw).
+QRAUKF_ADAPT = False
 QRAUKF_P0_RATE = 2.5e-3
 QRAUKF_Q_RATE = 1e-6
 QRAUKF_Q_ATT = 1e-8

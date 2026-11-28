@@ -150,6 +150,8 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.have_prev = false;
     s.omega_nom.setZero();
     s.r_diag = Vec3::Constant(p.q_obs);
+    s.r_win_n = 0;
+    s.r_win_i = 0;
     s.q_factor = 1.0;
     s.coast_steps = 0;
     s.last_nis = 0.0;
@@ -387,11 +389,41 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             // (Farrenkopf form), so model error no longer inflates the bias
             // channel through q_factor.
             if (p.adapt && !bias_gated && w > 0.999) {
-                const Eigen::Vector3d hp(S0(0, 0), S0(1, 1), S0(2, 2));
-                const Eigen::Vector3d target =
-                    innov.cwiseProduct(innov) + hp;
-                s.r_diag = (1.0 - p.rho) * s.r_diag + p.rho * target;
-                s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
+                // Unbiased, bias-insensitive R estimator (docs/R_ADAPT_PROPOSAL.md):
+                //   R = var_window(dz) - mean_window(diag(P_zz))
+                // The windowed VARIANCE removes a constant offset (the loop's lag
+                // sits in dz as DC and inflated the old mean-square target by
+                // 2*P_zz), and the result is anchored to the sensor's own sigma so
+                // it cannot collapse (the failure mode that deadlocked the naive
+                // unbiased form: R -> 0, NIS explodes, the gate rejects everything).
+                s.r_dz[s.r_win_i]  = innov;
+                s.r_pzz[s.r_win_i] = Eigen::Vector3d(S0(0, 0), S0(1, 1), S0(2, 2));
+                s.r_win_i = (s.r_win_i + 1) % QraUkfState::kRWin;
+                if (s.r_win_n < QraUkfState::kRWin) s.r_win_n++;
+                if (s.r_win_n >= 64) {
+                    Eigen::Vector3d m = Eigen::Vector3d::Zero();
+                    for (int i = 0; i < s.r_win_n; ++i) m += s.r_dz[i];
+                    m /= static_cast<double>(s.r_win_n);
+                    Eigen::Vector3d v = Eigen::Vector3d::Zero();
+                    Eigen::Vector3d pz = Eigen::Vector3d::Zero();
+                    for (int i = 0; i < s.r_win_n; ++i) {
+                        const Eigen::Vector3d d = s.r_dz[i] - m;
+                        v += d.cwiseProduct(d);
+                        pz += s.r_pzz[i];
+                    }
+                    v /= static_cast<double>(s.r_win_n);
+                    pz /= static_cast<double>(s.r_win_n);
+                    const double sig_m = (u.meas_sigma > 0.0)
+                                             ? u.meas_sigma
+                                             : std::sqrt(std::max(r_base, 1e-20));
+                    const double lo = 0.09 * sig_m * sig_m;   // (0.3 sigma)^2
+                    const double hi = 9.00 * sig_m * sig_m;   // (3.0 sigma)^2
+                    for (int ax = 0; ax < 3; ++ax) {
+                        const double tgt = std::min(std::max(v[ax] - pz[ax], lo), hi);
+                        s.r_diag[ax] = (1.0 - p.rho) * s.r_diag[ax] + p.rho * tgt;
+                    }
+                    s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
+                }
                 // q_factor held at 1.0: Q comes from the gyro spec, not from
                 // NIS-driven adaptation.  Decoupling R and Q prevents the
                 // filter from leaking attitude error into the bias process

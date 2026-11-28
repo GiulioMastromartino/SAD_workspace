@@ -144,6 +144,15 @@ struct QraUkfState {
 
     // adaptation state
     Vec3   r_diag = Vec3::Constant(1e-8);
+    // R-adaptation window: the innovation and the predicted attitude variance of
+    // the last kRWin clean frames.  The estimator uses the variance about the
+    // window MEAN, so a constant attitude offset (the loop's tracking lag) cannot
+    // inflate R -- which is what made the mean-square form over-estimate it.
+    static constexpr int kRWin = 256;
+    Vec3   r_dz[kRWin];
+    Vec3   r_pzz[kRWin];
+    int    r_win_n = 0;
+    int    r_win_i = 0;
     double q_factor = 1.0;
 
     // dropout / diagnostics
