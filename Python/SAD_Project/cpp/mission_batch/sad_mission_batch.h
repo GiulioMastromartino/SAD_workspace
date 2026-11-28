@@ -412,6 +412,7 @@ struct BatchResult {
     // selected history run only.
     std::vector<double> hist_filt_t;
     std::vector<double> hist_filt_innov;
+    std::vector<double> hist_filt_innov2;
     std::vector<double> hist_filt_r;
     std::vector<double> hist_filt_S;
     std::vector<double> est_st_bias_diff_err_rms;  // per run [rad], NaN if < 2 heads

@@ -43,21 +43,14 @@ void step_member(BankMemberState& m, const BankInput& in) {
         i.torque_midpoint = in.torque_midpoint;
         m.qs.params.store_nees = false;   // only the primary reports NEES
         // Fusion: the second head's frame is an independent measurement of the
-        // same attitude at the SAME epoch, so it is fused *before* the step
-        // that propagates to the next one.  Fusing it after that step would
-        // feed the filter a frame one dt stale: in track the body rate turns
-        // 0.2 s into ~40", which the per-head bias states then absorb.
-        if (in.q_valid2) {
-            QraUkfInput i2 = i;
-            i2.q_meas = in.q_meas2;
-            i2.q_valid = true;
-            i2.meas_sigma = in.meas_sigma2;
-            i2.st_rate = 0.0;
-            // This frame belongs to the second head: with per-head bias
-            // states it must correct that block, not the primary's.
-            i2.st_head = 1;
-            qraukf_step(i2, m.qs, m.qo, 0.0);
-        }
+        // same attitude at the SAME epoch, so it goes into the same update.
+        // The joint 3/6-dimension form is the correct fusion and the only one
+        // in which both innovations share the prior (the differential R
+        // estimator needs that; docs/R_ADAPT_PROPOSAL.md section 8).
+        i.q_meas2 = in.q_meas2;
+        i.q_valid2 = in.q_valid2;
+        i.meas_sigma2 = in.meas_sigma2;
+        i.st_head2 = 1;
         qraukf_step(i, m.qs, m.qo, in.dt);
     } else {
         AttUkfInput i;

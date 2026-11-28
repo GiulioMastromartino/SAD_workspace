@@ -200,6 +200,10 @@ struct QraUkfState {
     static constexpr int kRWin = 256;
     Vec3   r_dz[kRWin];
     Vec3   r_pzz[kRWin];
+    // Two-head (differential) R estimator: d = z1 - z2, whose variance is
+    // 2*R because the common attitude error cancels.  Shares the ring index;
+    // only one of the two estimators runs per step.
+    Vec3   r_diff[kRWin];
     int    r_win_n = 0;
     int    r_win_i = 0;
     double q_factor = 1.0;
@@ -220,6 +224,7 @@ struct QraUkfState {
     // (QRAUKF-002) needs.  All three are only written when a measurement
     // reaches the update; they keep the previous value otherwise.
     Vec3   last_innov = Vec3::Zero();
+    Vec3   last_innov2 = Vec3::Zero();   // head 2 in the same joint update
     Vec3   last_r_diag = Vec3::Zero();
     Eigen::Matrix3d last_S = Eigen::Matrix3d::Zero();
     // Offline NEES support: posterior estimate/covariance at the last fused
@@ -254,6 +259,16 @@ struct QraUkfInput {
     // Which tracker produced q_meas (0 = primary, 1 = secondary).  With
     // n_st_heads = 2 the measurement corrects that head's bias block.
     int  st_head = 0;
+    // ---- second head, fused JOINTLY with q_meas -------------------------
+    // Both frames are at the same epoch, so one six-dimensional update is the
+    // correct fusion (and the only one in which both innovations are formed
+    // against the same prior -- required by the differential R estimator in
+    // docs/R_ADAPT_PROPOSAL.md section 8).  q_valid2 = false keeps the
+    // single-measurement path bit-identical.
+    Vec4   q_meas2 = Vec4(0, 0, 0, 1);
+    bool   q_valid2 = false;
+    double meas_sigma2 = 0.0;
+    int    st_head2 = 1;   // its bias block (clamped to the configured heads)
     Vec3 torque_cmd = Vec3::Zero();  // commanded body torque [N m]
     double dt = 0.1;
     // Per-call midpoint correction: add 0.5*J^-1*tau*dt to the predicted rate.
@@ -304,7 +319,11 @@ struct QraUkfOutput {
     // Innovation diagnostics (QRAUKF-002).  `innov_valid` is true when a
     // measurement reached the update and the three vectors below are set.
     bool   innov_valid = false;
-    Vec3   innov = Vec3::Zero();     // z = q_meas (-) q_pred
+    Vec3   innov = Vec3::Zero();     // z = q_meas (-) q_pred (head 1)
+    // Head 2's innovation in the same joint update (zero/false when the update
+    // was single-head).  z1 - z2 is the differential observable.
+    bool   innov2_valid = false;
+    Vec3   innov2 = Vec3::Zero();
     Vec3   r_diag = Vec3::Zero();    // adapted R diagonal used this step
     Eigen::Matrix3d S = Eigen::Matrix3d::Zero();  // P_zz + R0
     double nis = 0.0;                // z' S^-1 z (pre-Huber)

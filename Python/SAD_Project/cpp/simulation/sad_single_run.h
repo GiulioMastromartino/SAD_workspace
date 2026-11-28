@@ -698,6 +698,7 @@ public:
     const std::vector<double>& hist_st_bias_hat() const { return hist_st_bias_hat_; }
     const std::vector<double>& hist_filt_t() const { return hist_filt_t_; }
     const std::vector<double>& hist_filt_innov() const { return hist_filt_innov_; }
+    const std::vector<double>& hist_filt_innov2() const { return hist_filt_innov2_; }
     const std::vector<double>& hist_filt_r() const { return hist_filt_r_; }
     const std::vector<double>& hist_filt_S() const { return hist_filt_S_; }
     // Consistency history has its own time vector: NIS is evaluated at the
@@ -910,7 +911,8 @@ private:
     // Filter diagnostics for the R-adaptation analysis (record_filter_diag):
     // the innovation z, the R actually used, and S = P_zz + R (row-major).
     std::vector<double> hist_filt_t_;       // 1 per sample (estimator epoch)
-    std::vector<double> hist_filt_innov_;   // 3 per sample
+    std::vector<double> hist_filt_innov_;   // 3 per sample (head 1)
+    std::vector<double> hist_filt_innov2_;  // 3 per sample (head 2, NaN if none)
     std::vector<double> hist_filt_r_;       // 3 per sample
     std::vector<double> hist_filt_S_;       // 9 per sample
     // consistency history (measurement-time timestamps)

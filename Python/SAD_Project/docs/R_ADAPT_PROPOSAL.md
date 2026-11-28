@@ -232,3 +232,51 @@ configuration stays `R = sigma^2` (fixed, `QRAUKF_ADAPT = False`).
    correlation (thousands of samples) and a hard clamp of, say, [0.5, 2] R_nom.
 3. Keep the single-head path on fixed R.  The differential observable does not
    exist with one head, and no window length recovers it there.
+
+### 8.4 Implemented, with the measured outcome
+
+The joint update and the differential estimator are implemented on
+`feature/st-bias-9state`:
+
+* `QraUkfInput::q_meas2 / q_valid2 / meas_sigma2 / st_head2`; one 3- or 6-d
+  update, block-diagonal R, `Pxz` over both frames.  Either head alone still
+  fuses (outage coverage unchanged), and the single-head arithmetic is the
+  same 3-d path as before.
+* `p.adapt` on a fused pair runs `R = var_window(z1 - z2)/2` with a
+  `[0.25, 4] * sigma_nom^2` clamp and the `rho` smoothing.  A fused-pair
+  filter that has only one frame this step does **not** fall back to the
+  single-head form (it is negative by construction there and collapses R);
+  the single-head form is gated to `n_st_heads = 1`.
+
+Mission, fused point, one seed.  The sensor *reports* 19.9" per axis and
+*delivers* 9.0" (the floor is the legacy 3-sigma value, 2.2x high):
+
+| | R used | raw NIS | quiet p50 | track rms |
+| --- | --- | --- | --- | --- |
+| adaptation off | 19.9" | 0.49 | 17.8" | 21" |
+| adaptation on | **10.0"** | **0.77** | 18.3" | 22" |
+
+So R now follows the **actual** frame noise instead of the reported sigma.  The
+offline check on the recorded innovations (both heads, track only) confirms it:
+`var(d)/2` gives 7.9 / 9.5 / 10.7" against a true 9.0 / 8.3 / 9.0" at
+`st_noise_scale = 1`, and 14.6 / 18.0 / 20.6" against 18.2 / 16.7 / 18.2" at
+`st_noise_scale = 2`.  A synthetic recovery run holds R at 18.1-19.8" against
+19" over 1200 joint samples.
+
+Two things this does **not** do:
+
+* it does not lower the quiet band (17.8 -> 18.3"): the residual
+  over-conservatism is in **P** (`P_zz/R = 40`), and only a gamma/P
+  recalibration or a faster cadence moves that;
+* the mission's adapted value (10.0") is below the offline 8-11" band at
+  `noise_scale = 1` only because the two agree within the window spread; at
+  `noise_scale = 2` the closed-loop value read 11.1" against an offline 15-21",
+  i.e. the estimator and the loop are still coupled through the bias-state
+  transient.  The clamp and the slow `rho` keep it stable; a production
+  deployment should freeze the adapted R after convergence (or use the median
+  of several windows) rather than track it continuously.
+
+Regression tests: `tests/test_qraukf_two_heads.py` -- the joint update is not
+worse than the sequential approximation on the differential, and the
+differential estimator recovers the actual noise (9" delivered, 19.9"
+reported).

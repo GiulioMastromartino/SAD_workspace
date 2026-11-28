@@ -433,3 +433,14 @@ design point (`bank_current.json`, 0.2 s, heads at 53.5/145 and 100/180):
 * The numpy port (`optimization/online_qraukf.py`) mirrors the same recursion
   and the gauge; `tests/test_qraukf_two_heads.py` checks step-by-step parity
   against the C++ kernel for 1 and 2 heads.
+
+### 10.3 The per-head filter also gives the R estimator (follow-up)
+
+The two-head filter supplies the observable that made R adaptation impossible
+with one head: `z1 - z2` cancels the common attitude error, so
+`R = var_window(z1 - z2)/2` needs no `P_zz`.  The kernel now fuses both frames
+in one 6-d update (both innovations against the same prior) and adapts R from
+the differential.  On the mission this takes R from the reported 19.9" to the
+actual ~10", NIS 0.49 -> 0.77, quiet 17.8 -> 18.3"; the quiet band does not
+improve because the residual over-conservatism is in P, not R.  Design,
+measurements and the remaining loop coupling: `R_ADAPT_PROPOSAL.md` section 8.

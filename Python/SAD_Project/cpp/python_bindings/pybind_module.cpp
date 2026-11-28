@@ -473,6 +473,10 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("q_meas", &QraUkfInput::q_meas)
         .def_readwrite("q_valid", &QraUkfInput::q_valid)
         .def_readwrite("st_head", &QraUkfInput::st_head)
+        .def_readwrite("q_meas2", &QraUkfInput::q_meas2)
+        .def_readwrite("q_valid2", &QraUkfInput::q_valid2)
+        .def_readwrite("meas_sigma2", &QraUkfInput::meas_sigma2)
+        .def_readwrite("st_head2", &QraUkfInput::st_head2)
         .def_readwrite("torque_cmd", &QraUkfInput::torque_cmd)
         .def_readwrite("dt", &QraUkfInput::dt)
         .def_readwrite("st_rate", &QraUkfInput::st_rate)
@@ -503,6 +507,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("jae_beta", &QraUkfOutput::jae_beta)
         .def_readwrite("innov_valid", &QraUkfOutput::innov_valid)
         .def_readwrite("innov", &QraUkfOutput::innov)
+        .def_readwrite("innov2", &QraUkfOutput::innov2)
+        .def_readwrite("innov2_valid", &QraUkfOutput::innov2_valid)
         .def_readwrite("r_diag", &QraUkfOutput::r_diag)
         .def_readwrite("S", &QraUkfOutput::S)
         .def_readwrite("nis", &QraUkfOutput::nis);
@@ -1130,6 +1136,7 @@ PYBIND11_MODULE(sad_py, m) {
             if (bp.record_filter_diag) {
                 d["hist_filt_t"] = out.hist_filt_t;
                 d["hist_filt_innov"] = out.hist_filt_innov;
+                d["hist_filt_innov2"] = out.hist_filt_innov2;
                 d["hist_filt_r"] = out.hist_filt_r;
                 d["hist_filt_S"] = out.hist_filt_S;
             }

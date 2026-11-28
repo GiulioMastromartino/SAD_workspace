@@ -247,6 +247,12 @@ class NumpyQraUkf:
     Deliberately not optimised: it is called ``popsize`` times per relaunch on
     a horizon, which is a few seconds of CPU, and readability is worth more
     than the constant factor.  The C++ filter remains the flight estimator.
+
+    It mirrors the single-measurement step (one head per call).  The fused
+    pair's joint 6-d update and the differential R estimator are C++-only
+    (docs/R_ADAPT_PROPOSAL.md section 8); a two-head replay would have to call
+    this step twice, which is the sequential approximation the joint form
+    replaces.
     """
 
     def __init__(self, params):

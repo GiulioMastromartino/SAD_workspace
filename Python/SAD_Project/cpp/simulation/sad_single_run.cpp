@@ -984,12 +984,14 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
         hist_filt_t_.push_back(t_);
         if (use_qraukf && qraukf_.last_nis_valid) {
             for (int i = 0; i < 3; ++i) hist_filt_innov_.push_back(qraukf_.last_innov[i]);
+            for (int i = 0; i < 3; ++i) hist_filt_innov2_.push_back(qraukf_.last_innov2[i]);
             for (int i = 0; i < 3; ++i) hist_filt_r_.push_back(qraukf_.last_r_diag[i]);
             for (int r = 0; r < 3; ++r)
                 for (int c = 0; c < 3; ++c)
                     hist_filt_S_.push_back(qraukf_.last_S(r, c));
         } else {
             for (int i = 0; i < 3; ++i) hist_filt_innov_.push_back(std::nan("1"));
+            for (int i = 0; i < 3; ++i) hist_filt_innov2_.push_back(std::nan("1"));
             for (int i = 0; i < 3; ++i) hist_filt_r_.push_back(std::nan("1"));
             for (int i = 0; i < 9; ++i) hist_filt_S_.push_back(std::nan("1"));
         }
@@ -1932,22 +1934,20 @@ void SingleRun::step() {
                     qraukfi_.r_orbit_i         = dyn_.r;
                     qraukfi_.disturbance_enabled =
                         spec_.qraukf.disturbance_feedforward;
-                    // ---- fused pair: both heads at the SAME epoch ----------
-                    // The second head's frame must be fused before the step
-                    // that propagates to the next epoch.  Fusing it after that
-                    // step feeds the filter a frame one dt stale: in track the
-                    // body rate turns 0.2 s into ~40", which the bias states
-                    // then absorb (that was the per-head z drift).
-                    if (spec_.st_secondary == 2 && catalogue_out2_.valid &&
-                        catalogue_out2_.fresh) {
-                    QraUkfInput i2 = qraukfi_;
-                    i2.q_meas = catalogue_out2_.q_meas;
-                    i2.q_valid = true;
-                    i2.meas_sigma = catalogue_out2_.sigma;
-                    i2.st_rate = 0.0;
-                    i2.st_head = 1;   // its own bias block
-                    qraukf_step(i2, qraukf_, qraukfo_, 0.0);
-                }
+                    // ---- fused pair: both heads, one joint update ---------
+                    // The second head's frame is at the same epoch, so it goes
+                    // into the same 6-d measurement.  Sequential updates would
+                    // form the second innovation against the first update's
+                    // posterior, which breaks the differential R estimator
+                    // (docs/R_ADAPT_PROPOSAL.md section 8).
+                    qraukfi_.q_valid2 = (spec_.st_secondary == 2 &&
+                                         catalogue_out2_.valid &&
+                                         catalogue_out2_.fresh);
+                    if (qraukfi_.q_valid2) {
+                        qraukfi_.q_meas2 = catalogue_out2_.q_meas;
+                        qraukfi_.meas_sigma2 = catalogue_out2_.sigma;
+                        qraukfi_.st_head2 = 1;
+                    }
                     if (spec_.est_update_then_predict) {
                     // update at the frame epoch (dt = 0: no propagation), then
                     // propagate without a measurement

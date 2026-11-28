@@ -237,8 +237,8 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
 
     // ---------------- first measurement: initialise the attitude -----------
     if (!s.initialized) {
-        if (q_valid_eff) {
-            s.q = quat_normalize(u.q_meas);
+        if (q_valid_eff || u.q_valid2) {
+            s.q = quat_normalize(q_valid_eff ? u.q_meas : u.q_meas2);
             s.bias.setZero();
             for (int j = 0; j < NST; ++j) s.st_bias[j].setZero();
             P.setZero();
@@ -256,48 +256,84 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             y.updated = true;
             if (p.store_nees) store_nees(s);
         }
-    } else if (q_valid_eff) {
+    } else if (q_valid_eff || u.q_valid2) {
         // ---------------- measurement update (at the current time) ---------
+        // One frame is a 3-d measurement; two frames at the same epoch are one
+        // 6-d measurement.  The joint form is the correct fusion and is also
+        // the only one in which both innovations are formed against the same
+        // prior -- the requirement of the differential R estimator
+        // (docs/R_ADAPT_PROPOSAL.md section 8).
+        int h2 = u.st_head2;
+        if (h2 < 0 || h2 >= NST) h2 = (h == 0 && NST > 1) ? 1 : 0;
+        int hm[2];
+        Vec4 qmm[2];
+        double sig[2];
+        int nm = 0;
+        if (q_valid_eff) {
+            hm[nm] = h;
+            qmm[nm] = u.q_meas;
+            sig[nm] = (u.meas_sigma > 0.0) ? u.meas_sigma
+                                           : std::sqrt(std::max(r_base, 1e-20));
+            nm++;
+        }
+        if (u.q_valid2) {
+            hm[nm] = h2;
+            qmm[nm] = u.q_meas2;
+            sig[nm] = (u.meas_sigma2 > 0.0)
+                          ? u.meas_sigma2
+                          : std::sqrt(std::max(r_base, 1e-20));
+            nm++;
+        }
+        const bool two = (nm == 2);
+        const int nz = 3 * nm;
+
         Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
         for (int j = 0; j < NST; ++j) bst_arr[j] = s.st_bias[j];
         typename D::Vec xs[D::kSP];
         std::array<Vec4, D::kSP> qs;
         build_sigma<NST>(s.q, s.bias, bst_arr, P, c, xs, qs);
 
-        Eigen::Matrix<double, 3, D::kSP> zs;
+        Eigen::Matrix<double, Eigen::Dynamic, D::kSP> zs(nz, D::kSP);
         for (int i = 0; i < D::kSP; ++i) {
-            const Vec3 bst_i = xs[i].template segment<3>(6 + 3 * h);
-            // q_meas_i = q_meas (x) conj(exp(-b_st_i/2)): the correction is
-            // applied per sigma point, so the derivative with respect to the
-            // tracker bias is part of the same sigma-point spread as the
-            // attitude derivative (no analytic Jacobian, no linearisation).
-            // The sensor reports q_true (x) exp(b), so the bias is *removed*
-            // with exp(-b_hat): conj(exp(+b_hat)).  (Until the per-head states
-            // existed this sign could not be observed: with one head the bias
-            // direction is absorbed by the attitude and the state stayed at
-            // zero.  With two heads the differential is observable and the
-            // error showed up as b_hat -> -b.)
-            const Vec4 q_meas_i = quat_mul(
-                u.q_meas, quat_conj(quat_from_rotvec(-bst_i)));
-            zs.col(i) = quat_to_rotvec_impl(quat_mul(q_meas_i, quat_conj(qs[i])));
+            for (int r = 0; r < nm; ++r) {
+                const Vec3 b_r = xs[i].template segment<3>(6 + 3 * hm[r]);
+                // q_meas_i = q_meas (x) conj(exp(-b_st_i)): the correction is
+                // applied per sigma point, so the derivative with respect to
+                // the tracker bias is part of the same sigma-point spread as
+                // the attitude derivative (no analytic Jacobian).
+                const Vec4 qm_r = quat_mul(qmm[r],
+                                           quat_conj(quat_from_rotvec(-b_r)));
+                zs.template block<3, 1>(3 * r, i) =
+                    quat_to_rotvec_impl(quat_mul(qm_r, quat_conj(qs[i])));
+            }
         }
-        Eigen::Vector3d zbar = Eigen::Vector3d::Zero();
+        Eigen::VectorXd zbar = Eigen::VectorXd::Zero(nz);
         for (int i = 0; i < D::kSP; ++i) zbar += wM[i] * zs.col(i);
-        Eigen::Matrix3d S = Eigen::Matrix3d::Zero();
-        Eigen::Matrix<double, D::kN, 3> Pxz =
-            Eigen::Matrix<double, D::kN, 3>::Zero();
+        Eigen::MatrixXd S = Eigen::MatrixXd::Zero(nz, nz);
+        Eigen::MatrixXd Pxz = Eigen::MatrixXd::Zero(D::kN, nz);
         for (int i = 0; i < D::kSP; ++i) {
-            const Eigen::Vector3d dz = zs.col(i) - zbar;
+            const Eigen::VectorXd dz = zs.col(i) - zbar;
             S += wC[i] * dz * dz.transpose();
             Pxz += wC[i] * (xs[i] - xs[0]) * dz.transpose();
         }
-        const Eigen::Matrix3d S0 = S;                 // sigma-point spread only
-        Eigen::Matrix3d R0 = s.r_diag.asDiagonal();
+        const Eigen::MatrixXd S0 = S;                 // sigma-point spread only
+        Eigen::MatrixXd R0 = Eigen::MatrixXd::Zero(nz, nz);
+        for (int r = 0; r < nm; ++r) {
+            // One adapted diagonal for the sensor model: with two heads the
+            // differential estimator (below) is what updates it.
+            if (r == 0) {
+                R0.template block<3, 3>(3 * r, 3 * r) =
+                    s.r_diag.asDiagonal();
+            } else {
+                R0.template block<3, 3>(3 * r, 3 * r) =
+                    Vec3::Constant(sig[r] * sig[r]).asDiagonal();
+            }
+        }
         S += R0;
 
         // Hard gate first: a gross outlier is rejected before the Huber
         // weight gets a chance to make it look acceptable.
-        const Eigen::Vector3d innov = zbar;           // residual of the mean
+        const Eigen::VectorXd innov = zbar;           // residual of the mean
         if (!S.allFinite() || !Pxz.allFinite() || !innov.allFinite()) {
             s.measurements_rejected++;
             s.reject_streak++;
@@ -309,18 +345,24 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         s.last_nis_valid = true;
         // QRAUKF-002: publish the innovation and the covariance that
         // normalised it.  `S` is P_zz + R0, i.e. *before* the Huber weight,
-        // so `z' S^-1 z` reproduces `last_nis` exactly.  This is the only
-        // place the filter ever has both quantities at the same time.
-        s.last_innov = innov;
+        // so `z' S^-1 z` reproduces `last_nis` exactly.  The published 3x3
+        // block is head 1's; head 2's innovation is published separately.
+        s.last_innov = innov.head<3>();
+        s.last_innov2 = two ? Vec3(innov.tail<3>()) : Vec3(Vec3::Zero());
         s.last_r_diag = s.r_diag;
-        s.last_S = S;
+        s.last_S = S.topLeftCorner<3, 3>();
         y.innov_valid = true;
-        y.innov = innov;
+        y.innov = innov.head<3>();
+        y.innov2_valid = two;
+        if (two) y.innov2 = innov.tail<3>();
         y.r_diag = s.r_diag;
-        y.S = S;
+        y.S = S.topLeftCorner<3, 3>();
         y.nis = nis_raw;
         bool hard_reject = false;
-        if (p.gate_sigma > 0.0 && nis_raw > p.gate_sigma * p.gate_sigma) {
+        // The gate threshold is a per-dof sigma: scale it with the dimension.
+        const double gate2 = p.gate_sigma * p.gate_sigma *
+                             (static_cast<double>(nz) / 3.0);
+        if (p.gate_sigma > 0.0 && nis_raw > gate2) {
             hard_reject = true;
             s.measurements_rejected++;
             s.reject_streak++;
@@ -334,15 +376,16 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             const double mag = innov.norm();
             const double agree_tol =
                 p.reset_consistent_tol * std::max(mag, s.prev_reject_innov.norm());
+            const Vec3 e3 = innov.head<3>();
             const bool agrees = (s.reject_streak > 1) &&
-                                ((innov - s.prev_reject_innov).norm() < agree_tol);
+                                ((e3 - s.prev_reject_innov).norm() < agree_tol);
             s.consistent_rejects = agrees ? (s.consistent_rejects + 1) : 0;
-            s.prev_reject_innov = innov;
+            s.prev_reject_innov = e3;
             const bool reset_now = (s.reject_streak > s.reset_after) ||
                                    (p.reset_consistent_after > 0 &&
                                     s.consistent_rejects >= p.reset_consistent_after);
             if (reset_now) {
-                s.q = quat_normalize(u.q_meas);
+                s.q = quat_normalize(q_valid_eff ? u.q_meas : u.q_meas2);
                 s.bias.setZero();
                 for (int j = 0; j < NST; ++j) s.st_bias[j].setZero();
                 P.setZero();
@@ -379,8 +422,8 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             // information by w is the same as scaling R by 1/w^2.  Using
             // 1/w here would under-state the down-weighting for a decisive
             // outlier (w = 0.25 at 4 sigma with delta = 1).
-            Eigen::Matrix3d Reff = (s.r_diag / (w * w)).asDiagonal();
-            Eigen::Matrix3d Seff = S0 + Reff;
+            Eigen::MatrixXd Reff = R0 / (w * w);
+            Eigen::MatrixXd Seff = S0 + Reff;
             const double nis = innov.dot(Seff.inverse() * innov);
             // JAE chi-square fault detection (optional).  Computes the
             // same beta_k statistic as Eq. (23) of Lee et al. (2017) and
@@ -392,20 +435,20 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
                 s.measurements_rejected++;  // count as a detected fault
             }
 
-            const Eigen::Matrix3d Si = Seff.inverse();
-            const Eigen::Matrix<double, D::kN, 3> K = Pxz * Si;
-            typename D::Vec dx = -K * innov;
+            const Eigen::MatrixXd Si = Seff.inverse();
+            const Eigen::MatrixXd K = Pxz * Si;
+            Eigen::VectorXd dx = -K * innov;
 
             // The gyro-bias/rate-error state has its own gate: during a manoeuvre the
             // model error must not be absorbed as a bias (EST-001 section 4.2).
-            // The tracker-bias state is deliberately *not* gated: its only
+            // The tracker-bias states are deliberately *not* gated: their only
             // observation is this innovation, and the bias is present in every
-            // sample, so gating it would freeze the estimate at zero forever
+            // sample, so gating them would freeze the estimate at zero forever
             // (the same structural no-op the external observer suffered).
             bool bias_gated = false;
             if (p.gate_bias_sigma > 0.0 &&
                 nis > p.gate_bias_sigma * p.gate_bias_sigma) {
-                dx.template segment<3>(3).setZero();
+                dx.segment<3>(3).setZero();
                 bias_gated = true;
                 s.measurements_rejected++;
                 y.rejected = true;
@@ -413,16 +456,19 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
 
             const Vec3 dtheta(dx[0], dx[1], dx[2]);
             s.q = quat_normalize(quat_mul(s.q, quat_from_rotvec(dtheta)));
-            s.bias += dx.template segment<3>(3);
-            s.st_bias[h] += dx.template segment<3>(6 + 3 * h);
+            s.bias += dx.segment<3>(3);
+            s.st_bias[h] += dx.segment<3>(6 + 3 * h);
+            if (two && h2 != h)
+                s.st_bias[h2] += dx.segment<3>(6 + 3 * h2);
             if (std::getenv("SAD_DEBUG_ST_BIAS")) {
                 static int dbg = 0;
                 ++dbg;
                 if (dbg % 500 == 0) {
                     std::fprintf(stderr,
-                        "[st_bias] head %d innov|%.2e| dx_st|%.2e| Pxz_st|%.2e| "
+                        "[st_bias] head %d/%d innov|%.2e| dx_st|%.2e| Pxz_st|%.2e| "
                         "P|%.2e| S|%.2e| sig|%.2e| rate|%.2e|\n",
-                        h, innov.norm(), dx.template segment<3>(6 + 3 * h).norm(),
+                        h, two ? h2 : -1, innov.norm(),
+                        dx.template segment<3>(6 + 3 * h).norm(),
                         Pxz.template block<3, 3>(6 + 3 * h, 0).norm(),
                         s.P(6 + 3 * h, 6 + 3 * h), S.norm(), u.meas_sigma,
                         u.st_rate);
@@ -437,49 +483,75 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             // ---- on-line adaptation ---------------------------------------
             // Only clean samples are allowed to teach the noise model: an
             // outlier that was down-weighted is exactly the sample that must
-            // not end up in R.  R adapts; Q is fixed from the gyro spec
-            // (Farrenkopf form), so model error no longer inflates the bias
-            // channel through q_factor.
+            // not end up in R.
             if (p.adapt && !bias_gated && w > 0.999) {
-                // Unbiased, bias-insensitive R estimator (docs/R_ADAPT_PROPOSAL.md):
-                //   R = var_window(dz) - mean_window(diag(P_zz))
-                // The windowed VARIANCE removes a constant offset (the loop's lag
-                // sits in dz as DC and inflated the old mean-square target by
-                // 2*P_zz), and the result is anchored to the sensor's own sigma so
-                // it cannot collapse (the failure mode that deadlocked the naive
-                // unbiased form: R -> 0, NIS explodes, the gate rejects everything).
-                s.r_dz[s.r_win_i]  = innov;
-                s.r_pzz[s.r_win_i] = Eigen::Vector3d(S0(0, 0), S0(1, 1), S0(2, 2));
-                s.r_win_i = (s.r_win_i + 1) % QraUkfState::kRWin;
-                if (s.r_win_n < QraUkfState::kRWin) s.r_win_n++;
-                if (s.r_win_n >= 64) {
-                    Eigen::Vector3d m = Eigen::Vector3d::Zero();
-                    for (int i = 0; i < s.r_win_n; ++i) m += s.r_dz[i];
-                    m /= static_cast<double>(s.r_win_n);
-                    Eigen::Vector3d v = Eigen::Vector3d::Zero();
-                    Eigen::Vector3d pz = Eigen::Vector3d::Zero();
-                    for (int i = 0; i < s.r_win_n; ++i) {
-                        const Eigen::Vector3d d = s.r_dz[i] - m;
-                        v += d.cwiseProduct(d);
-                        pz += s.r_pzz[i];
+                if (two) {
+                    // P-free differential estimator (docs/R_ADAPT_PROPOSAL.md
+                    // section 8): the common attitude error cancels in
+                    // d = z1 - z2, so R = var_window(d)/2 needs no P_zz.
+                    const Vec3 d = innov.head<3>() - innov.tail<3>();
+                    s.r_diff[s.r_win_i] = d;
+                    s.r_win_i = (s.r_win_i + 1) % QraUkfState::kRWin;
+                    if (s.r_win_n < QraUkfState::kRWin) s.r_win_n++;
+                    if (s.r_win_n >= 64) {
+                        Vec3 m = Vec3::Zero();
+                        for (int i = 0; i < s.r_win_n; ++i) m += s.r_diff[i];
+                        m /= static_cast<double>(s.r_win_n);
+                        Vec3 v = Vec3::Zero();
+                        for (int i = 0; i < s.r_win_n; ++i) {
+                            const Vec3 dd = s.r_diff[i] - m;
+                            v += dd.cwiseProduct(dd);
+                        }
+                        v /= static_cast<double>(s.r_win_n);
+                        const double sig_nom = (u.meas_sigma > 0.0)
+                                                   ? u.meas_sigma
+                                                   : std::sqrt(std::max(r_base, 1e-20));
+                        const double lo = 0.25 * sig_nom * sig_nom;
+                        const double hi = 4.00 * sig_nom * sig_nom;
+                        for (int ax = 0; ax < 3; ++ax) {
+                            const double tgt =
+                                std::min(std::max(0.5 * v[ax], lo), hi);
+                            s.r_diag[ax] = (1.0 - p.rho) * s.r_diag[ax]
+                                           + p.rho * tgt;
+                        }
+                        s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
                     }
-                    v /= static_cast<double>(s.r_win_n);
-                    pz /= static_cast<double>(s.r_win_n);
-                    const double sig_m = (u.meas_sigma > 0.0)
-                                             ? u.meas_sigma
-                                             : std::sqrt(std::max(r_base, 1e-20));
-                    const double lo = 0.09 * sig_m * sig_m;   // (0.3 sigma)^2
-                    const double hi = 9.00 * sig_m * sig_m;   // (3.0 sigma)^2
-                    for (int ax = 0; ax < 3; ++ax) {
-                        const double tgt = std::min(std::max(v[ax] - pz[ax], lo), hi);
-                        s.r_diag[ax] = (1.0 - p.rho) * s.r_diag[ax] + p.rho * tgt;
+                } else if (NST == 1) {
+                    // Single-head windowed form (kept for the drifting-sigma
+                    // case; unusable with the flight process-noise tuning --
+                    // P_zz/R = 40 makes it negative, see section 8).  A
+                    // fused-pair filter that has only one frame this step
+                    // must NOT fall back to it: it is negative by
+                    // construction there and would collapse R.
+                    s.r_dz[s.r_win_i]  = innov.head<3>();
+                    s.r_pzz[s.r_win_i] = Eigen::Vector3d(S0(0, 0), S0(1, 1), S0(2, 2));
+                    s.r_win_i = (s.r_win_i + 1) % QraUkfState::kRWin;
+                    if (s.r_win_n < QraUkfState::kRWin) s.r_win_n++;
+                    if (s.r_win_n >= 64) {
+                        Eigen::Vector3d m = Eigen::Vector3d::Zero();
+                        for (int i = 0; i < s.r_win_n; ++i) m += s.r_dz[i];
+                        m /= static_cast<double>(s.r_win_n);
+                        Eigen::Vector3d v = Eigen::Vector3d::Zero();
+                        Eigen::Vector3d pz = Eigen::Vector3d::Zero();
+                        for (int i = 0; i < s.r_win_n; ++i) {
+                            const Eigen::Vector3d d = s.r_dz[i] - m;
+                            v += d.cwiseProduct(d);
+                            pz += s.r_pzz[i];
+                        }
+                        v /= static_cast<double>(s.r_win_n);
+                        pz /= static_cast<double>(s.r_win_n);
+                        const double sig_m = (u.meas_sigma > 0.0)
+                                                 ? u.meas_sigma
+                                                 : std::sqrt(std::max(r_base, 1e-20));
+                        const double lo = 0.09 * sig_m * sig_m;
+                        const double hi = 9.00 * sig_m * sig_m;
+                        for (int ax = 0; ax < 3; ++ax) {
+                            const double tgt = std::min(std::max(v[ax] - pz[ax], lo), hi);
+                            s.r_diag[ax] = (1.0 - p.rho) * s.r_diag[ax] + p.rho * tgt;
+                        }
+                        s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
                     }
-                    s.r_diag = clamp_vec(s.r_diag, p.r_min, p.r_max);
                 }
-                // q_factor held at 1.0: Q comes from the gyro spec, not from
-                // NIS-driven adaptation.  Decoupling R and Q prevents the
-                // filter from leaking attitude error into the bias process
-                // noise.
             }
         }
     }

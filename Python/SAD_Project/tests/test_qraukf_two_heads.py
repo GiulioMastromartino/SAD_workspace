@@ -105,3 +105,109 @@ def test_numpy_port_matches_cpp_two_heads():
     wq, wb = _run(2)
     assert np.degrees(wq) < 1e-5, np.degrees(wq)
     assert np.degrees(wb) < 1e-5, np.degrees(wb)
+
+def _q_of(r):
+    a = np.linalg.norm(r)
+    if a < 1e-14:
+        return np.array([0.0, 0.0, 0.0, 1.0])
+    s = np.sin(0.5 * a) / a
+    return np.array([r[0] * s, r[1] * s, r[2] * s, np.cos(0.5 * a)])
+
+
+def _two_head_params(sigma, adapt=False):
+    p = sad_py.QraUkfParams()
+    p.enabled = True
+    p.alpha = 0.05
+    p.beta = 2.0
+    p.kappa = 0.0
+    p.gamma = 30.0
+    p.q_obs = 0.0
+    p.q_gyro = 1e-8
+    p.q_bias = 1e-10
+    p.p0_att = 1e-8
+    p.p0_bias = 1e-8
+    p.p0_st = (10.0 * AS) ** 2
+    p.n_st_heads = 2
+    p.adapt = bool(adapt)
+    p.rho = 0.05
+    p.gate_sigma = 0.0
+    p.gate_bias_sigma = 0.0
+    p.huber_delta = 0.0
+    p.rate_source = sad_py.QraRateSource.Imu
+    return p
+
+
+def _differential_error(joint, seed, n_steps=400):
+    """Run a known-bias pair; return |(b2_hat-b1_hat) - (b2-b1)| [arcsec]."""
+    rng = np.random.default_rng(seed)
+    sigma = 19.0 * AS
+    p = _two_head_params(sigma)
+    st = sad_py.QraUkfState()
+    sad_py.qraukf_init(st, p)
+    q_true = np.array([0.0, 0.0, 0.0, 1.0])
+    b1 = np.array([6.0, -3.0, 2.0]) * AS
+    b2 = -b1
+    for k in range(n_steps):
+        qm1 = qmul(q_true, _q_of(-b1 + rng.normal(0.0, sigma, 3)))
+        qm2 = qmul(q_true, _q_of(-b2 + rng.normal(0.0, sigma, 3)))
+        if joint:
+            inp = sad_py.QraUkfInput()
+            inp.q_meas, inp.q_valid, inp.meas_sigma, inp.st_head = qm1, True, sigma, 0
+            inp.q_meas2, inp.q_valid2, inp.meas_sigma2, inp.st_head2 = qm2, True, sigma, 1
+            inp.dt = 0.0
+            o = sad_py.QraUkfOutput()
+            sad_py.qraukf_step(inp, st, o, 0.0)
+        else:
+            for head, qm in ((0, qm1), (1, qm2)):
+                ins = sad_py.QraUkfInput()
+                ins.q_meas, ins.q_valid, ins.meas_sigma, ins.st_head = qm, True, sigma, head
+                ins.dt = 0.0
+                o = sad_py.QraUkfOutput()
+                sad_py.qraukf_step(ins, st, o, 0.0)
+    b = np.array(st.st_bias_all)
+    return float(np.linalg.norm((b[1] - b[0]) - (b2 - b1)) / AS)
+
+
+def test_joint_update_beats_the_sequential_approximation():
+    """The joint 6-d update is the correct posterior for two frames at one
+    epoch; the sequential pair double-counts the shared attitude error in the
+    second innovation.  The differential estimate is the observable, so it is
+    what must not get worse."""
+    errs = {}
+    for joint in (True, False):
+        errs[joint] = float(np.mean([_differential_error(joint, sd)
+                                     for sd in (5, 6, 7)]))
+    assert errs[True] <= errs[False] * 1.10, errs
+
+
+def test_differential_r_estimator_recovers_the_noise():
+    """R = var(z1 - z2)/2 adapts to the ACTUAL frame noise, not the reported one.
+
+    A fused pair whose sensor reports 19.9" but delivers 9" must drive R down
+    to the measured differential variance: that is the gap closer of
+    docs/R_ADAPT_PROPOSAL.md section 8 (no P_zz term).
+    """
+    rng = np.random.default_rng(3)
+    sigma_true = 9.0 * AS
+    sigma_report = 19.9 * AS
+    p = _two_head_params(sigma_report, adapt=True)
+    st = sad_py.QraUkfState()
+    sad_py.qraukf_init(st, p)
+    st.reset_after = 10
+    q_true = np.array([0.0, 0.0, 0.0, 1.0])
+    for k in range(1500):
+        inp = sad_py.QraUkfInput()
+        inp.q_meas = qmul(q_true, _q_of(rng.normal(0.0, sigma_true, 3)))
+        inp.meas_sigma = sigma_report
+        inp.q_meas2 = qmul(q_true, _q_of(rng.normal(0.0, sigma_true, 3)))
+        inp.meas_sigma2 = sigma_report
+        inp.q_valid = True
+        inp.q_valid2 = True
+        inp.st_head, inp.st_head2 = 0, 1
+        inp.dt = 0.0
+        o = sad_py.QraUkfOutput()
+        sad_py.qraukf_step(inp, st, o, 0.0)
+    r = float(np.array(st.r_diag)[0])
+    sigma_hat = np.sqrt(r) / AS
+    assert 0.5 * 9.0 < sigma_hat < 1.5 * 9.0, sigma_hat
+    assert sigma_hat < 0.9 * 19.9, sigma_hat

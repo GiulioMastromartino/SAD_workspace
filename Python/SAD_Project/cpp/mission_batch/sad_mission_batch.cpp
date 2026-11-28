@@ -908,6 +908,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             if (bp.record_filter_diag) {
                 append(sim.hist_filt_t(), out.hist_filt_t);
                 append(sim.hist_filt_innov(), out.hist_filt_innov);
+                append(sim.hist_filt_innov2(), out.hist_filt_innov2);
                 append(sim.hist_filt_r(), out.hist_filt_r);
                 append(sim.hist_filt_S(), out.hist_filt_S);
             }

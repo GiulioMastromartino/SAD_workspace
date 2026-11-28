@@ -31,7 +31,15 @@ def run_mc_validation(variant, config_file, full_disturbance=True, N=1000, seed=
     apply_theta(bp, theta, variant, ctrl_use_est=False)
 
     if full_disturbance:
-        bp.disturbance = sad_py.prefire_disturbance_params()
+        # prefire_disturbance_params() returns the pre-fire configuration,
+        # which is gravity gradient only -- using it for "full disturbance"
+        # made the two columns identical.  Enable the other four explicitly.
+        d = sad_py.prefire_disturbance_params()
+        d.drag.enabled = True
+        d.magnetic.enabled = True
+        d.solar_radiation.enabled = True
+        d.third_body.enabled = True
+        bp.disturbance = d
         dist_label = 'all_five'
     else:
         dist_label = 'gravity_gradient_only'

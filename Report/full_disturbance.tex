@@ -1657,4 +1657,25 @@ and 0 missed tracks, and the QRAUKF estimator delivers 55.0'' (IMU) and
 69.7'' (Hybrid) in telemetry mode. The Actuator variant remains a useful
 star-tracker-only observer (488.6'') but is not stable in closed loop.
 
+\paragraph{Reruns after the sensor fix (1000-run MC, dashboard).}  The numbers above
+were produced before the catalogue-tracker correction.  Re-running the tools on the
+corrected build: the dashboard (60 runs) gives per-pass flight quiet medians of
+230$''$ and 231$''$ (estimator, 1\,s cadence) and 19$''$ for the fused pair at
+0.2\,s; the 1000-run MC keeps the IMU variant stable (798$''$ track rms, p90
+802$''$, 0/1000 failures) while the \emph{actuator} and \emph{hybrid} configurations
+diverges (131$^\circ$ and 102$^\circ$), because they were tuned against the
+pre-fix tracker (9$\times$ noisier).  Those two entries are retired pending a
+re-tune and their 488.6$''$/69.7$''$ values above must not be quoted against the
+corrected sensor.  The Monte-Carlo's ``full disturbance'' switch was also found to
+return the pre-fire (gravity-gradient only) preset; it now enables the other four
+sources explicitly, so future full-vs-GG columns actually differ.
+
+The R adaptation has been rebuilt on the one observable that is free of the
+attitude covariance: two heads give $z_1-z_2$ with $\mathrm{var}=2R$, so
+$R=\mathrm{var}_\text{window}(z_1-z_2)/2$ needs no $P_{zz}$.  The kernel now fuses
+the two frames in a single 6-d update (both innovations against the same prior);
+on the mission the adapted $R$ follows the actual 9$''$ frame noise instead of the
+19.9$''$ the sensor reports, and the NIS moves from 0.49 toward 1.  The details and
+the remaining coupling are in \texttt{docs/R\_ADAPT\_PROPOSAL.md} \S8.4.
+
 \end{document}
