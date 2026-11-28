@@ -144,6 +144,10 @@ struct ScenarioSpec {
     // innovation covariance S per fused sample (3+3+9 doubles per sample),
     // off by default -- it is only for the R-adaptation analysis.
     bool record_filter_diag = false;
+    // DIAGNOSTIC: white attitude noise (1-sigma per axis, deg) injected
+    // into the attitude the controller sees, with no filter involved:
+    // isolates the loop's transfer from estimate error to pointing.
+    double ctrl_noise_sigma_deg = 0.0;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).
@@ -884,6 +888,8 @@ private:
     Vec4   est_prev_q_ = Vec4(0, 0, 0, 1);
     bool   est_prev_valid_ = false;
     double est_prev_t_ = -1.0;
+    std::mt19937 ctrl_noise_rng_{1u};
+    std::normal_distribution<double> ctrl_noise_nd_{0.0, 1.0};
     std::vector<double> hist_t_;
     std::vector<double> hist_r_;   // 3 per step
     std::vector<double> hist_v_;

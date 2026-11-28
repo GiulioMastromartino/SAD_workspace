@@ -269,6 +269,8 @@ struct BatchParams {
     // DIAGNOSTIC: scale the sigma REPORTED to the filter, noise unchanged
     // (a fixed-noise R sweep).
     double st_sigma_report_scale = 1.0;
+    // DIAGNOSTIC: white attitude noise (per axis, deg) on the control input
+    double ctrl_noise_sigma_deg = 0.0;
     // catalogue tracker drawn bias envelope per axis [rad]; 0 = no bias run
     double st_bias_max = 4.84813681109536e-05;  // 10 arcsec
     double st_mount_cant_deg = 45.0;

@@ -374,6 +374,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     spec_ = s;
     record_history_ = s.record_history;
     record_filter_diag_ = s.record_filter_diag && s.record_history;
+    ctrl_noise_rng_.seed(s.seed ^ 0x5bd1e995u);
     est_initialized_ = false;
     prev_q_ = spec_.q0;
     est_err_last_deg_ = std::nan("1");
@@ -1194,6 +1195,18 @@ void SingleRun::select_measurement_(double dt) {
     }
 }
 
+static inline Vec4 quat_from_rotvec_diag(const Vec3& r) {
+    const double a2 = r.squaredNorm();
+    if (a2 < 2.5e-3) {
+        const double s = 0.5 - a2 / 48.0 + a2 * a2 / 3840.0;
+        const double c = 1.0 - a2 / 8.0 + a2 * a2 / 384.0;
+        return Vec4(r[0] * s, r[1] * s, r[2] * s, c);
+    }
+    const double a = std::sqrt(a2);
+    const double s = std::sin(0.5 * a) / a;
+    return Vec4(r[0] * s, r[1] * s, r[2] * s, std::cos(0.5 * a));
+}
+
 void SingleRun::step() {
     if (done()) return;
 
@@ -1704,6 +1717,16 @@ void SingleRun::step() {
         feedforward_analytic_initialized_ = false;
     }
     qi_.omega_ref = omega_ref_b;
+
+    if (spec_.ctrl_noise_sigma_deg > 0.0) {
+        // white attitude noise on the control input, no filter involved
+        const double sg = spec_.ctrl_noise_sigma_deg * M_PI / 180.0;
+        const Vec3 r(sg * ctrl_noise_nd_(ctrl_noise_rng_),
+                     sg * ctrl_noise_nd_(ctrl_noise_rng_),
+                     sg * ctrl_noise_nd_(ctrl_noise_rng_));
+        qi_.q_current = quat_normalize(
+            quat_mul(qi_.q_current, quat_from_rotvec_diag(r)));
+    }
 
     quatpd_step(qi_, pd_, qo_, dt);
 

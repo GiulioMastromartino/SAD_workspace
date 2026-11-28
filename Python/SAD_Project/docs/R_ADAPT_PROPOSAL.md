@@ -537,3 +537,47 @@ for information the sensor does not have.
 Verdict unchanged: R is calibrated and free to adapt, but the mission is
 insensitive to it; P calibration is a statistical exercise with no pointing
 payoff at this cadence; the remaining pointing is a controller/loop question.
+
+### 8.10 The pointing is loop-limited: the injection test
+
+The gamma table rejects the "estimate noise" explanation of the 83" pointing:
+P falls 8x from gx 1 to 0.03 yet the pointing is flat (81.4-81.9").  The free
+diagnostics confirm the loop is the problem:
+
+* **The estimate's own pointing equals the truth's.**  Computed from the logged
+  attitudes and the target LOS: p50 146 846" from the estimate against
+  146 847" from the truth -- a difference of **1.5"**.  (The 146 000" absolute
+  is the logged pre-WGS84 target direction; the *difference* is what matters.)
+  The loop therefore leaves the *estimate* ~80" from the target: it is not
+  regulating at all, and the estimate error is a minor term.  |est-target| >=
+  |true-target| - |est-true| = 83 - 17, as the triangle inequality says.
+
+* **Injection test.**  Truth loop (`ctrl_use_est = False`) with white attitude
+  noise added to the control input, no filter involved:
+
+  | sigma (per axis, deg) | pointing p50 | p90 |
+  | --- | --- | --- |
+  | 0 | 1.0" | 1.7" |
+  | 2.0 | **1574"** | 1741" |
+  | 5.0 | failed (target lost) | - |
+
+  The loop is violently sensitive to *white* attitude noise at the control
+  rate: 2"/axis (about a fifth of the estimate's error) produces 1574".  The
+  estimate's error is *smooth* (a filter output), which is why 10"/axis of it
+  gives only 83".  The sensitivity is a stability cliff, not a gain: by 5"/axis
+  the loop loses lock.
+
+Consequences:
+
+* The 83" pointing is set by the loop's high-frequency sensitivity to the
+  attitude input, not by the estimator's noise level.  gamma and R change the
+  estimate's low-frequency (lag) content, which the loop tolerates -- hence the
+  flatness.  The estimate's high-frequency content is the *frame* noise at the
+  5 Hz update, and the filter is a follower (K ~ 1 for every gamma tested), so
+  gamma/R cannot change it.
+* The fixes therefore belong to the controller: low-pass/anti-alias the
+  attitude input, or damp with the rate (which is already the *true* rate here)
+  instead of the attitude derivative, or reduce the control bandwidth.  A
+  "smoother filter" trades the same pointing for lag, as the gamma sweep shows.
+* Keep the injection knob (`ctrl_noise_sigma_deg`, BatchParams) as the
+  diagnostic; the next experiment is a control-side sweep, not gamma or R.

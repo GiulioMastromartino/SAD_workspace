@@ -606,6 +606,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.stop_at_track_start = bp.track_embedded;
         spec.record_history = bp.record_history;
         spec.record_filter_diag = bp.record_filter_diag;
+        spec.ctrl_noise_sigma_deg = bp.ctrl_noise_sigma_deg;
 
         SingleRun sim;
 #ifdef SAD_WITH_HEYOKA
