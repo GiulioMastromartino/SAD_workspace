@@ -321,60 +321,64 @@ Also fixed in the same pass: the bank MEMBERS hardcoded `adapt = true`
 (`sad_mission_batch.cpp`), against the production `QRAUKF_ADAPT = False`; they
 now follow the same switch as the primary.
 
-### 8.6 The honest R curve: performance flat, adaptation only costs
+### 8.6 Where the estimator was broken, and why fixing it changes nothing
 
-The earlier "smaller R is better" sweep was confounded: `st_sigma_static` scales
-the sigma the sensor *generates* as well as the one it *reports*, so "smaller R"
-was really "quieter sensor".  A report-only scale (`sigma_report_scale`, noise
-unchanged) is the correct experiment.  Six seeds, two-head design point, sensor
-noise fixed at 8.9":
+The first fixed-noise campaign (six seeds, two-head design point) showed the
+adapted R not responding to the noise: 10.6" at noise x1 and 10.9" at x2
+against true values of 8.9" and 17.6".  Reading the adaptation block against
+the mission's parameters explains both:
 
-| R reported | quiet p50 | track rms | NIS/dof |
-| --- | --- | --- | --- |
-| 6.0" | 17.5" | 20" | 0.92 |
-| 10.0" | 17.5" | 20" | 0.37 |
-| 14.0" | 17.4" | 20" | 0.21 |
-| **20.0" (reported)** | **17.3"** | **20"** | 0.13 |
-| 30.0" | 17.4" | 20" | 0.07 |
-| 40.1" | 17.5" | 20" | 0.05 |
+1. **The filter's Huber weight censored the estimator.**  The gate was
+   `p.adapt && !bias_gated && w > 0.999`, and the vector's `huber_delta` is
+   **1.64** (threshold 2.69 on the raw NIS).  At x2 a majority of samples have
+   NIS > 2.69 and are down-weighted, so they never entered the window: the
+   estimator learned from the small-innovation tail only, which biases the
+   variance low.  (Not the hard gate -- raw NIS ~3.8 against 25, and 9 for the
+   bias gate.)
+2. **The clamp floor sat above the truth.**  `lo = 0.25 * sigma_nom^2` fixes
+   sigma_min = 0.5 * 19.9 = 9.95".  The actual noise at x1 is 8.9", so R was
+   held at the floor (10.0-10.6), not estimated.  The synthetic table was on
+   the clamps too: 18.00 = 2x9 (the old upper clamp) and 9.59 ~ 0.53x18 (the
+   lower), not convergence.
 
-`NIS/dof` is the raw NIS mean divided by 6 (the design point runs the joint 6-d
-update; 1 = calibrated).
+Fixes (kept -- they make the estimator a correct diagnostic):
+* the estimator uses every non-hard-rejected sample; the Huber weight protects
+  the state update, not the noise estimate;
+* the clamp is sigma in [0.25, 4] x the reported sigma (it bounds a misreport,
+  not a 0.45x one).
 
-**The closed-loop performance is flat** (17.3-17.5" quiet, 20" track) across a
-6.7x range of R.  R controls only the calibration, and the consistent value is
-R ~ 6" -- *below* the actual 8.9" noise, i.e. the over-confidence is in **P**
-(the process noise), not in R.  Adapting R to the true sensor noise therefore
-cannot improve the mission.
+With those:
+| case | R used | true noise | quiet | track | NIS/dof |
+| --- | --- | --- | --- | --- | --- |
+| x1 adapt off | 20.0" | 8.8" | 17.3" | 20" | 0.13 |
+| x1 adapt on | **9.7"** | 8.8" | 18.2" | 21" | 0.19 |
+| x2 adapt off | 20.0" | 17.6" | 21.8" | 27" | 0.41 |
+| x2 adapt on | **18.2"** | 17.6" | 22.9" | 28" | 0.43 |
 
-| adaptation (six seeds) | R used | quiet | track | NIS/dof |
-| --- | --- | --- | --- | --- |
-| noise x1, off | 20.0" | 17.3" | 20" | 0.13 |
-| noise x1, continuous | 10.6" | 18.0" | 21" | 0.19 |
-| noise x1, freeze@100 | 16.7" | 17.5" | 20" | 0.14 |
-| noise x1, freeze@500 / 2000 | 10.6" | 18.0" | 21" | 0.19 |
-| noise x2, off | 20.0" | 21.9" | 27" | 0.42 |
-| noise x2, continuous | 10.9" | 23.4" | 29" | 0.64 |
-| noise x2, freeze@100 | 16.9" | 22.2" | 27" | 0.48 |
+The estimator now follows the actual noise at both levels.  **And the mission
+still does not care:**
 
-* At the correct sigma, adaptation costs **0.7"/1"** (quiet/track).  Freezing
-  early (100 window samples, R still 16.7") recovers most of it (0.2") because
-  R has barely moved; freezing after convergence (500) is identical to
-  continuous -- the estimator converges in under 500 samples, so there is no
-  "freeze after convergence" regime that helps.
-* At noise x2 the estimator still moves the *wrong way* (10.9" against a true
-  17.6", NIS 0.42 -> 0.64): the closed-loop window sees the filter's own
-  state, which follows the frames with an R-dependent gain, so a common noise
-  change is not recovered in the loop (the *offline* observable is correct --
-  `std(z1-z2)/sqrt2` = 17.7" -- because it is measured on a run with R fixed).
+| case | quiet | track |
+| --- | --- | --- |
+| x2, fixed R = 19.9" (reported) | 21.8" | 26" |
+| x2, fixed R = 17.9" (the true noise) | 21.9" | 26" |
+| x1, fixed R = 19.9" (reported) | 17.3" | 20" |
+| x1, fixed R = 9.4" (calibrated) | 17.5" | 20" |
 
-Verdict: **nothing for R adaptation to win.**  Performance is R-insensitive;
-adaptation only costs, and it is not robust to a common misreport.  Keep
-`QRAUKF_ADAPT = False` (and `adapt_freeze_after = 0`).  The differential
-estimator remains a diagnostic: it recovers the actual sensor noise (section
-8.5) and the NIS is the calibration read-out -- which points at **P**, not R,
-if consistency is the goal.
+A *perfect* R buys 0.0-0.1" at x2 and costs 0.2" at x1.  Continuous adaptation
+costs a further 0.7-1.0" because the gain fluctuates (adapt 18.2/21 against the
+fixed 9.4" value 17.5/20).  Calibrate-then-freeze with the differential estimate
+(`freeze@100`) costs 0.2" at x1 / 0.3" at x2 -- still no gain over the reported
+value, because the reported value is within 0.2" of the optimum.
 
-Full per-run data and the plots: `diagnostics/r_adapt_evidence.py` writes
-`results_opt/r_adapt_evidence.{csv,json,md}` and
-`fig_r_adapt_{curve,modes,observable}.png`.
+Verdict (final): **there is nothing for R adaptation to win.**  Fixing the
+estimator was necessary and is kept (it is a correct, P-free noise diagnostic),
+but the closed-loop performance is R-insensitive, so neither continuous nor
+frozen adaptation improves the mission.  `QRAUKF_ADAPT = False` stands; the
+NIS and the differential estimate are the read-outs.  If consistency is the
+goal, the lever is **P** (the process noise), not R: the consistent point is
+R ~ 6" -- below the true 8.9" noise -- which is the P/R identifiability problem
+of section 7.
+
+Full per-run data: `diagnostics/r_adapt_evidence.py` ->
+`results_opt/r_adapt_evidence.{csv,json,md}` and `fig_r_adapt_*.png`.

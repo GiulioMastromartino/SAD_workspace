@@ -486,7 +486,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             // not end up in R.
             const bool r_frozen = (p.adapt_freeze_after > 0 &&
                                    s.r_adapt_updates >= p.adapt_freeze_after);
-            if (p.adapt && !bias_gated && w > 0.999 && !r_frozen) {
+            if (p.adapt && !bias_gated && !r_frozen) {
                 if (two) {
                     // P-free differential estimator (docs/R_ADAPT_PROPOSAL.md
                     // section 8): the common attitude error cancels in
@@ -509,8 +509,8 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
                         const double sig_nom = (u.meas_sigma > 0.0)
                                                    ? u.meas_sigma
                                                    : std::sqrt(std::max(r_base, 1e-20));
-                        const double lo = 0.25 * sig_nom * sig_nom;
-                        const double hi = 4.00 * sig_nom * sig_nom;
+                        const double lo = 0.0625 * sig_nom * sig_nom;
+                        const double hi = 16.00 * sig_nom * sig_nom;
                         for (int ax = 0; ax < 3; ++ax) {
                             const double tgt =
                                 std::min(std::max(0.5 * v[ax], lo), hi);
