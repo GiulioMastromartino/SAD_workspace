@@ -68,9 +68,14 @@ def run_mc_validation(variant, config_file, full_disturbance=True, N=1000, seed=
     nees = np.array(res['est_nees_mean'], float)
     nees_att = np.array(res['est_nees_att_mean'], float)
 
+    # A config that diverges is not usable flight hardware: record that in the
+    # data instead of leaving the reader to infer it from a 10^5 arcsec rms.
+    track_as = track * DEG_TO_ARCSEC
     summary = {
         'variant': variant,
         'disturbances': dist_label,
+        'status': ('stable' if np.all(np.isfinite(track_as))
+                   and float(np.nanmax(track_as)) < 1.0e4 else 'diverged'),
         'N': N,
         'seed': seed,
         'runtime_s': elapsed,
