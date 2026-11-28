@@ -774,6 +774,7 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_roll_margin_deg", &BatchParams::point_roll_margin_deg)
   .def_readwrite("point_roll_release_deg_s", &BatchParams::point_roll_release_deg_s)
         .def_readwrite("record_history", &BatchParams::record_history)
+        .def_readwrite("record_filter_diag", &BatchParams::record_filter_diag)
         .def_readwrite("external_environment", &BatchParams::external_environment)
         .def_readwrite("history_run", &BatchParams::history_run)
         .def_readwrite("thruster_mode", &BatchParams::thruster_mode)
@@ -1126,6 +1127,12 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_tau_cmd"] = out.hist_tau_cmd;
             d["hist_bias_hat"] = out.hist_bias_hat;
             d["hist_st_bias_hat"] = out.hist_st_bias_hat;
+            if (bp.record_filter_diag) {
+                d["hist_filt_t"] = out.hist_filt_t;
+                d["hist_filt_innov"] = out.hist_filt_innov;
+                d["hist_filt_r"] = out.hist_filt_r;
+                d["hist_filt_S"] = out.hist_filt_S;
+            }
             d["hist_est_valid"] = out.hist_est_valid;
             d["hist_est_err_deg"] = out.hist_est_err_deg;
             d["hist_st_err_deg"] = out.hist_st_err_deg;

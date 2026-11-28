@@ -373,6 +373,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     validate(s);
     spec_ = s;
     record_history_ = s.record_history;
+    record_filter_diag_ = s.record_filter_diag && s.record_history;
     est_initialized_ = false;
     prev_q_ = spec_.q0;
     est_err_last_deg_ = std::nan("1");
@@ -975,6 +976,24 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
     est_nis_last_ = nis;
     est_nees_last_ = nees;
     est_nees_att_last_ = nees_att;
+    // ---- R-adaptation diagnostic (record_filter_diag) --------------------
+    // The filter keeps the innovation z, the R it used and S = P_zz + R from
+    // the last sample that reached the update; last_nis_valid is false when
+    // none did.  Recorded per estimator step, NaN when there is no sample.
+    if (record_filter_diag_) {
+        hist_filt_t_.push_back(t_);
+        if (use_qraukf && qraukf_.last_nis_valid) {
+            for (int i = 0; i < 3; ++i) hist_filt_innov_.push_back(qraukf_.last_innov[i]);
+            for (int i = 0; i < 3; ++i) hist_filt_r_.push_back(qraukf_.last_r_diag[i]);
+            for (int r = 0; r < 3; ++r)
+                for (int c = 0; c < 3; ++c)
+                    hist_filt_S_.push_back(qraukf_.last_S(r, c));
+        } else {
+            for (int i = 0; i < 3; ++i) hist_filt_innov_.push_back(std::nan("1"));
+            for (int i = 0; i < 3; ++i) hist_filt_r_.push_back(std::nan("1"));
+            for (int i = 0; i < 9; ++i) hist_filt_S_.push_back(std::nan("1"));
+        }
+    }
     constexpr double kChi2_3_95 = 7.814727903251179;
     constexpr double kChi2_6_95 = 12.591587243743977;
     if (std::isfinite(nis)) {

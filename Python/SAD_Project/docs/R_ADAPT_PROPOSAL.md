@@ -146,3 +146,89 @@ which is both the best performer and the only consistent one.
 Hence `QRAUKF_ADAPT = False` in core/config.py, with these numbers in the comment.
 The windowed estimator is kept in the filter (it is strictly better than the old
 form: 16.0" against 18.0") so that a future run with a *trustworthy P* can use it.
+---
+
+## 8. The measured gap, and the observable that closes it
+
+Section 7 said R and P are not jointly identifiable.  This section puts numbers on
+the gap and shows the one observable that avoids it.  Both come from the mission
+(nothing synthetic): `diagnostics/r_adapt_gap.py` records the innovation z, the R
+used and S = P_zz + R from the published filter, and `diagnostics/r_adapt_diff.py`
+tests the two-head differential against the real kernel.
+
+### 8.1 The gap on the flight mission
+
+Per axis, track phase, flight vector at the 0.2 s design cadence:
+
+| quantity | measured |
+| --- | --- |
+| R actually used | 395 arcsec^2 (19.9" per axis) |
+| innovation std, var(z) | 16.4 / 15.3 / 16.5" (260-270 arcsec^2) |
+| mean diag(P_zz) | 15 941 arcsec^2 (126") |
+| **P_zz / R** | **40** |
+| var(z) / (P_zz + R) | 0.015 |
+| raw NIS (per 3 dof) | 0.04 |
+| **R_hat = var(z) - P_zz** | **-15 600 arcsec^2  ->  R_hat/R = -40** |
+
+The filter is *massively over-conservative*: its covariance claims 126" while it
+delivers 20".  The innovation therefore carries almost none of R -- it is 1/60 of
+P_zz -- and the unbiased estimator returns a negative number, which the clamps
+pin to `r_min`.  It is not a tuning problem: with P_zz/R = 40, a 2.5 % error in
+the process model is already 100 % of R.
+
+The process-noise sweep (single seed, same mission) shows why this cannot be
+fixed by adaptation alone:
+
+| gamma | quiet p50 | NIS | P_zz/R | var(z)/(P+R) | R_hat/R | windows usable |
+| --- | --- | --- | --- | --- | --- | --- |
+| 463 (flight) | 20.7" | 0.04 | 40.4 | 0.016 | -39.7 | 0 % |
+| 100 | 20.3" | 0.16 | 9.4 | 0.061 | -8.8 | 0 % |
+| 30 | 19.8" | 0.37 | 3.3 | 0.142 | -2.8 | 0 % |
+| 10 | 21.1" | 0.68 | 1.5 | 0.254 | -0.9 | 0 % |
+| 3 | 24.7" | 1.18 | 0.7 | 0.445 | -0.02 | 4 % |
+
+gamma is a *loop* knob: it is tuned against the pointing/estimate trade, not to
+calibrate P.  The filter only becomes consistent (NIS ~ 1) around gamma = 3, and
+there the quiet error is 4" worse (24.7" vs 20.7") because a smoother estimate
+increases the loop lag.  Even at that point the 256-sample window (51 s at 0.2 s)
+removes the correlated part of the innovation, so the variance form still reads
+R_hat ~ 0.  That is the second, independent gap: the window must be long compared
+with the error correlation time, and the error is correlated over the whole pass.
+
+### 8.2 The observable that closes it: the two-head difference
+
+Two heads observe the same attitude at the same epoch.  Their innovations share
+the attitude error and differ in their own biases and noise:
+
+    z1 - z2 = (e1 - e2) + (b1 - b2)        the common attitude error cancels
+
+so, about the window mean (which removes the constant bias difference),
+
+    R = var_window(z1 - z2) / 2
+
+with **no P_zz term at all**.  Demonstrated on the real kernel with two copies of
+the same prior state (each head updated once from it, i.e. what a joint
+two-measurement update computes), 4000 trials, 19" per-axis noise:
+
+| quantity | measured | predicted |
+| --- | --- | --- |
+| var(z1) | 15 956 / 15 767 / 16 224 arcsec^2 | P_zz + R = 17 379 |
+| **var(z1 - z2)** | **709 / 713 / 728 arcsec^2** | **2R = 722** |
+| R from the difference | 355 / 356 / 364 arcsec^2 | 361 |
+| R from var(z1) - P_zz | -1062 / -1251 / -794 arcsec^2 | unusable |
+
+The differential recovers R to better than 2 % while the single-head form is
+negative.  The requirement is that both innovations be formed against the *same*
+prior attitude: that is exactly a **joint two-measurement update**, which the
+per-head (12-state) filter makes natural.  Until that update exists, the honest
+configuration stays `R = sigma^2` (fixed, `QRAUKF_ADAPT = False`).
+
+### 8.3 What to implement, if adaptation is wanted
+
+1. Fuse the two heads in one update (6-d innovation, block-diagonal R) instead of
+   two sequential updates; or, minimally, record both innovations before either
+   update.
+2. Estimate `R = var_window(z1 - z2)/2` with a window longer than the pass-scale
+   correlation (thousands of samples) and a hard clamp of, say, [0.5, 2] R_nom.
+3. Keep the single-head path on fixed R.  The differential observable does not
+   exist with one head, and no window length recovers it there.

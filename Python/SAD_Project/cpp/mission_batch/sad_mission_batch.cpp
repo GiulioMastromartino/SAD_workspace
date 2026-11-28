@@ -596,6 +596,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.t_timeout_extra = 60.0;
         spec.stop_at_track_start = bp.track_embedded;
         spec.record_history = bp.record_history;
+        spec.record_filter_diag = bp.record_filter_diag;
 
         SingleRun sim;
 #ifdef SAD_WITH_HEYOKA
@@ -904,6 +905,12 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_nis(), out.hist_nis);
             append(sim.hist_nees(), out.hist_nees);
             append(sim.hist_nees_att(), out.hist_nees_att);
+            if (bp.record_filter_diag) {
+                append(sim.hist_filt_t(), out.hist_filt_t);
+                append(sim.hist_filt_innov(), out.hist_filt_innov);
+                append(sim.hist_filt_r(), out.hist_filt_r);
+                append(sim.hist_filt_S(), out.hist_filt_S);
+            }
         }
 
         if (timing) {

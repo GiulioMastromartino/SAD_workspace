@@ -292,6 +292,9 @@ struct BatchParams {
     bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;
+    // Also record the filter's innovation / R / S per fused sample (see
+    // ScenarioSpec::record_filter_diag); requires record_history.
+    bool record_filter_diag = false;
     // Optional live NRLMSISE-00 + IGRF-13 environment, evaluated in C++ once
     // per control interval.  When enabled, run_mission_batch installs the
     // provider on every run; an explicit EnvironmentProvider argument wins.
@@ -405,6 +408,12 @@ struct BatchResult {
     std::vector<double> est_st_bias2_drawn;  // 3 per run (secondary head)
     std::vector<double> est_st_bias_err_rms; // per run [rad]
     std::vector<double> est_st_bias2_err_rms; // per run [rad], NaN if no head 2
+    // R-adaptation diagnostic (record_filter_diag): 3+3+9 per sample, the
+    // selected history run only.
+    std::vector<double> hist_filt_t;
+    std::vector<double> hist_filt_innov;
+    std::vector<double> hist_filt_r;
+    std::vector<double> hist_filt_S;
     std::vector<double> est_st_bias_diff_err_rms;  // per run [rad], NaN if < 2 heads
     std::vector<double> st_geom_frac;   // catalogue tracker geometric duty
     // filter bank, N x 4 row-major: per-member RMS/worst error [deg] and the

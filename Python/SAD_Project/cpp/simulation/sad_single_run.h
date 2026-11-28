@@ -140,6 +140,10 @@ struct ScenarioSpec {
     double st_reacq_time        = 0.0;  // reacquisition time [s]
     double st_reacq_time_sigma  = 0.0;  // reacquisition time jitter [s], 3-sigma
     bool record_history = false;
+    // DIAGNOSTIC: record the filter's innovation, the R it used and the
+    // innovation covariance S per fused sample (3+3+9 doubles per sample),
+    // off by default -- it is only for the R-adaptation analysis.
+    bool record_filter_diag = false;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).
@@ -692,6 +696,10 @@ public:
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     const std::vector<double>& hist_st_bias_hat() const { return hist_st_bias_hat_; }
+    const std::vector<double>& hist_filt_t() const { return hist_filt_t_; }
+    const std::vector<double>& hist_filt_innov() const { return hist_filt_innov_; }
+    const std::vector<double>& hist_filt_r() const { return hist_filt_r_; }
+    const std::vector<double>& hist_filt_S() const { return hist_filt_S_; }
     // Consistency history has its own time vector: NIS is evaluated at the
     // measurement time, before the plant advances, so it cannot share the
     // post-step hist_t() timestamp.
@@ -860,6 +868,7 @@ private:
 
     // recorded history (when spec_.record_history)
     bool record_history_ = false;
+    bool record_filter_diag_ = false;
     Vec4         prev_q_ = Vec4(0,0,0,1);   // for ctrl_delay diagnostic
     bool         est_initialized_ = false;
     double est_err_last_deg_ = std::nan("1");
@@ -898,6 +907,12 @@ private:
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
     std::vector<double> hist_st_bias_hat_;  // 3 per step: tracker-bias estimate
+    // Filter diagnostics for the R-adaptation analysis (record_filter_diag):
+    // the innovation z, the R actually used, and S = P_zz + R (row-major).
+    std::vector<double> hist_filt_t_;       // 1 per sample (estimator epoch)
+    std::vector<double> hist_filt_innov_;   // 3 per sample
+    std::vector<double> hist_filt_r_;       // 3 per sample
+    std::vector<double> hist_filt_S_;       // 9 per sample
     // consistency history (measurement-time timestamps)
     std::vector<double> hist_cons_t_;
     std::vector<double> hist_nis_;
