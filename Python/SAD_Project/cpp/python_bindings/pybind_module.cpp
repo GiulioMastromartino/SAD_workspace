@@ -439,7 +439,9 @@ PYBIND11_MODULE(sad_py, m) {
     py::class_<QraUkfState>(m, "QraUkfState").def(py::init<>())
         .def_readwrite("q", &QraUkfState::q)
         .def_readwrite("bias", &QraUkfState::bias)
-        .def_readwrite("st_bias", &QraUkfState::st_bias)
+        .def_property("st_bias",
+        [](const QraUkfState& s) { return s.st_bias[0]; },
+        [](QraUkfState& s, const Vec3& v) { s.st_bias[0] = v; })
         .def_readwrite("P", &QraUkfState::P)
         .def_readwrite("initialized", &QraUkfState::initialized)
         .def_readwrite("r_diag", &QraUkfState::r_diag)
@@ -468,7 +470,8 @@ PYBIND11_MODULE(sad_py, m) {
     py::class_<QraUkfOutput>(m, "QraUkfOutput").def(py::init<>())
         .def_readwrite("q_hat", &QraUkfOutput::q_hat)
         .def_readwrite("bias_hat", &QraUkfOutput::bias_hat)
-        .def_readwrite("st_bias_hat", &QraUkfOutput::st_bias_hat)
+        .def_property_readonly("st_bias_hat",
+        [](const QraUkfOutput& o) { return o.st_bias_hat[0]; })
         .def_readwrite("omega_hat", &QraUkfOutput::omega_hat)
         .def_readwrite("updated", &QraUkfOutput::updated)
         .def_readwrite("rejected", &QraUkfOutput::rejected)

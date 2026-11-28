@@ -143,7 +143,7 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.params = p;
     s.q = quat_normalize(p.q0);
     s.bias.setZero();
-    s.st_bias.setZero();
+    s.st_bias[0].setZero();
     s.P.setZero();
     s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
     const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
@@ -184,7 +184,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
     y.q_hat = s.q;
     y.bias_hat = s.bias;
-    y.st_bias_hat = s.st_bias;
+    y.st_bias_hat[0] = s.st_bias[0];
     y.omega_hat = (p.rate_source == QraUkfParams::RateSource::Imu)
                       ? Vec3(u.omega_meas - s.bias)
                       : Vec3(s.omega_nom + s.bias);
@@ -237,7 +237,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         if (q_valid_eff) {
             s.q = quat_normalize(u.q_meas);
             s.bias.setZero();
-            s.st_bias.setZero();
+            s.st_bias[0].setZero();
             s.P.setZero();
             s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
             const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
@@ -255,7 +255,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
         // ---------------- measurement update (at the current time) ---------
         VecN xs[kSP];
         std::array<Vec4, kSP> qs;
-        build_sigma(s.q, s.bias, s.st_bias, s.P, c, xs, qs);
+        build_sigma(s.q, s.bias, s.st_bias[0], s.P, c, xs, qs);
 
         Eigen::Matrix<double, 3, kSP> zs;
         for (int i = 0; i < kSP; ++i) {
@@ -330,7 +330,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             if (reset_now) {
                 s.q = quat_normalize(u.q_meas);
                 s.bias.setZero();
-                s.st_bias.setZero();
+                s.st_bias[0].setZero();
                 s.P.setZero();
                 s.P.topLeftCorner<3, 3>() = p.p0_att * Eigen::Matrix3d::Identity();
                 const double p0_slow = (p.rate_source == QraUkfParams::RateSource::Actuator)
@@ -398,7 +398,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
             const Vec3 dtheta(dx[0], dx[1], dx[2]);
             s.q = quat_normalize(quat_mul(s.q, quat_from_rotvec(dtheta)));
             s.bias += dx.segment<3>(3);
-            s.st_bias += dx.segment<3>(6);
+            s.st_bias[0] += dx.segment<3>(6);
             if (std::getenv("SAD_DEBUG_ST_BIAS")) {
                 static int dbg = 0;
                 if (dbg < 6) {
@@ -499,7 +499,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
     {
         VecN xs[kSP];
         std::array<Vec4, kSP> qs;
-        build_sigma(s.q, s.bias, s.st_bias, s.P, c, xs, qs);
+        build_sigma(s.q, s.bias, s.st_bias[0], s.P, c, xs, qs);
 
         VecN xpred[kSP];
         std::array<Vec4, kSP> qpred;
@@ -595,14 +595,14 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
         s.q = quat_normalize(quat_mul(qpred[0], quat_from_rotvec(dbar)));
         s.bias = bbar;
-        s.st_bias = stbar;
+        s.st_bias[0] = stbar;
         MatN Pnew = 0.5 * (Pbar + Pbar.transpose());
         if (!Pnew.allFinite() || !s.q.allFinite() || !s.bias.allFinite() ||
-            !s.st_bias.allFinite()) {
+            !s.st_bias[0].allFinite()) {
             Pnew = psd_clamp(Pnew);
             if (!s.q.allFinite()) s.q = Vec4(0, 0, 0, 1);
             if (!s.bias.allFinite()) s.bias.setZero();
-            if (!s.st_bias.allFinite()) s.st_bias.setZero();
+            if (!s.st_bias[0].allFinite()) s.st_bias[0].setZero();
         }
         s.P = Pnew;
     }
@@ -660,7 +660,7 @@ void qraukf_step(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y, double d
 
     y.q_hat = s.q;
     y.bias_hat = s.bias;
-    y.st_bias_hat = s.st_bias;
+    y.st_bias_hat[0] = s.st_bias[0];
     y.omega_hat = (p.rate_source == QraUkfParams::RateSource::Imu)
                       ? Vec3(u.omega_meas - s.bias)
                       : Vec3(s.omega_nom + s.bias);

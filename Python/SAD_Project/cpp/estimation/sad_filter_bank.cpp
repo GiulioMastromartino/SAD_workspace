@@ -223,7 +223,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         init = true;
         if (primary_qra) {
             src_qra = true;
-            st = primary_qra->st_bias;
+            st = primary_qra->st_bias[0];
             P = primary_qra->P;
             init = primary_qra->initialized;
         } else if (primary_att) {
@@ -236,7 +236,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
     } else {
         BankMemberState& m = s.extra[from - 1];
         if (m.kind == BankKind::QraUkf) {
-            q = m.qs.q;  b = m.qs.bias;  st = m.qs.st_bias;
+            q = m.qs.q;  b = m.qs.bias;  st = m.qs.st_bias[0];
             init = m.qs.initialized;  src_qra = true;
             P = m.qs.P;
         } else {
@@ -254,7 +254,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
             primary_qra->q = q;
             primary_qra->bias = b;
             if (src_qra) {
-                primary_qra->st_bias = st;
+                primary_qra->st_bias[0] = st;
                 primary_qra->P = P;
             }
             primary_qra->initialized = true;
@@ -269,7 +269,7 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         if (m.kind == BankKind::QraUkf) {
             m.qs.q = q;  m.qs.bias = b;  m.qs.initialized = true;
             if (src_qra) {
-                m.qs.st_bias = st;
+                m.qs.st_bias[0] = st;
                 m.qs.P = P;
             }
         } else {

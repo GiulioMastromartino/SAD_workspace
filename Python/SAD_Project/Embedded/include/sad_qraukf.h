@@ -44,7 +44,8 @@
 
 namespace sad {
 
-inline constexpr int kQraUkfN = 9;
+inline constexpr int kMaxStHeads = 2;   // per-head tracker-bias blocks
+inline constexpr int kQraUkfN = 9;     // 3 attitude + 3 gyro + 3 tracker (one head)
 using QraUkfVec = Eigen::Matrix<double, kQraUkfN, 1>;
 using QraUkfMat = Eigen::Matrix<double, kQraUkfN, kQraUkfN>;
 
@@ -109,7 +110,7 @@ struct QraUkfState {
     QraUkfParams params;
     Vec4   q = Vec4(0, 0, 0, 1);
     Vec3   bias = Vec3::Zero();
-    Vec3   st_bias = Vec3::Zero();
+    Vec3   st_bias[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
     QraUkfMat P = QraUkfMat::Identity();
     bool   initialized = false;
     Vec3   omega_prev = Vec3::Zero();
@@ -150,7 +151,7 @@ struct QraUkfInput {
 struct QraUkfOutput {
     Vec4 q_hat = Vec4(0, 0, 0, 1);
     Vec3 bias_hat = Vec3::Zero();
-    Vec3 st_bias_hat = Vec3::Zero();
+    Vec3 st_bias_hat[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
     Vec3 omega_hat = Vec3::Zero();
     bool updated = false;    // a measurement was fused this step
     bool rejected = false;   // the measurement failed the hard gate

@@ -1955,7 +1955,7 @@ std::string save_kind(const sad_sl_handle& h) {
             if (h.est_use_qraukf) {
                 for (int i = 0; i < 4; ++i) os << ' ' << h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.bias[i];
-                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.st_bias[i];
+                for (int i = 0; i < 3; ++i) os << ' ' << h.qraukf_state.st_bias[0][i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         os << ' ' << h.qraukf_state.P(r, k);
@@ -2238,7 +2238,7 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
                                 "malformed estimator snapshot (qraukf)");
                 for (int i = 0; i < 4; ++i) is >> h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) is >> h.qraukf_state.bias[i];
-                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.st_bias[i];
+                for (int i = 0; i < 3; ++i) is >> h.qraukf_state.st_bias[0][i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         is >> h.qraukf_state.P(r, k);
@@ -2459,7 +2459,7 @@ void snapshot_kind(const sad_sl_handle& h, BinSnapshot& s) {
                 s.est_initialized = h.qraukf_state.initialized ? 1 : 0;
                 for (int i = 0; i < 4; ++i) s.est_q[i] = h.qraukf_state.q[i];
                 for (int i = 0; i < 3; ++i) s.est_bias[i] = h.qraukf_state.bias[i];
-                for (int i = 0; i < 3; ++i) s.est_st_bias[i] = h.qraukf_state.st_bias[i];
+                for (int i = 0; i < 3; ++i) s.est_st_bias[i] = h.qraukf_state.st_bias[0][i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         s.est_P[sad::kQraUkfN * r + k] = h.qraukf_state.P(r, k);
@@ -2588,7 +2588,7 @@ int apply_kind(sad_sl_handle& h, const BinSnapshot& s, char* err, std::size_t er
                 h.qraukf_state.initialized = (s.est_initialized != 0);
                 for (int i = 0; i < 4; ++i) h.qraukf_state.q[i] = s.est_q[i];
                 for (int i = 0; i < 3; ++i) h.qraukf_state.bias[i] = s.est_bias[i];
-                for (int i = 0; i < 3; ++i) h.qraukf_state.st_bias[i] = s.est_st_bias[i];
+                for (int i = 0; i < 3; ++i) h.qraukf_state.st_bias[0][i] = s.est_st_bias[i];
                 for (int r = 0; r < sad::kQraUkfN; ++r)
                     for (int k = 0; k < sad::kQraUkfN; ++k)
                         h.qraukf_state.P(r, k) = s.est_P[sad::kQraUkfN * r + k];

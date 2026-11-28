@@ -1077,11 +1077,11 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
         // off (est_track_only) or model-limited, so including those samples
         // would measure the transient, not the bias estimator.
         if (use_qraukf && ms_.phase == MissionPhase::Track) {
-            const Vec3 e1 = qraukf_.st_bias - catalogue_star_.bias_rotvec;
+            const Vec3 e1 = qraukf_.st_bias[0] - catalogue_star_.bias_rotvec;
             est_st_bias_sq_ += e1.squaredNorm();
             est_st_bias_n_++;
             if (spec_.star_tracker_model == 2 && spec_.st_secondary == 2) {
-                const Vec3 e2 = qraukf_.st_bias - catalogue_star2_.bias_rotvec;
+                const Vec3 e2 = qraukf_.st_bias[0] - catalogue_star2_.bias_rotvec;
                 est_st_bias2_sq_ += e2.squaredNorm();
                 est_st_bias2_n_++;
             }
@@ -2114,7 +2114,7 @@ void SingleRun::step() {
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
         hist_bias_hat_.push_back(bh[0]); hist_bias_hat_.push_back(bh[1]); hist_bias_hat_.push_back(bh[2]);
-        const Vec3 sbh = spec_.qraukf.enabled ? qraukfo_.st_bias_hat : Vec3::Zero();
+        const Vec3 sbh = spec_.qraukf.enabled ? qraukfo_.st_bias_hat[0] : Vec3::Zero();
         hist_st_bias_hat_.push_back(sbh[0]);
         hist_st_bias_hat_.push_back(sbh[1]);
         hist_st_bias_hat_.push_back(sbh[2]);
@@ -2178,7 +2178,7 @@ void SingleRun::finish_summary() {
     sum_.est_bias_rms = (est_bias_n_ > 0) ? std::sqrt(est_bias_sq_ / (3.0 * (double)est_bias_n_)) : 0.0;
     // ---- 9-state QRAUKF tracker-bias KPI ---------------------------------
     const bool use_qraukf = spec_.qraukf.enabled;
-    sum_.est_st_bias_hat      = use_qraukf ? qraukf_.st_bias : Vec3::Zero();
+    sum_.est_st_bias_hat      = use_qraukf ? qraukf_.st_bias[0] : Vec3::Zero();
     sum_.est_st_bias_drawn    = catalogue_star_.bias_rotvec;
     sum_.est_st_bias2_drawn   = catalogue_star2_.bias_rotvec;
     sum_.est_st_bias_err_rms  = (use_qraukf && est_st_bias_n_ > 0)
@@ -2440,7 +2440,7 @@ std::string SingleRun::save() const {
         os << "qraukf";
         for (int i = 0; i < 4; ++i) os << ' ' << qraukf_.q[i];
         for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.bias[i];
-        for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.st_bias[i];
+        for (int i = 0; i < 3; ++i) os << ' ' << qraukf_.st_bias[0][i];
         for (int r = 0; r < kQraUkfN; ++r)
             for (int c = 0; c < kQraUkfN; ++c) os << ' ' << qraukf_.P(r, c);
         os << ' ' << (qraukf_.initialized ? 1 : 0)
@@ -2582,7 +2582,7 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     if (tag == "qraukf") {
         for (int i = 0; i < 4; ++i) is >> qraukf_.q[i];
         for (int i = 0; i < 3; ++i) is >> qraukf_.bias[i];
-        for (int i = 0; i < 3; ++i) is >> qraukf_.st_bias[i];
+        for (int i = 0; i < 3; ++i) is >> qraukf_.st_bias[0][i];
         for (int r = 0; r < kQraUkfN; ++r)
             for (int c = 0; c < kQraUkfN; ++c) is >> qraukf_.P(r, c);
         int q_init = 0;

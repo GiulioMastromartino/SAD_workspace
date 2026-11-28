@@ -139,7 +139,7 @@ int main() {
         std::string err;
         const std::string blob = a.save();
         check(b.restore(blob, &err), "qraukf restore: snapshot accepted", err.c_str());
-        check((a.qraukf_state().st_bias - b.qraukf_state().st_bias).norm() == 0.0,
+        check((a.qraukf_state().st_bias[0] - b.qraukf_state().st_bias[0]).norm() == 0.0,
               "qraukf restore: tracker-bias state identical");
         check(a.qraukf_state().P.rows() == sad::kQraUkfN &&
               a.qraukf_state().P.cols() == sad::kQraUkfN,

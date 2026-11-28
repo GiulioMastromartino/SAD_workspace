@@ -61,7 +61,8 @@ namespace sad {
 
 // Dimension of the QRAUKF tangent state: attitude (3) + gyro bias / rate
 // error (3) + star-tracker bias (3).
-inline constexpr int kQraUkfN = 9;
+inline constexpr int kMaxStHeads = 2;   // per-head tracker-bias blocks
+inline constexpr int kQraUkfN = 9;     // 3 attitude + 3 gyro + 3 tracker (one head)
 using QraUkfVec = Eigen::Matrix<double, kQraUkfN, 1>;
 using QraUkfMat = Eigen::Matrix<double, kQraUkfN, kQraUkfN>;
 
@@ -172,7 +173,7 @@ struct QraUkfState {
     // Star-tracker bias: the rotation-vector bias of the measurement, i.e.
     // the vector the sensor's A_eps is built from.  It is *subtracted* from
     // the measured attitude in the measurement model.
-    Vec3   st_bias = Vec3::Zero();
+    Vec3   st_bias[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
     // Tangent-space covariance: [dtheta (3) | b_gyro (3) | b_st (3)].
     QraUkfMat P = QraUkfMat::Identity();
     bool   initialized = false;
@@ -278,7 +279,7 @@ struct QraUkfOutput {
     // Estimated star-tracker bias (rotation vector, body frame [rad]).  This
     // is the same vector the sensor draws into A_eps; it is already removed
     // from every measurement the filter fuses.
-    Vec3 st_bias_hat = Vec3::Zero();
+    Vec3 st_bias_hat[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
     Vec3 omega_hat = Vec3::Zero();
     bool updated = false;    // a measurement was fused this step
     bool rejected = false;   // the measurement failed the hard gate
