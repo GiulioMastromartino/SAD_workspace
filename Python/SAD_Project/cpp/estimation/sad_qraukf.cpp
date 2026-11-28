@@ -556,9 +556,16 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
                                                    : std::sqrt(std::max(r_base, 1e-20));
                         const double lo = 0.0625 * sig_nom * sig_nom;
                         const double hi = 16.00 * sig_nom * sig_nom;
+                        // The sensor noise is isotropic (the catalogue frame
+                        // error has no boresight anisotropy), so the scalar
+                        // mean over the three axes is the right statistic: a
+                        // per-axis estimate carries 3x the sampling variance
+                        // for information the sensor does not have.
+                        const double vbar =
+                            (v[0] + v[1] + v[2]) / 3.0;
+                        const double tgt =
+                            std::min(std::max(0.5 * vbar, lo), hi);
                         for (int ax = 0; ax < 3; ++ax) {
-                            const double tgt =
-                                std::min(std::max(0.5 * v[ax], lo), hi);
                             s.r_diag[ax] = (1.0 - p.rho) * s.r_diag[ax]
                                            + p.rho * tgt;
                         }

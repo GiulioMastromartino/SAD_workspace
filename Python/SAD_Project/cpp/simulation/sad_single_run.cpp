@@ -2175,6 +2175,22 @@ void SingleRun::step() {
         hist_est_valid_.push_back(est_initialized_ ? 1 : 0);
         hist_est_err_deg_.push_back(est_err_last_deg_);
         hist_st_err_deg_.push_back(st_meas_last_deg_);
+        {
+            // Raw two-head average: no filter, no bias estimation -- the
+            // reference the estimate has to beat.
+            if (spec_.star_tracker_model == 2 && spec_.st_secondary == 2 &&
+                catalogue_out2_.valid) {
+                Vec4 q1 = quat_normalize(sto_.q_meas);
+                Vec4 q2 = quat_normalize(catalogue_out2_.q_meas);
+                if (q1.dot(q2) < 0.0) q2 = -q2;
+                const Vec4 qa = quat_normalize(q1 + q2);
+                hist_st_avg_err_deg_.push_back(
+                    quat_to_rotvec(quat_mul(dyn_.q, quat_conj(qa))).norm() *
+                    180.0 / kPi);
+            } else {
+                hist_st_avg_err_deg_.push_back(std::nan("1"));
+            }
+        }
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
         hist_st_err_vec_.push_back(last_st_err_vec_[0]);
         hist_st_err_vec_.push_back(last_st_err_vec_[1]);

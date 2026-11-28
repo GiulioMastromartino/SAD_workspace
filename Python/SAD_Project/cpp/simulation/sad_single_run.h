@@ -700,6 +700,7 @@ public:
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     const std::vector<double>& hist_st_bias_hat() const { return hist_st_bias_hat_; }
+    const std::vector<double>& hist_st_avg_err_deg() const { return hist_st_avg_err_deg_; }
     const std::vector<double>& hist_filt_t() const { return hist_filt_t_; }
     const std::vector<double>& hist_filt_innov() const { return hist_filt_innov_; }
     const std::vector<double>& hist_filt_innov2() const { return hist_filt_innov2_; }
@@ -893,6 +894,9 @@ private:
     std::vector<int> hist_est_valid_; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg_; // 1 per step: estimate error at filter time
     std::vector<double> hist_st_err_deg_;  // 1 per step: tracker frame error (NaN if none)
+    // DIAGNOSTIC: the RAW two-head average (normalised q1+q2) against truth:
+    // the no-filter reference the estimate is compared with.
+    std::vector<double> hist_st_avg_err_deg_;
     // DIAGNOSTIC: the frame error as a rotation vector in the body frame (3 per
     // step, NaN when no valid frame), so a fixed direction can be told apart from
     // isotropic noise.

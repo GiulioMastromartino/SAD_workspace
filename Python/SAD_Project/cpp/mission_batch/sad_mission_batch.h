@@ -417,6 +417,7 @@ struct BatchResult {
     std::vector<double> est_st_bias2_err_rms; // per run [rad], NaN if no head 2
     // R-adaptation diagnostic (record_filter_diag): 3+3+9 per sample, the
     // selected history run only.
+    std::vector<double> hist_st_avg_err_deg;
     std::vector<double> hist_filt_t;
     std::vector<double> hist_filt_innov;
     std::vector<double> hist_filt_innov2;

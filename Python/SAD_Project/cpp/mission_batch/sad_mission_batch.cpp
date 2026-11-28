@@ -901,6 +901,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                                       sim.hist_est_valid().end());
             append(sim.hist_est_err_deg(), out.hist_est_err_deg);
             append(sim.hist_st_err_deg(), out.hist_st_err_deg);
+            append(sim.hist_st_avg_err_deg(), out.hist_st_avg_err_deg);
             append(sim.hist_st_valid(), out.hist_st_valid);
             append(sim.hist_st_err_vec(), out.hist_st_err_vec);
             append(sim.hist_st_frame_err(), out.hist_st_frame_err);

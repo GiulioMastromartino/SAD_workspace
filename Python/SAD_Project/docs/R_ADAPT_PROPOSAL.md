@@ -488,3 +488,52 @@ are not.
 correcting it helps the mission is now a pointing question, not a filter
 question: the 5x amplification says it probably does not, unless the controller
 is re-tuned with it.  That is the next experiment, not an R estimator.
+
+### 8.9 The gamma sweep (0.03-2), the raw average, and the 5x question
+
+With R calibrated, the only remaining NIS gap is P.  Six gamma multipliers,
+three seeds, two-head design point, R fixed at the reported sigma:
+
+| gamma x | NIS comm/3 | NIS diff/3 | estimate quiet (3-D) | pointing | track |
+| --- | --- | --- | --- | --- | --- |
+| 0.03 | 0.82 | 0.21 | 22.2" | 81.6" | 27" |
+| 0.10 | 0.42 | 0.20 | 18.6" | 81.9" | 23" |
+| 0.25 | 0.25 | 0.20 | 17.5" | 81.4" | 21" |
+| 0.50 | 0.16 | 0.20 | 17.3" | 81.4" | 20" |
+| 1.00 | 0.10 | 0.21 | **17.3"** | 81.7" | **20"** |
+| 2.00 | 0.05 | 0.21 | 17.4" | 81.8" | 20" |
+
+* Reaching NIS_common = 1 needs gamma x ~ 0.02-0.03 (the 0.03 row is 0.82), as
+  estimated.
+* The estimate does get *smoother* in its noise as gamma falls, but the quiet
+  error *grows* (17.3 -> 22.2"): the lag takes over.  The total, not the noise,
+  decides.
+* **The pointing is flat** (81.4-81.9") across the whole sweep.  No gamma
+  improves the mission.
+
+**Is the filter worse than no filter?**  No.  The raw two-head average
+(normalised q1+q2, no filter) has p50 46.5" (p90 55") against the filter's
+17.1" (p90 28.5").  The per-head biases are large and real; the per-head bias
+states remove them.  The filter is 2.7x better than the raw average, and the
+raw average is *not* the ~10" of the naive estimate -- the per-head frame
+errors are bias-dominated, which is exactly what the per-head states exist for.
+
+**The 5x (17" estimate -> 83" pointing) is not a lag or a bias.**  The estimate
+against the truth at index shifts of +-3 samples: the minimum is at shift 0
+(17.2" against 48.8" at one sample), and the mean error vector at shift 0 is
+0.1" -- the estimate is unbiased and unlagged at the record epoch.  So the loop
+responds to the estimate's error *spectrum*, not its amplitude: the white-loop
+gain would be ~1-2, and the extra must come from the controller's derivative
+path acting on the estimate noise.  The controller gains are not exposed in the
+batch (only `pd_integral_limit`), so the kd test needs a spec field; it is the
+next experiment, and it belongs to the controller, not the filter.
+
+**Isotropic R.**  The catalogue frame error is isotropic (8.99/8.31/8.99" at
+x1), so the differential estimator now uses the scalar axis mean.  Measured:
+R = 9.17/9.17/9.17" (x1) and 18.14" (x2), NIS_diff = 1.05 at both, quiet
+unchanged (17.4/21.9").  A scalar R cuts the estimator's sampling variance 3x
+for information the sensor does not have.
+
+Verdict unchanged: R is calibrated and free to adapt, but the mission is
+insensitive to it; P calibration is a statistical exercise with no pointing
+payoff at this cadence; the remaining pointing is a controller/loop question.
