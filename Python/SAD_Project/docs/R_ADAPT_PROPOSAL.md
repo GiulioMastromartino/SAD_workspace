@@ -538,46 +538,98 @@ Verdict unchanged: R is calibrated and free to adapt, but the mission is
 insensitive to it; P calibration is a statistical exercise with no pointing
 payoff at this cadence; the remaining pointing is a controller/loop question.
 
-### 8.10 The pointing is loop-limited: the injection test
+### 8.10 The pointing is a one-step reference-timing error (corrected)
 
-The gamma table rejects the "estimate noise" explanation of the 83" pointing:
-P falls 8x from gx 1 to 0.03 yet the pointing is flat (81.4-81.9").  The free
-diagnostics confirm the loop is the problem:
+An earlier version of this section blamed the estimate's noise colour.  That was
+wrong: the injection "cliff" was a truncated-statistic artifact, and the "1.5\"
+estimate-vs-truth agreement" was measured against `point_raw_i_` (the guidance
+vector) rather than the physical pointing.  The corrected evidence follows.
 
-* **The estimate's own pointing equals the truth's.**  Computed from the logged
-  attitudes and the target LOS: p50 146 846" from the estimate against
-  146 847" from the truth -- a difference of **1.5"**.  (The 146 000" absolute
-  is the logged pre-WGS84 target direction; the *difference* is what matters.)
-  The loop therefore leaves the *estimate* ~80" from the target: it is not
-  regulating at all, and the estimate error is a minor term.  |est-target| >=
-  |true-target| - |est-true| = 83 - 17, as the triangle inequality says.
+**Controller timing (facts, 0.2 s track interval).**
 
-* **Injection test.**  Truth loop (`ctrl_use_est = False`) with white attitude
-  noise added to the control input, no filter involved:
+* P and I act on `e = q_desired^-1 (x) q_current`, with `q_current` the *published
+  estimate* (`est_pub_q_`).  D acts on `omega - omega_ref` with `omega` the *true*
+  gyro rate (`dyn_.w`); `ctrl_use_est_rate` defaults false, so estimate noise enters
+  only P and I.
+* The gains are the step-aware (implicit) ones: `D = 1 + dt P/I + 0.5 dt^2 K/I`.
+* The integral is clamped at `pd_integral_limit = 0.5`; the torque at `tau_max =
+  0.1 N m` and is never reached (see Actuators below).
 
-  | sigma (per axis, deg) | pointing p50 | p90 |
-  | --- | --- | --- |
-  | 0 | 1.0" | 1.7" |
-  | 2.0 | **1574"** | 1741" |
-  | 5.0 | failed (target lost) | - |
+**Metric geometry.**  Two pointing histories exist and they differ by exactly one
+control step of target motion.  `hist_point_ang_deg` compares the end-of-interval
+attitude with `point_dir_i_`, the guidance evaluated at the *start* of the interval;
+`hist_point_raw_ang_deg` compares it with the LOS recomputed at the *end*.  The
+physical pointing is the raw one, and the pointing maps use it.  For the two-head
+estimate loop, 0.2 s:
 
-  The loop is violently sensitive to *white* attitude noise at the control
-  rate: 2"/axis (about a fifth of the estimate's error) produces 1574".  The
-  estimate's error is *smooth* (a filter output), which is why 10"/axis of it
-  gives only 83".  The sensitivity is a stability cliff, not a gain: by 5"/axis
-  the loop loses lock.
+| metric | p50 |
+|---|---|
+| blended (start-of-interval guidance) | 6.2" |
+| raw (end-of-interval physical LOS) | 132.2" |
 
-Consequences:
+The body tracks the one-step-stale guidance to 6.2" and is one full step behind the
+true target.  The target moves 133.1" per 0.2 s and the body 142.1" per 0.2 s, so
+the loop follows the target rate and holds a constant one-step offset.
 
-* The 83" pointing is set by the loop's high-frequency sensitivity to the
-  attitude input, not by the estimator's noise level.  gamma and R change the
-  estimate's low-frequency (lag) content, which the loop tolerates -- hence the
-  flatness.  The estimate's high-frequency content is the *frame* noise at the
-  5 Hz update, and the filter is a follower (K ~ 1 for every gamma tested), so
-  gamma/R cannot change it.
-* The fixes therefore belong to the controller: low-pass/anti-alias the
-  attitude input, or damp with the rate (which is already the *true* rate here)
-  instead of the attitude derivative, or reduce the control bandwidth.  A
-  "smoother filter" trades the same pointing for lag, as the gamma sweep shows.
-* Keep the injection knob (`ctrl_noise_sigma_deg`, BatchParams) as the
-  diagnostic; the next experiment is a control-side sweep, not gamma or R.
+**Timing tests (perfect truth, no filter in the loop).**
+
+All entries below are the raw p50 over the *visible* samples (the earlier version
+of this table quoted the rate-masked subset, which biased the estimate loop from
+132" down to 82").
+
+| controller attitude | raw p50 |
+|---|---|
+| truth at t | 1.3" |
+| truth delayed one step | 133.6" |
+| truth predicted one step | 134.4" |
+| estimate (same filter running) | 132.2" |
+
+A one-step timing offset of a *perfect* truth reproduces the estimate loop exactly
+(133.6 / 134.4 against 132.2").  The estimate error is 17.4" in every one of these
+runs.
+
+**Dose response (truth loop, white attitude noise on the control input).**
+Visible p50: 0.05"/axis -> 53.6", 0.25" -> 267.4", 1.0" -> 1065.8":
+**linear**, gain ~1070 per arcsecond, softly saturating by 2"/axis.  The earlier
+"cliff" (1574" then lost) was the in-cone mask truncating the distribution, not a
+stability threshold.  The truth-at-t loop is a knife-edge equilibrium: 0.05" of
+noise is enough to move it onto the 50" branch.
+
+**Decisive test: reference lead.**  `ctrl_lead_ref_steps` leads the commanded
+reference by N control steps along the analytic LOS rate:
+
+| lead | raw p50 | blended p50 | estimate error |
+|---|---|---|---|
+| -1 | 266.5" | 132.3" | 17.1" |
+| 0 | 132.2" | 6.2" | 17.4" |
+| **+1** | **6.6"** | 135.1" | 17.4" |
+| +2 | 134.9" | 266.2" | 17.4" |
+| +3 | 266.8" | 399.4" | 17.2" |
+
+The physical pointing collapses 132.2 -> 6.6" at exactly +1 step, and each step
+away adds ~130" (one step of target motion).  The estimate error is unchanged.  The
+pointing is therefore a one-control-step phase error between the reference epoch
+and the attitude epoch; gamma, R and the PD gains are not the lever.
+
+**Actuators.**  Torque p50 0.034 mN m, p99 0.10 mN m, max 152 mN m; the 0.1 N m
+clamp is reached on 7e-5 of the steps: no saturation.  The torque spectrum has a
+2.36 Hz component (P-term response to the 5 Hz estimate noise) but the pointing is
+a 0.002 Hz drift, so the HF ripple does not drive it.
+
+**LQG ordering.**  `lqg_ordering = true` degrades both the estimate (17.4 -> 25.4")
+and the pointing (132 -> 326"); it is not the fix.
+
+**Consequences.**
+
+* The fix is the reference/attitude epoch, not the filter: lead the guidance by one
+  control interval (or evaluate it at the interval end/midpoint), or shorten the
+  control interval.  The one-step lead is a free, filter-independent change; the
+  expected physical pointing is ~7" for the two-head loop.
+* The truth-at-t loop's 1" is an aligned, knife-edge case, not a performance
+  reference; any perturbation moves it to the 50-1000" branch.
+* The report must state which pointing metric is quoted.  The blended
+  `point_ang` is a stale-reference metric and must not be presented as performance;
+  the raw (pointing-map) metric is the physical one.
+* Do not add a controller low-pass (it adds phase lag at the 0.2 s update) and do
+  not sweep PD gains before the reference epoch is fixed.
+* Diagnostics kept: `ctrl_noise_sigma_deg` and `ctrl_lead_ref_steps` (BatchParams).

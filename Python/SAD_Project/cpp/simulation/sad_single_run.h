@@ -148,6 +148,11 @@ struct ScenarioSpec {
     // into the attitude the controller sees, with no filter involved:
     // isolates the loop's transfer from estimate error to pointing.
     double ctrl_noise_sigma_deg = 0.0;
+    // DIAGNOSTIC: lead the commanded reference by N control steps along the
+    // analytic target LOS rate (omega_ref).  The guidance evaluates the
+    // target at the start of the interval while the pointing is scored at
+    // the end; 1 removes that one-step phase lag.
+    int ctrl_lead_ref_steps = 0;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).

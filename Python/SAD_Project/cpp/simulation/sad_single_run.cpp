@@ -1718,6 +1718,14 @@ void SingleRun::step() {
     }
     qi_.omega_ref = omega_ref_b;
 
+    if (spec_.ctrl_lead_ref_steps != 0) {
+        const double n = static_cast<double>(spec_.ctrl_lead_ref_steps);
+        const double dt_lead = settle_phase ? spec_.dt_settle : spec_.dt_track;
+        const Vec3 rv = omega_ref_b * (n * dt_lead);
+        qi_.q_desired = quat_normalize(
+            quat_mul(qi_.q_desired, quat_from_rotvec_diag(rv)));
+    }
+
     if (spec_.ctrl_noise_sigma_deg > 0.0) {
         // white attitude noise on the control input, no filter involved
         const double sg = spec_.ctrl_noise_sigma_deg * M_PI / 180.0;
