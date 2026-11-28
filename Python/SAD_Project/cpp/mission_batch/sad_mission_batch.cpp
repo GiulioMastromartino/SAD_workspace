@@ -469,6 +469,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.qraukf.huber_delta = bp.qraukf_huber_delta;
         spec.qraukf.rho        = bp.qraukf_rho;
         spec.qraukf.adapt      = bp.qraukf_adapt;
+        spec.qraukf.adapt_freeze_after = bp.qraukf_adapt_freeze;
         spec.qraukf.jae_fault_detect = bp.qraukf_jae_fault_detect;
         spec.qraukf.jae_chi2_threshold = bp.qraukf_jae_chi2_threshold;
         spec.qraukf.p0_rate    = bp.qraukf_p0_rate;
@@ -539,12 +540,14 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                 // true here made them run the single-head estimator even
                 // when the filter was configured with R fixed.
                 m.qra.adapt    = spec.qraukf.adapt;
+                m.qra.adapt_freeze_after = spec.qraukf.adapt_freeze_after;
                 m.qra.rate_source = static_cast<QraUkfParams::RateSource>(mb[k]->rate_source);
             }
         }
         spec.star_tracker_model = bp.star_tracker_model;
         spec.catalogue_star.n_cat = bp.st_n_cat;
         spec.catalogue_star.noise_scale = bp.st_noise_scale;
+        spec.catalogue_star.sigma_report_scale = bp.st_sigma_report_scale;
         spec.catalogue_star.bias_max = bp.st_bias_max;
         if (bp.st_sigma_static >= 0.0)
             spec.catalogue_star.sigma_static = bp.st_sigma_static;

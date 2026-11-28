@@ -132,6 +132,12 @@ struct QraUkfParams {
 
     // ---- on-line adaptation ----
     bool   adapt = true;
+    // Adapt-then-freeze: keep updating R for this many accepted samples, then
+    // hold it.  Continuous adaptation makes the gain fluctuate, which costs
+    // ~2" of quiet error at the two-head design point even when its mean is
+    // closer to the true noise (docs/R_ADAPT_PROPOSAL.md section 8.6).  0 =
+    // adapt continuously.
+    int    adapt_freeze_after = 0;
     double rho = 0.1;              // forgetting factor in (0, 1]
     double r_min = 1e-12;          // clamp on the adapted R diagonal (datasheet floor ~1.2e-11)
     // Upper clamp on the adapted R.  It used to be 1e-9 (sigma = 6.5 arcsec),
@@ -206,6 +212,7 @@ struct QraUkfState {
     Vec3   r_diff[kRWin];
     int    r_win_n = 0;
     int    r_win_i = 0;
+    int    r_adapt_updates = 0;   // accepted samples fed to the R estimator
     double q_factor = 1.0;
 
     // dropout / diagnostics

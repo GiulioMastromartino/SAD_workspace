@@ -484,7 +484,10 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             // Only clean samples are allowed to teach the noise model: an
             // outlier that was down-weighted is exactly the sample that must
             // not end up in R.
-            if (p.adapt && !bias_gated && w > 0.999) {
+            const bool r_frozen = (p.adapt_freeze_after > 0 &&
+                                   s.r_adapt_updates >= p.adapt_freeze_after);
+            if (p.adapt && !bias_gated && w > 0.999 && !r_frozen) {
+                s.r_adapt_updates++;
                 if (two) {
                     // P-free differential estimator (docs/R_ADAPT_PROPOSAL.md
                     // section 8): the common attitude error cancels in
@@ -810,6 +813,7 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.r_diag = Vec3::Constant(p.q_obs);
     s.r_win_n = 0;
     s.r_win_i = 0;
+    s.r_adapt_updates = 0;
     s.q_factor = 1.0;
     s.coast_steps = 0;
     s.last_nis = 0.0;

@@ -301,7 +301,7 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         }
         s.valid = valid;
         s.n_st = n_st;
-        s.sigma = sig_att;
+        s.sigma = sig_att * p.sigma_report_scale;
     }
 
     y.valid = s.valid;

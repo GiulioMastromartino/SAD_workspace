@@ -57,6 +57,11 @@ def body_x(q):
     return np.array([1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)])
 
 
+# Filter head count for the fused case: 1 = the single-bias-state (9-state)
+# budget the report has always shown, 2 = the per-head (12-state) design point.
+NST = 1
+
+
 def run(th, dt, seed, ctrl_est, two=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
@@ -65,6 +70,7 @@ def run(th, dt, seed, ctrl_est, two=False):
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = 100.0
         bp.st2_mount_azim_deg = 180.0
+        bp.qraukf_n_st_heads = int(NST)
     bp.record_history = True
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
@@ -452,8 +458,13 @@ def main():
                                                      'bank_current.json'))
     ap.add_argument('--runs', type=int, default=6)
     ap.add_argument('--seed', type=int, default=990000)
+    ap.add_argument('--filter-heads', type=int, default=1, choices=(1, 2),
+                    help='bias states in the fused case: 1 = 9-state, '
+                         '2 = per-head design point')
     a = ap.parse_args()
 
+    global NST
+    NST = int(a.filter_heads)
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 

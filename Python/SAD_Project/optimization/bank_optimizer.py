@@ -34,7 +34,7 @@ EST_MAX_ERR_DEG = 1.0
 MOUNT_CANT, MOUNT_AZIM = 53.5, 145.0        # cost-sweep optimum (duty knee + accuracy)
 
 
-def _bp(theta, n_total, catalogue):
+def _bp(theta, n_total, catalogue, two_head=False):
     bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
                                disperse=True, timing=False, estimator=True)
     bp.att_ukf = True
@@ -51,12 +51,22 @@ def _bp(theta, n_total, catalogue):
         bp.star_tracker_model = 2
         bp.st_mount_cant_deg = MOUNT_CANT
         bp.st_mount_azim_deg = MOUNT_AZIM
+    if two_head:
+        # The fused design point: two heads, the per-head (12-state) filter and
+        # the 0.2 s measurement cadence.  This is what the "two head version"
+        # of the optimiser scores; the flight mode above stays single-head.
+        bp.st_secondary = 2
+        bp.st2_mount_cant_deg = 100.0
+        bp.st2_mount_azim_deg = 180.0
+        bp.qraukf_n_st_heads = 2
+        if not os.environ.get('SAD_TRACK_DT'):
+            bp.track_dt = 0.2
     return bp
 
 
-def evaluate(theta, n_total=4, N=25, seed=7, catalogue=True):
+def evaluate(theta, n_total=4, N=25, seed=7, catalogue=True, two_head=False):
     """Score one bank vector: the published estimate's mission error [deg]."""
-    bp = _bp(theta, n_total, catalogue)
+    bp = _bp(theta, n_total, catalogue, two_head)
     res = sad_py.run_mission_batch(N, seed, bp)
     track = np.array(res['est_att_rms_track'], float)
     settle = np.array(res['est_att_rms_settle'], float)
@@ -75,7 +85,7 @@ def evaluate(theta, n_total=4, N=25, seed=7, catalogue=True):
 
 
 def run(generations=25, popsize=25, N=25, workers=4, seed=7, n_total=4,
-        sigma0=0.4, tag='bank4', catalogue=True, start=None):
+        sigma0=0.4, tag='bank4', catalogue=True, start=None, two_head=False):
     t0 = time.perf_counter()
     names, bounds, defaults = BP.space(n_total)
     lb = np.array([b[0] for b in bounds])
@@ -104,11 +114,12 @@ def run(generations=25, popsize=25, N=25, workers=4, seed=7, n_total=4,
             thetas = [np.exp(np.clip(np.array(x), lb_log, ub_log)) for x in xs]
             st = int(gen_seeds[gen])
             if pool is not None:
-                futs = [pool.submit(evaluate, th, n_total, N, st, catalogue)
-                        for th in thetas]
+                futs = [pool.submit(evaluate, th, n_total, N, st, catalogue,
+                                    two_head) for th in thetas]
                 res = [f.result() for f in futs]
             else:
-                res = [evaluate(th, n_total, N, st, catalogue) for th in thetas]
+                res = [evaluate(th, n_total, N, st, catalogue, two_head)
+                       for th in thetas]
             costs = [r[0] for r in res]
             es.tell(xs, costs)
             j = int(np.argmin(costs))
@@ -126,13 +137,16 @@ def run(generations=25, popsize=25, N=25, workers=4, seed=7, n_total=4,
     # held-out validation
     costs, errs, pens = [], [], []
     for k in range(4):
-        c, e, p = evaluate(best_theta, n_total, 30, 100000 + seed + k, catalogue)
+        c, e, p = evaluate(best_theta, n_total, 30, 100000 + seed + k,
+                           catalogue, two_head)
         costs.append(c); errs.append(e); pens.append(p)
     # What the mounting and the sensor actually buy, reported next to the
     # score so "achieved vs floor" is visible in every stored result.
-    probe = sad_py.run_mission_batch(2, 987654, _bp(best_theta, n_total, catalogue))
+    probe = sad_py.run_mission_batch(
+        2, 987654, _bp(best_theta, n_total, catalogue, two_head))
     out = {
         'filter': 'bank', 'members': n_total, 'catalogue': bool(catalogue),
+        'two_head': bool(two_head),
         'effective_floor_as': 3600.0 * SM.floor_deg(probe),
         'st_frame_rms_as': 3600.0 * SM.frame_error_deg(probe),
         'mounting_cost_deg': SM.cost(probe),
@@ -177,10 +191,13 @@ if __name__ == '__main__':
                     help='JSON with a "params" dict to refine (warm start)')
     ap.add_argument('--basilisk', action='store_true',
                     help='score on the simple tracker instead of the catalogue')
+    ap.add_argument('--two-head', action='store_true',
+                    help='score the fused design point (two heads, per-head '
+                         'filter, 0.2 s) instead of the flight mission')
     a = ap.parse_args()
     start = None
     if a.start_vector:
         start = json.load(open(a.start_vector))['params']
     run(generations=a.generations, popsize=a.popsize, N=a.N, workers=a.workers,
         seed=a.seed, n_total=a.members, sigma0=a.sigma0, tag=a.tag,
-        catalogue=not a.basilisk, start=start)
+        catalogue=not a.basilisk, start=start, two_head=a.two_head)

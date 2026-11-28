@@ -88,6 +88,10 @@ struct CatalogueStarTrackerParams {
     double reacq_time = 0.0;               // recovery time, fixed part [s]
     double reacq_time_sigma = 0.0;         // recovery jitter, 3-sigma [s]
     double sigma_static = 0.0;             // floor on the attitude sigma [rad]
+    // DIAGNOSTIC: multiplier on the sigma the filter is TOLD about, with
+    // the generated noise unchanged.  Separates a wrong reported sigma
+    // from a noisy sensor (a fixed-noise R sweep).
+    double sigma_report_scale = 1.0;
     // DIAGNOSTIC: multiplier on the per-star noise.  0 makes the frame solve
     // noiseless, which separates a noise problem from a geometry problem.
     double noise_scale = 1.0;

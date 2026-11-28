@@ -210,6 +210,10 @@ struct BatchParams {
     double qraukf_huber_delta = 3.0;
     double qraukf_rho = 0.1;
     bool   qraukf_adapt = true;
+    // Adapt-then-freeze: stop updating R after this many accepted samples
+    // (0 = continuous).  Continuous adaptation makes the gain fluctuate
+    // and costs ~2" of quiet error at the two-head design point.
+    int    qraukf_adapt_freeze = 0;
     bool   qraukf_jae_fault_detect = false;
     double qraukf_jae_chi2_threshold = 11.34;
     double qraukf_p0_rate = 2.5e-3;
@@ -262,6 +266,9 @@ struct BatchParams {
     // own band table.  Diagnostic: the frame error can be traced to this input.
     double st_sigma_static = -1.0;
     double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
+    // DIAGNOSTIC: scale the sigma REPORTED to the filter, noise unchanged
+    // (a fixed-noise R sweep).
+    double st_sigma_report_scale = 1.0;
     // catalogue tracker drawn bias envelope per axis [rad]; 0 = no bias run
     double st_bias_max = 4.84813681109536e-05;  // 10 arcsec
     double st_mount_cant_deg = 45.0;

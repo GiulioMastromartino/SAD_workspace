@@ -320,3 +320,45 @@ misreport in the closed loop**.  Production therefore keeps
 Also fixed in the same pass: the bank MEMBERS hardcoded `adapt = true`
 (`sad_mission_batch.cpp`), against the production `QRAUKF_ADAPT = False`; they
 now follow the same switch as the primary.
+
+### 8.6 The honest R curve: performance is flat, adaptation only costs
+
+The earlier "smaller R is better" sweep was confounded: `st_sigma_static` scales
+the sigma the sensor *generates* as well as the one it *reports*
+(`sig_star = sig_att/k_N`), so "smaller R" was really "quieter sensor".  A
+report-only scale (`sigma_report_scale`, noise unchanged) is the correct
+experiment.  Two-head design point, one seed, noise fixed at 8.8":
+
+| R reported | quiet | track rms | NIS |
+| --- | --- | --- | --- |
+| 6.0" | 17.5" | 20" | 5.47 |
+| 9.9" | 17.4" | 20" | 2.19 |
+| 13.9" | 17.4" | 20" | 1.27 |
+| **19.9" (reported)** | **17.3"** | **20"** | 0.75 |
+| 29.8" | 17.3" | 20" | 0.44 |
+| 39.8" | 17.5" | 20" | 0.30 |
+
+**The closed-loop performance is flat across a 6.6x range of R** (17.3-17.5"
+quiet, 20" track).  R controls the calibration (NIS 0.30-5.47), not the
+accuracy: the reported 19.9" already sits on the flat optimum.
+
+Consequences:
+
+* `adapt` at noise x1 (R 19.9 -> 10.5") gives 17.9" quiet and 21" track: it is
+  0.6"/1" worse than *any* fixed R in the table, including the same 10.5" --
+  the loss is the gain fluctuation of the continuously adapted R, not its mean.
+* adapt-then-freeze (`qraukf_adapt_freeze`, implemented) does not recover it:
+  freeze at 2 000/10 000 accepted samples gives 17.7"/17.9", still above the
+  fixed 17.3" (the pre-freeze transient and the adapted mean are the flat part
+  anyway).
+* at noise x2 the estimator still goes the wrong way (10.8" against a true
+  17.6", NIS 2.49 -> 3.83).
+
+Verdict, corrected: **there is nothing for R adaptation to win.**  The
+performance is R-insensitive, so making R "honest" cannot improve the mission
+and the adaptation's own fluctuation only costs.  Keep `QRAUKF_ADAPT = False`
+and `adapt_freeze_after = 0`; the differential estimator is a diagnostic (it
+does recover the actual frame noise, section 8.5) and the NIS is the calibration
+read-out.  The only route to a gain would be to move the *process noise* with R
+(the pair is what sets the bandwidth), which is the identifiability problem of
+section 7 -- not an R estimator.
