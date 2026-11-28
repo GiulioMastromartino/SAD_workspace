@@ -608,6 +608,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.record_filter_diag = bp.record_filter_diag;
         spec.ctrl_noise_sigma_deg = bp.ctrl_noise_sigma_deg;
         spec.ctrl_lead_ref_steps = bp.ctrl_lead_ref_steps;
+        spec.ctrl_est_shift_steps = bp.ctrl_est_shift_steps;
 
         SingleRun sim;
 #ifdef SAD_WITH_HEYOKA

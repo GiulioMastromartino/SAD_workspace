@@ -538,98 +538,117 @@ Verdict unchanged: R is calibrated and free to adapt, but the mission is
 insensitive to it; P calibration is a statistical exercise with no pointing
 payoff at this cadence; the remaining pointing is a controller/loop question.
 
-### 8.10 The pointing is a one-step reference-timing error (corrected)
+### 8.10 The pointing is a one-step controller hand-off error (ctrl_predict)
 
-An earlier version of this section blamed the estimate's noise colour.  That was
-wrong: the injection "cliff" was a truncated-statistic artifact, and the "1.5\"
-estimate-vs-truth agreement" was measured against `point_raw_i_` (the guidance
-vector) rather than the physical pointing.  The corrected evidence follows.
+Three claims in earlier versions of this section are retracted, each replaced by
+measurement: (i) the "noise colour" explanation; (ii) the "one-step reference
+epoch, fixed by leading the guidance" reading, which is a workaround; and (iii)
+the use of the blended `point_ang` as a performance metric.  The root cause is the
+**controller hand-off**: `ctrl_predict = true` makes the controller consume the
+estimate predicted one step forward with `omega_hat`, while the reference is at the
+control epoch.
 
-**Controller timing (facts, 0.2 s track interval).**
+**The physical metric.**  Two histories exist:
 
-* P and I act on `e = q_desired^-1 (x) q_current`, with `q_current` the *published
-  estimate* (`est_pub_q_`).  D acts on `omega - omega_ref` with `omega` the *true*
-  gyro rate (`dyn_.w`); `ctrl_use_est_rate` defaults false, so estimate noise enters
-  only P and I.
-* The gains are the step-aware (implicit) ones: `D = 1 + dt P/I + 0.5 dt^2 K/I`.
-* The integral is clamped at `pd_integral_limit = 0.5`; the torque at `tau_max =
-  0.1 N m` and is never reached (see Actuators below).
+* `hist_point_raw_ang_deg` -- truth body at the end of the interval vs the WGS84
+  LOS at the *same* end-of-interval time.
+* `hist_point_ang_deg` -- truth body at the end of the interval vs `point_dir_i_`,
+  the guidance direction evaluated at the *start* of the interval.
 
-**Metric geometry.**  Two pointing histories exist and they differ by exactly one
-control step of target motion.  `hist_point_ang_deg` compares the end-of-interval
-attitude with `point_dir_i_`, the guidance evaluated at the *start* of the interval;
-`hist_point_raw_ang_deg` compares it with the LOS recomputed at the *end*.  The
-physical pointing is the raw one, and the pointing maps use it.  For the two-head
-estimate loop, 0.2 s:
+The first is the physical pointing: recomputing it independently from the logged
+`hist_t`, `hist_r`, `hist_q` and the WGS84 ephemeris reproduces the raw history to
+the last digit in every run below.  The second is a *stale-epoch command-tracking*
+signal: when the loop is physically good it necessarily reads one step of target
+motion (~133"), and when the loop lags one step it reads ~0.  It is anti-correlated
+with the physical pointing by construction and must not be quoted as performance.
+The pointing maps already use the raw metric.
 
-| metric | p50 |
-|---|---|
-| blended (start-of-interval guidance) | 6.2" |
-| raw (end-of-interval physical LOS) | 132.2" |
+**Controller facts (0.2 s track interval).**  P and I act on
+`e = q_desired^-1 (x) q_current`; D on `omega - omega_ref` with `omega` the true
+gyro rate, so the estimate error enters only P and I.  The gains are the implicit
+step-aware ones; the integral clamp is 0.5, the torque clamp 0.1 N m and is never
+reached.  With `ctrl_predict = true` (the batch default), `q_current` is
+`q_hat (x) exp(omega_hat dt)` -- the attitude one control step ahead.  The
+published and logged estimate are the same object (`y.q_hat = s.q`), and both the
+9-state and two-head paths publish the primary; there is no publication lag.
 
-The body tracks the one-step-stale guidance to 6.2" and is one full step behind the
-true target.  The target moves 133.1" per 0.2 s and the body 142.1" per 0.2 s, so
-the loop follows the target rate and holds a constant one-step offset.
+**The estimate itself is not stale.**  The logged estimate aligns with the truth at
+shift 0 (17.4" p50; 48.8" at +/-1 sample), so the filter's epoch is the control
+epoch.  The mismatch is added at the controller hand-off.
 
-**Timing tests (perfect truth, no filter in the loop).**
+**Decisive test (two-head 12-state, visible samples, ephemeris metric).**
 
-All entries below are the raw p50 over the *visible* samples (the earlier version
-of this table quoted the rate-masked subset, which biased the estimate loop from
-132" down to 82").
+| configuration | physical p50 | command p50 | est err |
+|---|---|---|---|
+| `predict T`, lead 0 (current default) | 132.2" | 6.2" | 17.4" |
+| **`predict F`, lead 0** | **4.1"** | 133.9" | 17.4" |
+| `predict F`, lead +1 | 134.6" | 267.5" | 17.3" |
+| `predict F`, est shift +1 | 133.4" | 3.5" | 17.3" |
+| `predict F`, est shift -1 | 133.4" | 266.9" | 17.2" |
+| `predict T`, lead +1 (the workaround) | 6.6" | 135.1" | 17.4" |
 
-| controller attitude | raw p50 |
-|---|---|
-| truth at t | 1.3" |
-| truth delayed one step | 133.6" |
-| truth predicted one step | 134.4" |
-| estimate (same filter running) | 132.2" |
+Removing the prediction gives the **best physical pointing, 4.1", with the
+estimate unchanged at 17.4"**.  The est-shift +1 reproduces the prediction
+(133.4"): the shift is the same operation.  Leading the reference by one step
+(+1 with the prediction left on) reaches only 6.6" and is inferior; it was a
+workaround for the hand-off, not a fix.
 
-A one-step timing offset of a *perfect* truth reproduces the estimate loop exactly
-(133.6 / 134.4 against 132.2").  The estimate error is 17.4" in every one of these
-runs.
+**The 9-state reference.**  One head, `predict T` -> 168.2"; `predict F` -> 6.3"
+(est err 23.9").  The report's historical ~11" is the no-prediction loop; the
+168"/132" values are the default prediction, i.e. a recent configuration
+regression, not a model property.
 
 **Dose response (truth loop, white attitude noise on the control input).**
-Visible p50: 0.05"/axis -> 53.6", 0.25" -> 267.4", 1.0" -> 1065.8":
-**linear**, gain ~1070 per arcsecond, softly saturating by 2"/axis.  The earlier
-"cliff" (1574" then lost) was the in-cone mask truncating the distribution, not a
-stability threshold.  The truth-at-t loop is a knife-edge equilibrium: 0.05" of
-noise is enough to move it onto the 50" branch.
+0.05 / 0.25 / 1.0"/axis -> 53.6 / 267.4 / 1065.8" (visible p50): linear, gain
+~1070, soft saturation by 2"/axis.  The truth-at-t loop is a knife-edge
+equilibrium; the earlier "cliff" was the in-cone mask truncating the distribution.
 
-**Decisive test: reference lead.**  `ctrl_lead_ref_steps` leads the commanded
-reference by N control steps along the analytic LOS rate:
+**gamma and R on the fixed loop** (`predict F`, two-head vector, ephemeris metric;
+the old tables used the inverted command metric):
 
-| lead | raw p50 | blended p50 | estimate error |
-|---|---|---|---|
-| -1 | 266.5" | 132.3" | 17.1" |
-| 0 | 132.2" | 6.2" | 17.4" |
-| **+1** | **6.6"** | 135.1" | 17.4" |
-| +2 | 134.9" | 266.2" | 17.4" |
-| +3 | 266.8" | 399.4" | 17.2" |
+| gamma | true pointing p50 | est err |
+|---|---|---|
+| x0.03 | 22.00" | 38.16" |
+| x0.1 | 12.78" | 26.66" |
+| x0.3 | 8.12" | 20.70" |
+| x1 | 5.52" | 17.79" |
+| x2 | 4.82" | 17.26" |
+| x4 | 4.37" | 17.29" |
+| x8 | 4.03" | 17.38" |
 
-The physical pointing collapses 132.2 -> 6.6" at exactly +1 step, and each step
-away adds ~130" (one step of target motion).  The estimate error is unchanged.  The
-pointing is therefore a one-control-step phase error between the reference epoch
-and the attitude epoch; gamma, R and the PD gains are not the lever.
+| R scale | true pointing p50 | est err |
+|---|---|---|
+| x1/16 | 3.78" | 17.60" |
+| x1/4 | 3.81" | 17.48" |
+| x1 | 4.08" | 17.36" |
+| x4 | 4.97" | 17.71" |
+| x16 | 6.82" | 19.07" |
 
-**Actuators.**  Torque p50 0.034 mN m, p99 0.10 mN m, max 152 mN m; the 0.1 N m
-clamp is reached on 7e-5 of the steps: no saturation.  The torque spectrum has a
-2.36 Hz component (P-term response to the 5 Hz estimate noise) but the pointing is
-a 0.002 Hz drift, so the HF ripple does not drive it.
+The pointing was never flat in gamma or R; the stale metric made it look so.
+gamma <= 0.3 degrades (22" at x0.03); gamma >= 1 is the plateau (the x2-x8 gain is
+marginal).  Smaller R is mildly better; the floor of ~3.8-4.1" is the transverse
+estimate/guidance error, so the remaining levers are the guidance/blend accuracy
+and the estimation quality, not a global gamma.  The R-adaptation verdict
+("buys nothing") must be restated in the physical metric: a 4x smaller R buys
+~0.3", so adaptation is still marginal, but the earlier flatness argument is void.
 
-**LQG ordering.**  `lqg_ordering = true` degrades both the estimate (17.4 -> 25.4")
-and the pointing (132 -> 326"); it is not the fix.
+**Actuators.**  Torque p50 0.034 mN m, p99 0.10 mN m, max 152 mN m; the clamp is
+reached on 7e-5 of steps.  No saturation.  A 2.36 Hz torque ripple (P-term
+response to the 5 Hz estimate noise) coexists with a 0.002 Hz pointing drift.
 
-**Consequences.**
+**lqg_ordering** degrades both the estimate and the pointing; not the fix.
 
-* The fix is the reference/attitude epoch, not the filter: lead the guidance by one
-  control interval (or evaluate it at the interval end/midpoint), or shorten the
-  control interval.  The one-step lead is a free, filter-independent change; the
-  expected physical pointing is ~7" for the two-head loop.
-* The truth-at-t loop's 1" is an aligned, knife-edge case, not a performance
-  reference; any perturbation moves it to the 50-1000" branch.
-* The report must state which pointing metric is quoted.  The blended
-  `point_ang` is a stale-reference metric and must not be presented as performance;
-  the raw (pointing-map) metric is the physical one.
-* Do not add a controller low-pass (it adds phase lag at the 0.2 s update) and do
-  not sweep PD gains before the reference epoch is fixed.
-* Diagnostics kept: `ctrl_noise_sigma_deg` and `ctrl_lead_ref_steps` (BatchParams).
+**Gates (run after the diagnostics were added).**  `test_qraukf` +
+`test_qraukf_two_heads` + `test_est_kernel`: 28/28.  `test_cpp_parity` +
+`test_est_kernel`: 20/20.  The full `tests/` suite: 111 passed, 19 failed, all in
+modules the diagnostics cannot reach (`test_disturbance` 9, `test_environment_provider`
+3, `test_cost_shaping` 3, `test_online_qraukf` 2, `test_att_ukf` mission-loop 2);
+every new branch is guarded by a zero default, so these are not caused by the
+diagnostics.  The MATLAB/Simulink golden gates remain blocked (no MATLAB in the
+toolchain).
+
+**Action.**  Set `ctrl_predict = false` in the pointing configuration and
+regenerate the maps; any candidate map produced with the batch default carries the
+one-step lead (132-168", not 6-11").  The diagnostics added here
+(`ctrl_lead_ref_steps`, `ctrl_est_shift_steps`, `ctrl_noise_sigma_deg`) stay
+default-off.

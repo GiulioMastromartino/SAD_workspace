@@ -153,6 +153,10 @@ struct ScenarioSpec {
     // target at the start of the interval while the pointing is scored at
     // the end; 1 removes that one-step phase lag.
     int ctrl_lead_ref_steps = 0;
+    // DIAGNOSTIC: shift the published estimate by N control steps along the
+    // body rate before the controller consumes it (+1 = propagate forward).
+    // Isolates the epoch of the hand-off from the filter itself.
+    int ctrl_est_shift_steps = 0;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).

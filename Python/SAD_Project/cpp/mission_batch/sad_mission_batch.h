@@ -272,6 +272,7 @@ struct BatchParams {
     // DIAGNOSTIC: white attitude noise (per axis, deg) on the control input
     double ctrl_noise_sigma_deg = 0.0;
     int ctrl_lead_ref_steps = 0;
+    int ctrl_est_shift_steps = 0;
     // catalogue tracker drawn bias envelope per axis [rad]; 0 = no bias run
     double st_bias_max = 4.84813681109536e-05;  // 10 arcsec
     double st_mount_cant_deg = 45.0;

@@ -1666,9 +1666,15 @@ void SingleRun::step() {
         qi_.q_current = q_pred;
     } else if (spec_.ctrl_use_est && est_initialized_) {
         // the estimate the mission would fly: the bank's published member
-        const Vec4 q_est = est_pub_init_
+        Vec4 q_est = est_pub_init_
             ? est_pub_q_
             : (spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat);
+        if (spec_.ctrl_est_shift_steps != 0) {
+            const double n = static_cast<double>(spec_.ctrl_est_shift_steps);
+            const double dt_es = settle_phase ? spec_.dt_settle : spec_.dt_track;
+            const Vec3 rv = dyn_.w * (n * dt_es);
+            q_est = quat_normalize(quat_mul(q_est, quat_from_rotvec_diag(rv)));
+        }
         qi_.q_current = q_est;
     } else if (spec_.ctrl_predict_truth) {
         // same one-step prediction the estimate path uses, applied to the truth
