@@ -505,10 +505,22 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
                         Vec3 m = Vec3::Zero();
                         for (int i = 0; i < s.r_win_n; ++i) m += s.r_diff[i];
                         m /= static_cast<double>(s.r_win_n);
+                        // Winsorised variance: each component of d is clipped
+                        // at 3 sigma_d = 3 * sqrt(2 R_current) before squaring
+                        // (chi-square_1 99 %).  The window therefore keeps the
+                        // outlier protection the Huber gate used to provide
+                        // without censoring the sample itself -- a clipped
+                        // sample still counts, it just cannot set the scale.
                         Vec3 v = Vec3::Zero();
                         for (int i = 0; i < s.r_win_n; ++i) {
                             const Vec3 dd = s.r_diff[i] - m;
-                            v += dd.cwiseProduct(dd);
+                            for (int ax = 0; ax < 3; ++ax) {
+                                const double sg = std::sqrt(
+                                    2.0 * std::max(s.r_diag[ax], 1e-20));
+                                const double c = std::min(
+                                    std::max(dd[ax], -3.0 * sg), 3.0 * sg);
+                                v[ax] += c * c;
+                            }
                         }
                         v /= static_cast<double>(s.r_win_n);
                         const double sig_nom = (u.meas_sigma > 0.0)

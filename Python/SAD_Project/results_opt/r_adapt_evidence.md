@@ -23,12 +23,12 @@ Units: arcsec for the angle columns, degrees for nothing; `nis_per_dof` is the r
 | noise x1 adapt on | 9.7 | 17.4 | 20 | 0.44 | 9.4 |
 | noise x1 freeze@100 | 16.4 | 17.4 | 20 | 0.17 | 9.4 |
 | noise x1 freeze@500 | 9.6 | 17.5 | 20 | 0.51 | 9.4 |
-| noise x1 freeze@2000 | 8.7 | 17.5 | 20 | 0.72 | 9.4 |
+| noise x1 freeze@2000 | 8.7 | 17.5 | 20 | 0.73 | 9.4 |
 | noise x2 adapt off | 20.0 | 21.9 | 27 | 0.42 | 17.7 |
-| noise x2 adapt on | 18.1 | 21.9 | 26 | 0.50 | 17.7 |
+| noise x2 adapt on | 18.1 | 21.9 | 26 | 0.51 | 17.7 |
 | noise x2 freeze@100 | 19.3 | 22.0 | 27 | 0.45 | 17.7 |
 | noise x2 freeze@500 | 17.7 | 22.0 | 27 | 0.57 | 17.7 |
-| noise x2 freeze@2000 | 15.8 | 22.0 | 27 | 0.79 | 17.8 |
+| noise x2 freeze@2000 | 15.7 | 22.0 | 27 | 0.79 | 17.8 |
 
 ## Synthetic estimator check
 
