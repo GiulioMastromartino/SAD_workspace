@@ -276,6 +276,8 @@ struct BatchParams {
     double point_blend_settle_s = 0.0; // bounded hand-over duration [s]
     // TESTING: roll about the target line of sight to keep the tracker off the
     // Earth's limb (see ScenarioSpec::point_roll_avoid).
+    // DIAGNOSTIC: reset the estimator at this mission time [s]; 0 = never.
+    double est_reset_t_s = 0.0;
     bool   point_roll_avoid = false;
     double point_roll_max_deg = 40.0;
     double point_roll_rate_deg_s = 0.5;

@@ -739,6 +739,7 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_lead_s", &BatchParams::point_lead_s)
   .def_readwrite("point_blend_settle_s", &BatchParams::point_blend_settle_s)
   .def_readwrite("point_roll_avoid", &BatchParams::point_roll_avoid)
+  .def_readwrite("est_reset_t_s", &BatchParams::est_reset_t_s)
   .def_readwrite("point_roll_max_deg", &BatchParams::point_roll_max_deg)
   .def_readwrite("point_roll_rate_deg_s", &BatchParams::point_roll_rate_deg_s)
   .def_readwrite("point_roll_margin_deg", &BatchParams::point_roll_margin_deg)

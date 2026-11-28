@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "sad_single_run.h"
 
 #include "sad_timing.h"
@@ -1117,6 +1118,18 @@ void SingleRun::select_measurement_(double dt) {
 
 void SingleRun::step() {
     if (done()) return;
+
+    // ---- diagnostic: cold re-initialisation of the estimator --------------
+    // A filter reset to `initialized = false` re-acquires from the next valid
+    // frame, which is exactly a cold spacecraft at this point in the mission.
+    if (spec_.est_reset_t_s > 0.0 && !est_reset_done_ &&
+        t_ >= spec_.est_reset_t_s) {
+        est_reset_done_ = true;
+        if (spec_.qraukf.enabled) {
+            qraukf_reset(qraukf_);
+            qraukf_.params = spec_.qraukf;      // keep the configured tuning
+        }
+    }
 
     // ---- top-of-loop guards (identical order to the batch kernel) --------
     if (t_ >= spec_.t_settle_budget + track_dur_ + spec_.t_timeout_extra) {

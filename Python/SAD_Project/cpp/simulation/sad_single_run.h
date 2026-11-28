@@ -127,6 +127,11 @@ struct ScenarioSpec {
     // TermaStarTrackerParams; 0 = disabled).
     double st_acq_rate          = 0.0;  // acquisition rate [Hz]
     double st_acq_rate_sigma    = 0.0;  // acquisition interval jitter [s], 3-sigma
+    // DIAGNOSTIC: re-initialise the estimator at this mission time [s].  0 = off.
+    // Used to separate "the filter has converged" from "the geometry changed" when
+    // comparing the two passes: a cold filter at the second pass must lose the
+    // converged state, the adapted R and the bias estimate.
+    double est_reset_t_s        = 0.0;
     // The star tracker's measurement bias is real hardware (up to 10" per axis),
     // so it has to be *estimated*, not averaged away.  A slow observer on the
     // filter's own innovation does that per head, with no truth: tau is its time
@@ -887,6 +892,7 @@ private:
     // Star-tracker measurement-bias estimate per head (rotvec, body frame [rad]).
     // The observer runs on the filter's own innovation, so it needs no truth.
     Vec3   st_bias_hat_[2] = {Vec3::Zero(), Vec3::Zero()};
+    bool   est_reset_done_ = false;
     Vec3   last_st_err_vec_ = Vec3(std::nan("1"), std::nan("1"), std::nan("1"));
     double last_st_frame_err_deg_ = std::nan("1");   // DIAGNOSTIC: frame vs its own input
     double last_st_n_st_ = std::nan("1");            // DIAGNOSTIC: stars in the frame
