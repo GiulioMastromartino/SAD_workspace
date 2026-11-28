@@ -745,11 +745,9 @@ forms is the `omega_hat` noise (3.9" with the true rate).
 pre-work commit `9a485f74` (same build, same 19 test IDs): pre-existing and
 unrelated to this work.  `test_qraukf` + `test_qraukf_two_heads` +
 `test_est_kernel`: 28/28.  `test_cpp_parity` + `test_est_kernel` (the ABI/kernel
-interface): 20/20.  **The "ABI 1167/0" figure is retracted**: a repository-wide
-search finds no script, test or artifact that produces it (the only "1167"
-matches are coincidental digit substrings in result JSONs).  The reproducible
-ABI/kernel-interface gate is `test_est_kernel` (9/9), and the C ABI structs were
-not modified.  The batch default is now `ctrl_predict = false`, and
+interface): 20/20.  The reproducible ABI/kernel-interface gate is `test_est_kernel` (9/9); the C ABI
+structs were not modified.  Earlier claims of a separate ABI assertion count are
+withdrawn as untraceable (no script, test or artifact in the tree produces one).  The batch default is now `ctrl_predict = false`, and
 `tests/test_pointing_handoff.py` locks it and asserts the reference scenario's
 physical pointing < 20" (2/2 passed, 1.7 s).  MATLAB/Simulink golden gates remain
 blocked (no MATLAB).
@@ -758,95 +756,78 @@ blocked (no MATLAB).
 `--ctrl-predict`, default off), prints it, and annotates every figure with
 `hand-off: ctrl_predict=%s`.  Regenerate the maps before approving them.
 
-### 8.12 Metric decomposition, gamma restatement, adaptation limits
+### 8.12 Filtered metric, rate margin, fusion split
 
-**The cross-LOS metric and the 4.1" vs 12" inversion.**  The estimate error
-projected onto the plane perpendicular to the payload LOS -- computed from the
-*difference* of the two boresight directions, not from each direction separately
-(which is ill-conditioned when the boresight is within a few arcsec of the LOS)
--- is numerically the boresight-angle error: 12.0" vs 12.0" at the reference
-point and 1050" vs 1067" in the IMU-rate loop.  The axis was right; the
-projection is a second-order correction.  The inversion is a *cancellation*,
-measured per step at the reference point:
+**P_true is a filtered view, not the estimate error.**  Low-passing the
+cross-LOS error vector gives 2.1 / 2.8 / 3.7 / 5.0 / 7.2 / 9.4" at 0.02 / 0.05 /
+0.1 / 0.2 / 0.5 / 1.0 Hz; P_true is 4.1".  Only 3-12% of the cross-LOS error
+power sits below 0.1-0.2 Hz, so the loop passes the low-frequency tail and
+rejects the rest.  "The estimate is 12.6" off the LOS" and "the error is 12"" are
+the same geometric fact once P_true ~ 0 (which forces P_est ~ |error|); there is
+no cancellation mechanism to claim.  P_true therefore cannot validate the
+estimate or a flight pointing in this sim; the estimate error must be quoted
+separately.
 
-| quantity | p50 |
+**Injection, re-measured.**  On the fixed loop, white attitude noise at the
+control input gives 1084 / 6801 / 9738 / 18527" for 1 / 4 / 8.8 / 16"/axis.  The
+~1070"/(deg) gain stands, but it is the *unfiltered control-input* gain (a timing
+sensitivity -- a one-step rate delay diverges), not the frame-noise gain.  8.8" of
+*frame* noise is attenuated by the filter to ~1-2" at the control input and then
+filtered again by the loop, which is why the pointing is 4".  The old
+"knife-edge" reading of the injection as a sensor-noise statement is retired; it
+is kept as the control-input/timing gain.
+
+**Rate margin.**  A half-step (0.5) delay of the true rate is tolerated (4.1" at
+every gain scale from 1 down to 1/8); a full-step delay diverges at 1, 1/2, 1/4
+and 1/8, reaching only 137" at 1/8.  The loop therefore has about half a step of
+rate-delay margin, and detuning the gains does not buy a full step.  The
+half-step extrapolation `w + e(w - w_prev)` is harmless on the true rate (4.25"
+at e=0.5) but does not rescue a realistic rate: Safran e=0.3 -> 1240", e=0.5 ->
+6526"; simple model e=0.5 -> 6791", e=1.5 -> 3939".  A correctly timed noisy
+rate (0.006 deg/s added to the true rate) gives 12.0-12.3".  The flight-relevant
+floor is therefore ~12" *after the epoch is fixed*; the Safran 2.42/6.08" numbers
+use the ideal rate and are not flight numbers.
+
+**Fusion split (frame epoch).**  At the frame epochs the raw two-head average
+error (the common part) is 5.07", the head-to-head angle (the differential) is
+10.33", and the per-head frame error is 5.41".  For independent heads with
+sigma ~ 7.3" the average would be 5.2" -- the two heads are independent and the
+common mode is *not* the 12".  The fused filter's cross-LOS error (12.0") is
+*worse* than the raw average (5.1"): in the no-fixed-bias scenario the filter adds
+~7".  The white-noise-limited fusion is already achieved by the raw average; the fused
+filter adds ~7" in this no-bias scenario.  Zeroing the ST-bias prior/process noise
+(p0_st = 1e-14, q_st = 0) changes nothing, so the bias states are not the cause;
+the gap is in the attitude processing (update/process model), not gamma, R, q_st
+or p0_st.  Scenario note: these runs use `st_bias_max = 0`.  With the production
+default (10" drawn bias) the raw average is 15.1" and the filter 14.1" -- the
+filter only marginally removes the bias, and the earlier "17.1" vs 46.5" pair is
+not reproduced by this configuration.  The common-mode hypothesis is therefore
+not supported (the common part is 5", not 12"), and the bias removal is a
+separate open item.
+
+**Adaptation cross-LOS (6 seeds).**
+
+| configuration | cross-LOS |
 |---|---|
-| truth boresight vs LOS, P_true (the physical pointing) | 4.1" |
-| estimate boresight vs LOS, P_est | 12.6" |
-| estimate vs truth, cross-LOS (the estimate error) | 12.0" |
+| nominal off / on | 12.01" / 11.92" (-0.09") |
+| R x4 off -> on | 12.46" -> 11.90" (-0.56") |
+| R x16 off -> on | 14.19" -> 11.94" (-2.25") |
+| actual noise x2, R nominal off -> on | 13.34" -> 13.35" (none) |
 
-The controller leaves the *estimate* 12.6" from the LOS (the targeting error of
-the reference/loop), and the estimate error (12.0") points toward the LOS; the
-truth lands 4.1" away as their difference.  The physical pointing therefore
-understates both the targeting error and the estimate error by roughly 3x and is
-not an estimate-accuracy proxy.  Every pointing claim in the report should be
-quoted together with P_est and the cross-LOS error.
-
-Consequences for the gamma reading:
-
-* the cross-LOS estimate error is flat from gamma ~240 (11.9"), so the residual
-  pointing gain (-0.34" total at gamma x64 of the old base) is *not* an estimate-
-  accuracy gain;
-* the same decomposition applies to R: the R x1/4 gain (-0.27") and the R x16
-  loss (+2.80") are pointing/targeting effects unless P_est and the cross-LOS
-  error move together;
-* no gamma "optimum" is claimed; the tuned 208 is simply where the accepted
-  vector sits.
-
-**Rate epoch, not noise (recap of 8.11).**  A one-control-step delay of the
-*true* D rate diverges the loop (17 844"); the IMU rate error is a lagged sample
-(0.10-0.14 s for the Safran model, 0.28-0.52 s for the simple model; correlation
-with d(omega)/dt of -0.79..-0.97), and the residual noise alone (0.006 deg/s)
-gives 12.0" through the ~1300-1870"/(deg/s) D-noise slope.  The ~1500" is the
-epoch.  The 4.1" is conditional on the true rate; with a correctly timed noisy
-rate the floor is ~12", and with a one-step-lagged rate the loop is unstable.
-
-**Six-seed decomposition (paired, pointing_sweep2.json).**
-
-| gamma | P_true | P_est | cross-LOS | dP_true | seeds better |
-|---|---|---|---|---|---|
-| 30 | 5.63" | 13.24" | 12.96" | +1.54" | 0/6 |
-| 120 | 4.36" | 12.57" | 12.03" | +0.25" | 0/6 |
-| 208 | 4.10" | 12.53" | 12.01" | - | - |
-| 240 | 4.05" | 12.52" | 11.97" | -0.05" | 6/6 |
-| 480 | 3.96" | 12.53" | 11.91" | -0.20" | 6/6 |
-| 960 | 3.88" | 12.47" | 11.91" | -0.30" | 6/6 |
-| 1920 | 3.83" | 12.51" | 11.91" | -0.34" | 6/6 |
-
-| R | P_true | P_est | cross-LOS | dP_true | seeds better |
-|---|---|---|---|---|---|
-| x0.25 | 3.90" | 12.51" | 11.90" | -0.27" | 6/6 |
-| x0.5 | 3.99" | 12.51" | 11.89" | -0.17" | 6/6 |
-| x1 | 4.10" | 12.53" | 12.01" | - | - |
-| x4 | 4.99" | 12.82" | 12.46" | +0.89" | 0/6 |
-| x16 | 6.98" | 14.09" | 14.19" | +2.80" | 0/6 |
-
-In both sweeps the *pointing* moves while P_est and the cross-LOS error are
-flat: the gamma x2..x64 gain (-0.34" total) and the small-R gain (-0.27") are
-cancellation effects, not estimate-accuracy gains.  The R x16 loss is partly
-real: the cross-LOS error rises to 14.19".
-
-| adaptation | P_true | paired d | seeds better |
-|---|---|---|---|
-| nominal, off | 4.10" | - | - |
-| nominal, on | 3.86" | -0.30" | 6/6 |
-| R x4 reported, off / on | 4.99 / 3.92" | -1.14" | 6/6 |
-| R x16 reported, off / on | 6.98 / 4.12" | -2.85" | 6/6 |
-| actual noise x2, R nominal, off / on | 4.56 / 4.50" | -0.11" | 6/6 |
+So at the nominal the adaptation is the same ~0.1" tuning constant (fixed R
+x0.25 gives 11.90"), the *reported*-misreport recovery is real estimate accuracy,
+and the *actual*-noise under-report is not recovered (open).  A x4-x16 sigma
+misreport is not expected from a characterised flight unit, so this is a
+safeguard, not a nominal feature: keep `QRAUKF_ADAPT = False`.
 
 **Adaptation limits (stated, not tested away).**
 
 * *Shared R.*  The joint differential gives only the mean of the two heads'
-  variances (the code applies one adapted diagonal to both blocks).  A head
-  made noisy (e.g. the Sun near its boresight) therefore inflates the R applied
-  to the good head.  A per-head R would need a per-head differential, which the
-  cross-head innovation difference cannot provide.
+  variances; a head made noisy inflates the R applied to the good head.
 * *One head out.*  The differential requires the joint 6-d update.  With one
-  head valid the fused-pair filter takes the single-head measurement path, and
-  the code deliberately does not fall back to the single-head window (it is
-  negative by construction there); R is frozen at its last value.  The R
-  adaptation is therefore unavailable during a single-head outage, and the
-  outage performance is not characterised by these runs (both heads valid).
-* *Common-mode error.*  The differential cancels the common attitude error by
-  construction, so R is under-estimated against any common-mode error source.
-
+  head valid the fused-pair filter takes the single-head measurement path and the
+  code deliberately does not fall back to the single-head window (negative by
+  construction there); R is frozen at its last value.  Outage performance is not
+  characterised by these runs.
+* *Common-mode error.*  The differential cancels it by construction, so R is
+  under-estimated against any common-mode error source.

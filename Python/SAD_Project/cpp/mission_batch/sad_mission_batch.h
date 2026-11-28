@@ -270,7 +270,8 @@ struct BatchParams {
     double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
     // DIAGNOSTIC: white rate noise on the D input [deg/s per axis].
     double ctrl_rate_noise_sigma_deg_s = 0.0;
-    int ctrl_rate_delay_steps = 0;   // DIAGNOSTIC: D rate epoch test
+    double ctrl_rate_delay_steps = 0.0;  // DIAGNOSTIC: fractional D-rate delay
+    double ctrl_rate_extrap_steps = 0.0; // DIAGNOSTIC: half-step extrapolation
     // DIAGNOSTIC: scale the sigma REPORTED to the filter, noise unchanged
     // (a fixed-noise R sweep).
     double st_sigma_report_scale = 1.0;
@@ -475,7 +476,8 @@ struct BatchResult {
     std::vector<double> hist_st_bias_hat; // 3 per step: tracker-bias estimate (QRAUKF)
     std::vector<int> hist_est_valid; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg; // 1 per step: estimate error at filter time
-    std::vector<double> hist_st_err_deg;  // 1 per step: tracker frame error (NaN if none)
+    std::vector<double> hist_st_err_deg;
+    std::vector<double> hist_st_diff_err_deg;  // 1 per step  // 1 per step: tracker frame error (NaN if none)
     std::vector<double> hist_st_valid;    // 1 per step: the frame's valid flag
     std::vector<double> hist_st_err_vec;  // 3 per step: frame error rotvec, body [deg]
     std::vector<double> hist_st_frame_err; // 1 per step: frame vs the truth it was solved from

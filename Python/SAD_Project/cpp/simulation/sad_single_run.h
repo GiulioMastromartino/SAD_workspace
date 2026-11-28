@@ -161,8 +161,12 @@ struct ScenarioSpec {
     // body rate before the controller consumes it (+1 = propagate forward).
     // Isolates the epoch of the hand-off from the filter itself.
     int ctrl_est_shift_steps = 0;
-    // DIAGNOSTIC: use the D rate from N control steps ago (epoch test).
-    int ctrl_rate_delay_steps = 0;
+    // DIAGNOSTIC: fractional control-step delay on the D rate (epoch test).
+    // 0.5 = the average of the current and previous rate (a half-step hold).
+    double ctrl_rate_delay_steps = 0.0;
+    // DIAGNOSTIC: half-step extrapolation of the D rate, w + e*(w - w_prev).
+    // 0.5 cancels an interval-averaged (dt/2) rate; the derivative adds noise.
+    double ctrl_rate_extrap_steps = 0.0;
     IMUParams imu;
     int imu_model = 0; // 0 = Basilisk-style, 1 = Safran STIM277H
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/target).
@@ -709,6 +713,7 @@ public:
     const std::vector<int>& hist_est_valid() const { return hist_est_valid_; }
     const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
     const std::vector<double>& hist_st_err_deg() const { return hist_st_err_deg_; }
+    const std::vector<double>& hist_st_diff_err_deg() const { return hist_st_diff_err_deg_; }
     const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
     const std::vector<double>& hist_st_err_vec() const { return hist_st_err_vec_; }
     const std::vector<double>& hist_st_frame_err() const { return hist_st_frame_err_; }
@@ -874,6 +879,8 @@ private:
     long long est_n_obs_ = 0, est_n_coast_ = 0;
     double est_t_first_fix_ = -1.0, est_t_max_ = std::nan("1");
     double st_meas_sq_ = 0.0, st_meas_max_ = 0.0, st_meas_last_deg_ = std::nan("1");
+    double st_avg_err_last_deg_ = std::nan("1");   // raw two-head average vs truth
+    double st_diff_err_last_deg_ = std::nan("1");  // head1 vs head2 frame angle
     bool   st_valid_last_ = false;
     long long st_meas_n_ = 0;
     double st_meas_band_sq_ = 0.0, st_meas_band_max_ = 0.0;
@@ -936,6 +943,7 @@ private:
     // DIAGNOSTIC: the frame error as a rotation vector in the body frame (3 per
     // step, NaN when no valid frame), so a fixed direction can be told apart from
     // isotropic noise.
+    std::vector<double> hist_st_diff_err_deg_;  // 1 per step: head1-head2 angle
     std::vector<double> hist_st_err_vec_;
     std::vector<double> hist_st_frame_err_;
     std::vector<double> hist_st_n_st_;
