@@ -34,7 +34,7 @@ import sad_py
 AS = 3600.0 * 180.0 / np.pi
 
 
-def load(path, secondary=None, cant=100.0, azim=180.0, seed=4242):
+def load(path, secondary=None, cant=100.0, azim=180.0, seed=4242, heads=1):
     J = json.load(open(path))
     names, _, _ = BP.space(4)
     th = np.array([J['params'][n] for n in names], float)
@@ -43,6 +43,8 @@ def load(path, secondary=None, cant=100.0, azim=180.0, seed=4242):
         bp.st_secondary = int(secondary)
         bp.st2_mount_cant_deg = float(cant)
         bp.st2_mount_azim_deg = float(azim)
+    bp.qraukf_n_st_heads = int(heads)
+    bp.track_dt = 0.2
     bp.record_history = True
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
@@ -76,7 +78,7 @@ def main():
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
     ap.add_argument('--result', default=os.path.join(here, '..', 'results_opt',
-                                                     'bank_current.json'))
+                                                     'bank_result_bank4_twohead_v2.json'))
     ap.add_argument('--secondary-cant', type=float, default=100.0)
     ap.add_argument('--secondary-azim', type=float, default=180.0)
     ap.add_argument('--seed', type=int, default=4242)
@@ -84,8 +86,8 @@ def main():
                                                   'fig_error_budget_fusion.png'))
     a = ap.parse_args()
 
-    one = load(a.result, None, seed=a.seed)
-    two = load(a.result, 2, a.secondary_cant, a.secondary_azim, seed=a.seed)
+    one = load(a.result, None, seed=a.seed, heads=1)
+    two = load(a.result, 2, a.secondary_cant, a.secondary_azim, seed=a.seed, heads=2)
     s1 = stats(one)
     s2 = stats(two)
 
@@ -181,7 +183,7 @@ def main():
     ax3.set_title('Ladder: one head (red) vs two fused (green)', fontsize=10.5)
     ax3.grid(axis='x', alpha=0.25, which='both')
 
-    fig.suptitle('TESTING ONLY - second star tracker fused (cant %.0f, azim %.0f): '
+    fig.suptitle('TESTING ONLY - second star tracker fused (12-state, cant %.0f, azim %.0f): '
                  'error budget' % (a.secondary_cant, a.secondary_azim), fontsize=12)
     fig.savefig(a.out, dpi=145, bbox_inches='tight')
     print('wrote %s' % a.out)

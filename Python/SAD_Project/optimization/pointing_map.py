@@ -140,8 +140,8 @@ def passes(t, vis):
     return lab, w
 
 
-CASES = [('one head, 1 s', dict(dt=1.0, ctrl_est=True)),
-         ('two heads, 0.2 s', dict(dt=0.2, ctrl_est=True, two=True))]
+CASES = [('one head, 0.2 s', dict(dt=0.2, ctrl_est=True)),
+         ('two heads (12-state), 0.2 s', dict(dt=0.2, ctrl_est=True, two=True))]
 
 
 def ellipsoid_hit(r, d):
@@ -467,13 +467,13 @@ def main():
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
     ap.add_argument('--vector', default=os.path.join(here, '..', 'results_opt',
-                                                     'bank_current.json'))
+                                                     'bank_result_bank4_twohead_v2.json'))
     ap.add_argument('--runs', type=int, default=6)
     ap.add_argument('--seed', type=int, default=990000)
     ap.add_argument('--ctrl-predict', action='store_true',
                     help='one-step q_hat prediction at the controller hand-off '
                          '(default: off; a lead unless the reference is led too)')
-    ap.add_argument('--filter-heads', type=int, default=1, choices=(1, 2),
+    ap.add_argument('--filter-heads', type=int, default=2, choices=(1, 2),
                     help='bias states in the fused case: 1 = 9-state, '
                          '2 = per-head design point')
     a = ap.parse_args()

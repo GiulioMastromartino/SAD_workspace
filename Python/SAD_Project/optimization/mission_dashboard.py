@@ -71,6 +71,7 @@ def one_run(th, two_heads, dt, seed, ctrl_est=False, ctrl_predict_truth=False):
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = 100.0
         bp.st2_mount_azim_deg = 180.0
+        bp.qraukf_n_st_heads = 2
     bp.record_history = True
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
@@ -162,7 +163,7 @@ def main():
     ap.add_argument('--flight', default=os.path.join(here, '..', 'results_opt',
                                                      'bank_current.json'))
     ap.add_argument('--two-head', default=os.path.join(here, '..', 'results_opt',
-                                                       'bank_two_head.json'))
+                                                       'bank_result_bank4_twohead_v2.json'))
     ap.add_argument('--dt-two-head', type=float, default=0.2)
     ap.add_argument('--dt-floor', type=float, default=0.1,
                     help='step for the truth-loop floor overlay [s]')

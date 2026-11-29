@@ -34,7 +34,7 @@ import SAD_Project.optimization.bank_params as BP
 import sad_py
 
 
-def run(path, secondary, cant, azim, ctrl_est, seed):
+def run(path, secondary, cant, azim, ctrl_est, seed, heads=1):
     J = json.load(open(path))
     names, _, _ = BP.space(4)
     th = np.array([J['params'][n] for n in names], float)
@@ -44,10 +44,12 @@ def run(path, secondary, cant, azim, ctrl_est, seed):
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = float(cant)
         bp.st2_mount_azim_deg = float(azim)
+    bp.qraukf_n_st_heads = int(heads)
+    bp.track_dt = 0.2
     bp.record_history = True
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
-    pe = np.array(r['hist_point_ang_deg'], float)
+    pe = np.array(r['hist_point_raw_ang_deg'], float)
     return t, pe, r
 
 
@@ -69,7 +71,7 @@ def main():
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
     ap.add_argument('--result', default=os.path.join(here, '..', 'results_opt',
-                                                     'bank_current.json'))
+                                                     'bank_result_bank4_twohead_v2.json'))
     ap.add_argument('--secondary-cant', type=float, default=100.0)
     ap.add_argument('--secondary-azim', type=float, default=180.0)
     ap.add_argument('--seed', type=int, default=4242)
@@ -85,8 +87,8 @@ def main():
     cases = []
     for ctrl_est, title in ((False, 'control on the truth (production)'),
                             (True, 'control on the estimate (closed loop)')):
-        one = run(a.result, False, 0, 0, ctrl_est, a.seed)
-        two = run(a.result, True, a.secondary_cant, a.secondary_azim, ctrl_est, a.seed)
+        one = run(a.result, False, 0, 0, ctrl_est, a.seed, heads=1)
+        two = run(a.result, True, a.secondary_cant, a.secondary_azim, ctrl_est, a.seed, heads=2)
         cases.append((title, ctrl_est, one, two))
         for lbl, (t, pe, _) in (('one head', one), ('two fused', two)):
             s_all = stats(pe)
