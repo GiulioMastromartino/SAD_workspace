@@ -1256,3 +1256,50 @@ matches the raw average and the record error is the gyro path.
 | 16 | the ABI assertion-count claim | no artifact in the tree | withdrawn | none |
 | 17 | Safran mean/scale explains 1587" | magnitudes | withdrawn | D-path replay |
 | 18 | propagation budget closes | measured 16.8-23.6" vs ~11-12" | open (does not close) | component replay |
+
+
+### 8.20 Ideal-rate results: the tuning was covering the propagation
+
+**Innovation differential and R window (adapt on).**  The trace ratio
+var(nu1-nu2)/var(e1-e2) drops from **1.239** (nominal) to **1.085** (ideal rate):
+the 24% excess is mostly the prediction/state leak, and the extra per head
+(9.41^2 - 8.46^2 = 16.9"^2 -> 8.78^2 - 8.43^2 = 5.9"^2) falls from **4.1" to
+2.4"**, as predicted.  The adapted R in the ideal run is 9.36" over the whole
+window, 9.46" in the quiet window (|w| < 0.16 deg/s) and 8.31" in the visible
+window; the same-window comparison (quiet R 9.46" vs the quiet two-head
+sigma_d = 8.43") is **+12%**, not +37%.  The R tracks the window; the
+two-head comparator is sigma_d = 8.43", not head 1's 8.96".
+
+**Ideal-gyro sweep (6 paired seeds; estimate error at the record epoch, one
+function).**
+
+| config | p50 | rms |
+|---|---|---|
+| gamma 30 | **5.74"** | **8.23"** |
+| gamma 208 (tuned) | 7.60" | 11.35" |
+| gamma 960 | 8.38" | 12.71" |
+| R x0.25 | 8.27" | 12.45" |
+| R x4 | **6.38"** | **9.34"** |
+| adapt on | 8.35" | 12.64" |
+| adapt + R x4 | 8.27" | 12.45" |
+
+With the ideal rate the record error is strongly gamma/R-sensitive and the
+optimum has moved: gamma 30 (small process noise, trusting the model) is best;
+the tuned gamma 208 (large process noise, trusting the frames) is ~30% worse;
+a larger R helps because the model is exact; the adaptation (which lowers R
+toward the measured noise) *hurts* the posterior.  So gamma = 208 was covering
+the real IMU propagation error; the earlier flatness was the propagation masking
+the tuning.  The flight fix is a better rate source followed by a re-tune; the
+adaptation stays a misreport safeguard, not a posterior feature.
+
+**Gates with the new flag.**  Full suite **117/136** (the same 19 pre-existing,
+byte-identical at 9a485f74); filter/parity/kernel/handoff/metric subset
+**45/45**.  `est_ideal_rate` is default-off.
+
+**Claims-table updates.**  Row 11 (gamma/R flatness): *conditional on the IMU
+rate; with the ideal rate the optimum moves to gamma ~30 / larger R*.  Row 12
+(adaptation): *the nominal lower-R is a tuning constant; it hurts the ideal-rate
+posterior; safeguard only*.  Row 10 (R = 9.7"): *+12% over the same-window
+sigma_d = 8.43" (quiet), window-dependent; not the track 7.08"*.  Rows 5/6
+(posterior/record): *supported, one seed and one flag; the quadrature IMU term
+is 15.6" p50 / 16.8" rms, leaving ~12" of the propagation budget unresolved*.
