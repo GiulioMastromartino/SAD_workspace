@@ -1095,6 +1095,11 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
                 st_err2_last_deg_ =
                     quat_to_rotvec(quat_mul(dyn_.q, quat_conj(q2))).norm() *
                     180.0 / kPi;
+                last_q1_ = q1;
+                last_q2_ = q2;
+                last_q_frame_ = dyn_.q;
+                last_qhat_frame_ = est_pub_init_ ? est_pub_q_ : qraukfo_.q_hat;
+                last_q12_valid_ = true;
             }
             const double w_lim = (spec_.star_tracker_model == 2)
                 ? spec_.catalogue_star.w_max : 1e30;
@@ -2277,6 +2282,12 @@ void SingleRun::step() {
             hist_st_diff_err_deg_.push_back(st_diff_err_last_deg_);
             hist_st_err1_deg_.push_back(st_err1_last_deg_);
             hist_st_err2_deg_.push_back(st_err2_last_deg_);
+            for (int i = 0; i < 4; ++i) {
+                hist_q1_.push_back(last_q12_valid_ ? last_q1_[i] : std::nan("1"));
+                hist_q2_.push_back(last_q12_valid_ ? last_q2_[i] : std::nan("1"));
+                hist_q_frame_.push_back(last_q12_valid_ ? last_q_frame_[i] : std::nan("1"));
+                hist_qhat_frame_.push_back(last_q12_valid_ ? last_qhat_frame_[i] : std::nan("1"));
+            }
         }
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
         hist_st_err_vec_.push_back(last_st_err_vec_[0]);

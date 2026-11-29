@@ -913,6 +913,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_st_diff_err_deg(), out.hist_st_diff_err_deg);
             append(sim.hist_st_err1_deg(), out.hist_st_err1_deg);
             append(sim.hist_st_err2_deg(), out.hist_st_err2_deg);
+            append(sim.hist_q1(), out.hist_q1);
+            append(sim.hist_q2(), out.hist_q2);
+            append(sim.hist_q_frame(), out.hist_q_frame);
+            append(sim.hist_qhat_frame(), out.hist_qhat_frame);
             append(sim.hist_st_avg_err_deg(), out.hist_st_avg_err_deg);
             append(sim.hist_st_valid(), out.hist_st_valid);
             append(sim.hist_st_err_vec(), out.hist_st_err_vec);

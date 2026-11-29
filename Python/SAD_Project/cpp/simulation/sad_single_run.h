@@ -716,6 +716,10 @@ public:
     const std::vector<double>& hist_st_diff_err_deg() const { return hist_st_diff_err_deg_; }
     const std::vector<double>& hist_st_err1_deg() const { return hist_st_err1_deg_; }
     const std::vector<double>& hist_st_err2_deg() const { return hist_st_err2_deg_; }
+    const std::vector<double>& hist_q1() const { return hist_q1_; }
+    const std::vector<double>& hist_q2() const { return hist_q2_; }
+    const std::vector<double>& hist_q_frame() const { return hist_q_frame_; }
+    const std::vector<double>& hist_qhat_frame() const { return hist_qhat_frame_; }
     const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
     const std::vector<double>& hist_st_err_vec() const { return hist_st_err_vec_; }
     const std::vector<double>& hist_st_frame_err() const { return hist_st_frame_err_; }
@@ -885,6 +889,11 @@ private:
     double st_diff_err_last_deg_ = std::nan("1");  // head1 vs head2 frame angle
     double st_err1_last_deg_ = std::nan("1");      // head 1 frame vs truth
     double st_err2_last_deg_ = std::nan("1");      // head 2 frame vs truth
+    Vec4 last_q1_ = Vec4(0,0,0,1);                 // raw head 1 frame
+    Vec4 last_q2_ = Vec4(0,0,0,1);                 // raw head 2 frame
+    bool last_q12_valid_ = false;
+    Vec4 last_q_frame_ = Vec4(0,0,0,1);       // truth at the frame epoch
+    Vec4 last_qhat_frame_ = Vec4(0,0,0,1);    // published estimate at the frame epoch
     bool   st_valid_last_ = false;
     long long st_meas_n_ = 0;
     double st_meas_band_sq_ = 0.0, st_meas_band_max_ = 0.0;
@@ -950,6 +959,10 @@ private:
     std::vector<double> hist_st_diff_err_deg_;  // 1 per step: head1-head2 angle
     std::vector<double> hist_st_err1_deg_;      // 1 per step: head 1 frame error
     std::vector<double> hist_st_err2_deg_;      // 1 per step: head 2 frame error
+    std::vector<double> hist_q1_;               // 4 per step: raw head 1 frame
+    std::vector<double> hist_q2_;               // 4 per step: raw head 2 frame
+    std::vector<double> hist_q_frame_;          // 4 per step: truth at the frame epoch
+    std::vector<double> hist_qhat_frame_;       // 4 per step: estimate at the frame epoch
     std::vector<double> hist_st_err_vec_;
     std::vector<double> hist_st_frame_err_;
     std::vector<double> hist_st_n_st_;

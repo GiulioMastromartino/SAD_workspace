@@ -903,3 +903,75 @@ For the delay margin, the *law* matters: uniform scaling of K and P (my earlier
 delay.  Reducing the attitude bandwidth while keeping the damping ratio is the
 lever; detuning D alone is not.  A rate state (or a correctly timed model-based
 rate) remains the flight answer, together with that bandwidth margin.
+
+
+### 8.14 One error metric: corrections and the open comparison
+
+**One metric, unit-tested.**  `quat_to_rotvec` returns the rotation angle (a
+known 10" rotation reads 10.000"), while `quat_error_vec` returns theta/2 (it
+reads 5.000" for the same input).  The 0.15" vs 12" discrepancy was the two
+functions being compared, not a pybind artifact.  `diagnostics/error_metric.py`
+implements one function, theta = 2 asin(|vec(conj(q1) (x) q2)|), with
+`tests/test_error_metric.py` (a known 10" rotation reads 10"; a roll about the
+boresight gives 0 cross-LOS; a 10" pitch gives 10" cross-LOS).  Every number
+below uses it.
+
+**Per-head / average / differential (frame epoch, one function).**
+
+| quantity | p50 | rms |
+|---|---|---|
+| head 1 | 5.41" | 12.27" |
+| head 2 | 4.86" | 11.89" |
+| raw two-head average | 5.07" | 8.56" |
+| head-to-head differential | 10.33" | 17.05" |
+
+The vector identity holds exactly at the rms: mean|a|^2 = (|e1|^2+|e2|^2)/2 -
+|d|^2/4 = 73.2"^2.  With the rms, head 1 and head 2 (12.27/11.89) give an
+expected differential of 17.1" (measured 17.05") and an expected average of
+8.55" (measured 8.56") -- **the heads are independent and equal (rho ~ 0)**.
+The "mild anti-correlation" and the "7.24 per head" readings came from treating
+the p50s as rms; both are withdrawn.
+
+**The R over-report root cause is withdrawn.**  Fixed R x1/16, x1/64 leaves the
+estimate cross-LOS at ~12" (11.88, 12.24 at the record epoch), and the R -> 1
+test does not converge to the raw average.  At the adapt-on point (R ~ 9.7",
+NIS_common ~ 0.11) the filter is a *follower* (P ~ 20", K ~ 0.8), so the
+"posterior = model prediction" story is also withdrawn.  The estimate-vs-raw
+comparison is **open**: the frame-epoch estimate logging shows ~172" at the
+frame against 17.4" at the record, i.e. the published estimate is a step old
+relative to the frame truth in the logs -- an epoch/comparison issue, not an R
+issue.  The next step is the offline bisection on the recorded frames (pure
+frame average -> add propagation -> add the update), as proposed.
+
+**Scenario.**  All tables above use `st_bias_max = 0` (no fixed tracking bias).
+The bank was tuned at the default 10" bias.  At 10": estimate cross-LOS 14.05"
+and the raw average 15.14" -- the filter is slightly better; the zero-bias
+"filter worse than raw" is a scenario the bank was not tuned for.  Tables must
+state which bias is in use.
+
+**Adaptation on real under-reports (estimate metric).**
+
+| actual noise | off (p50 / rms) | on (p50 / rms) |
+|---|---|---|
+| x4 (36") | 16.63 / 21.12" | 16.36 / 20.46" |
+| x8 (71") | 22.71 / 30.43" | 21.19 / 26.69" |
+
+With the estimate metric (not P_true), the adaptation **does** improve the
+estimate when the noise is truly higher, as theory predicts.  The earlier
+"adapted is worse" was the P_true (discarded) reading.  The production decision
+therefore depends on whether the flight sensor can under-report; the estimate
+benefit is real, and the reported-misreport case (x4/x16) remains the strong win.
+
+**Bandwidth law: no delay-margin benefit shown.**  With the estimate metric the
+1-step delay and the bandwidth law (K x g^2, P x g at g = 0.25) leave the
+estimate cross-LOS unchanged (11.75-12.14"), while P_true reads 3.5" -- the
+lower P_true is the lower bandwidth low-passing the same error, not a delay
+margin.  The slew-settling-disturbance trade was not tested (the track estimate
+RMS stays ~0.0056 deg); the "bandwidth is the answer" claim is withdrawn.
+
+**Safran rate: white after the lag.**  Removing the 0.12 s lag leaves a rate
+error with std 0.0059 deg/s and ACF lags 1-5 of 0.08/-0.03/-0.03/0.00/0.02, with a
+flat PSD (low/high band ratio 1.28): a pure lag plus white noise, not a
+structural/coloured error.  The "coloured" claim is withdrawn.  The lag+white
+reproduction gives 12.4", while the actual Safran rate gives 1587" -- that
+remaining discrepancy is unresolved (bias/epoch/scale in the Safran path).
