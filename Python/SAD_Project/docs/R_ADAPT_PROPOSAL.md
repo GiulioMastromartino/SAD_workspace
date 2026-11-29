@@ -1153,3 +1153,54 @@ the frame-epoch posterior, and label the propagation floor explicitly.  Keep
 "calibrated" and the "2.4x gap" out until tests 1-2 and the mount-leak
 regression are resolved.  The adaptation remains framed as a validated
 misreport safeguard, `QRAUKF_ADAPT = False`.
+
+
+### 8.18 Untested explanations: downgrade to hypotheses
+
+The three explanations in 8.17 were framed too strongly.  None has been tested;
+the record is corrected here.
+
+**1. The propagation budget does not close.**  The raw+raw-IMU result of 24.1"
+p50 minus the 5.07" raw floor in quadrature leaves ~23.6" of propagation error.
+The budget is: gyro noise ~7.5" 3-D rms, the 5% axis-1 scale <= 6.7" on a 133"
+step, and the mean rate error 1-6" -- about 11-12" rms, half the measured value.
+A term is missing: a mean-vs-instantaneous rate convention, the lag, or a
+frame/epoch issue on the IMU path.  The 0.006 deg/s figure is the *lag-removed*
+residual; the budget must use the **total** rate-error rms (lag, mean, scale
+included) x dt, per axis.  The "~6.5" posterior" is a back-of-envelope guess, so
+"the ~20" is added after the update" is a hypothesis, not a result.  The
+arbiter is the ideal-gyro run; if the record error stays >= 15" it is not the
+propagation floor.  The replay must be done one component at a time (true rate +
+mean, + scale, + lag, + noise), through the **filter propagation** and then the
+**controller D path**; the unexplained 23.6" and the 1587" both live on the IMU
+path, so one experiment may resolve both.
+
+**2. The mount leak is not established; the CSV argues against it.**  The old
+per-run data show the kernel differential tracking the frame sigma closely:
+9.4/8.87 = 1.06 at x1 and 17.7/17.8 = 0.99 at x2.  A 6.7" leak in quadrature
+would predict ~11.1" at x1 and ~19.0" at x2 -- neither is observed.  The relation
+9.7^2 = 7.0^2 + 6.7^2 has one free parameter and is not evidence.  The 38% gap
+is more likely *definitional*: the old 8.87" is a std about the mean over a
+window, the new 7.08" is an rms/sqrt(3) over the track phase.  Order: reproduce
+8.87" with the new function on the same window; then compare var(nu1-nu2) with
+var(e1-e2) sample by sample -- if they agree within a few percent there is no
+leak.  If a leak is real, compute its size from the mount matrices (a ~100 deg
+cant gives ~1.25x the common error per axis; the earlier "0.55 slope" was loose
+and must not be the test).  A real leak would create positive feedback
+(R up -> K down -> error up -> leak up -> R up), bounded only by the
+[0.25, 4] sigma clamp.  "Calibrated" stays out either way until this is resolved.
+
+**3. "Limit cycle" is a label, not a finding.**  No periodicity has been shown.
+A bounded amplitude with no actuator clamp (torque p50 8.6 mN m, clamp hit
+<0.1%) and no mask bound (87% within 1 deg, max 5294") needs another bound to be
+identified: the integral clamp (0.5), the quaternion shortest-path sign flip in
+e = q_des^-1 (x) q, or the step-aware gain structure.  Three rate sources landing
+within 4% points to a bound not tied to the rate error.  The tests are the
+pointing/torque PSD (a 2.5 Hz Nyquist peak or a subharmonic would support a
+cycle) and the same runs with the integral clamp removed.  Until then the word
+is withdrawn from the report.
+
+**4. Report wording (final).**  Hold the 2.4x/3.4x gap, "calibrated", and also
+"propagation floor" until the ideal-gyro run; label the IMU-path term as
+unexplained.  The R-adaptation line stands: a validated misreport safeguard,
+QRAUKF_ADAPT = False.
