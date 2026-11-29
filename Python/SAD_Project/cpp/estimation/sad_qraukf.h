@@ -166,6 +166,9 @@ struct QraUkfParams {
     // time).
     bool store_nees = true;
     bool enabled = false;
+    // DIAGNOSTIC: skip the declared per-head gauge projection.  Off is the
+    // production behaviour; on lets a truth-seeded bias stay absolute.
+    bool disable_gauge = false;
 
     // ---- disturbance-torque feedforward (onboard model) ----
     // When true, the Imu predict step adds the onboard gravity-gradient

@@ -628,7 +628,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
     // The residual is q_meas (x) exp(+b_j) (x) q^-1, so the shift
     // (q -> q exp(d), b_j -> b_j + d) leaves every residual unchanged; taking
     // d = -c puts the bias mean at zero and the attitude takes the difference.
-    if (NST > 1) {
+    if (NST > 1 && !p.disable_gauge) {
         Vec3 c = Vec3::Zero();
         for (int j = 0; j < NST; ++j) c += s.st_bias[j];
         c /= static_cast<double>(NST);

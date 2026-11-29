@@ -537,6 +537,7 @@ void SingleRun::init(const ScenarioSpec& s) {
         hash_value(h, spec_.qraukf.huber_delta);
         hash_value(h, spec_.qraukf.rho);
         hash_value(h, spec_.qraukf.adapt);
+        hash_value(h, spec_.qraukf.disable_gauge);
         hash_value(h, spec_.qraukf.r_rate);
         hash_value(h, spec_.qraukf.gate_rate_sigma);
         hash_value(h, spec_.qraukf.r_min);
@@ -548,6 +549,7 @@ void SingleRun::init(const ScenarioSpec& s) {
         hash_value(h, spec_.qraukf.ca_model);
     }
     hash_value(h, spec_.est_track_only);
+    hash_value(h, spec_.qraukf_seed_truth_t_s);
     hash_value(h, spec_.seed);
     hash_value(h, spec_.sun.distance);
     hash_value(h, spec_.sun.year);
@@ -602,6 +604,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     est_pub_q_    = spec_.qraukf.enabled ? qraukf_.q : ukf_.q;
     est_pub_bias_ = spec_.qraukf.enabled ? qraukf_.bias : ukf_.bias;
     est_pub_init_ = false;
+    truth_seeded_ = false;
     q_ref_lim_init_ = false;
     q_ref_lim_ = Vec4(0, 0, 0, 1);
     point_blend_init_ = false;
@@ -2079,6 +2082,19 @@ void SingleRun::step() {
                         qraukfi_.q_meas2 = catalogue_out2_.q_meas;
                         qraukfi_.meas_sigma2 = catalogue_out2_.sigma;
                         qraukfi_.st_head2 = 1;
+                    }
+                    // DIAGNOSTIC truth seed: put the primary filter at the true attitude and
+                    // the drawn per-head biases at the requested epoch.  Applied
+                    // once, before the update, so the window's first innovation
+                    // sees the truth state.
+                    if (spec_.qraukf_seed_truth_t_s > 0.0 && !truth_seeded_ &&
+                        qraukf_.initialized &&
+                        t_ + 1e-9 >= spec_.qraukf_seed_truth_t_s) {
+                        qraukf_.q = dyn_.q;
+                        qraukf_.st_bias[0] = catalogue_star_.bias_body;
+                        if (spec_.qraukf.n_st_heads >= 2)
+                            qraukf_.st_bias[1] = catalogue_star2_.bias_body;
+                        truth_seeded_ = true;
                     }
                     if (spec_.est_update_then_predict) {
                     // update at the frame epoch (dt = 0: no propagation), then

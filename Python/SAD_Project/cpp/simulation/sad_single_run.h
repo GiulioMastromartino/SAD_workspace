@@ -228,6 +228,9 @@ struct ScenarioSpec {
     // sensor chain.  The two share the same input/output contract, so the
     // batch and the telemetry do not care which one is running.
     QraUkfParams qraukf;
+    // DIAGNOSTIC: seed q and the per-head tracker biases from the drawn truth
+    // at this mission time [s]; 0 = off.  See BatchParams for the intent.
+    double qraukf_seed_truth_t_s = 0.0;
     // The estimator's rate source.  With RateSource::Actuator there is *no
     // IMU* in the loop: the star tracker is the only sensor and the rate
     // comes from the control output (the commanded body torque) propagated
@@ -806,6 +809,7 @@ private:
     Vec3 est_pub_bias_ = Vec3::Zero();
     Vec3 est_pub_omega_ = Vec3::Zero();
     bool est_pub_init_ = false;
+    bool truth_seeded_ = false;   // qraukf_seed_truth_t_s applied once
     int  est_pub_member_ = 0;
     CatalogueStarTrackerInput catalogue_in_;
     CatalogueStarTrackerOutput catalogue_out_;

@@ -11,7 +11,10 @@ reproduces the filter's state, the absolute error is the unobservable common
 mode, and the observable differential is already estimated better by the
 filter than by the 120 s window search.  The single-head control (section 5.5)
 is negative for every component: with one head the entire bias is the gauge,
-so there is no differential to recover.
+so there is no differential to recover.  The truth-seeded control (section
+5.6) shows why the NIS cannot be used as an absolute objective: even with the
+true bias and attitude, `NIS/dof` is 0.195, not 1, and the nominal wrong state
+scores 0.197.
 
 ## 1. Question
 
@@ -401,6 +404,60 @@ measurement of the same attitude.  Adding heads is therefore necessary for
 the differential trick, but even infinitely many heads leave the common mode
 unobservable without an independent attitude reference.
 
+### 5.6 Feasibility control: feed the drawn truth
+
+The decisive test of the proposed feature is not a candidate evaluation but a
+**truth-seeded run**: put the filter at the true attitude and the true
+per-head biases at the window start, run the mission again with the same
+seed, and ask what the NIS does.  The diagnostic fields are
+`qraukf_seed_truth_t_s` and `qraukf_disable_gauge`.
+
+Two variants are run:
+
+* **gauge on** (production): the declared gauge immediately moves the common
+  mode of the seeded biases into the attitude.  The bias state returns to the
+  same differential split the nominal filter has.
+* **gauge off**: the gauge projection is skipped, so the true biases stay in
+  the bias blocks.  This is the "perfect guess" state; the attitude is also
+  seeded to the truth.
+
+| seed | gauge on NIS/dof at filter | at truth | bias err | qhat err | gauge off NIS/dof at filter | at truth | bias err | qhat err |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 700001 | 0.206 | 0.214 | 9.61 | 21.2 | 0.204 | 0.204 | 0.06 | 19.0 |
+| 700002 | 0.182 | 0.187 | 7.47 | 20.2 | 0.186 | 0.186 | 0.03 | 18.6 |
+| 700003 | 0.196 | 0.206 | 10.65 | 22.0 | 0.187 | 0.187 | 0.04 | 19.0 |
+| 700004 | 0.196 | 0.198 | 5.79 | 19.3 | 0.193 | 0.193 | 0.03 | 18.9 |
+| 700005 | 0.197 | 0.206 | 9.10 | 20.8 | 0.195 | 0.195 | 0.03 | 19.1 |
+| 700006 | 0.205 | 0.209 | 6.03 | 20.7 | 0.204 | 0.204 | 0.05 | 19.6 |
+| **mean** | **0.197** | **0.203** | **8.11** | **20.7** | **0.195** | **0.195** | **0.04** | **19.0** |
+
+Bias error is the window bias-state error norm [arcsec]; qhat error is the
+primary filter's attitude error against the true attitude over the window
+[arcsec mean].  The NIS is evaluated over the same window from the seeded
+filter's own innovations.
+
+**Gauge on.**  The seed does not survive: the window bias error is 8.11"
+(the common mode), exactly the nominal error, and the NIS is 0.197 -- the same
+as the nominal run to 1e-5.  The gauge has moved the truth's common mode into
+the attitude; the bias state is the same differential split as before.
+
+**Gauge off.**  The truth is preserved: the window bias error is **0.04"**,
+and the attitude error falls from 20.7" to 19.0" (the common-mode offset is
+removed; the residual 19" is the filter's own noise floor, not bias).  Yet the
+window NIS is **0.195**, not 1.  It is 0.002/dof *lower* than the nominal
+0.197, and the NIS at the true candidate is also 0.195.  A perfect bias and
+attitude guess does not produce a consistent NIS.
+
+This is the feasibility answer: the NIS is not calibrated at this design
+point.  `S` is several times too large in variance, so the true state scores
+0.2/dof, the same as the wrong state.  The absolute truth candidate is even
+slightly disfavoured (0.203 vs 0.197) because the innovations are consistent
+with the gauge-equivalent nominal trajectory.  The NIS cannot be used as an
+absolute bias objective until `S`/P are calibrated to make the true state
+score 1; and even then the common mode remains a gauge with no star-tracker
+signature.  A calibrated NIS could at best sharpen the differential estimate,
+which the full-mission filter already gets to 0.11".
+
 ## 6. Interpretation
 
 1. **The NIS sweep does not select a bias closer to the truth than the
@@ -420,8 +477,10 @@ unobservable without an independent attitude reference.
    filter's 10.74" against a 10.42" truth norm.
 4. **The "closest to expected NIS" rule is not usable at this design point.**
    The window and the whole track run at NIS/dof ≈ 0.2, so the expected value
-   is not reachable inside a ±20" band; the rule returns the nominal.  This is
-   a real diagnostic finding for the R/P calibration, not a search bug.
+   is not reachable inside a ±20" band; the rule returns the nominal.  The
+   truth-seeded control makes this exact: with the true bias and attitude,
+   `NIS/dof` is 0.195, not 1, and the nominal state is 0.197.  This is a real
+   diagnostic finding for the R/P calibration, not a search bug.
 5. **What would change the answer:** an independent attitude reference at the
    10" level (to pin the common mode), or a full-mission batch/smoother that
    at least improves the differential estimate and the calibration of `S`.
@@ -430,8 +489,13 @@ unobservable without an independent attitude reference.
 
 ## 7. Caveats
 
-* One window (120 s, mid-pass of orbit 1) per seed; six seeds, one mission
-  each.  No Monte-Carlo.
+* One window (120 s, mid-pass of orbit 1) per seed; six seeds.  The nominal
+  run is one mission per seed; the truth-seeded control adds two more
+  (gauge on/off).  No Monte-Carlo.
+* The truth-seeded control seeds the primary filter at the window start.
+  With the gauge off the bias state is the truth through the window (0.04"
+  error), but the common mode is unobservable and the state can drift later
+  (2.6" mean final error); the window NIS is the quantity reported.
 * The bias is constant per run (the sensor model draws it once), so the truth
   metric is well-defined but the experiment says nothing about bias drift.
 * The analytic shift holds `S` fixed.  The candidate changes the sigma-point
@@ -459,9 +523,9 @@ new).  From `Python/`:
 cd SAD_Project/build && cmake .. -DCMAKE_BUILD_TYPE=Release -DSAD_WITH_HEYOKA=OFF && make -j8
 cd ..
 
-# six seeds, ~20 s
+# six seeds, ~60 s with the truth-seeded control
 ../Python/env/bin/python -m SAD_Project.diagnostics.bias_nis_search \
-    --runs 6 --seed 700001 \
+    --runs 6 --seed 700001 --seed-truth \
     --out SAD_Project/results_diagnostics/bias_nis_search_initial.json
 
 # single-head control at the matched 0.2 s cadence (section 5.5)
@@ -484,7 +548,7 @@ cd ..
 Useful options: `--bank`, `--tracker-model {2,3}`, `--heads {1,2}`,
 `--bias-max-as`, `--window-len`, `--window-center-frac`, `--window-step`,
 `--max-rate`, `--band-as`, `--grid-as`, `--refine-as`, `--out`, `--force`,
-`--save-frames`.
+`--seed-truth`, `--save-frames`.
 
 ## 9. Files and diagnostic changes
 
@@ -495,19 +559,25 @@ Useful options: `--bank`, `--tracker-model {2,3}`, `--heads {1,2}`,
   exact recovery of the bias without an attitude error, and the gauge
   (differential recovered, common offset by `eta`).
 * `results_diagnostics/bias_nis_search_initial.json` - the six-seed two-head
-  result, including the search surface.
+  result, including the search surface and the truth-seeded control
+  (`truth_seeded.gauge_on` / `gauge_off`).
 * `results_diagnostics/bias_nis_search_single_head_dt02.json` - the matched
   0.2 s single-head control (0 observable components).
 * `results_diagnostics/bias_nis_search_single_head.json` - the single-head
   control at the 9-state production 1.0 s cadence.
-* C++ diagnostic only (no recursion change):
+* C++ diagnostic only (no recursion change with the defaults):
   * `QraUkfState::last_S_full`, `last_nz`, `last_heads`,
     `last_st_bias_prior`, `last_q_pred`;
   * `hist_filt_S_full` (36 per sample), `hist_filt_nz`, `hist_filt_heads`,
     `hist_filt_st_bias` (6 per sample), `hist_filt_qpred` (4 per sample) in
     `sad_single_run` / `sad_mission_batch` / pybind;
   * the batch now copies `hist_st_bias_hat` (it was declared but never
-    appended; the field was empty in the batch output before).
-  * The 9-state and 12-state QRAUKF parity tests
+    appended; the field was empty in the batch output before);
+  * the truth-seeded control adds `BatchParams::qraukf_seed_truth_t_s`
+    (inject q and the drawn biases at a mission time),
+    `BatchParams::qraukf_disable_gauge` / `QraUkfParams::disable_gauge`
+    (skip the per-head gauge projection), and `SingleRun::truth_seeded_`;
+  * the 9-state and 12-state QRAUKF parity tests
     (`tests/test_qraukf.py`, `tests/test_qraukf_two_heads.py`) still pass;
-    the extra fields are written after the update and never read by it.
+    the extra fields are written after the update and never read by it, and
+    the gauge/seed flags default off.

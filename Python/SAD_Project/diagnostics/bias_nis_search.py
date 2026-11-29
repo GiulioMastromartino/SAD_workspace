@@ -697,6 +697,7 @@ def _config_key(args: argparse.Namespace, theta: np.ndarray) -> Dict[str, Any]:
         band_as=float(args.band_as),
         grid_as=float(args.grid_as),
         refine_as=[float(s) for s in args.refine_as.split(',')],
+        seed_truth=bool(args.seed_truth),
         seed0=int(args.seed),
         runs=int(args.runs),
     )
@@ -713,6 +714,86 @@ def _save(path: str, state: Dict[str, Any]) -> None:
         json.dump(state, fh, indent=1, sort_keys=False)
         fh.write('\n')
     os.replace(tmp, path)
+
+
+def _qhat_error_as(res: Dict[str, Any], t0: float, t1: float) -> Dict[str, Any]:
+    """Primary-filter attitude error against the true attitude over a window.
+
+    ``hist_qhat`` is the QRAUKF estimate (not the bank's published estimate),
+    so this is the error of the filter whose innovations the NIS uses.
+    """
+    t = np.asarray(res['hist_t'], float)
+    q = np.asarray(res['hist_q'], float).reshape(-1, 4)
+    qh = np.asarray(res['hist_qhat'], float).reshape(-1, 4)
+    m = (t >= t0) & (t < t1)
+    if not m.any():
+        return dict(mean_as=float('nan'), rms_as=float('nan'), n=0)
+    d = np.abs(np.sum(q[m] * qh[m], axis=1))
+    ang = 2.0 * np.degrees(np.arccos(np.clip(d, 0.0, 1.0))) * 3600.0
+    return dict(mean_as=float(np.mean(ang)),
+                rms_as=float(np.sqrt(np.mean(ang * ang))), n=int(m.sum()))
+
+
+def truth_seed_control(theta: np.ndarray, seed: int, window: Dict[str, Any],
+                       args: argparse.Namespace) -> Dict[str, Any]:
+    """Run the estimator with the drawn truth injected at the window start.
+
+    Two variants:
+      * ``gauge_on``: the production gauge immediately moves the common mode
+        of the seeded biases into the attitude; the bias state returns to the
+        same differential split the nominal filter has.
+      * ``gauge_off``: the gauge projection is skipped, so the true per-head
+        biases stay in the bias blocks.  This is the "perfect guess" state.
+
+    The NIS is then evaluated over the same window from the seeded filter's
+    own innovations.  The point is to see whether a correct guess makes the
+    NIS consistent (1/dof) or whether it stays at the nominal 0.2/dof.
+    """
+    out: Dict[str, Any] = dict(seed_t_s=float(window['t0_s']),
+                               window=[float(window['t0_s']),
+                                       float(window['t1_s'])])
+    for mode, no_gauge in (('gauge_on', False), ('gauge_off', True)):
+        bp = build_bp(theta, args)
+        if args.bias_max_as is not None:
+            bp.st_bias_max = float(args.bias_max_as) * AS_RAD
+        bp.qraukf_seed_truth_t_s = float(window['t0_s'])
+        bp.qraukf_disable_gauge = bool(no_gauge)
+        res = sad_py.run_mission_batch(1, int(seed), bp)
+        if int(np.asarray(res['failed'])[0]) or not int(np.asarray(res['reached_track'])[0]):
+            out[mode] = dict(error='mission failed')
+            continue
+        frames = extract_frames(res, window)
+        truth1 = np.asarray(res['est_st_bias_drawn'], float).reshape(3)
+        truth2 = np.asarray(res['est_st_bias2_drawn'], float).reshape(3)
+        if args.heads == 1:
+            truth2 = np.full(3, np.nan)
+        b_ref = frames['b_ref']
+        delta_truth = np.r_[(truth1 - b_ref[0]) * AS, np.zeros(3)]
+        if args.heads == 2:
+            delta_truth[3:] = (truth2 - b_ref[1]) * AS
+        nis0, total0, dof = _nis_parts(np.zeros(6), frames)
+        nis_truth, total_truth, _ = _nis_parts(delta_truth, frames)
+        b1 = np.asarray(res['est_st_bias_hat'], float).reshape(3)
+        b2 = np.asarray(res['est_st_bias2_hat'], float).reshape(3)
+        if args.heads == 1:
+            b2 = np.full(3, np.nan)
+        out[mode] = dict(
+            gauge_disabled=bool(no_gauge),
+            n_frames=int(frames['n']),
+            dof=int(dof),
+            nis_per_dof_at_filter_state=float(nis0),
+            nis_total_at_filter_state=float(total0),
+            nis_per_dof_at_truth=float(nis_truth),
+            nis_total_at_truth=float(total_truth),
+            b_hat1_window_as=_as_list(frames['bhat_mean'] * AS),
+            b_hat1_window_err=_vec_err(frames['bhat_mean'], truth1),
+            b_hat1_final_as=_as_list(b1 * AS),
+            b_hat2_final_as=_as_list(b2 * AS),
+            b_final_err1=_vec_err(b1, truth1),
+            b_final_err2=_vec_err(b2, truth2),
+            qhat_err_window=_qhat_error_as(res, window['t0_s'], window['t1_s']),
+        )
+    return out
 
 
 def _aggregate(seeds: Dict[str, Any]) -> Dict[str, Any]:
@@ -736,6 +817,28 @@ def _aggregate(seeds: Dict[str, Any]) -> Dict[str, Any]:
         vals = [s['search']['nis_per_dof'][k] for s in good.values()]
         out.setdefault('nis_per_dof', {})[k] = dict(
             mean=float(np.mean(vals)), sd=float(np.std(vals)))
+    if any('truth_seeded' in s for s in good.values()):
+        tsm = {}
+        for mode in ('gauge_on', 'gauge_off'):
+            ms = [s['truth_seeded'].get(mode) for s in good.values()
+                  if 'truth_seeded' in s]
+            ms = [m for m in ms if m and 'error' not in m]
+            if not ms:
+                continue
+            tsm[mode] = dict(
+                n=len(ms),
+                nis_per_dof_filter_state_mean=float(np.mean(
+                    [m['nis_per_dof_at_filter_state'] for m in ms])),
+                nis_per_dof_truth_mean=float(np.mean(
+                    [m['nis_per_dof_at_truth'] for m in ms])),
+                b_window_err1_norm_as_mean=float(np.mean(
+                    [m['b_hat1_window_err']['norm_as'] for m in ms])),
+                b_final_err1_norm_as_mean=float(np.mean(
+                    [m['b_final_err1']['norm_as'] for m in ms])),
+                qhat_err_window_mean_as=float(np.mean(
+                    [m['qhat_err_window']['mean_as'] for m in ms])),
+            )
+        out['truth_seeded'] = tsm
     return out
 
 
@@ -779,6 +882,9 @@ def _parse(argv=None):
         help='output JSON (default results_diagnostics/bias_nis_search_initial.json)')
     p.add_argument('--force', action='store_true',
                    help='overwrite the output instead of resuming')
+    p.add_argument('--seed-truth', action='store_true',
+                   help='also run the truth-seeded control at the window start '
+                        '(gauge on and gauge off)')
     p.add_argument('--save-frames', action='store_true',
                    help='also save the per-frame window record as .npz')
     return p.parse_args(argv)
@@ -823,6 +929,8 @@ def main(argv=None) -> int:
                                args.window_center_frac)
         frames = extract_frames(res, window)
         scored = score_one(res, window, frames, args)
+        if args.seed_truth:
+            scored['truth_seeded'] = truth_seed_control(theta, seed, window, args)
         scored['runtime_s'] = time.perf_counter() - t0
         state['seeds'][str(seed)] = scored
         state['summary'] = _aggregate(state['seeds'])
@@ -887,6 +995,16 @@ def _print_table(state: Dict[str, Any]) -> None:
                   sm['selected']['diff_half_err_norm_as_mean'],
                   sm['filter']['common_err_norm_as_mean'],
                   sm['selected']['common_err_norm_as_mean']))
+        ts = sm.get('truth_seeded')
+        if ts:
+            print('truth-seeded control:')
+            for mode, d in ts.items():
+                print('  %-9s NIS/dof at filter %.3f / at truth %.3f | '
+                      'bias err (window) %.2f\" | qhat err %.1f\"' % (
+                          mode, d['nis_per_dof_filter_state_mean'],
+                          d['nis_per_dof_truth_mean'],
+                          d['b_window_err1_norm_as_mean'],
+                          d['qhat_err_window_mean_as']))
 
 
 if __name__ == '__main__':
