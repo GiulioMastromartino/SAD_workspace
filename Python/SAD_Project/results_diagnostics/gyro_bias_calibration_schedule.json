@@ -1,0 +1,263 @@
+{
+ "config": {
+  "t0": 2802.74,
+  "schedule_starts": "2802.74,3402.74,4002.74,5802.74",
+  "schedule_only": true,
+  "cycles": 1,
+  "angle": 90.0,
+  "hold_s": 30.0,
+  "slew_s": 60.0,
+  "mc": 100,
+  "st_sigma_as": 10.0,
+  "st_frames": 10,
+  "arw_as_sqrt_s": 9.0,
+  "gyro_bias_as_s": 0.0,
+  "bias_max_as": 10.0,
+  "seed": 1234,
+  "out_prefix": "SAD_Project/results_diagnostics/gyro_bias_calibration_schedule",
+  "no_plots": false
+ },
+ "head": 1,
+ "mount": {
+  "cant_deg": 53.5,
+  "azim_deg": 145.0
+ },
+ "blocks": [
+  {
+   "start_s": 2802.74,
+   "total_s": 570.0,
+   "n_holds": 7,
+   "min_earth_clear_deg": 39.780188666461,
+   "min_sun_angle_deg": 124.89254716983878,
+   "visibility_ok": true,
+   "visibility": [
+    {
+     "t_s": 2802.74,
+     "earth_clear_deg": 63.85073380400148,
+     "sun_angle_deg": 127.74334540048999,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 2892.74,
+     "earth_clear_deg": 59.1203223290167,
+     "sun_angle_deg": 125.31335730184607,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 2982.74,
+     "earth_clear_deg": 68.13739016560113,
+     "sun_angle_deg": 124.8940563149251,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3072.74,
+     "earth_clear_deg": 67.36665931340707,
+     "sun_angle_deg": 132.9774823901815,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3162.74,
+     "earth_clear_deg": 76.05844638023355,
+     "sun_angle_deg": 124.89254716983878,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3252.74,
+     "earth_clear_deg": 39.780188666461,
+     "sun_angle_deg": 125.31114856691204,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3342.74,
+     "earth_clear_deg": 76.08521799646788,
+     "sun_angle_deg": 127.73778222937682,
+     "earth_ok": true,
+     "sun_ok": true
+    }
+   ]
+  },
+  {
+   "start_s": 3402.74,
+   "total_s": 570.0,
+   "n_holds": 7,
+   "min_earth_clear_deg": 39.75621219231614,
+   "min_sun_angle_deg": 93.29954356545757,
+   "visibility_ok": true,
+   "visibility": [
+    {
+     "t_s": 3402.74,
+     "earth_clear_deg": 63.84646554914919,
+     "sun_angle_deg": 102.01696979906096,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3492.74,
+     "earth_clear_deg": 59.11445552736083,
+     "sun_angle_deg": 145.79159257537856,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3582.74,
+     "earth_clear_deg": 68.12609515892977,
+     "sun_angle_deg": 93.30073933581343,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3672.74,
+     "earth_clear_deg": 67.35180118243692,
+     "sun_angle_deg": 106.82202060646415,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3762.74,
+     "earth_clear_deg": 76.0416631146537,
+     "sun_angle_deg": 93.29954356545757,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3852.74,
+     "earth_clear_deg": 39.75621219231614,
+     "sun_angle_deg": 145.78769852286658,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 3942.74,
+     "earth_clear_deg": 76.06085954401998,
+     "sun_angle_deg": 102.01247115897675,
+     "earth_ok": true,
+     "sun_ok": true
+    }
+   ]
+  },
+  {
+   "start_s": 4002.74,
+   "total_s": 570.0,
+   "n_holds": 7,
+   "min_earth_clear_deg": 39.710867746322634,
+   "min_sun_angle_deg": 59.88811996860748,
+   "visibility_ok": true,
+   "visibility": [
+    {
+     "t_s": 4002.74,
+     "earth_clear_deg": 63.820478088100074,
+     "sun_angle_deg": 71.96297861695686,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 4092.74,
+     "earth_clear_deg": 59.08528042237549,
+     "sun_angle_deg": 135.10462478522524,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 4182.74,
+     "earth_clear_deg": 68.09890252397948,
+     "sun_angle_deg": 59.889322321294664,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 4272.74,
+     "earth_clear_deg": 67.32143262404823,
+     "sun_angle_deg": 78.7508205100855,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 4362.74,
+     "earth_clear_deg": 76.0140480242469,
+     "sun_angle_deg": 59.88811996860748,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 4452.74,
+     "earth_clear_deg": 39.710867746322634,
+     "sun_angle_deg": 135.10116597558974,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 4542.74,
+     "earth_clear_deg": 76.02586860669784,
+     "sun_angle_deg": 71.95869879413118,
+     "earth_ok": true,
+     "sun_ok": true
+    }
+   ]
+  },
+  {
+   "start_s": 5802.74,
+   "total_s": 570.0,
+   "n_holds": 7,
+   "min_earth_clear_deg": 39.63424670283814,
+   "min_sun_angle_deg": 39.98091863627885,
+   "visibility_ok": true,
+   "visibility": [
+    {
+     "t_s": 5802.74,
+     "earth_clear_deg": 63.73907976639474,
+     "sun_angle_deg": 48.524605368887585,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 5892.74,
+     "earth_clear_deg": 59.00086325765558,
+     "sun_angle_deg": 39.98377035637899,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 5982.74,
+     "earth_clear_deg": 68.0379084439397,
+     "sun_angle_deg": 55.73034225477532,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 6072.74,
+     "earth_clear_deg": 67.26425510452907,
+     "sun_angle_deg": 62.227504828935636,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 6162.74,
+     "earth_clear_deg": 75.9714118648037,
+     "sun_angle_deg": 55.72958375401377,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 6252.74,
+     "earth_clear_deg": 39.63424670283814,
+     "sun_angle_deg": 39.98091863627885,
+     "earth_ok": true,
+     "sun_ok": true
+    },
+    {
+     "t_s": 6342.74,
+     "earth_clear_deg": 75.98338239338966,
+     "sun_angle_deg": 48.52088174879776,
+     "earth_ok": true,
+     "sun_ok": true
+    }
+   ]
+  }
+ ]
+}

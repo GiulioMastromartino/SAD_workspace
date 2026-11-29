@@ -1,0 +1,112 @@
+{
+ "config": {
+  "t0": 2802.74,
+  "cycles": 1,
+  "angle": 90.0,
+  "hold_s": 30.0,
+  "slew_s": 60.0,
+  "mc": 50,
+  "st_sigma_as": 10.0,
+  "st_frames": 10,
+  "arw_as_sqrt_s": 1.0,
+  "gyro_bias_as_s": 0.0,
+  "bias_max_as": 10.0,
+  "seed": 1234,
+  "out_prefix": "SAD_Project/results_diagnostics/gyro_bias_calibration_arw1",
+  "no_plots": true
+ },
+ "maneuver": {
+  "t0_s": 2802.699999999642,
+  "cycles": 1,
+  "angle_deg": 90.0,
+  "hold_s": 30.0,
+  "slew_s": 60.0,
+  "total_s": 570.0,
+  "n_holds": 7,
+  "visibility_ok": true,
+  "continuous_block_valid": true,
+  "min_earth_clear_deg": 39.78239628570478,
+  "min_sun_angle_deg": 124.892547505207,
+  "visibility": [
+   {
+    "t_s": 2802.699999999642,
+    "earth_clear_deg": 63.849193072894366,
+    "sun_angle_deg": 127.74334581257324,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 2892.699999999642,
+    "earth_clear_deg": 59.122385756114355,
+    "sun_angle_deg": 125.31335754725283,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 2982.699999999642,
+    "earth_clear_deg": 68.13549412430753,
+    "sun_angle_deg": 124.89405665028804,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3072.699999999642,
+    "earth_clear_deg": 67.3657180774002,
+    "sun_angle_deg": 132.97748206110552,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3162.699999999642,
+    "earth_clear_deg": 76.05685336191122,
+    "sun_angle_deg": 124.892547505207,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3252.699999999642,
+    "earth_clear_deg": 39.78239628570478,
+    "sun_angle_deg": 125.31114881233529,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3342.699999999642,
+    "earth_clear_deg": 76.08516735038606,
+    "sun_angle_deg": 127.73778264146706,
+    "earth_ok": true,
+    "sun_ok": true
+   }
+  ]
+ },
+ "frame_check": {
+  "body_frame_shift_as": 14.142135623063872,
+  "inertial_frame_shift_as": 7.801623318822779e-11
+ },
+ "mc": {
+  "n": 50,
+  "err_norm_as_median": 4.70081570511346,
+  "err_norm_as_mean": 5.179094017593103,
+  "err_norm_as_rms": 5.6150807932564115,
+  "err_axis_rms_as": [
+   3.5427047095077437,
+   2.8260827601139042,
+   3.315363010141678
+  ]
+ },
+ "last": {
+  "b_hat_as": [
+   12.161369430740368,
+   8.544239148727533,
+   -0.253251360278147
+  ],
+  "rank": 3,
+  "sv": [
+   3.1415783164317244,
+   3.1415399076688213,
+   3.1415045321725854
+  ],
+  "n_pairs": 6,
+  "nis_like_residual": 13.392354364902266
+ }
+}

@@ -1,0 +1,154 @@
+{
+ "config": {
+  "t0": 2802.74,
+  "cycles": 2,
+  "angle": 90.0,
+  "hold_s": 30.0,
+  "slew_s": 60.0,
+  "mc": 100,
+  "st_sigma_as": 10.0,
+  "st_frames": 10,
+  "arw_as_sqrt_s": 9.0,
+  "gyro_bias_as_s": 0.0,
+  "bias_max_as": 10.0,
+  "seed": 1234,
+  "out_prefix": "SAD_Project/results_diagnostics/gyro_bias_calibration_2blocks",
+  "no_plots": true
+ },
+ "maneuver": {
+  "t0_s": 2802.699999999642,
+  "cycles": 2,
+  "angle_deg": 90.0,
+  "hold_s": 30.0,
+  "slew_s": 60.0,
+  "total_s": 1110.0,
+  "n_holds": 13,
+  "visibility_ok": false,
+  "continuous_block_valid": false,
+  "min_earth_clear_deg": 9.685430532567224,
+  "min_sun_angle_deg": 124.8880199283722,
+  "visibility": [
+   {
+    "t_s": 2802.699999999642,
+    "earth_clear_deg": 63.849193072894366,
+    "sun_angle_deg": 127.74334581257324,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 2892.699999999642,
+    "earth_clear_deg": 59.122385756114355,
+    "sun_angle_deg": 125.31335754725283,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 2982.699999999642,
+    "earth_clear_deg": 68.13549412430753,
+    "sun_angle_deg": 124.89405665028804,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3072.699999999642,
+    "earth_clear_deg": 67.3657180774002,
+    "sun_angle_deg": 132.97748206110552,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3162.699999999642,
+    "earth_clear_deg": 76.05685336191122,
+    "sun_angle_deg": 124.892547505207,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3252.699999999642,
+    "earth_clear_deg": 39.78239628570478,
+    "sun_angle_deg": 125.31114881233529,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3342.699999999642,
+    "earth_clear_deg": 76.08516735038606,
+    "sun_angle_deg": 127.73778264146706,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3432.699999999642,
+    "earth_clear_deg": 29.78629732938832,
+    "sun_angle_deg": 125.31004438930431,
+    "earth_ok": false,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3522.699999999642,
+    "earth_clear_deg": 85.03370493727869,
+    "sun_angle_deg": 124.88952914424686,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3612.699999999642,
+    "earth_clear_deg": 69.66121961064636,
+    "sun_angle_deg": 132.98192443872594,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3702.699999999642,
+    "earth_clear_deg": 83.82988149173994,
+    "sun_angle_deg": 124.8880199283722,
+    "earth_ok": true,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3792.699999999642,
+    "earth_clear_deg": 9.685430532567224,
+    "sun_angle_deg": 125.30783543211068,
+    "earth_ok": false,
+    "sun_ok": true
+   },
+   {
+    "t_s": 3882.699999999642,
+    "earth_clear_deg": 64.88131738286734,
+    "sun_angle_deg": 127.73221937583006,
+    "earth_ok": true,
+    "sun_ok": true
+   }
+  ]
+ },
+ "frame_check": {
+  "body_frame_shift_as": 14.142135623063872,
+  "inertial_frame_shift_as": 1.1225961377859474e-10
+ },
+ "mc": {
+  "n": 100,
+  "err_norm_as_median": 25.917244852317182,
+  "err_norm_as_mean": 28.141360361854417,
+  "err_norm_as_rms": 31.374191207273164,
+  "err_axis_rms_as": [
+   18.301061627037406,
+   17.086952799845122,
+   18.906270421470783
+  ]
+ },
+ "last": {
+  "b_hat_as": [
+   -14.054914112843994,
+   -6.588150403174895,
+   19.114999132985645
+  ],
+  "rank": 3,
+  "sv": [
+   4.443510451316885,
+   4.443308690602422,
+   4.442810889174896
+  ],
+  "n_pairs": 12,
+  "nis_like_residual": 79.71818469827771
+ }
+}

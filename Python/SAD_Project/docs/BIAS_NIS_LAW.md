@@ -185,3 +185,6 @@ data only.  The script default is `--heads 1`.
 * `results_diagnostics/bias_nis_law_1h_dt02.json` - 0.2 s law data.
 * `docs/BIAS_NIS_SEARCH.md` - the search and truth-seeded results this law
   explains.
+* `docs/GYRO_BIAS_CALIBRATION.md` - the deliberate nadir-section slew maneuver
+  that makes the additive body-frame bias observable from the tracker/gyro
+  relative rotations (the attack surface the stationary NIS window lacks).
