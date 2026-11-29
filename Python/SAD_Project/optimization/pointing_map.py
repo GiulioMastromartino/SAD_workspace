@@ -65,6 +65,12 @@ NST = 1
 # (R_ADAPT_PROPOSAL 8.10/8.11).  Never rely on the batch default: it is
 # explicit here and printed on every figure.
 CTRL_PREDICT = False
+# Roll-avoidance override (None/False = the scenario default).
+ROLL = dict(avoid=False, max_deg=None, rate=None)
+# Output suffix, so a variant (e.g. the roll study) does not overwrite the
+# approved base figures.
+SUFFIX = ''
+ROLL_LABEL = ''
 
 
 def run(th, dt, seed, ctrl_est, two=False):
@@ -72,6 +78,12 @@ def run(th, dt, seed, ctrl_est, two=False):
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
     bp.ctrl_predict = bool(CTRL_PREDICT)
+    if ROLL['avoid']:
+        bp.point_roll_avoid = True
+        if ROLL['max_deg'] is not None:
+            bp.point_roll_max_deg = float(ROLL['max_deg'])
+        if ROLL['rate'] is not None:
+            bp.point_roll_rate_deg_s = float(ROLL['rate'])
     if two:
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = 100.0
@@ -292,8 +304,8 @@ def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
-                           'fig_pointing_map_ground.png')
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+                           'fig_pointing_map_ground%s.png' % SUFFIX)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -380,8 +392,8 @@ def ground_log_figure(th, runs, seed):
                  'colour is the measured angle' % runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
-                       'fig_pointing_map_ground_log.png')
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+                       'fig_pointing_map_ground_log%s.png' % SUFFIX)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -456,8 +468,8 @@ def ground_meters_figure(th, runs, seed):
     fig.suptitle('Fused pair near the target, in metres — %d runs' % runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
-                       'fig_pointing_map_ground_m.png')
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+                       'fig_pointing_map_ground_m%s.png' % SUFFIX)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -476,13 +488,23 @@ def main():
     ap.add_argument('--filter-heads', type=int, default=2, choices=(1, 2),
                     help='bias states in the fused case: 1 = 9-state, '
                          '2 = per-head design point')
+    ap.add_argument('--roll-avoid', action='store_true',
+                    help='enable the roll-avoid bias (90 deg clamp)')
+    ap.add_argument('--roll-max', type=float, default=90.0)
+    ap.add_argument('--roll-rate', type=float, default=2.0)
+    ap.add_argument('--suffix', default='',
+                    help="output suffix, e.g. '_roll'")
     a = ap.parse_args()
 
-    global NST
-    global CTRL_PREDICT
+    global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
-    print('pointing: filter_heads=%d ctrl_predict=%s' % (NST, CTRL_PREDICT))
+    SUFFIX = str(a.suffix)
+    if a.roll_avoid:
+        ROLL.update(avoid=True, max_deg=a.roll_max, rate=a.roll_rate)
+        ROLL_LABEL = '  roll %g deg @ %g deg/s' % (a.roll_max, a.roll_rate)
+    print('pointing: filter_heads=%d ctrl_predict=%s%s'
+          % (NST, CTRL_PREDICT, ROLL_LABEL))
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
@@ -544,8 +566,8 @@ def main():
                  'error\n%d runs, in-requirement samples, colour = time through the '
                  'pass' % a.runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map.png')
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s' % CTRL_PREDICT,
+    out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map%s.png' % SUFFIX)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -563,7 +585,7 @@ def main():
     ground_meters_figure(th, a.runs, a.seed)
     ground_figure(th, a.runs, a.seed, p90_only=True,
                   out=os.path.join(here, '..', 'results_opt',
-                                   'fig_pointing_map_ground_p90.png'))
+                                   'fig_pointing_map_ground_p90%s.png' % SUFFIX))
 
 
 if __name__ == '__main__':
