@@ -1204,3 +1204,55 @@ is withdrawn from the report.
 "propagation floor" until the ideal-gyro run; label the IMU-path term as
 unexplained.  The R-adaptation line stands: a validated misreport safeguard,
 QRAUKF_ADAPT = False.
+
+
+### 8.19 Run 1 and run 2, and the claims table
+
+**Run 1 (same-window reconciliation).**  On the old window (visible, |w| <
+0.16 deg/s, head 1, per-axis std about the mean) the new one-function reproduces
+the old value *exactly*: 8.963" vs 8.963".  The track-only rms/sqrt(3) is
+7.083".  The 38% was the window/statistic, not a leak.  var(nu1-nu2)/var(e1-e2)
+= 1.24 (3-D mean; per-axis 0.44/3.30/2.44, i.e. the two frames are rotated
+relative to each other), sigma_d = 9.38" (innovations) vs 8.44" (frame errors):
+a ~11% sigma excess, not the 6.7" (38%) a leak predicted.  R = 9.7" is
+consistent with the whole-window frame sigma 8.96" plus that ~8-11% excess; the
+track-only 7.08" is a narrower window.  "Calibrated" can be restored only in the
+whole-window/innovation units, with the frame rotation noted.
+
+**Run 2 (ideal gyro, `est_ideal_rate`).**
+
+| | 3-D p50 | 3-D rms | cross-LOS p50 | cross-LOS rms |
+|---|---|---|---|---|
+| nominal (IMU) | 17.36" | 20.24" | 11.98" | 14.46" |
+| ideal (true rate) | 7.52" | 11.27" | 3.16" | 4.91" |
+
+The propagation is the floor: the record error falls by ~10" p50 / ~9" rms 3-D
+and the cross-LOS by ~8.8"/9.6", and the ideal posterior (7.52" p50 / 3.16"
+cross-LOS) is near the raw average (5.07" / 2.38" cross-LOS).  The record error
+= posterior + propagation; the flatness across K/gamma/R is because those act on
+the posterior while the record error is the propagation.  The "2.4x gap" is
+therefore the propagation, not a filter defect: like-for-like, the posterior
+matches the raw average and the record error is the gyro path.
+
+**Claims table.**
+
+| # | claim | evidence | status | what would change it |
+|---|---|---|---|---|
+| 1 | `ctrl_predict=false` collapses the pointing 132 -> 4.1" | lead test | established | none |
+| 2 | reference lead is inferior to removing the prediction | lead test | established | none |
+| 3 | pointing 4.1 / 3.86" with the true-rate D | paired seeds | established, conditional on the true rate | rate path |
+| 4 | flight pointing ~12" with a correctly timed noisy rate | rate-noise sweep | established, conditional | epoch fix |
+| 5 | posterior (ideal gyro) 7.5" p50 / 3.2" cross-LOS | run 2 | established | frame-hook fix |
+| 6 | record error = posterior + propagation | run 2 | established | frame-hook fix |
+| 7 | "2.4x filter-vs-raw gap" | run 2 (posterior near raw) | withdrawn | none |
+| 8 | R over-report as the root cause | R x1/16..x1/64 flat; run 2 | withdrawn | none |
+| 9 | 38% units gap is definitional; ~11% innovation excess | run 1 | established | mount-matrix sizing |
+| 10 | R = 9.7" calibrated | run 1 (whole-window 8.96 + excess) | tentative, kernel units only | bias/outage tables |
+| 11 | gamma/R pointing flatness (bias 0 and 10") | paired seeds + spot | established | full 10" tables |
+| 12 | adaptation: misreport safeguard; nominal = tuning constant | x4/x16 + R x0.25 | established | sensor misreport risk |
+| 13 | rate margin 0.5 step; 1-step delay diverges | delay x gain | established | first-order-lag poles |
+| 14 | bandwidth law gives delay margin | estimate unchanged | withdrawn | slew/settle tests |
+| 15 | 1500-1590" band is a limit cycle | torque/mask ruled out | hypothesis | PSD + integral-clamp rerun |
+| 16 | the ABI assertion-count claim | no artifact in the tree | withdrawn | none |
+| 17 | Safran mean/scale explains 1587" | magnitudes | withdrawn | D-path replay |
+| 18 | propagation budget closes | measured 16.8-23.6" vs ~11-12" | open (does not close) | component replay |
