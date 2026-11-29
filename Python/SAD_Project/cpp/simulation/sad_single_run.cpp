@@ -477,7 +477,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.star.sigma);
     hash_value(h, spec_.star.rate_cap);
     hash_value(h, spec_.star.dropout_prob);
-    if (spec_.star_tracker_model == 2) {
+    if (spec_.star_tracker_model >= 2) {
         // the catalogue/geometry knobs of the pseudo-realistic sensor
         const CatalogueStarTrackerParams& c = spec_.catalogue_star;
         hash_value(h, c.n_cat);
@@ -697,10 +697,12 @@ void SingleRun::init(const ScenarioSpec& s) {
     mission_init(ms_, spec_.mission);
     ms_.q_slew = spec_.q_slew;
 
-    if (spec_.star_tracker_model == 2) {
+    if (spec_.star_tracker_model >= 2) {
         // Pseudo-realistic catalogue sensor: the lab defaults for the
         // catalogue/geometry, the spec for everything the ABI also exposes.
         CatalogueStarTrackerParams csp = spec_.catalogue_star;
+        csp.performance = (spec_.star_tracker_model == 3);
+        csp.perf_seed = spec_.seed;
         // Only fall back to the legacy tracker's sigma when the catalogue's own
         // floor is unset: the catalogue carries a datasheet band table
         // (1.7/5/18" 3-sigma) and overwriting its floor with the legacy 1e-4 rad
@@ -720,6 +722,10 @@ void SingleRun::init(const ScenarioSpec& s) {
             c2.mount_cant_deg = spec_.st2_mount_cant_deg;
             c2.mount_azim_deg = spec_.st2_mount_azim_deg;
             c2.seed = spec_.seed + 7919u;      // independent noise stream
+            c2.perf_seed = spec_.seed;
+            c2.perf_bias = csp.perf_bias2;
+            c2.perf_sigma = csp.perf_sigma2;
+            c2.perf_white = csp.perf_white2;
             catalogue_startracker_init(catalogue_star2_, c2);
         }
     } else if (spec_.star_tracker_model == 1) {
@@ -1077,7 +1083,7 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             // truth at the same instant.  The common part is unobservable from
             // the head-to-head difference; the differential part is what the
             // per-head bias states can remove.
-            if (spec_.star_tracker_model == 2 && spec_.st_secondary == 2 &&
+            if (spec_.star_tracker_model >= 2 && spec_.st_secondary == 2 &&
                 catalogue_out_.fresh && catalogue_out2_.fresh) {
                 Vec4 q1 = quat_normalize(catalogue_out_.q_meas);
                 Vec4 q2 = quat_normalize(catalogue_out2_.q_meas);
@@ -1101,7 +1107,7 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
                 last_qhat_frame_ = est_pub_init_ ? est_pub_q_ : qraukfo_.q_hat;
                 last_q12_valid_ = true;
             }
-            const double w_lim = (spec_.star_tracker_model == 2)
+            const double w_lim = (spec_.star_tracker_model >= 2)
                 ? spec_.catalogue_star.w_max : 1e30;
             if (dyn_.w.norm() <= w_lim) {
                 st_meas_band_sq_ += em * em;
@@ -1154,7 +1160,7 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             const Vec3 e1 = qraukf_.st_bias[0] - catalogue_star_.bias_body;
             est_st_bias_sq_ += e1.squaredNorm();
             est_st_bias_n_++;
-            if (spec_.star_tracker_model == 2 && spec_.st_secondary == 2) {
+            if (spec_.star_tracker_model >= 2 && spec_.st_secondary == 2) {
                 // With per-head states the second head has its own block; with
                 // the 9-state filter the single block is compared with both
                 // drawn biases, which is what the old KPI measured.
@@ -1435,7 +1441,7 @@ void SingleRun::step() {
         // the smallest |bias| that clears it, unwound to zero when not needed,
         // rate limited.  See the pass-2 outage: 412 s inside a 30 deg keep-out
         // with the bias at zero.
-        if (spec_.point_roll_avoid && spec_.star_tracker_model == 2) {
+        if (spec_.point_roll_avoid && spec_.star_tracker_model >= 2) {
             const CatalogueStarTrackerParams& tp = spec_.catalogue_star;
             const double rn = dyn_.r.norm();
             if (tp.earth_excl_deg > 0.0 && rn > tp.r_earth) {
@@ -1563,7 +1569,7 @@ void SingleRun::step() {
     // this block, so it can never become true.
     if (spec_.lqg_ordering) {
         // Star tracker (previous plant state)
-        if (spec_.star_tracker_model == 2) {
+        if (spec_.star_tracker_model >= 2) {
             // pseudo-realistic catalogue sensor: needs the orbit position and the
             // Sun in the inertial frame (Earth-limb and Sun exclusions)
             catalogue_in_.q_true = dyn_.q;
@@ -1949,7 +1955,7 @@ void SingleRun::step() {
         if (!spec_.lqg_ordering && run_estimator) {
             // Non-LQG ordering: filter runs inside plant sub-steps
             // ---- star tracker (telemetry only; CONVENTIONS §7) ---------------
-            if (spec_.star_tracker_model == 2) {
+            if (spec_.star_tracker_model >= 2) {
                 // pseudo-realistic catalogue sensor: needs the orbit position and the
                 // Sun in the inertial frame (Earth-limb and Sun exclusions)
                 catalogue_in_.q_true = dyn_.q;
@@ -2407,7 +2413,7 @@ void SingleRun::finish_summary() {
                 ? static_cast<double>(bank_.pub_steps[k]) / static_cast<double>(pub_total) : 0.0;
         }
     }
-    sum_.st_geom_frac = (spec_.star_tracker_model == 2 && catalogue_star_.n_frames > 0)
+    sum_.st_geom_frac = (spec_.star_tracker_model >= 2 && catalogue_star_.n_frames > 0)
         ? static_cast<double>(catalogue_star_.n_geom_ok) /
           static_cast<double>(catalogue_star_.n_frames)
         : std::nan("1");

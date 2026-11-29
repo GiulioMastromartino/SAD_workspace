@@ -269,6 +269,19 @@ struct BatchParams {
     // own band table.  Diagnostic: the frame error can be traced to this input.
     double st_sigma_static = -1.0;
     double st_noise_scale = 1.0;   // DIAGNOSTIC: 0 = noiseless frame solve
+
+    // ---- performance star-tracker replica (star_tracker_model = 3) ------
+    // Calibrated from the catalogue model (st_performance_v2.json).  The
+    // flat 3-vectors are the per-run body-bias samples in degrees.
+    std::vector<double> st_perf_bias_deg;    // primary head, 3 per sample
+    std::vector<double> st_perf_bias2_deg;   // secondary head
+    std::vector<double> st_perf_sigma_deg;   // 6: primary xyz, secondary xyz
+    double st_perf_bad_stars = 0.0;          // too-few-stars probability
+    double st_perf_sigma_report = 1e-4;      // reported 1-sigma [rad]
+    std::vector<double> st_perf_white_deg;   // empirical residual samples
+    std::vector<double> st_perf_white2_deg;  // secondary (scaled)
+    std::vector<unsigned> st_perf_seeds;      // calibration seed order
+    int st_perf_white_run_len = 0;           // samples per run
     // DIAGNOSTIC: white rate noise on the D input [deg/s per axis].
     double ctrl_rate_noise_sigma_deg_s = 0.0;
     double ctrl_rate_delay_steps = 0.0;  // DIAGNOSTIC: fractional D-rate delay

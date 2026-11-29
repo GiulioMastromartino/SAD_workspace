@@ -34,7 +34,7 @@ EST_MAX_ERR_DEG = 1.0
 MOUNT_CANT, MOUNT_AZIM = 53.5, 145.0        # cost-sweep optimum (duty knee + accuracy)
 
 
-def _bp(theta, n_total, catalogue, two_head=False):
+def _bp(theta, n_total, catalogue, two_head=False, st_performance=None):
     bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
                                disperse=True, timing=False, estimator=True)
     bp.att_ukf = True
@@ -61,6 +61,9 @@ def _bp(theta, n_total, catalogue, two_head=False):
         bp.qraukf_n_st_heads = 2
         if not os.environ.get('SAD_TRACK_DT'):
             bp.track_dt = 0.2
+    if st_performance:
+        from SAD_Project.optimization import st_performance as SP
+        SP.apply(bp, st_performance)
     return bp
 
 

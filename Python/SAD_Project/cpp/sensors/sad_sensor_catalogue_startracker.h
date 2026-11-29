@@ -97,6 +97,25 @@ struct CatalogueStarTrackerParams {
     double noise_scale = 1.0;
 
     unsigned seed = 12345;
+
+    // ---- performance replica (star_tracker_model = 3) --------------------
+    // The measurement is the truth rotated by a per-run bias plus a per-axis
+    // white noise; the star field and the Wahba solve are skipped.  The
+    // geometry (rate gate, Sun/Earth, acquisition, dropout) is reused from
+    // the catalogue model, so the availability still responds to the mount,
+    // the cadence and the roll.
+    bool performance = false;
+    std::vector<Vec3> perf_bias;    // rad, body-bias samples (this head)
+    std::vector<Vec3> perf_bias2;   // rad, secondary-head samples
+    std::vector<Vec3> perf_white;   // rad, empirical residual white samples
+    std::vector<Vec3> perf_white2;  // rad, secondary (scaled) white samples
+    std::vector<unsigned> perf_seeds; // calibration seed order for the samples
+    unsigned perf_seed = 0;           // this run's seed (the bias lookup)
+    int perf_white_run_len = 0;       // samples per run (0 = pooled)
+    Vec3 perf_sigma = Vec3::Constant(1e-4);   // rad, per-axis white noise
+    Vec3 perf_sigma2 = Vec3::Constant(1e-4);
+    double perf_bad_stars = 0.0;     // probability of a too-few-stars frame
+    double perf_sigma_report = 1e-4; // reported 1-sigma [rad] (the filter's R)
 };
 
 struct CatalogueStarTrackerState {
@@ -117,6 +136,8 @@ struct CatalogueStarTrackerState {
     // -A_SB' theta).  This is the truth for the per-head bias KPIs; the
     // raw `bias_rotvec` is the lab's sensor-frame draw.
     Vec3 bias_body = Vec3::Zero();
+    // Performance replica: the drawn body-frame bias for this run/head.
+    Vec3 perf_bias_body = Vec3::Zero();
     // held outputs (the ZOH between frames)
     Vec4 q_meas = Vec4(0, 0, 0, 1);
     bool valid = false;

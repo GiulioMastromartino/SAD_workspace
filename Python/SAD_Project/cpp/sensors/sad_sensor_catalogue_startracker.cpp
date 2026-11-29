@@ -4,6 +4,7 @@
 #include <Eigen/Dense>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace sad {
 
@@ -38,6 +39,83 @@ void draw_bias(CatalogueStarTrackerState& s) {
     // is rotated by -theta about the body axis, so the filter's state
     // estimates -A_SB' theta).
     s.bias_body = -s.A_SB.transpose() * th;
+}
+
+// Performance replica: draw the body bias from the calibrated samples.  The
+// same (seed, sample list) reproduces the same bias, which is the per-run
+// CRN the calibration was taken with.
+static void draw_perf_bias(CatalogueStarTrackerState& s) {
+    s.perf_bias_body.setZero();
+    const auto& v = s.params.perf_bias;
+    if (!v.empty()) {
+        // Seed-keyed replay: the calibration stored the samples in the seed
+        // order, so the same run seed sees the same per-run bias (CRN).  A
+        // seed outside the list falls back to a random sample.
+        const auto& seeds = s.params.perf_seeds;
+        const auto it = std::find(seeds.begin(), seeds.end(), s.params.perf_seed);
+        const std::size_t idx = (it != seeds.end())
+            ? static_cast<std::size_t>(it - seeds.begin()) : v.size();
+        if (idx < v.size()) {
+            s.perf_bias_body = v[idx];
+        } else {
+            std::uniform_int_distribution<std::size_t> ud(0, v.size() - 1);
+            s.perf_bias_body = v[ud(s.rng)];
+        }
+    }
+    s.bias_body = s.perf_bias_body;   // the KPI truth
+    s.bias_rotvec.setZero();
+    s.A_eps.setIdentity();
+}
+
+// Keyed white noise: the same (run seed, frame index) gives the same draw in
+// every configuration, so the one-head and two-head runs share the primary
+// head's noise (CRN) without sharing the closed-loop state.
+static inline std::uint64_t splitmix64(std::uint64_t x) {
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
+}
+
+static int perf_run_index(const CatalogueStarTrackerParams& p) {
+    if (p.perf_seeds.empty()) return -1;
+    const auto it = std::find(p.perf_seeds.begin(), p.perf_seeds.end(),
+                              p.perf_seed);
+    return (it != p.perf_seeds.end())
+               ? static_cast<int>(it - p.perf_seeds.begin()) : -1;
+}
+
+static Vec3 keyed_pick(unsigned seed, std::uint64_t frame,
+                       const std::vector<Vec3>& v, int run, int run_len) {
+    if (v.empty()) return Vec3::Zero();
+    std::size_t lo = 0, n = v.size();
+    if (run >= 0 && run_len > 0) {
+        lo = static_cast<std::size_t>(run) * static_cast<std::size_t>(run_len);
+        if (lo >= v.size()) {
+            lo = 0;
+        } else {
+            n = std::min<std::size_t>(static_cast<std::size_t>(run_len),
+                                      v.size() - lo);
+        }
+    }
+    const std::uint64_t h = splitmix64(
+        (static_cast<std::uint64_t>(seed) << 32) ^
+        (frame * 0x9E3779B97F4A7C15ULL));
+    return v[lo + static_cast<std::size_t>(h % n)];
+}
+
+static Vec3 keyed_normal(unsigned seed, std::uint64_t frame, const Vec3& sigma) {
+    std::mt19937_64 rng(splitmix64((static_cast<std::uint64_t>(seed) << 32) ^
+                                   (frame * 0x9E3779B97F4A7C15ULL)));
+    std::normal_distribution<double> nd(0.0, 1.0);
+    return Vec3(nd(rng) * sigma[0], nd(rng) * sigma[1], nd(rng) * sigma[2]);
+}
+
+static Vec4 quat_from_rotvec(const Vec3& r) {
+    const double a = r.norm();
+    if (a < 1e-12) return Vec4(0, 0, 0, 1);
+    const double s = std::sin(0.5 * a) / a;
+    return Vec4(r[0] * s, r[1] * s, r[2] * s, std::cos(0.5 * a));
 }
 
 // sensor-from-body for a boresight given as (cant from +Z, azimuth from +X).
@@ -112,9 +190,13 @@ void catalogue_startracker_init(CatalogueStarTrackerState& s,
                                 const CatalogueStarTrackerParams& p) {
     s.params = p;
     s.rng.seed(p.seed);
-    build_catalogue(s);
     build_ASB(s);
-    draw_bias(s);
+    if (p.performance) {
+        draw_perf_bias(s);
+    } else {
+        build_catalogue(s);
+        draw_bias(s);
+    }
     s.q_meas = Vec4(0, 0, 0, 1);
     s.valid = false;
     s.n_st = 0;
@@ -132,7 +214,11 @@ void catalogue_startracker_init(CatalogueStarTrackerState& s,
 void catalogue_startracker_reset(CatalogueStarTrackerState& s) {
     s.rng.seed(s.params.seed);
     build_ASB(s);
-    draw_bias(s);
+    if (s.params.performance) {
+        draw_perf_bias(s);
+    } else {
+        draw_bias(s);
+    }
     s.q_meas = Vec4(0, 0, 0, 1);
     s.valid = false;
     s.n_st = 0;
@@ -165,15 +251,25 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         const Mat3 A_SN = s.A_SB * A_BN;                 // sensor-from-inertial
         const Vec3 b_N = A_SN.row(2).transpose();        // boresight z_S in N
 
-        // ---- 1. catalogue stars inside the field of view -----------------
+        // ---- 1. stars, or the calibrated star-availability ----------------
+        // The catalogue model selects real field stars here; the performance
+        // replica replaces that (the expensive part) with the measured
+        // too-few-stars probability.  The geometry below is shared.
         std::vector<Vec3> sel;
-        sel.reserve(static_cast<std::size_t>(p.n_max));
-        const double cos_fov = std::cos(p.fov_half);
-        for (const Vec3& v : s.cat) {
-            if (static_cast<int>(sel.size()) >= p.n_max) break;
-            if (b_N.dot(v) > cos_fov) sel.push_back(v);
+        int n_st = 0;
+        if (!p.performance) {
+            sel.reserve(static_cast<std::size_t>(p.n_max));
+            const double cos_fov = std::cos(p.fov_half);
+            for (const Vec3& v : s.cat) {
+                if (static_cast<int>(sel.size()) >= p.n_max) break;
+                if (b_N.dot(v) > cos_fov) sel.push_back(v);
+            }
+            n_st = static_cast<int>(sel.size());
+        } else {
+            std::uniform_real_distribution<double> ud(0.0, 1.0);
+            n_st = (ud(s.rng) < 1.0 - clampd(p.perf_bad_stars, 0.0, 1.0))
+                       ? p.n_max : 0;
         }
-        const int n_st = static_cast<int>(sel.size());
 
         // ---- 2. the geometry that decides whether the sensor can work ----
         const double w = u.omega_body.norm();
@@ -264,6 +360,32 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         }
 
         // ---- 4. the measurement ------------------------------------------
+        if (p.performance) {
+            // The replica: truth rotated by the calibrated per-run bias
+            // plus the per-axis white noise.  The keyed stream is per
+            // (seed, frame), so the primary head's noise is identical in
+            // the one-head and two-head runs; the secondary has its own
+            // seed.  The filter's bias state sees the body-frame sample.
+            if (valid) {
+                const Vec3 noise = !p.perf_white.empty()
+                    ? keyed_pick(p.seed, static_cast<std::uint64_t>(s.n_frames),
+                                 p.perf_white, perf_run_index(p),
+                                 p.perf_white_run_len)
+                    : keyed_normal(p.seed,
+                                   static_cast<std::uint64_t>(s.n_frames),
+                                   p.perf_sigma);
+                const Vec3 err = -(s.perf_bias_body + noise);
+                s.q_meas = quat_mul(quat_normalize(u.q_true),
+                                    quat_from_rotvec(err));
+                y.err_vs_input_deg = err.norm() * 180.0 / M_PI;
+                y.sig_star_rad = p.perf_sigma.norm() / std::sqrt(3.0);
+            } else {
+                s.q_meas = quat_normalize(u.q_true);
+            }
+            s.valid = valid;
+            s.n_st = n_st;
+            s.sigma = p.perf_sigma_report;
+        } else {
         const double sig_att = std::max(band_sigma(p, w), p.sigma_static);
         const double n_avg = static_cast<double>(p.n_cat) *
                              (1.0 - std::cos(p.fov_half)) / 2.0;
@@ -302,6 +424,7 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         s.valid = valid;
         s.n_st = n_st;
         s.sigma = sig_att * p.sigma_report_scale;
+        }
     }
 
     y.valid = s.valid;

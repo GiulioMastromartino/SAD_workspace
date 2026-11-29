@@ -558,6 +558,35 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             spec.catalogue_star.sigma_static = bp.st_sigma_static;
         spec.catalogue_star.mount_cant_deg = bp.st_mount_cant_deg;
         spec.catalogue_star.mount_azim_deg = bp.st_mount_azim_deg;
+        spec.catalogue_star.performance = (bp.star_tracker_model == 3);
+        if (bp.star_tracker_model == 3) {
+            const double d2r = 3.14159265358979323846 / 180.0;
+            auto fill_vec = [&](const std::vector<double>& flat,
+                                std::vector<Vec3>& out) {
+                out.clear();
+                for (std::size_t i = 0; i + 2 < flat.size(); i += 3)
+                    out.emplace_back(flat[i] * d2r, flat[i + 1] * d2r,
+                                     flat[i + 2] * d2r);
+            };
+            fill_vec(bp.st_perf_bias_deg, spec.catalogue_star.perf_bias);
+            fill_vec(bp.st_perf_bias2_deg, spec.catalogue_star.perf_bias2);
+            fill_vec(bp.st_perf_white_deg, spec.catalogue_star.perf_white);
+            fill_vec(bp.st_perf_white2_deg, spec.catalogue_star.perf_white2);
+            spec.catalogue_star.perf_white_run_len = bp.st_perf_white_run_len;
+            if (bp.st_perf_sigma_deg.size() >= 6) {
+                spec.catalogue_star.perf_sigma = Vec3(
+                    bp.st_perf_sigma_deg[0] * d2r,
+                    bp.st_perf_sigma_deg[1] * d2r,
+                    bp.st_perf_sigma_deg[2] * d2r);
+                spec.catalogue_star.perf_sigma2 = Vec3(
+                    bp.st_perf_sigma_deg[3] * d2r,
+                    bp.st_perf_sigma_deg[4] * d2r,
+                    bp.st_perf_sigma_deg[5] * d2r);
+            }
+            spec.catalogue_star.perf_seeds = bp.st_perf_seeds;
+            spec.catalogue_star.perf_bad_stars = bp.st_perf_bad_stars;
+            spec.catalogue_star.perf_sigma_report = bp.st_perf_sigma_report;
+        }
         spec.imu_model = bp.imu_model;
         spec.point_mode = bp.point_mode;
         spec.earth_pointing_zenith = bp.earth_pointing_zenith;
