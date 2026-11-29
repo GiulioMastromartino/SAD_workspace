@@ -242,6 +242,25 @@ struct QraUkfState {
     Vec3   last_innov2 = Vec3::Zero();   // head 2 in the same joint update
     Vec3   last_r_diag = Vec3::Zero();
     Eigen::Matrix3d last_S = Eigen::Matrix3d::Zero();
+    // Full joint innovation covariance of the last fused update (6x6 storage,
+    // the leading nz x nz block is filled) and its dimension: 3 for a single
+    // head, 6 when both heads were fused jointly.  Diagnostic only; it lets
+    // an off-line NIS-vs-bias search use the correct 3- or 6-dof statistic.
+    Eigen::Matrix<double, 6, 6> last_S_full =
+        Eigen::Matrix<double, 6, 6>::Zero();
+    int    last_nz = 0;
+    // Which tracker heads contributed to the last update (bit 0 = head 0,
+    // bit 1 = head 1).  With nz == 3 this disambiguates a lone head-2 frame,
+    // whose innovation is stored in `last_innov` like a head-1 one.
+    int    last_heads = 0;
+    // Tracker-bias state actually used to form the last innovation (the
+    // pre-update value, after the predict and before the update).  Candidate
+    // bias shifts are relative to this, not to the post-update state.
+    Vec3   last_st_bias_prior[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
+    // Predicted attitude at the last innovation epoch (before the update).
+    // The innovation is expressed in the inertial frame: a body-frame bias
+    // increment delta shifts it by C_ib * delta, with C_bi = quat_to_dcm(q).
+    Vec4   last_q_pred = Vec4(0, 0, 0, 1);
     // Offline NEES support: posterior estimate/covariance at the last fused
     // measurement.  `nees_slow` is the bias (IMU source) or rate error
     // (actuator/hybrid), and `nees_omega_nom` is the torque-model rate at

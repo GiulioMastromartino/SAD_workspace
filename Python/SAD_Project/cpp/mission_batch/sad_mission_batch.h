@@ -447,6 +447,11 @@ struct BatchResult {
     std::vector<double> hist_filt_innov2;
     std::vector<double> hist_filt_r;
     std::vector<double> hist_filt_S;
+    std::vector<double> hist_filt_S_full;   // 36 per sample, 6x6 row-major
+    std::vector<int>    hist_filt_nz;       // 1 per sample (3 or 6)
+    std::vector<int>    hist_filt_heads;    // 1 per sample (head bit mask)
+    std::vector<double> hist_filt_st_bias; // 6 per sample (pre-update bias)
+    std::vector<double> hist_filt_qpred;   // 4 per sample (predicted attitude)
     std::vector<double> est_st_bias_diff_err_rms;  // per run [rad], NaN if < 2 heads
     std::vector<double> est_nis_diff_per_dof;      // R-mode NIS / 3
     std::vector<double> est_nis_common_per_dof;    // P-mode NIS / 3

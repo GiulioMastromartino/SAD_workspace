@@ -463,8 +463,12 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("last_nis_valid", &QraUkfState::last_nis_valid)
         .def_readwrite("last_downweighted", &QraUkfState::last_downweighted)
         .def_readwrite("last_innov", &QraUkfState::last_innov)
+        .def_readwrite("last_innov2", &QraUkfState::last_innov2)
         .def_readwrite("last_r_diag", &QraUkfState::last_r_diag)
         .def_readwrite("last_S", &QraUkfState::last_S)
+        .def_readwrite("last_S_full", &QraUkfState::last_S_full)
+        .def_readwrite("last_nz", &QraUkfState::last_nz)
+        .def_readwrite("last_heads", &QraUkfState::last_heads)
         .def_readwrite("measurements_used", &QraUkfState::measurements_used)
         .def_readwrite("measurements_rejected", &QraUkfState::measurements_rejected)
         .def_readwrite("reset_after", &QraUkfState::reset_after);
@@ -1161,6 +1165,11 @@ PYBIND11_MODULE(sad_py, m) {
                 d["hist_filt_innov2"] = out.hist_filt_innov2;
                 d["hist_filt_r"] = out.hist_filt_r;
                 d["hist_filt_S"] = out.hist_filt_S;
+                d["hist_filt_S_full"] = out.hist_filt_S_full;
+                d["hist_filt_nz"] = out.hist_filt_nz;
+                d["hist_filt_heads"] = out.hist_filt_heads;
+                d["hist_filt_st_bias"] = out.hist_filt_st_bias;
+                d["hist_filt_qpred"] = out.hist_filt_qpred;
             }
             d["hist_est_valid"] = out.hist_est_valid;
             d["hist_est_err_deg"] = out.hist_est_err_deg;

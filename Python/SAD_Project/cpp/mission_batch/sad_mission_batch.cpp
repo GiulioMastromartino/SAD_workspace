@@ -935,6 +935,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_qhat(), out.hist_qhat);
             append(sim.hist_tau_cmd(), out.hist_tau_cmd);
             append(sim.hist_bias_hat(), out.hist_bias_hat);
+            append(sim.hist_st_bias_hat(), out.hist_st_bias_hat);
             out.hist_est_valid.insert(out.hist_est_valid.end(),
                                       sim.hist_est_valid().begin(),
                                       sim.hist_est_valid().end());
@@ -969,6 +970,15 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                 append(sim.hist_filt_innov2(), out.hist_filt_innov2);
                 append(sim.hist_filt_r(), out.hist_filt_r);
                 append(sim.hist_filt_S(), out.hist_filt_S);
+                append(sim.hist_filt_S_full(), out.hist_filt_S_full);
+                out.hist_filt_nz.insert(out.hist_filt_nz.end(),
+                                        sim.hist_filt_nz().begin(),
+                                        sim.hist_filt_nz().end());
+                out.hist_filt_heads.insert(out.hist_filt_heads.end(),
+                                           sim.hist_filt_heads().begin(),
+                                           sim.hist_filt_heads().end());
+                append(sim.hist_filt_st_bias(), out.hist_filt_st_bias);
+                append(sim.hist_filt_qpred(), out.hist_filt_qpred);
             }
         }
 

@@ -746,6 +746,11 @@ public:
     const std::vector<double>& hist_filt_innov2() const { return hist_filt_innov2_; }
     const std::vector<double>& hist_filt_r() const { return hist_filt_r_; }
     const std::vector<double>& hist_filt_S() const { return hist_filt_S_; }
+    const std::vector<double>& hist_filt_S_full() const { return hist_filt_S_full_; }
+    const std::vector<int>& hist_filt_nz() const { return hist_filt_nz_; }
+    const std::vector<int>& hist_filt_heads() const { return hist_filt_heads_; }
+    const std::vector<double>& hist_filt_st_bias() const { return hist_filt_st_bias_; }
+    const std::vector<double>& hist_filt_qpred() const { return hist_filt_qpred_; }
     // Consistency history has its own time vector: NIS is evaluated at the
     // measurement time, before the plant advances, so it cannot share the
     // post-step hist_t() timestamp.
@@ -988,6 +993,13 @@ private:
     std::vector<double> hist_filt_innov2_;  // 3 per sample (head 2, NaN if none)
     std::vector<double> hist_filt_r_;       // 3 per sample
     std::vector<double> hist_filt_S_;       // 9 per sample
+    // Joint-update variant of the S diagnostic: 36 doubles (6x6 row-major,
+    // zero outside the active block) plus the active dimension (3 or 6).
+    std::vector<double> hist_filt_S_full_;  // 36 per sample
+    std::vector<int>    hist_filt_nz_;      // 1 per sample
+    std::vector<int>    hist_filt_heads_;   // 1 per sample (bit mask)
+    std::vector<double> hist_filt_st_bias_; // 6 per sample (head 1 xyz, head 2 xyz)
+    std::vector<double> hist_filt_qpred_;   // 4 per sample (predicted attitude)
     // consistency history (measurement-time timestamps)
     std::vector<double> hist_cons_t_;
     std::vector<double> hist_nis_;

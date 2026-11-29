@@ -997,11 +997,27 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             for (int r = 0; r < 3; ++r)
                 for (int c = 0; c < 3; ++c)
                     hist_filt_S_.push_back(qraukf_.last_S(r, c));
+            for (int r = 0; r < 6; ++r)
+                for (int c = 0; c < 6; ++c)
+                    hist_filt_S_full_.push_back(qraukf_.last_S_full(r, c));
+            hist_filt_nz_.push_back(qraukf_.last_nz);
+            hist_filt_heads_.push_back(qraukf_.last_heads);
+            for (int j = 0; j < 2; ++j)
+                for (int i = 0; i < 3; ++i)
+                    hist_filt_st_bias_.push_back(
+                        qraukf_.last_st_bias_prior[j][i]);
+            for (int i = 0; i < 4; ++i)
+                hist_filt_qpred_.push_back(qraukf_.last_q_pred[i]);
         } else {
             for (int i = 0; i < 3; ++i) hist_filt_innov_.push_back(std::nan("1"));
             for (int i = 0; i < 3; ++i) hist_filt_innov2_.push_back(std::nan("1"));
             for (int i = 0; i < 3; ++i) hist_filt_r_.push_back(std::nan("1"));
             for (int i = 0; i < 9; ++i) hist_filt_S_.push_back(std::nan("1"));
+            for (int i = 0; i < 36; ++i) hist_filt_S_full_.push_back(std::nan("1"));
+            hist_filt_nz_.push_back(0);
+            hist_filt_heads_.push_back(0);
+            for (int i = 0; i < 6; ++i) hist_filt_st_bias_.push_back(std::nan("1"));
+            for (int i = 0; i < 4; ++i) hist_filt_qpred_.push_back(std::nan("1"));
         }
     }
     constexpr double kChi2_3_95 = 7.814727903251179;

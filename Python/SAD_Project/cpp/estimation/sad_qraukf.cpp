@@ -258,6 +258,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         }
     } else if (q_valid_eff || u.q_valid2) {
         // ---------------- measurement update (at the current time) ---------
+        s.last_q_pred = s.q;
         // One frame is a 3-d measurement; two frames at the same epoch are one
         // 6-d measurement.  The joint form is the correct fusion and is also
         // the only one in which both innovations are formed against the same
@@ -289,6 +290,8 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
 
         Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
         for (int j = 0; j < NST; ++j) bst_arr[j] = s.st_bias[j];
+        for (int j = 0; j < kMaxStHeads; ++j)
+            s.last_st_bias_prior[j] = (j < NST) ? s.st_bias[j] : Vec3::Zero();
         typename D::Vec xs[D::kSP];
         std::array<Vec4, D::kSP> qs;
         build_sigma<NST>(s.q, s.bias, bst_arr, P, c, xs, qs);
@@ -384,6 +387,10 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         s.last_innov2 = two ? Vec3(innov.tail<3>()) : Vec3(Vec3::Zero());
         s.last_r_diag = s.r_diag;
         s.last_S = S.topLeftCorner<3, 3>();
+        s.last_S_full.setZero();
+        s.last_S_full.topLeftCorner(nz, nz) = S;
+        s.last_nz = nz;
+        s.last_heads = (nm > 0 ? (1 << hm[0]) : 0) | (nm > 1 ? (1 << hm[1]) : 0);
         y.innov_valid = true;
         y.innov = innov.head<3>();
         y.innov2_valid = two;
