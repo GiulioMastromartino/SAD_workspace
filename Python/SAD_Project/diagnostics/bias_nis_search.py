@@ -323,23 +323,20 @@ def _nis_parts(delta_as: np.ndarray, frames: Dict[str, Any]) -> Tuple[float, flo
     single = nz == 3
     if single.any():
         h = frames['heads'][single]
-        zs = np.where((h & 1)[:, None] != 0,
-                      z1[single], z2[single])
+        # A lone frame is always stored in last_innov (the head-1 slot), even
+        # when only head 2 was valid; use that slot with the matching head's
+        # shift.  last_innov2 is zero for a lone frame.
+        z1s = frames['zb1'][single] + shift[single, :3]
+        z2s = frames['zb1'][single] + shift[single, 3:]
+        zs = np.where((h & 1)[:, None] != 0, z1s, z2s)
         total += float(np.einsum('ni,nij,nj->n', zs,
                                  Sinv[single][:, :3, :3], zs).sum())
     dof = int(nz.sum())
     return total / max(dof, 1), total, dof
 
 
-def fisher_covariance(frames: Dict[str, Any]) -> np.ndarray:
-    """Model-based covariance of the window bias estimate.
-
-    For ``NIS(d) = sum (z_k + d)' S_k^-1 (z_k + d)`` the Hessian is
-    ``2 sum S_k^-1`` and the covariance of the minimiser is
-    ``(sum S_k^-1)^-1``.  Single-head frames contribute only to that head's
-    block.  The number is conditional on the filter's own attitude history
-    (see the gauge discussion in the docs).
-    """
+def fisher_information(frames: Dict[str, Any]) -> np.ndarray:
+    """Sum of the active S^-1 blocks over the window (6x6, rad^-2)."""
     H = np.zeros((6, 6))
     nz = frames['nz']
     heads = frames['heads']
@@ -351,7 +348,19 @@ def fisher_covariance(frames: Dict[str, Any]) -> np.ndarray:
                 H[:3, :3] += frames['Sinv'][i, :3, :3]
             else:
                 H[3:, 3:] += frames['Sinv'][i, :3, :3]
-    return np.linalg.pinv(H)
+    return H
+
+
+def fisher_covariance(frames: Dict[str, Any]) -> np.ndarray:
+    """Model-based covariance of the window bias estimate.
+
+    For ``NIS(d) = sum (z_k + d)' S_k^-1 (z_k + d)`` the Hessian is
+    ``2 sum S_k^-1`` and the covariance of the minimiser is
+    ``(sum S_k^-1)^-1``.  Single-head frames contribute only to that head's
+    block.  The number is conditional on the filter's own attitude history
+    (see the gauge discussion in the docs).
+    """
+    return np.linalg.pinv(fisher_information(frames))
 
 
 # ---------------------------------------------------------------------------

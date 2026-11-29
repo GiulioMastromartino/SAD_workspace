@@ -13,8 +13,8 @@ filter than by the 120 s window search.  The single-head control (section 5.5)
 is negative for every component: with one head the entire bias is the gauge,
 so there is no differential to recover.  The truth-seeded control (section
 5.6) shows why the NIS cannot be used as an absolute objective: even with the
-true bias and attitude, `NIS/dof` is 0.195, not 1, and the nominal wrong state
-scores 0.197.
+true bias and attitude, `NIS/dof` is 0.198, not 1, and the nominal wrong state
+scores 0.200.
 
 ## 1. Question
 
@@ -236,53 +236,59 @@ Head 1, arcsec (filter own state vs NIS-selected candidate):
 
 | seed | filter e1 (x, y, z) | \|e1\| | selected e1 | \|e1\| |
 | ---: | --- | ---: | --- | ---: |
-| 700001 | +3.58 -7.99 -3.70 | 9.50 | +3.13 -7.94 -3.15 | 9.09 |
-| 700002 | +2.96 +5.80 -3.74 | 7.51 | +3.31 +5.25 -3.79 | 7.27 |
-| 700003 | +8.09 +1.64 +6.72 | 10.65 | +7.64 +0.99 +7.17 | 10.53 |
-| 700004 | +5.22 +2.15 +0.47 | 5.66 | +4.87 +1.00 +0.42 | 4.99 |
-| 700005 | +5.55 +1.32 +7.18 | 9.17 | +5.30 +1.47 +7.18 | 9.04 |
+| 700001 | +3.58 -7.99 -3.70 | 9.50 | +3.03 -8.09 -3.15 | 9.19 |
+| 700002 | +2.96 +5.80 -3.74 | 7.51 | +3.46 +5.25 -3.79 | 7.34 |
+| 700003 | +8.09 +1.64 +6.72 | 10.65 | +7.64 +0.94 +7.17 | 10.52 |
+| 700004 | +5.22 +2.15 +0.47 | 5.66 | +4.72 +1.00 +0.57 | 4.86 |
+| 700005 | +5.55 +1.32 +7.18 | 9.17 | +5.30 +1.47 +7.13 | 9.00 |
 | 700006 | -1.15 -4.14 -4.29 | 6.08 | -0.60 -4.84 -5.34 | 7.24 |
 
 Head 2, arcsec:
 
 | seed | filter e2 (x, y, z) | \|e2\| | selected e2 | \|e2\| |
 | ---: | --- | ---: | --- | ---: |
-| 700001 | +3.57 -8.13 -3.98 | 9.73 | +2.62 -8.28 -3.28 | 9.28 |
-| 700002 | +2.67 +5.91 -3.62 | 7.43 | +3.62 +5.76 -3.17 | 7.50 |
-| 700003 | +8.05 +1.62 +6.78 | 10.65 | +7.65 +0.57 +6.78 | 10.24 |
-| 700004 | +5.47 +2.11 +0.51 | 5.89 | +4.52 +1.31 +0.66 | 4.75 |
-| 700005 | +5.55 +1.17 +7.02 | 9.02 | +6.30 +1.02 +6.72 | 9.26 |
-| 700006 | -1.05 -4.13 -4.20 | 5.98 | -1.00 -4.28 -4.85 | 6.55 |
+| 700001 | +3.57 -8.13 -3.98 | 9.73 | +2.47 -8.48 -3.28 | 9.42 |
+| 700002 | +2.67 +5.91 -3.62 | 7.43 | +3.82 +5.76 -3.17 | 7.60 |
+| 700003 | +8.05 +1.62 +6.78 | 10.65 | +7.65 +0.47 +6.78 | 10.23 |
+| 700004 | +5.47 +2.11 +0.51 | 5.89 | +4.32 +1.31 +0.86 | 4.60 |
+| 700005 | +5.55 +1.17 +7.02 | 9.02 | +6.30 +1.12 +6.67 | 9.24 |
+| 700006 | -1.05 -4.13 -4.20 | 5.98 | -0.95 -4.28 -4.90 | 6.58 |
 
 Summary over the six seeds (mean ± sd of the 3-vector norms, arcsec):
 
 | quantity | filter own state | NIS-selected | change |
 | --- | ---: | ---: | ---: |
-| head 1 absolute error | 8.09 ± 1.83 | 8.03 ± 1.77 | -0.07 |
-| head 2 absolute error | 8.12 ± 1.82 | 7.93 ± 1.88 | -0.18 |
-| differential half `(b1-b2)/2` | **0.11 ± 0.05** | 0.38 ± 0.11 | **+0.27** |
-| common mode `(b1+b2)/2` | 8.10 ± 1.82 | 7.97 ± 1.82 | -0.13 |
+| head 1 absolute error | 8.09 ± 1.83 | 8.03 ± 1.81 | -0.07 |
+| head 2 absolute error | 8.12 ± 1.82 | 7.94 ± 1.93 | -0.18 |
+| differential half `(b1-b2)/2` | **0.11 ± 0.05** | 0.39 ± 0.10 | **+0.28** |
+| common mode `(b1+b2)/2` | 8.10 ± 1.82 | 7.98 ± 1.86 | -0.13 |
 
 The per-seed absolute changes are within the seed-to-seed scatter (sd ≈ 1.8").
 The NIS selection does not recover the absolute bias.  The differential is
 already estimated to 0.11" by the filter; the 120 s window NIS moves it away
-from the truth by 0.27" on average (0.03-0.59" per seed).
+from the truth by 0.28" on average (0.16-0.47" per seed).
 
 ### 5.2 Window NIS
 
 | seed | nominal | selected (ML) | truth | truth - nominal |
 | ---: | ---: | ---: | ---: | ---: |
-| 700001 | 0.206 | 0.206 | 0.214 | +0.0080 |
-| 700002 | 0.182 | 0.182 | 0.188 | +0.0051 |
-| 700003 | 0.196 | 0.196 | 0.206 | +0.0099 |
-| 700004 | 0.196 | 0.195 | 0.198 | +0.0021 |
-| 700005 | 0.197 | 0.197 | 0.206 | +0.0089 |
-| 700006 | 0.205 | 0.205 | 0.209 | +0.0040 |
+| 700001 | 0.209 | 0.209 | 0.217 | +0.0079 |
+| 700002 | 0.187 | 0.187 | 0.192 | +0.0051 |
+| 700003 | 0.198 | 0.198 | 0.208 | +0.0100 |
+| 700004 | 0.198 | 0.198 | 0.200 | +0.0019 |
+| 700005 | 0.200 | 0.200 | 0.209 | +0.0086 |
+| 700006 | 0.208 | 0.208 | 0.212 | +0.0042 |
 
-Mean `NIS/dof`: nominal 0.197 ± 0.008, ML 0.197 ± 0.008, truth 0.204 ± 0.009.
+Mean `NIS/dof`: nominal 0.200 ± 0.007, ML 0.200 ± 0.007, truth 0.206 ± 0.008.
 The truth is **disfavoured** by the window NIS in every seed, by
 +0.0063 ± 0.0028 per dof (about +22 total NIS over 3447 dof).  The filter's own
 bias state is the NIS-consistent one.
+
+The numbers use the corrected lone-head-2 NIS slot: a frame where only head 2
+is valid stores its innovation in the head-1 slot, and the earlier diagnostic
+used the zero head-2 slot.  The fix (`_nis_parts` in
+`diagnostics/bias_nis_search.py`) raises the NIS estimate by ~0.003/dof; it is
+covered by `test_lone_head2_uses_the_stored_head1_slot`.
 
 The model-based 1-sigma of the window bias estimate is 1.86" per absolute
 axis, 0.62" for the differential half and 1.75" for the common mode.  The
@@ -301,7 +307,7 @@ several times larger in variance than the observed innovation spread
 (`NIS/dof ≈ 0.2`).  Two consequences:
 
 * the NIS surface is locally well determined (the model 1-sigma is 1.86" per
-  axis and a ±20" shift raises `NIS/dof` from 0.206 to about 0.29), but the
+  axis and a ±20" shift raises `NIS/dof` from 0.209 to about 0.29), but the
   minimum sits only ~1.4" from the filter's state and the truth is *above*
   the minimum; the parameter estimate is driven by the innovations' residual
   mean, not by the common-mode truth;
@@ -423,13 +429,13 @@ Two variants are run:
 
 | seed | gauge on NIS/dof at filter | at truth | bias err | qhat err | gauge off NIS/dof at filter | at truth | bias err | qhat err |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 700001 | 0.206 | 0.214 | 9.61 | 21.2 | 0.204 | 0.204 | 0.06 | 19.0 |
-| 700002 | 0.182 | 0.187 | 7.47 | 20.2 | 0.186 | 0.186 | 0.03 | 18.6 |
-| 700003 | 0.196 | 0.206 | 10.65 | 22.0 | 0.187 | 0.187 | 0.04 | 19.0 |
-| 700004 | 0.196 | 0.198 | 5.79 | 19.3 | 0.193 | 0.193 | 0.03 | 18.9 |
-| 700005 | 0.197 | 0.206 | 9.10 | 20.8 | 0.195 | 0.195 | 0.03 | 19.1 |
-| 700006 | 0.205 | 0.209 | 6.03 | 20.7 | 0.204 | 0.204 | 0.05 | 19.6 |
-| **mean** | **0.197** | **0.203** | **8.11** | **20.7** | **0.195** | **0.195** | **0.04** | **19.0** |
+| 700001 | 0.209 | 0.217 | 9.61 | 21.2 | 0.207 | 0.207 | 0.06 | 19.0 |
+| 700002 | 0.187 | 0.192 | 7.47 | 20.2 | 0.188 | 0.188 | 0.03 | 18.6 |
+| 700003 | 0.198 | 0.208 | 10.65 | 22.0 | 0.189 | 0.189 | 0.04 | 19.0 |
+| 700004 | 0.198 | 0.200 | 5.79 | 19.3 | 0.196 | 0.196 | 0.03 | 18.9 |
+| 700005 | 0.200 | 0.209 | 9.10 | 20.8 | 0.197 | 0.197 | 0.03 | 19.1 |
+| 700006 | 0.207 | 0.212 | 6.03 | 20.7 | 0.207 | 0.207 | 0.05 | 19.6 |
+| **mean** | **0.200** | **0.206** | **8.11** | **20.7** | **0.198** | **0.198** | **0.04** | **19.0** |
 
 Bias error is the window bias-state error norm [arcsec]; qhat error is the
 primary filter's attitude error against the true attitude over the window
@@ -437,26 +443,31 @@ primary filter's attitude error against the true attitude over the window
 filter's own innovations.
 
 **Gauge on.**  The seed does not survive: the window bias error is 8.11"
-(the common mode), exactly the nominal error, and the NIS is 0.197 -- the same
-as the nominal run to 1e-5.  The gauge has moved the truth's common mode into
+(the common mode), exactly the nominal error, and the NIS is 0.200 -- the same
+as the nominal run to 1e-4.  The gauge has moved the truth's common mode into
 the attitude; the bias state is the same differential split as before.
 
 **Gauge off.**  The truth is preserved: the window bias error is **0.04"**,
 and the attitude error falls from 20.7" to 19.0" (the common-mode offset is
 removed; the residual 19" is the filter's own noise floor, not bias).  Yet the
-window NIS is **0.195**, not 1.  It is 0.002/dof *lower* than the nominal
-0.197, and the NIS at the true candidate is also 0.195.  A perfect bias and
+window NIS is **0.198**, not 1.  It is 0.002/dof *lower* than the nominal
+0.200, and the NIS at the true candidate is also 0.198.  A perfect bias and
 attitude guess does not produce a consistent NIS.
 
 This is the feasibility answer: the NIS is not calibrated at this design
 point.  `S` is several times too large in variance, so the true state scores
 0.2/dof, the same as the wrong state.  The absolute truth candidate is even
-slightly disfavoured (0.203 vs 0.197) because the innovations are consistent
+slightly disfavoured (0.206 vs 0.200) because the innovations are consistent
 with the gauge-equivalent nominal trajectory.  The NIS cannot be used as an
 absolute bias objective until `S`/P are calibrated to make the true state
 score 1; and even then the common mode remains a gauge with no star-tracker
 signature.  A calibrated NIS could at best sharpen the differential estimate,
 which the full-mission filter already gets to 0.11".
+
+The exact NIS-versus-error law and the single-head sweeps are in
+[`BIAS_NIS_LAW.md`](BIAS_NIS_LAW.md): for one head the quadratic is centred on
+the window estimate (`e_ml` = 11-15"), not on the truth, and the NIS=1 shell
+is 17-38σ away.
 
 ## 6. Interpretation
 
@@ -479,7 +490,7 @@ which the full-mission filter already gets to 0.11".
    The window and the whole track run at NIS/dof ≈ 0.2, so the expected value
    is not reachable inside a ±20" band; the rule returns the nominal.  The
    truth-seeded control makes this exact: with the true bias and attitude,
-   `NIS/dof` is 0.195, not 1, and the nominal state is 0.197.  This is a real
+   `NIS/dof` is 0.198, not 1, and the nominal state is 0.200.  This is a real
    diagnostic finding for the R/P calibration, not a search bug.
 5. **What would change the answer:** an independent attitude reference at the
    10" level (to pin the common mode), or a full-mission batch/smoother that
@@ -565,6 +576,11 @@ Useful options: `--bank`, `--tracker-model {2,3}`, `--heads {1,2}`,
   0.2 s single-head control (0 observable components).
 * `results_diagnostics/bias_nis_search_single_head.json` - the single-head
   control at the 9-state production 1.0 s cadence.
+* `diagnostics/bias_nis_law.py` and `docs/BIAS_NIS_LAW.md` - the exact
+  NIS-versus-bias-error law and the single-head sweeps at 1.0 s / 0.2 s.
+* `results_diagnostics/bias_nis_law_1h_dt1.json`,
+  `results_diagnostics/bias_nis_law_1h_dt02.json` - the law coefficients,
+  per-seed fits and sweep data (the `.npz`/PNGs are generated artifacts).
 * C++ diagnostic only (no recursion change with the defaults):
   * `QraUkfState::last_S_full`, `last_nz`, `last_heads`,
     `last_st_bias_prior`, `last_q_pred`;

@@ -28,6 +28,8 @@ import sad_py
 
 from SAD_Project.diagnostics.bias_nis_search import (
     AS, AS_RAD, _nis_parts, coordinate_search, quat_to_dcm_np)
+from SAD_Project.diagnostics.bias_nis_law import (
+    nis_from_quadratic, quadratic_terms)
 
 
 def _qmul(a, b):
@@ -218,6 +220,47 @@ def test_nis_minimiser_recovers_bias_without_attitude_error():
     frames = _frames_from_one(z1, z2, S, 6, 3)
     delta, _ = coordinate_search(frames, 20.0, 5.0, [1.0, 0.2, 0.05])
     assert np.allclose(delta * AS_RAD, np.r_[b1, b2], atol=0.2 * AS_RAD)
+
+
+def test_lone_head2_uses_the_stored_head1_slot():
+    """A lone head-2 frame is stored in last_innov (head-1 slot), not innov2."""
+    sigma = 10.0 * AS_RAD
+    z = np.array([5.0, -3.0, 2.0]) * AS_RAD
+    S = np.eye(3) * sigma ** 2
+    frames = _frames_from_one(z, np.zeros(3), np.eye(6) * sigma ** 2, 3, 2)
+    d2 = np.array([0.0, 2.0, 0.0]) * AS_RAD
+    _, total, dof = _nis_parts(np.r_[np.zeros(3), d2 * AS], frames)
+    expected = (z + d2) @ np.linalg.solve(S, z + d2)
+    assert dof == 3
+    assert abs(total - expected) < 1e-12
+    # a head-1 shift must not touch a head-2-only frame
+    _, total1, _ = _nis_parts(np.r_[np.array([7.0, 0, 0]) * AS, np.zeros(3)],
+                              frames)
+    expected1 = z @ np.linalg.solve(S, z)
+    assert abs(total1 - expected1) < 1e-12
+
+
+def test_quadratic_terms_reproduce_frame_nis():
+    """The H/g/c0 law reproduces the frame-based NIS and has the right min."""
+    z1 = np.array([4.0, -2.0, 1.0]) * AS_RAD
+    z2 = np.array([-3.0, 1.0, 2.0]) * AS_RAD
+    S = np.eye(6) * (12.0 * AS_RAD) ** 2
+    frames = _frames_from_one(z1, z2, S, 6, 3)
+    H, g, c0, dof = quadratic_terms(frames, 2)
+    assert dof == 6
+    d_as = np.array([3.0, -2.0, 1.0, -4.0, 2.0, 0.5])
+    nis_q, _ = nis_from_quadratic(d_as, H, g, c0, np.zeros(6))
+    _, total, _ = _nis_parts(d_as, frames)
+    assert abs(nis_q - total) < 1e-10
+    delta_ml = -np.linalg.solve(H, g)
+    nis_min = c0 + g @ delta_ml
+    nis_min_q, _ = nis_from_quadratic(delta_ml * AS, H, g, c0, np.zeros(6))
+    assert abs(nis_min_q - nis_min) < 1e-10
+    rng = np.random.default_rng(5)
+    for _ in range(20):
+        d = delta_ml + rng.normal(0.0, 5.0 * AS_RAD, 6)
+        val, _ = nis_from_quadratic(d * AS, H, g, c0, np.zeros(6))
+        assert val >= nis_min - 1e-12
 
 
 def test_nis_dof_normalisation_single_and_joint():

@@ -1,0 +1,754 @@
+{
+ "config": {
+  "runs": 6,
+  "seed": 700001,
+  "bank": "/Users/giuliomastromartino/.t3/worktrees/Project/feat-bias-nis-search-705a36b32c417f45/Python/SAD_Project/diagnostics/../results_opt/bank_result_bank4_twohead_v2.json",
+  "tracker_model": 2,
+  "heads": 1,
+  "track_dt": 0.2,
+  "bias_max_as": null,
+  "window_len": 120.0,
+  "window_step": 10.0,
+  "window_center_frac": 0.5,
+  "max_rate": 0.5,
+  "band_as": 30.0,
+  "step_as": 2.0,
+  "grid_n": 25,
+  "n_random": 1000,
+  "out_prefix": "SAD_Project/results_diagnostics/bias_nis_law_1h_dt02",
+  "no_plots": false,
+  "force": false
+ },
+ "aggregate": {
+  "n": 6,
+  "state_dim": 3,
+  "sigma_as_mean": [
+   1.975859484191042,
+   1.9758594863129015,
+   1.9758594867914834
+  ],
+  "e_filter_norm_as_mean": 10.738090547345182,
+  "truth_norm_as_mean": 10.424490180721586,
+  "nis_min_per_dof_mean": 0.15128809391803322,
+  "nis_at_truth_per_dof_mean": 0.1696139621919206,
+  "delta_nis_truth_per_dof_mean": 0.01832586827388739,
+  "nis_at_filter_per_dof_mean": 0.1515128173217609,
+  "max_quadratic_check": 7.958078640513122e-13
+ },
+ "seeds": {
+  "700001": {
+   "seed": 700001,
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 600,
+    "n_joint_frames": 0,
+    "n_single_frames": 569,
+    "n_empty": 31,
+    "dof": 1707,
+    "mean_rate_deg_s": 0.06307588542333811,
+    "p95_rate_deg_s": 0.06686094271906386,
+    "valid_fraction": 0.9483333333333334
+   },
+   "state_dim": 3,
+   "dof": 1707,
+   "n_frames": 569,
+   "truth_as": [
+    -0.8944649153948397,
+    11.855794396644384,
+    1.8617935591600956
+   ],
+   "b_ref_as": [
+    1.5954453031440923,
+    0.190095057700151,
+    0.5728186407561593
+   ],
+   "b_filter_as": [
+    1.5954453031440923,
+    0.190095057700151,
+    0.5728186407561593
+   ],
+   "e_filter_as": [
+    2.489910218538932,
+    -11.665699338944233,
+    -1.288974918403936
+   ],
+   "H": [
+    10914041094.280622,
+    14.600696764770682,
+    34.55593982113507,
+    14.600696763016183,
+    10914041069.136086,
+    -6.756516746976037,
+    34.55593983059719,
+    -6.756516744486798,
+    10914041063.54194
+   ],
+   "g": [
+    49395.88941411412,
+    12943.167499845995,
+    -48651.54274935943
+   ],
+   "c0": 245.34227249019415,
+   "delta_ml_as": [
+    -0.9335344717499742,
+    -0.24461332881424874,
+    0.9194670435085095
+   ],
+   "nis_min": 244.8864878670063,
+   "nis_min_per_dof": 0.14346015692267505,
+   "nis_at_truth": 281.9328685748561,
+   "nis_at_truth_per_dof": 0.1651627818247546,
+   "nis_at_filter": 245.34227249019415,
+   "nis_at_filter_per_dof": 0.14372716607509908,
+   "delta_nis_truth": 37.046380707849806,
+   "delta_nis_truth_per_dof": 0.021702624902079557,
+   "sigma_as": [
+    1.9743872637073787,
+    1.9743872659817443,
+    1.9743872664877442
+   ],
+   "sweeps": {
+    "axis_0": {
+     "center_as": 1.5563757296855285,
+     "curvature": 0.2565283208013789,
+     "sigma_as": 1.9743872637073774,
+     "nis_min_line": 281.3114786350595,
+     "nis_at_truth": 281.9328685748562,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": 2.489910218538932
+    },
+    "axis_1": {
+     "center_as": -11.910312665447611,
+     "curvature": 0.25652832021037114,
+     "sigma_as": 1.9743872659817427,
+     "nis_min_line": 245.54290318809322,
+     "nis_at_truth": 281.93286857485606,
+     "max_residual": 4.547473508864641e-13,
+     "filter_component_as": -11.665699338944233
+    },
+    "axis_2": {
+     "center_as": -0.3695078625943694,
+     "curvature": 0.25652832007888376,
+     "sigma_as": 1.9743872664877433,
+     "nis_min_line": 281.89784320862105,
+     "nis_at_truth": 281.9328685748562,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": -1.288974918403936
+    }
+   },
+   "max_quadratic_check": 6.821210263296962e-13,
+   "H_cd": null,
+   "e_c_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ],
+   "e_d_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ]
+  },
+  "700002": {
+   "seed": 700002,
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 600,
+    "n_joint_frames": 0,
+    "n_single_frames": 571,
+    "n_empty": 29,
+    "dof": 1713,
+    "mean_rate_deg_s": 0.06303491477101805,
+    "p95_rate_deg_s": 0.06677126510132049,
+    "valid_fraction": 0.9516666666666667
+   },
+   "state_dim": 3,
+   "dof": 1713,
+   "n_frames": 571,
+   "truth_as": [
+    -6.888493585413539,
+    -6.440449937234769,
+    2.9666848326184985
+   ],
+   "b_ref_as": [
+    0.8754162432976559,
+    -0.014603132163557379,
+    -1.1062271109657185
+   ],
+   "b_filter_as": [
+    0.8754162432976559,
+    -0.014603132163557379,
+    -1.1062271109657185
+   ],
+   "e_filter_as": [
+    7.763909828711196,
+    6.425846805071212,
+    -4.0729119435842165
+   ],
+   "H": [
+    10988970631.344942,
+    12.960200650442525,
+    34.407034213286174,
+    12.960200648206213,
+    10988970605.969769,
+    -3.944696024875123,
+    34.40703421504913,
+    -3.944696026783071,
+    10988970601.20607
+   ],
+   "g": [
+    -63462.05812751115,
+    39978.683569857094,
+    -3664.132875418331
+   ],
+   "c0": 233.08662600768855,
+   "delta_ml_as": [
+    1.1911933856419812,
+    -0.7504065422868268,
+    0.06877637961678336
+   ],
+   "nis_min": 232.57346112365906,
+   "nis_min_per_dof": 0.13576967958182082,
+   "nis_at_truth": 265.7475434782965,
+   "nis_at_truth_per_dof": 0.155135752176472,
+   "nis_at_filter": 233.08662600768855,
+   "nis_at_filter_per_dof": 0.1360692504423167,
+   "delta_nis_truth": 33.17408235463745,
+   "delta_nis_truth_per_dof": 0.019366072594651167,
+   "sigma_as": [
+    1.9676444586550557,
+    1.9676444609268477,
+    1.967644461353333
+   ],
+   "sweeps": {
+    "axis_0": {
+     "center_as": 8.955103208509534,
+     "curvature": 0.25828949690063396,
+     "sigma_as": 1.9676444586550552,
+     "nis_min_line": 245.03430824391074,
+     "nis_at_truth": 265.7475434782965,
+     "max_residual": 2.2737367544323206e-13,
+     "filter_component_as": 7.763909828711196
+    },
+    "axis_1": {
+     "center_as": 5.675440274783228,
+     "curvature": 0.25828949630420545,
+     "sigma_as": 1.9676444609268458,
+     "nis_min_line": 257.42787806552184,
+     "nis_at_truth": 265.74754347829645,
+     "max_residual": 7.958078640513122e-13,
+     "filter_component_as": 6.425846805071212
+    },
+    "axis_2": {
+     "center_as": -4.004135537965841,
+     "curvature": 0.25828949619223707,
+     "sigma_as": 1.9676444613533324,
+     "nis_min_line": 261.60636179363814,
+     "nis_at_truth": 265.7475434782965,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": -4.0729119435842165
+    }
+   },
+   "max_quadratic_check": 3.410605131648481e-13,
+   "H_cd": null,
+   "e_c_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ],
+   "e_d_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ]
+  },
+  "700003": {
+   "seed": 700003,
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 600,
+    "n_joint_frames": 0,
+    "n_single_frames": 580,
+    "n_empty": 20,
+    "dof": 1740,
+    "mean_rate_deg_s": 0.06304321944643415,
+    "p95_rate_deg_s": 0.06686513845167312,
+    "valid_fraction": 0.9666666666666667
+   },
+   "state_dim": 3,
+   "dof": 1740,
+   "n_frames": 580,
+   "truth_as": [
+    -7.387613626683676,
+    -3.2511892933385704,
+    -7.837014527249941
+   ],
+   "b_ref_as": [
+    0.7034495001286548,
+    -0.9483141035579399,
+    -1.1013554810333306
+   ],
+   "b_filter_as": [
+    0.7034495001286548,
+    -0.9483141035579399,
+    -1.1013554810333306
+   ],
+   "e_filter_as": [
+    8.09106312681233,
+    2.3028751897806305,
+    6.735659046216612
+   ],
+   "H": [
+    10763398163.165474,
+    9.702077866829201,
+    25.527489335693225,
+    9.702077866694694,
+    10763398146.643892,
+    -2.6756999698416797,
+    25.527489335477473,
+    -2.675699974349488,
+    10763398141.360039
+   ],
+   "g": [
+    19381.18920174305,
+    52265.835428316575,
+    -13996.656240335977
+   ],
+   "c0": 276.4280244736961,
+   "delta_ml_as": [
+    -0.3714121852656325,
+    -1.001598404775601,
+    0.2682254764159973
+   ],
+   "nis_min": 276.1211274893594,
+   "nis_min_per_dof": 0.15869030315480426,
+   "nis_at_truth": 304.03595795712585,
+   "nis_at_truth_per_dof": 0.174733309170762,
+   "nis_at_filter": 276.4280244736961,
+   "nis_at_filter_per_dof": 0.15886668073200924,
+   "delta_nis_truth": 27.91483046776642,
+   "delta_nis_truth_per_dof": 0.016043006015957713,
+   "sigma_as": [
+    1.9881558715322747,
+    1.9881558730581619,
+    1.9881558735461642
+   ],
+   "sweeps": {
+    "axis_0": {
+     "center_as": 7.719650959330733,
+     "curvature": 0.2529875444907769,
+     "sigma_as": 1.9881558715322731,
+     "nis_min_line": 288.95966845214747,
+     "nis_at_truth": 304.0359579571258,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": 8.09106312681233
+    },
+    "axis_1": {
+     "center_as": 1.3012767902223772,
+     "curvature": 0.2529875441024465,
+     "sigma_as": 1.988155873058161,
+     "nis_min_line": 303.60756876391514,
+     "nis_at_truth": 304.03595795712585,
+     "max_residual": 2.8421709430404007e-13,
+     "filter_component_as": 2.3028751897806305
+    },
+    "axis_2": {
+     "center_as": 7.003884540617766,
+     "curvature": 0.2529875439782526,
+     "sigma_as": 1.9881558735461633,
+     "nis_min_line": 291.62580611923124,
+     "nis_at_truth": 304.0359579571258,
+     "max_residual": 4.547473508864641e-13,
+     "filter_component_as": 6.735659046216612
+    }
+   },
+   "max_quadratic_check": 3.410605131648481e-13,
+   "H_cd": null,
+   "e_c_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ],
+   "e_d_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ]
+  },
+  "700004": {
+   "seed": 700004,
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 600,
+    "n_joint_frames": 0,
+    "n_single_frames": 567,
+    "n_empty": 33,
+    "dof": 1701,
+    "mean_rate_deg_s": 0.0630712975260819,
+    "p95_rate_deg_s": 0.06682850328261783,
+    "valid_fraction": 0.945
+   },
+   "state_dim": 3,
+   "dof": 1701,
+   "n_frames": 567,
+   "truth_as": [
+    0.6217939463901992,
+    3.025181038202326,
+    -8.500477673441587
+   ],
+   "b_ref_as": [
+    -0.36905972653923574,
+    0.1888909824799225,
+    0.5035238812442857
+   ],
+   "b_filter_as": [
+    -0.36905972653923574,
+    0.1888909824799225,
+    0.5035238812442857
+   ],
+   "e_filter_as": [
+    -0.990853672929435,
+    -2.836290055722404,
+    9.004001554685873
+   ],
+   "H": [
+    10904917542.03303,
+    16.447561745826857,
+    38.45532520728531,
+    16.447561745331836,
+    10904917514.451517,
+    -6.779648475332052,
+    38.45532519670889,
+    -6.77964847460027,
+    10904917509.389204
+   ],
+   "g": [
+    44041.8110640427,
+    58035.50561773378,
+    -30963.784486174798
+   ],
+   "c0": 256.7850359112805,
+   "delta_ml_as": [
+    -0.8330439542846552,
+    -1.0977324943685285,
+    0.5856751348014696
+   ],
+   "nis_min": 256.2103816811388,
+   "nis_min_per_dof": 0.15062338723171007,
+   "nis_at_truth": 284.6009971294013,
+   "nis_at_truth_per_dof": 0.1673139312930049,
+   "nis_at_filter": 256.7850359112805,
+   "nis_at_filter_per_dof": 0.15096122040639653,
+   "delta_nis_truth": 28.39061544826251,
+   "delta_nis_truth_per_dof": 0.016690544061294832,
+   "sigma_as": [
+    1.975213022322683,
+    1.9752130248206095,
+    1.9752130252790792
+   ],
+   "sweeps": {
+    "axis_0": {
+     "center_as": -1.823897599330424,
+     "curvature": 0.2563138769013056,
+     "sigma_as": 1.9752130223226823,
+     "nis_min_line": 283.74834275780364,
+     "nis_at_truth": 284.6009971294013,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": -0.990853672929435
+    },
+    "axis_1": {
+     "center_as": -3.934022558803816,
+     "curvature": 0.256313876253018,
+     "sigma_as": 1.9752130248206081,
+     "nis_min_line": 280.6341468388054,
+     "nis_at_truth": 284.6009971294013,
+     "max_residual": 4.547473508864641e-13,
+     "filter_component_as": -2.836290055722404
+    },
+    "axis_2": {
+     "center_as": 9.589676685501312,
+     "curvature": 0.2563138761340312,
+     "sigma_as": 1.9752130252790776,
+     "nis_min_line": 261.02988635737967,
+     "nis_at_truth": 284.6009971294013,
+     "max_residual": 5.684341886080801e-13,
+     "filter_component_as": 9.004001554685873
+    }
+   },
+   "max_quadratic_check": 7.958078640513122e-13,
+   "H_cd": null,
+   "e_c_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ],
+   "e_d_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ]
+  },
+  "700005": {
+   "seed": 700005,
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 600,
+    "n_joint_frames": 0,
+    "n_single_frames": 576,
+    "n_empty": 24,
+    "dof": 1728,
+    "mean_rate_deg_s": 0.06305297169290201,
+    "p95_rate_deg_s": 0.06697234665749471,
+    "valid_fraction": 0.96
+   },
+   "state_dim": 3,
+   "dof": 1728,
+   "n_frames": 576,
+   "truth_as": [
+    -3.06046031856005,
+    -3.3635271016212025,
+    -9.81932300026374
+   ],
+   "b_ref_as": [
+    0.13221953850526322,
+    0.46629455027806693,
+    0.3765865415591879
+   ],
+   "b_filter_as": [
+    0.13221953850526322,
+    0.46629455027806693,
+    0.3765865415591879
+   ],
+   "e_filter_as": [
+    3.1926798570653134,
+    3.829821651899269,
+    10.195909541822928
+   ],
+   "H": [
+    11214271015.39177,
+    13.358242035296142,
+    33.36113853382709,
+    13.358242034514596,
+    11214270991.172455,
+    -6.230996430876992,
+    33.361138537644635,
+    -6.23099642031302,
+    11214270985.199312
+   ],
+   "g": [
+    -53164.58909028168,
+    4360.507034407753,
+    18913.87329253131
+   ],
+   "c0": 270.782433921891,
+   "delta_ml_as": [
+    0.9778596990869612,
+    -0.08020308716717862,
+    -0.3478840887951863
+   ],
+   "nis_min": 270.49679590218415,
+   "nis_min_per_dof": 0.1565374976285788,
+   "nis_at_truth": 304.3507758851335,
+   "nis_at_truth_per_dof": 0.17612892122982263,
+   "nis_at_filter": 270.782433921891,
+   "nis_at_filter_per_dof": 0.15670279740850176,
+   "delta_nis_truth": 33.85397998294934,
+   "delta_nis_truth_per_dof": 0.019591423601243833,
+   "sigma_as": [
+    1.9477786872217007,
+    1.9477786893249969,
+    1.947778689843727
+   ],
+   "sweeps": {
+    "axis_0": {
+     "center_as": 4.170539589915468,
+     "curvature": 0.2635850541278952,
+     "sigma_as": 1.9477786872216984,
+     "nis_min_line": 299.76613548050284,
+     "nis_at_truth": 304.3507758851333,
+     "max_residual": 4.547473508864641e-13,
+     "filter_component_as": 3.1926798570653134
+    },
+    "axis_1": {
+     "center_as": 3.749618564228092,
+     "curvature": 0.2635850535586339,
+     "sigma_as": 1.947778689324995,
+     "nis_min_line": 300.6448650868779,
+     "nis_at_truth": 304.3507758851333,
+     "max_residual": 4.547473508864641e-13,
+     "filter_component_as": 3.829821651899269
+    },
+    "axis_2": {
+     "center_as": 9.84802546335119,
+     "curvature": 0.2635850534182385,
+     "sigma_as": 1.9477786898437253,
+     "nis_min_line": 278.7873470416548,
+     "nis_at_truth": 304.3507758851333,
+     "max_residual": 2.2737367544323206e-13,
+     "filter_component_as": 10.195909541822928
+    }
+   },
+   "max_quadratic_check": 4.547473508864641e-13,
+   "H_cd": null,
+   "e_c_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ],
+   "e_d_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ]
+  },
+  "700006": {
+   "seed": 700006,
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 600,
+    "n_joint_frames": 0,
+    "n_single_frames": 572,
+    "n_empty": 28,
+    "dof": 1716,
+    "mean_rate_deg_s": 0.0630565355112655,
+    "p95_rate_deg_s": 0.06703925793674809,
+    "valid_fraction": 0.9533333333333334
+   },
+   "state_dim": 3,
+   "dof": 1716,
+   "n_frames": 572,
+   "truth_as": [
+    -1.6051773527960274,
+    -0.1631262084186057,
+    9.37325685486449
+   ],
+   "b_ref_as": [
+    0.14635151251712908,
+    0.6813112395650358,
+    -0.3768075901469419
+   ],
+   "b_filter_as": [
+    0.14635151251712908,
+    0.6813112395650358,
+    -0.3768075901469419
+   ],
+   "e_filter_as": [
+    1.7515288653131562,
+    0.8444374479836415,
+    -9.75006444501143
+   ],
+   "H": [
+    10615289380.78022,
+    11.943217011010464,
+    30.61745258099326,
+    11.94321700797786,
+    10615289358.956726,
+    -4.446170083866651,
+    30.617452565117976,
+    -4.446170088952693,
+    10615289353.932108
+   ],
+   "g": [
+    -9605.058025901515,
+    18545.737111340422,
+    37767.25498258634
+   ],
+   "c0": 279.27863769447106,
+   "delta_ml_as": [
+    0.18663508722280675,
+    -0.360360678651159,
+    -0.7338523971462715
+   ],
+   "nis_min": 279.1031769044552,
+   "nis_min_per_dof": 0.16264753898861026,
+   "nis_at_truth": 307.5227769157101,
+   "nis_at_truth_per_dof": 0.17920907745670753,
+   "nis_at_filter": 279.27863769447106,
+   "nis_at_filter_per_dof": 0.16274978886624186,
+   "delta_nis_truth": 28.419600011254886,
+   "delta_nis_truth_per_dof": 0.016561538468097253,
+   "sigma_as": [
+    2.0019776017071598,
+    2.001977603765048,
+    2.0019776042388533
+   ],
+   "sweeps": {
+    "axis_0": {
+     "center_as": 1.938163922842059,
+     "curvature": 0.24950633190297233,
+     "sigma_as": 2.0019776017071593,
+     "nis_min_line": 306.58551152179143,
+     "nis_at_truth": 307.5227769157102,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": 1.7515288653131562
+    },
+    "axis_1": {
+     "center_as": 0.48407677590425074,
+     "curvature": 0.24950633139002343,
+     "sigma_as": 2.0019776037650474,
+     "nis_min_line": 307.46431001599353,
+     "nis_at_truth": 307.5227769157102,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": 0.8444374479836415
+    },
+    "axis_2": {
+     "center_as": -10.483916836770241,
+     "curvature": 0.24950633127192282,
+     "sigma_as": 2.0019776042388524,
+     "nis_min_line": 280.09890922574886,
+     "nis_at_truth": 307.52277691571004,
+     "max_residual": 3.410605131648481e-13,
+     "filter_component_as": -9.75006444501143
+    }
+   },
+   "max_quadratic_check": 1.1368683772161603e-13,
+   "H_cd": null,
+   "e_c_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ],
+   "e_d_f_as": [
+    NaN,
+    NaN,
+    NaN
+   ]
+  }
+ }
+}
