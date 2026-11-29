@@ -166,19 +166,35 @@ def load_nominal(t0: float, seed: int = 700001):
     sun0 = np.array(sun_out.sun_n)
     return dict(t=t, r=r, q0=q0, t0=float(t[i]), r0=r0,
                 earth=earth, sun0=sun0, limb_deg=float(limb),
-                q_all=q, r_all=r)
+                q_all=q, r_all=r,
+                point_vis=np.asarray(res['hist_point_vis'], float))
 
 
-def make_holds(q0: np.ndarray, cycles: int, angle_deg: float):
+def make_holds(q0: np.ndarray, cycles: int, angle_deg: float,
+               seq: List[Tuple[int, int]] = None):
     """Return (hold quaternions, per-slew (axis, sign))."""
+    if seq is None:
+        seq = SEQ
     qs = [q0.copy()]
     slews = []
     for _ in range(int(cycles)):
-        for ax, sg in SEQ:
+        for ax, sg in seq:
             q = qmul(qs[-1], qrv(sg * np.deg2rad(angle_deg) * AXES[ax]))
             qs.append(qnorm(q))
             slews.append((ax, sg))
     return qs, slews
+
+
+def all_sequences() -> List[List[Tuple[int, int]]]:
+    """All closed 3-axis sequences: 6 axis orders x 8 sign patterns."""
+    import itertools
+    out = []
+    for perm in itertools.permutations(range(3)):
+        for signs in itertools.product([-1, 1], repeat=3):
+            out.append([(perm[0], signs[0]), (perm[1], signs[1]),
+                        (perm[2], signs[2]), (perm[2], -signs[2]),
+                        (perm[1], -signs[1]), (perm[0], -signs[0])])
+    return out
 
 
 def schedule_times(t0: float, cycles: int, hold_s: float, slew_s: float):
@@ -197,6 +213,54 @@ def mount_boresight(cant_deg: float, azim_deg: float) -> np.ndarray:
 def q_at(geo: Dict[str, Any], t: float) -> np.ndarray:
     i = int(np.argmin(np.abs(geo['t'] - float(t))))
     return qnorm(geo['q_all'][i])
+
+
+def find_schedule(geo: Dict[str, Any], n_blocks: int, angle_deg: float,
+                  hold_s: float, slew_s: float, z_s: np.ndarray,
+                  min_gap: float = 600.0, t_start: float = 600.0,
+                  t_end: float = 10500.0, scan_s: float = 60.0):
+    """Find valid one-cycle blocks and pick n_blocks separated starts.
+
+    Every start is checked for no ground-target visibility over the block and
+    for head-1 Earth/Sun clearance > 30 deg at all holds.  All 48 closed
+    three-axis sequences are tried per start; the one with the largest minimum
+    margin is kept, so the block can adapt to the local Sun/Earth geometry
+    without losing the three-axis observability.
+    """
+    seqs = all_sequences()
+    valid = []
+    for t0 in np.arange(t_start, t_end + 0.5 * scan_s, scan_s):
+        th, total = schedule_times(t0, 1, hold_s, slew_s)
+        if th[-1] + hold_s > geo['t'][-1]:
+            continue
+        m = (geo['t'] >= t0) & (geo['t'] <= t0 + total)
+        if geo['point_vis'][m].max() > 0.0:
+            continue
+        q0 = q_at(geo, t0)
+        best = None
+        for seq in seqs:
+            qh, sl = make_holds(q0, 1, angle_deg, seq)
+            vis = visibility_table(geo, qh, th, z_s)
+            me = min(v['earth_clear_deg'] for v in vis)
+            ms = min(v['sun_angle_deg'] for v in vis)
+            if me > 30.0 and ms > 30.0:
+                score = min(me, ms)
+                if best is None or score > best['score']:
+                    best = dict(start_s=float(t0), total_s=float(total),
+                                min_earth_clear_deg=float(me),
+                                min_sun_angle_deg=float(ms),
+                                score=float(score), seq=seq,
+                                q_holds=qh, slews=sl.copy(), t_holds=th,
+                                visibility=vis)
+        if best is not None:
+            valid.append(best)
+    selected = []
+    for v in valid:
+        if all(abs(v['start_s'] - s['start_s']) >= min_gap for s in selected):
+            selected.append(v)
+        if len(selected) >= int(n_blocks):
+            break
+    return selected, len(valid)
 
 
 def visibility_table(geo: Dict[str, Any], q_holds: List[np.ndarray],
@@ -263,6 +327,66 @@ def frame_sensitivity(q_holds: List[np.ndarray], b_true_as: np.ndarray):
     di = max(np.linalg.norm(rv(qmul(qconj(a), bq))) for a, bq in zip(inert, inert0))
     return dict(body_frame_shift_as=float(db * AS),
                 inertial_frame_shift_as=float(di * AS))
+
+
+def _block_jd(q_holds: List[np.ndarray], slews: List[Tuple[int, int]],
+              angle_deg: float, slew_s: float, b_true_as: np.ndarray,
+              st_sigma_as: float, n_frames: int, arw_as_sqrt_s: float,
+              gyro_bias_as_s: np.ndarray, rng: np.random.Generator):
+    """One block's stacked linear system J b = d (body-frame comparison)."""
+    q_meas = []
+    for q in q_holds:
+        frames = []
+        for _ in range(int(n_frames)):
+            noise = rng.normal(0.0, st_sigma_as, 3) * AS_RAD
+            qm = qmul(q, qrv(-b_true_as * AS_RAD))
+            frames.append(qmul(qm, qrv(noise)))
+        q_meas.append(q_average(frames))
+    B_meas = [gyro_relative(AXES[ax], sg, angle_deg, slew_s,
+                            arw_as_sqrt_s, gyro_bias_as_s, rng)
+              for (ax, sg) in slews]
+    A_meas = [qmul(qconj(q_meas[k]), q_meas[k + 1])
+              for k in range(len(q_meas) - 1)]
+    J_blocks = []; d_blocks = []
+    eps = 1e-7
+    for A, B in zip(A_meas, B_meas):
+        rA = rv(A); rB = rv(B)
+        cols = []
+        for j in range(3):
+            e = np.zeros(3); e[j] = eps
+            qb = qrv(e)
+            Am = qmul(qmul(qb, B), qconj(qb))
+            cols.append((rv(Am) - rB) / eps)
+        J_blocks.append(np.column_stack(cols))
+        d_blocks.append(rA - rB)
+    return np.vstack(J_blocks), np.concatenate(d_blocks)
+
+
+def simulate_blocks(schedule: List[Dict[str, Any]], angle_deg: float,
+                    hold_s: float, slew_s: float, b_true_as: np.ndarray,
+                    st_sigma_as: float, n_frames: int, arw_as_sqrt_s: float,
+                    gyro_bias_as_s: np.ndarray, rng: np.random.Generator,
+                    prefixes: List[int]):
+    """Stack the relative-rotation systems of several one-cycle blocks."""
+    Js = []; ds = []
+    for block in schedule:
+        J, d = _block_jd(block['q_holds'], block['slews'], angle_deg,
+                         slew_s, b_true_as, st_sigma_as, n_frames,
+                         arw_as_sqrt_s, gyro_bias_as_s, rng)
+        Js.append(J); ds.append(d)
+    out = dict(n_blocks=len(schedule), estimates={}, ranks={}, svs={})
+    for n in prefixes:
+        if n < 1 or n > len(schedule):
+            continue
+        J = np.vstack(Js[:n]); d = np.concatenate(ds[:n])
+        b_hat, _, rank, sv = np.linalg.lstsq(J, d, rcond=None)
+        out['estimates'][n] = b_hat * AS
+        out['ranks'][n] = int(rank)
+        out['svs'][n] = sv
+    out['b_true_as'] = np.asarray(b_true_as, float)
+    out['frame_check'] = frame_sensitivity(schedule[0]['q_holds'],
+                                           b_true_as)
+    return out
 
 
 def simulate_once(q_holds: List[np.ndarray], slews: List[Tuple[int, int]],
@@ -368,6 +492,25 @@ def plot_error_vs_angle(results: Dict[str, Any], path):
     return path
 
 
+def plot_error_vs_blocks(mc_by_blocks: Dict[int, Dict[str, Any]], path):
+    xs = sorted(mc_by_blocks)
+    med = [mc_by_blocks[n]['err_norm_as_median'] for n in xs]
+    rms = [mc_by_blocks[n]['err_norm_as_rms'] for n in xs]
+    fig, ax = plt.subplots(figsize=(7.0, 4.5))
+    ax.plot(xs, med, 'o-', label='median')
+    ax.plot(xs, rms, 's--', alpha=0.6, label='RMS')
+    ax.set_xlabel('number of stacked one-cycle blocks')
+    ax.set_ylabel('bias error norm [arcsec]')
+    ax.set_yscale('log')
+    ax.set_title('real multi-block calibration (no extrapolation)')
+    ax.grid(alpha=0.25, which='both')
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
+
+
 def plot_scatter(result: Dict[str, Any], path, angle=90.0):
     est = np.array(result['b_hat_as'])
     tru = np.array(result['b_true_as'])
@@ -402,7 +545,10 @@ def _parse(argv=None):
     p.add_argument('--schedule-only', action='store_true',
                    help='write the visibility/schedule table only (no MC)')
     p.add_argument('--cycles', type=int, default=1,
-                   help='six-slew blocks to run (1/2/4)')
+                   help='continuous six-slew blocks to run (1/2/4)')
+    p.add_argument('--blocks', type=int, default=0,
+                   help='if >0, find this many valid separated one-cycle '
+                        'blocks and simulate them (the real multi-block run)')
     p.add_argument('--angle', type=float, default=90.0,
                    help='slew angle [deg]')
     p.add_argument('--hold-s', type=float, default=30.0)
@@ -435,22 +581,41 @@ def main(argv=None) -> int:
     rng = np.random.default_rng(args.seed)
 
     if args.schedule_only:
-        starts = [float(s) for s in args.schedule_starts.split(',') if s.strip()]
-        blocks = []
-        for st in starts:
-            q0 = q_at(geo, st)
-            qh, sl = make_holds(q0, 1, args.angle)
-            th, total = schedule_times(st, 1, args.hold_s, args.slew_s)
-            vis = visibility_table(geo, qh, th, z_s)
-            blocks.append(dict(start_s=float(st), total_s=float(total),
-                               n_holds=len(qh),
-                               min_earth_clear_deg=float(min(v['earth_clear_deg'] for v in vis)),
-                               min_sun_angle_deg=float(min(v['sun_angle_deg'] for v in vis)),
-                               visibility_ok=bool(all(v['earth_ok'] and v['sun_ok'] for v in vis)),
-                               visibility=vis))
-        out = dict(config=vars(args), head=1,
-                   mount=dict(cant_deg=53.5, azim_deg=145.0),
-                   blocks=blocks)
+        if args.blocks > 0:
+            schedule, nvalid = find_schedule(
+                geo, args.blocks, args.angle, args.hold_s, args.slew_s, z_s)
+            blocks = []
+            for b in schedule:
+                blocks.append(dict(
+                    start_s=float(b['start_s']), total_s=float(b['total_s']),
+                    n_holds=len(b['q_holds']),
+                    min_earth_clear_deg=float(b['min_earth_clear_deg']),
+                    min_sun_angle_deg=float(b['min_sun_angle_deg']),
+                    visibility_ok=bool(all(v['earth_ok'] and v['sun_ok']
+                                          for v in b['visibility'])),
+                    seq=[[int(a), int(s)] for a, s in b['seq']],
+                    visibility=b['visibility']))
+            out = dict(config=vars(args), head=1,
+                       mount=dict(cant_deg=53.5, azim_deg=145.0),
+                       n_valid_candidates=int(nvalid), blocks=blocks)
+        else:
+            starts = [float(s) for s in args.schedule_starts.split(',') if s.strip()]
+            blocks = []
+            for st in starts:
+                q0 = q_at(geo, st)
+                qh, sl = make_holds(q0, 1, args.angle)
+                th, total = schedule_times(st, 1, args.hold_s, args.slew_s)
+                vis = visibility_table(geo, qh, th, z_s)
+                blocks.append(dict(start_s=float(st), total_s=float(total),
+                                   n_holds=len(qh),
+                                   min_earth_clear_deg=float(min(v['earth_clear_deg'] for v in vis)),
+                                   min_sun_angle_deg=float(min(v['sun_angle_deg'] for v in vis)),
+                                   visibility_ok=bool(all(v['earth_ok'] and v['sun_ok'] for v in vis)),
+                                   seq=[[int(a), int(s)] for a, s in sl],
+                                   visibility=vis))
+            out = dict(config=vars(args), head=1,
+                       mount=dict(cant_deg=53.5, azim_deg=145.0),
+                       blocks=blocks)
         prefix = os.path.abspath(args.out_prefix)
         os.makedirs(os.path.dirname(prefix), exist_ok=True)
         with open(prefix + '.json', 'w') as fh:
@@ -458,9 +623,116 @@ def main(argv=None) -> int:
             fh.write('\n')
         for b in blocks:
             print('start %.1f s: %s, min Earth %.1f deg, min Sun %.1f deg'
-                  % (b['start_s'], 'OK' if b['visibility_ok'] else 'FAIL',
+                  % (b['start_s'],
+                     'OK' if b['visibility_ok'] else 'FAIL',
                      b['min_earth_clear_deg'], b['min_sun_angle_deg']))
         print('wrote %s.json' % prefix)
+        return 0
+
+    if args.blocks > 0:
+        schedule, nvalid = find_schedule(
+            geo, args.blocks, args.angle, args.hold_s, args.slew_s, z_s)
+        if len(schedule) < args.blocks:
+            print('only %d valid blocks found (requested %d)'
+                  % (len(schedule), args.blocks))
+        n_blocks = len(schedule)
+        if n_blocks < 1:
+            raise SystemExit('no valid calibration block found')
+        prefixes = sorted(set(p for p in (1, 2, 4, 7, n_blocks)
+                              if p <= n_blocks))
+        print('found %d valid block starts (%d candidates); using %d blocks'
+              % (n_blocks, nvalid, n_blocks))
+        for b in schedule:
+            print('  start %7.1f s  min Earth %5.1f deg  min Sun %5.1f deg'
+                  % (b['start_s'], b['min_earth_clear_deg'],
+                     b['min_sun_angle_deg']))
+        errs_by = {n: [] for n in prefixes}
+        est_by = {n: [] for n in prefixes}
+        true_all = []
+        last_full = None
+        for mc in range(args.mc):
+            b_true = rng.uniform(-args.bias_max_as, args.bias_max_as, 3)
+            gib = np.full(3, args.gyro_bias_as_s)
+            out = simulate_blocks(schedule, args.angle, args.hold_s,
+                                  args.slew_s, b_true, args.st_sigma_as,
+                                  args.st_frames, args.arw_as_sqrt_s, gib,
+                                  rng, prefixes)
+            true_all.append(np.array(b_true))
+            for n in prefixes:
+                est = out['estimates'][n]
+                errs_by[n].append(float(np.linalg.norm(est - b_true)))
+                est_by[n].append(est)
+            last_full = out
+        true_all = np.array(true_all)
+
+        def stats(n):
+            e = np.array(errs_by[n])
+            est = np.array(est_by[n])
+            return dict(
+                n_blocks=int(n), mc=int(args.mc),
+                err_norm_as_median=float(np.median(e)),
+                err_norm_as_mean=float(np.mean(e)),
+                err_norm_as_rms=float(np.sqrt(np.mean(e ** 2))),
+                err_axis_rms_as=_as_list(np.sqrt(np.mean(
+                    (est - true_all) ** 2, axis=0))))
+
+        mc_by = {str(n): stats(n) for n in prefixes}
+        full = prefixes[-1]
+        schedule_json = []
+        for b in schedule:
+            schedule_json.append(dict(
+                start_s=float(b['start_s']), total_s=float(b['total_s']),
+                n_holds=len(b['q_holds']),
+                min_earth_clear_deg=float(b['min_earth_clear_deg']),
+                min_sun_angle_deg=float(b['min_sun_angle_deg']),
+                seq=[[int(a), int(s)] for a, s in b['seq']]))
+        result = dict(
+            config=vars(args),
+            maneuver=dict(t0_s=geo['t0'], angle_deg=args.angle,
+                          hold_s=args.hold_s, slew_s=args.slew_s,
+                          requested_blocks=int(args.blocks),
+                          n_blocks=int(n_blocks),
+                          n_valid_candidates=int(nvalid),
+                          total_blocks_s=float(n_blocks * schedule[0]['total_s']),
+                          span_s=float(schedule[-1]['start_s'] +
+                                       schedule[-1]['total_s'] -
+                                       schedule[0]['start_s']),
+                          visibility_ok=bool(all(
+                              all(v['earth_ok'] and v['sun_ok']
+                                  for v in b['visibility']) for b in schedule)),
+                          schedule=schedule_json),
+            frame_check=last_full['frame_check'],
+            mc_by_blocks=mc_by,
+            mc=mc_by[str(full)],
+            ranks={str(n): int(last_full['ranks'][n]) for n in prefixes},
+            svs={str(n): _as_list(last_full['svs'][n]) for n in prefixes},
+        )
+        prefix = os.path.abspath(args.out_prefix)
+        os.makedirs(os.path.dirname(prefix), exist_ok=True)
+        with open(prefix + '.json', 'w') as fh:
+            json.dump(result, fh, indent=1)
+            fh.write('\n')
+
+        if not args.no_plots:
+            b0 = schedule[0]
+            plot_timeline(b0['t_holds'], b0['q_holds'], b0['visibility'],
+                          b0['total_s'], prefix + '_fig1_timeline.png')
+            plot_error_vs_blocks(
+                {int(k): v for k, v in mc_by.items()},
+                prefix + '_fig2_error_vs_blocks.png')
+            plot_scatter(dict(b_hat_as=np.array(est_by[full]),
+                              b_true_as=true_all, cycles=full),
+                         prefix + '_fig3_scatter.png')
+            print('wrote %s_fig1_timeline.png / _fig2_error_vs_blocks.png / '
+                  '_fig3_scatter.png' % prefix)
+
+        print('\nreal multi-block run (%d blocks, %d MC):'
+              % (full, args.mc))
+        for n in prefixes:
+            s = mc_by[str(n)]
+            print('  %2d blocks: median %6.2f\"  RMS %6.2f\"'
+                  % (n, s['err_norm_as_median'], s['err_norm_as_rms']))
+        print('elapsed %.1f s' % (time.perf_counter() - t_start))
         return 0
 
     q_holds, slews = make_holds(geo['q0'], args.cycles, args.angle)

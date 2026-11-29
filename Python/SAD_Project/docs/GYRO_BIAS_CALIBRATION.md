@@ -1,6 +1,6 @@
-# Gyro-assisted star-tracker bias calibration inside a nadir section
+# Gyro-assisted star-tracker bias calibration inside nadir sections
 
-Status: **design + feasibility, completed**.  Companion to
+Status: **design + real 14-block feasibility run, completed**.  Companion to
 [`BIAS_NIS_LAW.md`](BIAS_NIS_LAW.md): the NIS window cannot separate the
 body-frame bias from the attitude gauge; a deliberate calibration maneuver
 can, because it changes the geometry.
@@ -25,23 +25,29 @@ The bias conjugates `B`: a component parallel to the slew axis commutes and is
 invisible; two non-parallel axes observe all three components.  This is the
 AX = XB / hand-eye structure with `X = exp(b)`.  The **inertial-frame** relative
 rotation `q_meas(k+1) q_meas(k)^-1` is the dual: the additive bias cancels
-exactly there, and a sensor-to-body mounting error is what conjugates it.  The
+there exactly, and a sensor-to-body mounting error is what conjugates it.  The
 gyro is a body-frame sensor, so the body-frame comparison is the right one for
 the filter's additive `bias_body`.
 
-A numerical check with a 10" bias and the 90 deg sequence gives
+A numerical check with a 10" bias and the baseline 90 deg sequence gives
 
 | relative rotation | shift for a 10" bias |
 | --- | ---: |
 | body frame | **14.14"** |
 | inertial frame | 7.8e-11" (numerical zero) |
 
+The body-frame shift depends on the axis sequence and the bias direction: the
+first block of the 14-block schedule (a different order/sign variant chosen
+for Sun/Earth clearance) gives 3.79" for the same 10" x bias, still nonzero;
+the inertial-frame shift is zero in both.  The rank and the stacked fit are
+what matter, not the single-block magnitude.
+
 This is the gauge seen from the NIS window: the inertial-frame statistics are
 blind.  The body-frame maneuver is not.
 
 ## 1. Maneuver designed inside the nadir sections
 
-Sequence per block (closed, starts and ends at nadir):
+Baseline sequence for one block (closed, starts and ends at nadir):
 
 ```
 hold nadir 30 s
@@ -56,24 +62,37 @@ hold nadir 30 s
 The slew is a smooth cosine-like profile over 60 s (peak 2.25 deg/s, below the
 tracker's 3 deg/s rate cap); the hold is 30 s, enough for the 10 s tracker
 acquisition and a clean fix.  One block is **570 s (9.5 min)**, seven holds.
-Head 1 (mount 53.5 deg, 145 deg) is used; head 2 (100 deg, 180 deg) points at
-the Earth during the y/z holds and is not used.
+For the multi-block schedule the closed three-axis sequence is chosen per
+start from the 48 order/sign variants (always all three axes, both signs) to
+keep the head-1 boresight clear of the Earth and Sun; every variant has the
+same rank-3 observability.
 
-Valid block starts in the current nadir-only sections (track phase, seed
-700001 geometry, checked from the nominal orbit and Sun ephemeris):
+The 14-block schedule found by `--blocks 14 --schedule-only`:
 
-| block start [s] | duration [s] | min Earth-limb clearance | min Sun angle | head 1 |
-| ---: | ---: | ---: | ---: | --- |
-| 2802.7 | 570 | 39.8 deg | 124.9 deg | OK |
-| 3402.7 | 570 | 39.8 deg | 93.3 deg | OK |
-| 4002.7 | 570 | 39.7 deg | 59.9 deg | OK |
-| 5802.7 | 570 | 39.6 deg | 40.0 deg | OK |
+| # | start [s] | min Earth clearance | min Sun angle |
+| ---: | ---: | ---: | ---: |
+| 1 | 600 | 61.9 deg | 73.2 deg |
+| 2 | 1200 | 61.9 | 103.2 |
+| 3 | 2640 | 53.9 | 120.0 |
+| 4 | 3240 | 62.0 | 101.7 |
+| 5 | 3840 | 61.9 | 68.9 |
+| 6 | 4440 | 57.3 | 42.7 |
+| 7 | 5040 | 39.5 | 31.0 |
+| 8 | 5640 | 57.2 | 41.7 |
+| 9 | 6240 | 61.9 | 69.6 |
+| 10 | 6840 | 61.9 | 99.7 |
+| 11 | 8400 | 62.0 | 128.8 |
+| 12 | 9000 | 62.0 | 99.3 |
+| 13 | 9600 | 61.9 | 66.2 |
+| 14 | 10200 | 57.3 | 41.1 |
 
-All four blocks fit between ground-target passes (`point_vis = 0` in these
-sections), start and end at nadir, and total 2280 s (38 min) of maneuver time
-spread over the mission.  A **continuous 2-cycle block** (1110 s) from 2802.7
-fails the Earth keep-out (9.7 deg clearance), so the repeat/average must be
-done as separated one-cycle blocks, not one long continuous slew train.
+All 14 blocks are in nadir-only sections (`point_vis = 0`), start and end at
+nadir, and keep the head-1 tracker clear of the Earth (> 39.5 deg) and Sun
+(> 31.0 deg) at every hold.  Total maneuver time is **14 x 570 s = 7980 s
+(2.2 h)**, spread over the track phase; the last block ends at 10770 s.
+Head 2 (100 deg, 180 deg) points at the Earth during the y/z holds and is not
+used.  A continuous 2-cycle block from 2802.7 fails the Earth keep-out
+(9.7 deg), so the repeat/average is done as separated one-cycle blocks.
 
 ## 2. Estimator
 
@@ -84,60 +103,75 @@ over the slew).  With `b` in arcsec, linearise at `b = 0`:
 rA = rB + J b,     J_j = d/db_j rv(exp(b_j) B exp(-b_j))|_0
 ```
 
-Stack the six pairs of a block and solve the 3-parameter least squares.  The
-stacked `J` has rank **3**; the singular values are `2*angle` (3.14 at 90 deg,
-2.09 at 60 deg, 0.70 at 20 deg), i.e. the calibration signal grows linearly
-with the slew angle.  A 90 deg block and a 60 deg block are both full rank; a
-single-axis rotation is rank 2 (the component along the axis is invisible).
+Stack the six pairs of every block and solve the 3-parameter least squares.
+The stacked `J` has rank **3**; the singular values are `2*angle` per block
+(3.14 at 90 deg, 2.09 at 60 deg, 0.70 at 20 deg), and grow as `sqrt(N_blocks)`
+when blocks are stacked.  A single-axis rotation is rank 2 (the component
+along the axis is invisible).
 
 The estimated parameter is the additive body-frame `bias_body`; the mounting
 `q_sb` cancels in `A_meas`, so it is not estimated here (it would be the
 inertial-frame dual).
 
-## 3. Monte Carlo noise budget
+## 3. Real 14-block Monte Carlo (no extrapolation)
 
 Synthetic sensors: star tracker 10" per frame per axis, 10 frames averaged per
-hold (3.2" after averaging); gyro white ARW in as/sqrt(s), plus an optional
-constant bias.  Truth bias uniform ±10" per axis.  100 realisations per row.
+hold (3.2" after averaging); gyro white ARW; truth bias uniform ±10" per axis.
+**50 realisations** with all 14 real blocks (different starts and sequences),
+using the first N blocks of the same run to get the N-block curve.
 
-| case | gyro ARW | blocks averaged | bias error norm, median | axis RMS |
-| --- | ---: | ---: | ---: | ---: |
-| star tracker only | 0 | 1 | **2.7"** | - |
-| Safran-class | 9 as/sqrt(s) | 1 | **37.8"** | 26.1 / 22.5 / 25.3" |
-| Safran-class | 9 | 2 (equivalent) | 25.9" | - |
-| Safran-class | 9 | 4 (equivalent) | 19.2" | - |
-| Safran-class | 9 | 14 (extrapolated 1/sqrt(N)) | ~10.1" | - |
-| better gyro | 1 as/sqrt(s) | 1 | **4.7"** | 3.5 / 2.8 / 3.3" |
-| Safran-class + 0.3 as/s bias | 9 | 1 | 36.0" | - |
+| blocks stacked | bias error norm median | RMS |
+| ---: | ---: | ---: |
+| 1 | 37.76" | 42.85" |
+| 2 | 26.39" | 29.92" |
+| 4 | 19.48" | 22.49" |
+| 7 | 14.43" | 15.89" |
+| **14** | **11.24"** | **12.08"** |
+
+At 14 blocks the estimate is really ~11.2" per axis, not the 10.1" the
+1/sqrt(N) extrapolation predicted.  The difference is the per-block geometry
+and sequence variation (the single-block error is 37.8", so 37.8/sqrt(14) =
+10.1"; the real schedule pays ~1" for its varied axes and margins).  The
+per-axis RMS at 14 blocks is 7.45 / 6.70 / 6.75".
+
+Other sensor points:
+
+| case | gyro ARW | blocks | bias error norm, median |
+| --- | ---: | ---: | ---: |
+| star tracker only | 0 | 1 | **2.7"** |
+| Safran-class | 9 as/sqrt(s) | 1 | 37.8" |
+| Safran-class | 9 | 14 (real) | **11.2"** |
+| Safran-class + 0.3 as/s bias | 9 | 1 | 36.0" |
+| better gyro | 1 as/sqrt(s) | 1 | **4.7"** |
 
 The angle sweep at one block (ARW 9) is approximately 108" at 30 deg, 54" at
-60 deg, 41" at 90 deg: the signal scales with angle, and a 30 deg block is not
-worth using.  The gyro ARW, not the star tracker, is the limiting term: the
-integrated angle noise over a 60 s slew is 9*sqrt(60) ~ 70", which appears as
-~45" of axis tilt; the 10" bias gives ~16" of axis signal.  Averaging four
-blocks brings the random error to ~19"; about fourteen blocks (or a gyro with
-1 as/sqrt(s)) are needed to reach the 10" prior.
+60 deg, 41" at 90 deg.  The gyro ARW, not the star tracker, is the limiting
+term: the integrated angle noise over a 60 s slew is 9*sqrt(60) ~ 70", which
+appears as ~45" of axis tilt; the 10" bias gives ~16" of axis signal.
 
-Constant gyro bias is not a first-order problem here: 0.3 as/s (~0.3 deg/h)
-changes the median from 37.8" to 36.0", because the ± symmetric sequence and
-the fit average the sign-dependent contribution.  A full flight calibration
-should still fit the three gyro-bias components jointly.
+![Real multi-block error versus number of blocks](/Users/giuliomastromartino/.t3/worktrees/Project/feat-bias-nis-search-705a36b32c417f45/Python/SAD_Project/results_diagnostics/gyro_bias_calibration_14blocks_fig2_error_vs_blocks.png)
+
+![Estimated versus true bias, 14 real blocks](/Users/giuliomastromartino/.t3/worktrees/Project/feat-bias-nis-search-705a36b32c417f45/Python/SAD_Project/results_diagnostics/gyro_bias_calibration_14blocks_fig3_scatter.png)
+
+The 14-block scatter now tracks the truth; the remaining width is the gyro
+ARW.  One block cannot resolve a 10" bias; 14 blocks land at 11.2", i.e. at
+the level of the 10" prior, not decisively below it.  Going below 10" needs a
+further run with more blocks (or a lower-noise gyro); the present 14-block
+data do not identify the exact block count.
 
 ## 4. What this means
 
-* **The body-frame calibration works structurally** — rank 3, full observability
-  with the three-axis sequence, signal linear in angle, and a clear null for the
-  inertial-frame comparison.  This is the correct attack surface for the
+* **The body-frame calibration works structurally** — rank 3, full
+  observability with the three-axis sequence, signal linear in angle, and a
+  clean inertial-frame null.  This is the correct attack surface for the
   additive bias that the filter carries.
-* **It fits the current nadir sections** — four valid one-cycle blocks at
-  2802.7/3402.7/4002.7/5802.7 s, each 570 s, all head-1 holds > 39.6 deg Earth
-  clearance and > 40 deg Sun angle, no ground pass.  The spacecraft returns to
-  nadir after each block.
-* **It is gyro-ARW limited.**  One 9.5 min block gives ~38" per axis; four
-  blocks ~19"; the 10" prior is only reached after ~14 blocks (~2.2 h of
-  maneuver time, spread across many nadir sections) or with a ~9x lower-noise
-  gyro.  The star-tracker noise alone would allow 2.7", so the gyro is the
-  sensor to improve.
+* **It fits the current nadir sections** — 14 valid one-cycle blocks at the
+  starts above, each 570 s, all head-1 holds clear of Earth/Sun, no ground
+  pass, returning to nadir after every block.  Total 2.2 h of maneuver time.
+* **The real 14-block result is 11.2" per axis**, not an extrapolated 10.1".
+  It is close to the 10" prior but not better; a further run with more blocks,
+  or a lower-noise gyro, is the route below 10".  The star-tracker noise alone
+  would allow 2.7"; the gyro ARW is the sensor to improve.
 * **It is not a NIS trick.**  The calibration uses the tracker/gyro relative
   rotations directly; the NIS window remains gauge-limited.  The two are
   complementary: the maneuver gives an absolute bias estimate, the NIS/vs-error
@@ -152,8 +186,9 @@ should still fit the three gyro-bias components jointly.
   needs a calibration budget.  The next step is to inject the target
   quaternions into the track guidance and re-run the closed loop.
 * The blocks are scheduled from the seed-700001 nominal orbit/attitude; the
-  Sun angle is the tight constraint at some starts.  Use `--schedule-only` to
-  recompute the valid starts for another orbit/season/seed.
+  Sun angle is the tight constraint at some starts (31.0 deg at block 7).  Use
+  `--blocks 14 --schedule-only` to recompute the valid starts for another
+  orbit/season/seed.
 * The synthetic sensor noise is white star-tracker noise and white gyro ARW.
   The Safran model also has bias instability, scale factor and axis
   misalignment; the 0.3 as/s constant-bias test is only a first check.
@@ -162,51 +197,48 @@ should still fit the three gyro-bias components jointly.
   rotation is the sensitive one and the body-frame fit is blind; the
   `frame_check` in the JSON shows the dual.  Choose the frame that matches the
   physical error.
-* The 2/4/14 "blocks" in the noise table are equivalent independent one-cycle
-  blocks (the error scales 1/sqrt(N)); a continuous 2-cycle block fails the
-  Earth keep-out and must not be flown as one long sequence.
+* The 50-realisation median has a standard error of roughly 1.5-2" in the
+  14-block row; a 100-realisation run would tighten it.  The 11.2" vs 10"
+  distinction is therefore at the edge of the Monte Carlo resolution, but the
+  per-block trend (37.8 -> 26.4 -> 19.5 -> 14.4 -> 11.2) is clear.
 
 ## 6. Reproduction
 
 From `Python/`:
 
 ```bash
-# schedule/visibility table for the four valid one-cycle blocks
+# 14-block schedule/visibility table
 ../Python/env/bin/python -m SAD_Project.diagnostics.gyro_bias_calibration \
-    --schedule-only \
-    --schedule-starts 2802.74,3402.74,4002.74,5802.74 \
+    --blocks 14 --schedule-only \
     --out-prefix SAD_Project/results_diagnostics/gyro_bias_calibration_schedule
 
-# one block, Safran-class ARW, 100 Monte Carlo realisations
+# real 14-block Monte Carlo (50 realisations, ~3.5 min)
+../Python/env/bin/python -m SAD_Project.diagnostics.gyro_bias_calibration \
+    --blocks 14 --mc 50 --st-sigma-as 10 --arw-as-sqrt-s 9 \
+    --out-prefix SAD_Project/results_diagnostics/gyro_bias_calibration_14blocks
+
+# single-block angle/noise trade (optional)
 ../Python/env/bin/python -m SAD_Project.diagnostics.gyro_bias_calibration \
     --cycles 1 --angle 90 --mc 100 --st-sigma-as 10 --arw-as-sqrt-s 9 \
     --out-prefix SAD_Project/results_diagnostics/gyro_bias_calibration_1block
-
-# better-gyro variant for the sensor trade
-../Python/env/bin/python -m SAD_Project.diagnostics.gyro_bias_calibration \
-    --cycles 1 --angle 90 --mc 50 --st-sigma-as 10 --arw-as-sqrt-s 1 \
-    --out-prefix SAD_Project/results_diagnostics/gyro_bias_calibration_arw1
 ```
 
-The script writes `<prefix>.json` (maneuver, visibility, frame check, MC
-statistics) and three PNGs (timeline/visibility, error vs angle, estimate vs
-truth).  The PNGs and the equivalent-block `.npz`-style data are generated
-artifacts and are not committed (branch policy).
+The script writes `<prefix>.json` (schedule, visibility, frame check, MC
+statistics by block count) and PNGs (timeline, error vs blocks, estimate vs
+truth).  The PNGs are generated artifacts and are not committed (branch
+policy).
 
 ## 7. Files
 
-* `diagnostics/gyro_bias_calibration.py` — schedule, visibility, synthetic
-  sensors, body-frame estimator, Monte Carlo, plots.
-* `results_diagnostics/gyro_bias_calibration_schedule.json` — the four valid
-  block starts and their Earth/Sun margins.
-* `results_diagnostics/gyro_bias_calibration_1block.json` — one-block
-  Safran-class MC and the frame check.
-* `results_diagnostics/gyro_bias_calibration_arw1.json` — one-block
-  better-gyro MC.
-* `results_diagnostics/gyro_bias_calibration_2blocks.json` /
-  `..._4blocks.json` — the equivalent-block error scaling.  Their
-  `maneuver.visibility_ok` is false because they simulate the cycles
-  continuously; the flight schedule is the four separated blocks in the
-  schedule JSON, not a continuous 2/4-cycle slew train.
+* `diagnostics/gyro_bias_calibration.py` — schedule search, visibility,
+  synthetic sensors, body-frame estimator, multi-block Monte Carlo, plots.
+* `results_diagnostics/gyro_bias_calibration_schedule.json` — the 14 valid
+  block starts, per-block sequences and margins.
+* `results_diagnostics/gyro_bias_calibration_14blocks.json` — the real
+  multi-block MC, `mc_by_blocks` 1/2/4/7/14, frame check and schedule.
+* `results_diagnostics/gyro_bias_calibration_1block.json` — the one-block
+  noise/frame baseline.
+* `results_diagnostics/gyro_bias_calibration_arw1.json` — the better-gyro
+  one-block point.
 * `docs/BIAS_NIS_LAW.md` / `docs/BIAS_NIS_SEARCH.md` — why the stationary
   NIS window cannot do this.
