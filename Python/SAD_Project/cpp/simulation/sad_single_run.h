@@ -284,6 +284,8 @@ struct ScenarioSpec {
     // (fuel, final_rate, box_max, ...) are unaffected because the
     // controller uses the true state, not q_hat.
     bool   est_decimate = false;
+    // DIAGNOSTIC: feed the filter the true body rate (ideal gyro).
+    bool   est_ideal_rate = false;
     unsigned seed = 12345;
 
     // environment

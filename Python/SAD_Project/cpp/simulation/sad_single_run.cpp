@@ -1621,7 +1621,7 @@ void SingleRun::step() {
             }
             // Filter (predict + measure)
             if (use_qraukf) {
-                qraukfi_.omega_meas = omega_meas;
+                qraukfi_.omega_meas = spec_.est_ideal_rate ? dyn_.w : omega_meas;
                 qraukfi_.q_meas = sto_.q_meas;
                 // The tracker bias is a state of the 9-state filter and its
                 // correction happens inside the sigma-point measurement model
@@ -2021,7 +2021,7 @@ void SingleRun::step() {
                 bool initialized = false;
                 bool bias_is_gyro = false;
                 if (use_qraukf) {
-                    qraukfi_.omega_meas = omega_meas;
+                    qraukfi_.omega_meas = spec_.est_ideal_rate ? dyn_.w : omega_meas;
                     qraukfi_.q_meas     = sto_.q_meas;
                     qraukfi_.q_valid    = sto_.valid && sto_.fresh;
                     qraukfi_.torque_cmd = tau;

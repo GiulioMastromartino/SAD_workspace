@@ -169,6 +169,7 @@ struct BatchParams {
     // Decimate the star-tracker + IMU + UKF chain to the control rate.
     // Behaviour change: est_* KPIs differ; mission KPIs are unaffected.
     bool est_decimate = false;
+    bool est_ideal_rate = false;   // DIAGNOSTIC: true body rate into the filter
     // The estimator's rate source:
     //   1  the star tracker + the IMU (the validated design).
     //   2  the star tracker only: there is *no IMU*, and the rate comes from

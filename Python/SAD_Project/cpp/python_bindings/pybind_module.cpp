@@ -809,6 +809,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("ctrl_delay", &BatchParams::ctrl_delay)
         .def_readwrite("lqg_ordering", &BatchParams::lqg_ordering)
         .def_readwrite("est_decimate", &BatchParams::est_decimate)
+        .def_readwrite("est_ideal_rate", &BatchParams::est_ideal_rate)
         .def_readwrite("est_variant", &BatchParams::est_variant)
         .def_readwrite("est_qraukf", &BatchParams::est_qraukf)
         .def_readwrite("online_tune", &BatchParams::online_tune)

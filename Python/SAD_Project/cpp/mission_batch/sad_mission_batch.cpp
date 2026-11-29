@@ -428,6 +428,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.ctrl_use_est_rate = bp.ctrl_use_est_rate;
         spec.ctrl_delay        = bp.ctrl_delay;
         spec.est_decimate       = bp.est_decimate;
+        spec.est_ideal_rate     = bp.est_ideal_rate;
         spec.att_ukf.alpha      = bp.ukf_alpha;
         spec.att_ukf.beta       = bp.ukf_beta;
         spec.att_ukf.kappa      = bp.ukf_kappa;
