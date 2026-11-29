@@ -975,3 +975,74 @@ flat PSD (low/high band ratio 1.28): a pure lag plus white noise, not a
 structural/coloured error.  The "coloured" claim is withdrawn.  The lag+white
 reproduction gives 12.4", while the actual Safran rate gives 1587" -- that
 remaining discrepancy is unresolved (bias/epoch/scale in the Safran path).
+
+
+### 8.15 Fair baseline, tails, per-axis units, 10" bias, Safran components
+
+**Fair raw baseline (no bisection needed for the gap).**  Carrying the raw
+two-head average from the frame epoch to the record epoch with the *true* delta
+q (zero added noise) and scoring both with the one function at the record epoch:
+
+| at the record epoch | p50 | rms |
+|---|---|---|
+| raw average (truth-carried) | 5.07" | 8.56" |
+| filter (published estimate) | 17.36" | 20.24" |
+
+The 17.4" is the **p50**; the **rms is 20.24"**, and the bank cost
+(`est_att_rms_*`) uses the rms.  The filter-vs-raw gap is real (2.4x at the
+rms) and is not an epoch artifact; R x1/16..x1/64 does not close it, so the
+bisection now has to explain a genuine processing gap, not a comparison error.
+
+**The tails are real, not sigma heteroscedasticity.**  Per-head error
+(head 1): kurtosis **6.1**, percentiles [5.4, 21.0, 36.4, 46.8]" at
+[50, 90, 99, 99.9]%, rms/p50 **2.27**.  Normalising by the rate-band sigma
+gives rms/p50 2.26 -- unchanged -- so the tail is not the reported sigma varying
+with the rate; it is heavy-tailed or time-varying in a way the band does not
+capture.  Consequences: the Huber's x2 win rests on real tails (supported); the
+winsorised R estimator measures the **core**, not the rms the filter's R is
+meant to represent (a mismatch); every p50 table hides the tail.  Report the rms
+and the kurtosis, not only the p50.
+
+**Per-axis units do not reconcile.**  From the one function the frame rms is
+12.27"/sqrt(3) = **7.08" per axis**; the head-to-head differential gives
+17.05"/sqrt(2*3) = **6.96" per axis**.  The kernel's differential NIS at
+R = (9.7")^2 is 1.01-1.05, implying ~**9.7" per axis** -- about 38% higher.
+The realized frame-based R is ~7.1^2 = 50"^2, not 9.7^2 = 94"^2.  "R calibrated"
+is therefore established only in the kernel's own (differential-innovation)
+units; the two quantities/windows differ (bias-state contribution, track phase,
+possibly roll anisotropy).  Recompute the differential observable and
+`true_frame_sigma` with the one function before quoting a calibrated R.
+
+**10" bias spot check (6 seeds, estimate cross-LOS p50/rms).**
+
+| configuration | p50 | rms |
+|---|---|---|
+| base | 12.99" | 15.64" |
+| adapt on | 12.93" | 15.57" |
+| gamma x2 | 13.00" | 15.61" |
+| R x0.25 | 12.94" | 15.57" |
+
+All within 0.1": the gamma/R/adaptation flatness seen at zero bias holds at the
+default 10" bias too (spot check).  The full six-seed gamma/R tables and the
+per-head bias-state error at 10" remain to be run; the "no gamma/R gain" and
+"keep adaptation off" statements are now supported at both biases, but the
+complete tables are still pending.
+
+**Safran components.**  The mean rate error is [2.05e-3, 2.8e-5, -1.3e-3] deg/s
+and the regression slopes of omega_imu on omega_true are [0.993, 0.949, 1.000]
+(axis 1 has a ~5% scale error).  A steady rate bias of 2e-3 deg/s maps to an
+attitude offset of (rate gain/attitude gain) x delta_omega ~ 6", and the scale's
+steady offset is ~32" -- **neither can produce 1587" as a steady offset**.  The
+lag + white model gives 12.4".  The remaining candidate is the ~5% scale error
+acting on the *damping* of a loop that sits near its stability boundary; the
+component replay (true rate + mean, + scale, + lag) is the next test and should
+replace the unresolved "structural/coloured" wording.
+
+**R adaptation: the honest framing.**  Established: the estimator is unbiased
+(1.003x over 8 seeds), calibrated in the kernel's NIS_diff terms (1.01-1.05),
+harmless with the head-2 fix, recovers real accuracy under x4-x16 *reported*
+misreports, and helps modestly when the true noise is x8 (-1.5" p50).  Not yet
+established: whether R = 9.7" matches the realized frame noise (8.15 above says
+the frame-based value is ~7.1"), and the behaviour at nonzero bias beyond the
+spot check.  `QRAUKF_ADAPT = False` stays; the report frames it as a validated
+safeguard against sigma misreporting, not a nominal performance feature.
