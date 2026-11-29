@@ -1046,3 +1046,62 @@ established: whether R = 9.7" matches the realized frame noise (8.15 above says
 the frame-based value is ~7.1"), and the behaviour at nonzero bias beyond the
 spot check.  `QRAUKF_ADAPT = False` stays; the report frames it as a validated
 safeguard against sigma misreporting, not a nominal performance feature.
+
+
+### 8.16 Pre-report checks: what must not be claimed yet
+
+**1. The 2.4x filter-vs-raw gap is not like-for-like.**  The true-dq-carried raw
+average is 5.07/8.56" (p50/rms); the filter at the record epoch is 17.36/20.24".
+But the raw was propagated with the *true* delta q (zero error) while the filter
+propagated with the IMU rate (noise, bias, scale, lag).  A crude propagation of
+the raw with the raw IMU gives 24.1" p50 and a huge tail -- i.e. the propagation
+is a first-order term, but the crude version is *not* the filter's propagation
+(the filter uses the bias-corrected rate and the model).  The clean comparison
+needs the filter's **posterior at the frame epoch, before propagation**; the
+current frame logging (`hist_qhat_frame`) is one step old (172" vs 17.4" at the
+record), so the hook is wrong.  **Do not report the 2.4x gap** until the frame
+posterior is logged correctly and the raw is propagated with the same omega-hat.
+The filter is near-Gaussian (17.36/20.24 = 1.17) while the raw is heavy-tailed
+(5.07/8.56); the p50 gap (3.4x) is the one to explain, and the propagation
+asymmetry can account for part of it.
+
+**2. Tail vs NIS: the two data sources still disagree.**  Per-head frame
+rms/p50 is 2.27, the differential 1.65, the average 1.69 (heavy tails).  The
+kernel's `NIS_diff` is 1.01 against a winsorised R.  The kernel's per-axis is
+9.4-9.7" (CSV/NIS), the new frame metric 7.0-7.1" for both the frame and its
+differential; the old `true_frame_sigma` 8.87" agreed with the kernel.  Likely
+separator: the kernel's innovation difference carries a **state-error
+projection leak** (the two heads are measured through different mounts, so the
+common attitude error does not cancel exactly); the quadrature 9.7^2 ~ 7.0^2 +
+6.7^2 is consistent with a ~6.7" leak.  The "calibrated" wording must stay out of
+the report, and R=9.7" must not be called the true sensor noise (the frame-based
+value is 7.0").  Reproduce the old 8.87" and the kernel's innovation on the same
+window (track, both heads valid, same samples); check `nu1-nu2 = e1-e2` sample by
+sample; if the leak is confirmed, R is over-estimated relative to the sensor.
+
+**3. Winsorised R targeting the core is the consistent choice.**  With a Huber
+update already down-weighting tails, R should represent the core scale; an rms R
+would double-count the tails.  Keep the winsorised estimator; report `NIS_diff`
+on the raw samples *and* underline the core-vs-tail distinction (this corrects
+the "mismatch" wording of 8.15).
+
+**4. The 10" flatness is the common-mode floor.**  A constant per-head bias is
+unobservable in common mode, so the 14.05" vs 15.14" floor cannot move with
+gamma, R or adaptation; the differential part is the observable one.  The spot
+check confirms the floor, not that R/gamma do not matter.  The full tables must
+report the estimated differential bias against its truth.
+
+**5. Safran: the lag does not explain 1587" and the scale is weak.**  The pure
+delays of 0.10-0.14 s (0.5-0.7 step) give 4.1-4.4", and a first-order lag of the
+same time constant has *less* phase than the pure delay, so it cannot produce
+1587" either.  The 5% axis-1 scale is weak (the uniform 1/8 gain is harmless at
+zero delay).  The 1587" remains unexplained; the next tests are the in-loop rate
+logging (the exact `qi_.omega` each control step) and the closed-loop pole
+computation with the actual first-order rate filter.
+
+**R adaptation: final framing.**  `QRAUKF_ADAPT = False` stays.  The report may
+say: the estimator is unbiased in the synthetic case (1.003x), the adaptation
+recovers real accuracy under x4-x16 *reported* sigma misreports, and it is
+harmless with the head-2 fix.  It may **not** say that R=9.7" is the true sensor
+noise or that the estimator is "calibrated" until the differential/innovation
+leak of check 2 is resolved.
