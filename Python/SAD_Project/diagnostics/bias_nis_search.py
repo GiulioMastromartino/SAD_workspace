@@ -553,12 +553,21 @@ def score_one(res: Dict[str, Any], window: Dict[str, Any],
         sigma_comm[:] = np.nan
 
     # --- diagnostic: gauge-preserving differential-only search ------------
-    d_diff, rows_diff = differential_search(
-        frames, args.band_as, args.grid_as,
-        [float(s) for s in args.refine_as.split(',')])
-    delta_diff = np.r_[d_diff, -d_diff]
-    nis_diff_sel, _, _ = _nis_parts(delta_diff, frames)
-    b_diff = b_ref + delta_diff.reshape(2, 3) * AS_RAD
+    # With one head there is no differential: the whole 3-vector bias is the
+    # gauge, so this block is not applicable and is left empty.
+    diff_applicable = (args.heads == 2)
+    if diff_applicable:
+        d_diff, rows_diff = differential_search(
+            frames, args.band_as, args.grid_as,
+            [float(s) for s in args.refine_as.split(',')])
+        delta_diff = np.r_[d_diff, -d_diff]
+        nis_diff_sel, _, _ = _nis_parts(delta_diff, frames)
+        b_diff = b_ref + delta_diff.reshape(2, 3) * AS_RAD
+    else:
+        delta_diff = np.zeros(6)
+        rows_diff = []
+        nis_diff_sel = float('nan')
+        b_diff = np.full((2, 3), np.nan)
     if args.heads == 1:
         truth2 = np.full(3, np.nan)
         bhat_final2 = np.full(3, np.nan)
@@ -628,6 +637,10 @@ def score_one(res: Dict[str, Any], window: Dict[str, Any],
             sigma_common_as=_as_list(sigma_comm),
             surface=_surface_for_json(rows),
             differential_only=dict(
+                applicable=diff_applicable,
+                note=('only the observable differential is searched '
+                       '(b1 = b_ref1 + d, b2 = b_ref2 - d)' if diff_applicable
+                       else 'not applicable with one head: the full bias is the gauge'),
                 delta_as=_as_list(delta_diff),
                 b1_as=_as_list(b_diff[0] * AS),
                 b2_as=_as_list(b_diff[1] * AS),

@@ -1,0 +1,4660 @@
+{
+ "schema": 1,
+ "created": "2026-11-29T23:33:27",
+ "config": {
+  "bank": "../results_opt/bank_result_bank4_twohead_v2.json",
+  "theta_sha1": "1699626b885861970390cb95a02703c682114783",
+  "tracker_model": 2,
+  "heads": 1,
+  "bias_max_as": null,
+  "window_len_s": 120.0,
+  "window_step_s": 10.0,
+  "window_center_frac": 0.5,
+  "max_rate_deg_s": 0.5,
+  "track_dt": null,
+  "band_as": 20.0,
+  "grid_as": 5.0,
+  "refine_as": [
+   1.0,
+   0.2,
+   0.05
+  ],
+  "seed0": 700001,
+  "runs": 6
+ },
+ "bank": "/Users/giuliomastromartino/.t3/worktrees/Project/feat-bias-nis-search-705a36b32c417f45/Python/SAD_Project/results_opt/bank_result_bank4_twohead_v2.json",
+ "seeds": {
+  "700001": {
+   "truth": {
+    "head1_as": [
+     -0.8944649153948397,
+     11.855794396644384,
+     1.8617935591600956
+    ],
+    "head2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ]
+   },
+   "filter": {
+    "b_hat1_as": [
+     0.31459268746026775,
+     -0.5038069542142423,
+     -0.6126312810586103
+    ],
+    "b_hat2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b_hat1_final_as": [
+     -0.057516273437188244,
+     0.4133106782351413,
+     -0.20062334953728328
+    ],
+    "b_hat2_final_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      1.2090576028551077,
+      -12.359601350858627,
+      -2.4744248402187057
+     ],
+     "norm_as": 12.66271472193303
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "nis_per_dof_at_prior": 0.10908267458076572,
+    "nis_track_mean_full": 1.8058701890922142,
+    "nis_diff_per_dof_full": NaN,
+    "nis_common_per_dof_full": NaN,
+    "kpi_bias_rms1_per_axis_as": 7.112974556729112,
+    "kpi_bias_rms2_per_axis_as": NaN
+   },
+   "search": {
+    "primary": "minimise window NIS",
+    "band_as": 20.0,
+    "grid_as": 5.0,
+    "refine_steps_as": [
+     1.0,
+     0.2,
+     0.05
+    ],
+    "delta_ml_as": [
+     2.45,
+     -10.25,
+     0.25,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "delta_consistent_as": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nis_per_dof": {
+     "nominal": 0.10908267458076572,
+     "ml": 0.10462427951148182,
+     "truth": 0.12588317141130712,
+     "consistent": 0.10908267458076572,
+     "differential_only": NaN
+    },
+    "nis_total": {
+     "nominal": 36.324530635394986,
+     "ml": 34.839885077323444,
+     "truth": 41.91909607996527,
+     "dof": 333
+    },
+    "consistency": {
+     "nis_nominal": 0.10908267458076572,
+     "nis_ml": 0.10462427951148182,
+     "expected": 1.0,
+     "note": "nominal and minimum are both below the expected NIS; the closest point on the segment is the nominal"
+    },
+    "at_band_edge": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "sigma_1axis_as": [
+     8.644204452149044,
+     8.644204452064113,
+     8.64420445953749,
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "surface": [
+     {
+      "phase": "nominal",
+      "coord": null,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10908267458076572,
+      "nis_total": 36.324530635394986,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1291282751910418,
+      "nis_total": 42.99971563861693,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12110271040743419,
+      "nis_total": 40.327202565675584,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11508658871118564,
+      "nis_total": 38.32383404082482,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11107991010229613,
+      "nis_total": 36.989610064064614,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10908267458076572,
+      "nis_total": 36.324530635394986,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10909488214659434,
+      "nis_total": 36.328595754815915,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11111653279978205,
+      "nis_total": 37.00180542232742,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11514762654032883,
+      "nis_total": 38.3441596379295,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12118816336823467,
+      "nis_total": 40.355658401622144,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10870379855678038,
+      "nis_total": 36.198364919407865,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10578435293167886,
+      "nis_total": 35.22618952624906,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10487435039397594,
+      "nis_total": 34.92315868119399,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10597379094367154,
+      "nis_total": 35.28927238424262,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10908267458076572,
+      "nis_total": 36.324530635394986,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11420100130525848,
+      "nis_total": 38.02893343465107,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12132877111714971,
+      "nis_total": 40.402480782010855,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13046598401643955,
+      "nis_total": 43.44517267747437,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.14161264000312795,
+      "nis_total": 47.15700912104161,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12137072165130765,
+      "nis_total": 40.41645030988545,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11423246421108868,
+      "nis_total": 38.03941058229253,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10910364985479376,
+      "nis_total": 36.33151540164632,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10598427858242286,
+      "nis_total": 35.292764767946814,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10487435039397594,
+      "nis_total": 34.92315868119399,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10577386528945301,
+      "nis_total": 35.222697141387854,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10868282326885415,
+      "nis_total": 36.19138014852843,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11360122433217926,
+      "nis_total": 37.82920770261569,
+      "dof": 333
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -10.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12052906847942846,
+      "nis_total": 40.136179803649675,
+      "dof": 333
+     }
+    ],
+    "differential_only": {
+     "applicable": false,
+     "note": "not applicable with one head: the full bias is the gauge",
+     "delta_as": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b1_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "b2_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "nis_per_dof": NaN,
+     "surface": []
+    }
+   },
+   "selected": {
+    "b1_as": [
+     2.7645926874602678,
+     -10.753806954214243,
+     -0.36263128105861037
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      3.6590576028551074,
+      -22.609601350858625,
+      -2.2244248402187057
+     ],
+     "norm_as": 23.011537142388857
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "consistent": {
+    "b1_as": [
+     0.31459268746026775,
+     -0.5038069542142423,
+     -0.6126312810586103
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      1.2090576028551077,
+      -12.359601350858627,
+      -2.4744248402187057
+     ],
+     "norm_as": 12.66271472193303
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "differential_only": {
+    "b1_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 120,
+    "n_joint_frames": 0,
+    "n_single_frames": 111,
+    "n_empty": 9,
+    "dof": 333,
+    "mean_rate_deg_s": 0.06314420033701706,
+    "p95_rate_deg_s": 0.06850599934862894,
+    "valid_fraction": 0.925
+   },
+   "runtime_s": 1.1624559159972705
+  },
+  "700002": {
+   "truth": {
+    "head1_as": [
+     -6.888493585413539,
+     -6.440449937234769,
+     2.9666848326184985
+    ],
+    "head2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ]
+   },
+   "filter": {
+    "b_hat1_as": [
+     -0.1706745079448953,
+     -0.8208591307954652,
+     -0.45310182815129757
+    ],
+    "b_hat2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b_hat1_final_as": [
+     -0.0796311539354828,
+     0.6749095969998237,
+     -2.6274751181118083
+    ],
+    "b_hat2_final_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      6.717819077468644,
+      5.619590806439304,
+      -3.419786660769796
+     ],
+     "norm_as": 9.402331348904793
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "nis_per_dof_at_prior": 0.08134774242714757,
+    "nis_track_mean_full": 1.817367073120421,
+    "nis_diff_per_dof_full": NaN,
+    "nis_common_per_dof_full": NaN,
+    "kpi_bias_rms1_per_axis_as": 5.8092750629708485,
+    "kpi_bias_rms2_per_axis_as": NaN
+   },
+   "search": {
+    "primary": "minimise window NIS",
+    "band_as": 20.0,
+    "grid_as": 5.0,
+    "refine_steps_as": [
+     1.0,
+     0.2,
+     0.05
+    ],
+    "delta_ml_as": [
+     5.2,
+     1.45,
+     -0.8,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "delta_consistent_as": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nis_per_dof": {
+     "nominal": 0.08134774242714757,
+     "ml": 0.08015212348387399,
+     "truth": 0.0884696971624171,
+     "consistent": 0.08134774242714757,
+     "differential_only": NaN
+    },
+    "nis_total": {
+     "nominal": 26.356668546395813,
+     "ml": 25.969288008775173,
+     "truth": 28.66418188062314,
+     "dof": 324
+    },
+    "consistency": {
+     "nis_nominal": 0.08134774242714757,
+     "nis_ml": 0.08015212348387399,
+     "expected": 1.0,
+     "note": "nominal and minimum are both below the expected NIS; the closest point on the segment is the nominal"
+    },
+    "at_band_edge": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "sigma_1axis_as": [
+     8.856934518266659,
+     8.856934517219937,
+     8.856934524102105,
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "surface": [
+     {
+      "phase": "nominal",
+      "coord": null,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08134774242714757,
+      "nis_total": 26.356668546395813,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10534850100127309,
+      "nis_total": 34.13291432441248,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0963974460571896,
+      "nis_total": 31.23277252252943,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08941363464680754,
+      "nis_total": 28.970017625565642,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08439706677012686,
+      "nis_total": 27.3446496335211,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08134774242714757,
+      "nis_total": 26.356668546395813,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0802656616178697,
+      "nis_total": 26.006074364189782,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08115082434229322,
+      "nis_total": 26.292867086903,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08400323060041814,
+      "nis_total": 27.217046714535478,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08882288039224445,
+      "nis_total": 28.778613247087204,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09835967081298957,
+      "nis_total": 31.86853334340862,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09088530321296003,
+      "nis_total": 29.44683824099905,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08537817914709685,
+      "nis_total": 27.66253004365938,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08183829861540011,
+      "nis_total": 26.515608751389635,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0802656616178697,
+      "nis_total": 26.006074364189782,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0806602681545057,
+      "nis_total": 26.133926882059843,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08302211822530806,
+      "nis_total": 26.89916630499981,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0873512118302768,
+      "nis_total": 28.301792633009686,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09364754896941192,
+      "nis_total": 30.341805866089462,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09479704841340797,
+      "nis_total": 30.714243685944183,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08821333641785968,
+      "nis_total": 28.581120999386535,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08359686795342054,
+      "nis_total": 27.085385216908254,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08094764302009055,
+      "nis_total": 26.22703633850934,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0802656616178697,
+      "nis_total": 26.006074364189782,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08155092374675797,
+      "nis_total": 26.42249929394958,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08480342940675539,
+      "nis_total": 27.476311127788748,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09002317859786199,
+      "nis_total": 29.167509865707284,
+      "dof": 324
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.0972101713200777,
+      "nis_total": 31.496095507705174,
+      "dof": 324
+     }
+    ],
+    "differential_only": {
+     "applicable": false,
+     "note": "not applicable with one head: the full bias is the gauge",
+     "delta_as": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b1_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "b2_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "nis_per_dof": NaN,
+     "surface": []
+    }
+   },
+   "selected": {
+    "b1_as": [
+     5.029325492055104,
+     0.6291408692045348,
+     -1.2531018281512976
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      11.917819077468643,
+      7.0695908064393045,
+      -4.219786660769796
+     ],
+     "norm_as": 14.485169146274314
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "consistent": {
+    "b1_as": [
+     -0.1706745079448953,
+     -0.8208591307954652,
+     -0.45310182815129757
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      6.717819077468644,
+      5.619590806439304,
+      -3.419786660769796
+     ],
+     "norm_as": 9.402331348904793
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "differential_only": {
+    "b1_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2824.819660385634,
+    "t1_s": 2944.819660385634,
+    "length_s": 120.0,
+    "n_frames": 120,
+    "n_joint_frames": 0,
+    "n_single_frames": 108,
+    "n_empty": 12,
+    "dof": 324,
+    "mean_rate_deg_s": 0.06300603665300211,
+    "p95_rate_deg_s": 0.06766006124444474,
+    "valid_fraction": 0.9
+   },
+   "runtime_s": 0.49101283398340456
+  },
+  "700003": {
+   "truth": {
+    "head1_as": [
+     -7.387613626683676,
+     -3.2511892933385704,
+     -7.837014527249941
+    ],
+    "head2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ]
+   },
+   "filter": {
+    "b_hat1_as": [
+     0.08770422805330652,
+     -0.8160875364200973,
+     -0.8769540485990996
+    ],
+    "b_hat2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b_hat1_final_as": [
+     -0.20140924634815563,
+     0.4718201902078364,
+     -0.6479463934788781
+    ],
+    "b_hat2_final_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      7.475317854736982,
+      2.4351017569184727,
+      6.960060478650843
+     ],
+     "norm_as": 10.500120926083392
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "nis_per_dof_at_prior": 0.11513696639420809,
+    "nis_track_mean_full": 1.8335812792851922,
+    "nis_diff_per_dof_full": NaN,
+    "nis_common_per_dof_full": NaN,
+    "kpi_bias_rms1_per_axis_as": 6.263864752557395,
+    "kpi_bias_rms2_per_axis_as": NaN
+   },
+   "search": {
+    "primary": "minimise window NIS",
+    "band_as": 20.0,
+    "grid_as": 5.0,
+    "refine_steps_as": [
+     1.0,
+     0.2,
+     0.05
+    ],
+    "delta_ml_as": [
+     -2.0999999999999996,
+     -4.300000000000001,
+     8.45,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "delta_consistent_as": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nis_per_dof": {
+     "nominal": 0.11513696639420809,
+     "ml": 0.11132822607650163,
+     "truth": 0.12225469374137857,
+     "consistent": 0.11513696639420809,
+     "differential_only": NaN
+    },
+    "nis_total": {
+     "nominal": 39.72225340600179,
+     "ml": 38.40823799639306,
+     "truth": 42.17786934077561,
+     "dof": 345
+    },
+    "consistency": {
+     "nis_nominal": 0.11513696639420809,
+     "nis_ml": 0.11132822607650163,
+     "expected": 1.0,
+     "note": "nominal and minimum are both below the expected NIS; the closest point on the segment is the nominal"
+    },
+    "at_band_edge": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "sigma_1axis_as": [
+     8.470820802064196,
+     8.470820801370472,
+     8.470820811608192,
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "surface": [
+     {
+      "phase": "nominal",
+      "coord": null,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11513696639420809,
+      "nis_total": 39.72225340600179,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12795547871909052,
+      "nis_total": 44.144640158086226,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12172120956834183,
+      "nis_total": 41.99381730107793,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11750670113061189,
+      "nis_total": 40.5398118900611,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11531195340590064,
+      "nis_total": 39.78262392503572,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11513696639420809,
+      "nis_total": 39.72225340600179,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11698174009553423,
+      "nis_total": 40.35870033295931,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12084627450987906,
+      "nis_total": 41.691964705908276,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12673056963724258,
+      "nis_total": 43.72204652484869,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13463462547762486,
+      "nis_total": 46.44894578978057,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12435582630086119,
+      "nis_total": 42.90276007379711,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11902147025417366,
+      "nis_total": 41.06240723768991,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11570687492083562,
+      "nis_total": 39.91887184768829,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11441204030084709,
+      "nis_total": 39.47215390379225,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11513696639420809,
+      "nis_total": 39.72225340600179,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11788165320091858,
+      "nis_total": 40.66917035431691,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12264610072097863,
+      "nis_total": 42.31290474873763,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1294303089543882,
+      "nis_total": 44.65345658926393,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13823427790114728,
+      "nis_total": 47.69082587589581,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.14423999875342158,
+      "nis_total": 49.76279956993044,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13375336807757685,
+      "nis_total": 46.144911986764015,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1252864981101995,
+      "nis_total": 43.22384184801883,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11883938885128958,
+      "nis_total": 40.999589153694906,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11441204030084709,
+      "nis_total": 39.47215390379225,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11200445245887199,
+      "nis_total": 38.64153609831084,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1116166253253643,
+      "nis_total": 38.507735737250684,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11324855890032402,
+      "nis_total": 39.07075282061179,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       0.0,
+       -5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11690025318375111,
+      "nis_total": 40.33058734839413,
+      "dof": 345
+     }
+    ],
+    "differential_only": {
+     "applicable": false,
+     "note": "not applicable with one head: the full bias is the gauge",
+     "delta_as": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b1_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "b2_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "nis_per_dof": NaN,
+     "surface": []
+    }
+   },
+   "selected": {
+    "b1_as": [
+     -2.0122957719466936,
+     -5.116087536420098,
+     7.573045951400901
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      5.3753178547369815,
+      -1.864898243081528,
+      15.410060478650841
+     ],
+     "norm_as": 16.426863713204032
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "consistent": {
+    "b1_as": [
+     0.08770422805330652,
+     -0.8160875364200973,
+     -0.8769540485990996
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      7.475317854736982,
+      2.4351017569184727,
+      6.960060478650843
+     ],
+     "norm_as": 10.500120926083392
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "differential_only": {
+    "b1_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 120,
+    "n_joint_frames": 0,
+    "n_single_frames": 115,
+    "n_empty": 5,
+    "dof": 345,
+    "mean_rate_deg_s": 0.06318533454793786,
+    "p95_rate_deg_s": 0.06941885230894942,
+    "valid_fraction": 0.9583333333333334
+   },
+   "runtime_s": 0.49696537500130944
+  },
+  "700004": {
+   "truth": {
+    "head1_as": [
+     0.6217939463901992,
+     3.025181038202326,
+     -8.500477673441587
+    ],
+    "head2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ]
+   },
+   "filter": {
+    "b_hat1_as": [
+     -0.17173795256152877,
+     -0.2728628138084657,
+     -0.6399813128051037
+    ],
+    "b_hat2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b_hat1_final_as": [
+     -0.40716982790647027,
+     0.6581548113284919,
+     -0.5633100045500331
+    ],
+    "b_hat2_final_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      -0.793531898951728,
+      -3.298043852010792,
+      7.860496360636485
+     ],
+     "norm_as": 8.561202553381127
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "nis_per_dof_at_prior": 0.08655794179737032,
+    "nis_track_mean_full": 1.7591034143187456,
+    "nis_diff_per_dof_full": NaN,
+    "nis_common_per_dof_full": NaN,
+    "kpi_bias_rms1_per_axis_as": 4.965892647175779,
+    "kpi_bias_rms2_per_axis_as": NaN
+   },
+   "search": {
+    "primary": "minimise window NIS",
+    "band_as": 20.0,
+    "grid_as": 5.0,
+    "refine_steps_as": [
+     1.0,
+     0.2,
+     0.05
+    ],
+    "delta_ml_as": [
+     6.6,
+     3.6499999999999995,
+     -2.05,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "delta_consistent_as": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nis_per_dof": {
+     "nominal": 0.08655794179737032,
+     "ml": 0.08410119811002793,
+     "truth": 0.08683669849237564,
+     "consistent": 0.08655794179737032,
+     "differential_only": NaN
+    },
+    "nis_total": {
+     "nominal": 28.564120793132208,
+     "ml": 27.753395376309218,
+     "truth": 28.656110502483962,
+     "dof": 330
+    },
+    "consistency": {
+     "nis_nominal": 0.08655794179737032,
+     "nis_ml": 0.08410119811002793,
+     "expected": 1.0,
+     "note": "nominal and minimum are both below the expected NIS; the closest point on the segment is the nominal"
+    },
+    "at_band_edge": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "sigma_1axis_as": [
+     8.710654260473541,
+     8.71065425900528,
+     8.710654269298686,
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "surface": [
+     {
+      "phase": "nominal",
+      "coord": null,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08655794179737032,
+      "nis_total": 28.564120793132208,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11311779024180571,
+      "nis_total": 37.328870779795885,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10348249058003516,
+      "nis_total": 34.1492218914116,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09584408261870574,
+      "nis_total": 31.628547264172894,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09020256635781748,
+      "nis_total": 29.76684689807977,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08655794179737032,
+      "nis_total": 28.564120793132208,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08491020893736434,
+      "nis_total": 28.02036894933023,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08525936777779945,
+      "nis_total": 28.135591366673818,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08760541831867574,
+      "nis_total": 28.909788045162994,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09194836055999313,
+      "nis_total": 30.342958984797733,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10677954683256255,
+      "nis_total": 35.23725045474564,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09831687480709153,
+      "nis_total": 32.444568686340205,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09185109448273482,
+      "nis_total": 30.31086117930249,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08738220585949243,
+      "nis_total": 28.8361279336325,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08491020893736434,
+      "nis_total": 28.02036894933023,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08443510371635059,
+      "nis_total": 27.863584226395695,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08595689019645114,
+      "nis_total": 28.365773764828877,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08947556837766603,
+      "nis_total": 29.52693756462979,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09499113825999525,
+      "nis_total": 31.347075625798432,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09721318267436785,
+      "nis_total": 32.08035028254139,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09102332539027126,
+      "nis_total": 30.037697378789517,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08683035980256949,
+      "nis_total": 28.654018734847934,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08463428591126261,
+      "nis_total": 27.929314350716663,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08443510371635059,
+      "nis_total": 27.863584226395695,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.08623281321783341,
+      "nis_total": 28.456828361885027,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09002741441571108,
+      "nis_total": 29.709046757184655,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.09581890730998362,
+      "nis_total": 31.620239412294595,
+      "dof": 330
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10360729190065104,
+      "nis_total": 34.190406327214845,
+      "dof": 330
+     }
+    ],
+    "differential_only": {
+     "applicable": false,
+     "note": "not applicable with one head: the full bias is the gauge",
+     "delta_as": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b1_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "b2_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "nis_per_dof": NaN,
+     "surface": []
+    }
+   },
+   "selected": {
+    "b1_as": [
+     6.42826204743847,
+     3.377137186191534,
+     -2.6899813128051036
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      5.806468101048271,
+      0.35195614798920777,
+      5.810496360636484
+     ],
+     "norm_as": 8.221971350933323
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "consistent": {
+    "b1_as": [
+     -0.17173795256152877,
+     -0.2728628138084657,
+     -0.6399813128051037
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      -0.793531898951728,
+      -3.298043852010792,
+      7.860496360636485
+     ],
+     "norm_as": 8.561202553381127
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "differential_only": {
+    "b1_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 120,
+    "n_joint_frames": 0,
+    "n_single_frames": 110,
+    "n_empty": 10,
+    "dof": 330,
+    "mean_rate_deg_s": 0.06319745127201816,
+    "p95_rate_deg_s": 0.06727189962810008,
+    "valid_fraction": 0.9166666666666666
+   },
+   "runtime_s": 0.4971876670024358
+  },
+  "700005": {
+   "truth": {
+    "head1_as": [
+     -3.06046031856005,
+     -3.3635271016212025,
+     -9.81932300026374
+    ],
+    "head2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ]
+   },
+   "filter": {
+    "b_hat1_as": [
+     -0.06942636969553666,
+     -0.3875557302330922,
+     -0.4760405313423482
+    ],
+    "b_hat2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b_hat1_final_as": [
+     -0.6891600258310585,
+     1.03701906501691,
+     -0.4640639898326637
+    ],
+    "b_hat2_final_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      2.991033948864513,
+      2.9759713713881104,
+      9.343282468921393
+     ],
+     "norm_as": 10.251810424536512
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "nis_per_dof_at_prior": 0.10850438220495337,
+    "nis_track_mean_full": 1.6619240310161465,
+    "nis_diff_per_dof_full": NaN,
+    "nis_common_per_dof_full": NaN,
+    "kpi_bias_rms1_per_axis_as": 6.078286055338138,
+    "kpi_bias_rms2_per_axis_as": NaN
+   },
+   "search": {
+    "primary": "minimise window NIS",
+    "band_as": 20.0,
+    "grid_as": 5.0,
+    "refine_steps_as": [
+     1.0,
+     0.2,
+     0.05
+    ],
+    "delta_ml_as": [
+     5.1000000000000005,
+     -1.55,
+     4.8,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "delta_consistent_as": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nis_per_dof": {
+     "nominal": 0.10850438220495337,
+     "ml": 0.10637801206372849,
+     "truth": 0.11743375885712719,
+     "consistent": 0.10850438220495337,
+     "differential_only": NaN
+    },
+    "nis_total": {
+     "nominal": 37.434011860708914,
+     "ml": 36.70041416198633,
+     "truth": 40.51464680570888,
+     "dof": 345
+    },
+    "consistency": {
+     "nis_nominal": 0.10850438220495337,
+     "nis_ml": 0.10637801206372849,
+     "expected": 1.0,
+     "note": "nominal and minimum are both below the expected NIS; the closest point on the segment is the nominal"
+    },
+    "at_band_edge": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "sigma_1axis_as": [
+     8.381008517198595,
+     8.381008517036271,
+     8.381008527844847,
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "surface": [
+     {
+      "phase": "nominal",
+      "coord": null,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10850438220495337,
+      "nis_total": 37.434011860708914,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13345375490943195,
+      "nis_total": 46.041545443754025,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12412149047339334,
+      "nis_total": 42.8219142133207,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1168525068773007,
+      "nis_total": 40.31411487266874,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11164680412115405,
+      "nis_total": 38.51814742179815,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10850438220495337,
+      "nis_total": 37.434011860708914,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10742524112869872,
+      "nis_total": 37.06170818940106,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10840938089239006,
+      "nis_total": 37.40123640787457,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11145680149602738,
+      "nis_total": 38.45259651612945,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11656750293961071,
+      "nis_total": 40.215788514165695,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12142405852334667,
+      "nis_total": 41.8913001905546,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1148294329146458,
+      "nis_total": 39.6161543555528,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11029808814597086,
+      "nis_total": 38.05284041035995,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10783002421732187,
+      "nis_total": 37.201358354976044,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10742524112869872,
+      "nis_total": 37.06170818940106,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10908373888010153,
+      "nis_total": 37.63388991363503,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11280551747153023,
+      "nis_total": 38.91790352767793,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11859057690298487,
+      "nis_total": 40.91374903152978,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12643891717446543,
+      "nis_total": 43.62142642519057,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13185759775951714,
+      "nis_total": 45.490871227033416,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12265458734975641,
+      "nis_total": 42.31583263566596,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11551485777469976,
+      "nis_total": 39.852625932271415,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1104384090343472,
+      "nis_total": 38.10125111684979,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10742524112869872,
+      "nis_total": 37.06170818940106,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10647535405775435,
+      "nis_total": 36.73399714992525,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.10758874782151408,
+      "nis_total": 37.118117998422356,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11076542241997786,
+      "nis_total": 38.21407073489236,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       5.0,
+       0.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11600537785314576,
+      "nis_total": 40.021855359335284,
+      "dof": 345
+     }
+    ],
+    "differential_only": {
+     "applicable": false,
+     "note": "not applicable with one head: the full bias is the gauge",
+     "delta_as": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b1_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "b2_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "nis_per_dof": NaN,
+     "surface": []
+    }
+   },
+   "selected": {
+    "b1_as": [
+     5.030573630304463,
+     -1.9375557302330921,
+     4.323959468657652
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      8.091033948864514,
+      1.4259713713881101,
+      14.143282468921392
+     ],
+     "norm_as": 16.356364623882527
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "consistent": {
+    "b1_as": [
+     -0.06942636969553666,
+     -0.3875557302330922,
+     -0.4760405313423482
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      2.991033948864513,
+      2.9759713713881104,
+      9.343282468921393
+     ],
+     "norm_as": 10.251810424536512
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "differential_only": {
+    "b1_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 120,
+    "n_joint_frames": 0,
+    "n_single_frames": 115,
+    "n_empty": 5,
+    "dof": 345,
+    "mean_rate_deg_s": 0.06321490207614695,
+    "p95_rate_deg_s": 0.06889376849078903,
+    "valid_fraction": 0.9583333333333334
+   },
+   "runtime_s": 0.49970129199209623
+  },
+  "700006": {
+   "truth": {
+    "head1_as": [
+     -1.6051773527960274,
+     -0.1631262084186057,
+     9.37325685486449
+    ],
+    "head2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ]
+   },
+   "filter": {
+    "b_hat1_as": [
+     0.015744491772089177,
+     -0.12336671378645919,
+     -0.9254031261305784
+    ],
+    "b_hat2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b_hat1_final_as": [
+     -0.1587541537075618,
+     -0.011661005927993903,
+     -0.7703322963039669
+    ],
+    "b_hat2_final_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      1.6209218445681166,
+      0.0397594946321465,
+      -10.298659980995067
+     ],
+     "norm_as": 10.425515135846325
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "nis_per_dof_at_prior": 0.11965263924572161,
+    "nis_track_mean_full": 1.7318819064043454,
+    "nis_diff_per_dof_full": NaN,
+    "nis_common_per_dof_full": NaN,
+    "kpi_bias_rms1_per_axis_as": 5.825192372561006,
+    "kpi_bias_rms2_per_axis_as": NaN
+   },
+   "search": {
+    "primary": "minimise window NIS",
+    "band_as": 20.0,
+    "grid_as": 5.0,
+    "refine_steps_as": [
+     1.0,
+     0.2,
+     0.05
+    ],
+    "delta_ml_as": [
+     -4.55,
+     2.9000000000000004,
+     2.8,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "delta_consistent_as": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nis_per_dof": {
+     "nominal": 0.11965263924572161,
+     "ml": 0.11815723271037408,
+     "truth": 0.12111462905461287,
+     "consistent": 0.11965263924572161,
+     "differential_only": NaN
+    },
+    "nis_total": {
+     "nominal": 41.28016053977396,
+     "ml": 40.764245285079056,
+     "truth": 41.78454702384144,
+     "dof": 345
+    },
+    "consistency": {
+     "nis_nominal": 0.11965263924572161,
+     "nis_ml": 0.11815723271037408,
+     "expected": 1.0,
+     "note": "nominal and minimum are both below the expected NIS; the closest point on the segment is the nominal"
+    },
+    "at_band_edge": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "sigma_1axis_as": [
+     8.465872420516106,
+     8.465872419298677,
+     8.46587242973331,
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "sigma_common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "surface": [
+     {
+      "phase": "nominal",
+      "coord": null,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11965263924572161,
+      "nis_total": 41.28016053977396,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12853634361739064,
+      "nis_total": 44.34503854799977,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12328223371282725,
+      "nis_total": 42.5323706309254,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12005024634936125,
+      "nis_total": 41.41733499052963,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11884038152699272,
+      "nis_total": 40.99993162681249,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11965263924572161,
+      "nis_total": 41.28016053977396,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1224870195055479,
+      "nis_total": 42.258021729414025,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1273435223064716,
+      "nis_total": 43.93351519573271,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1342221476484928,
+      "nis_total": 46.30664093873001,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 0,
+      "delta_as": [
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.14312289553161134,
+      "nis_total": 49.37739895840591,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13978381815186555,
+      "nis_total": 48.22541726239362,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.13151477518312885,
+      "nis_total": 45.37259743817945,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1252678547560711,
+      "nis_total": 43.217409890844536,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12104305687069242,
+      "nis_total": 41.759854620388886,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11884038152699272,
+      "nis_total": 40.99993162681249,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11865982872497201,
+      "nis_total": 40.93764091011534,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12050139846463032,
+      "nis_total": 41.57298247029746,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12436509074596763,
+      "nis_total": 42.905956307358835,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 1,
+      "delta_as": [
+       -5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1302509055689839,
+      "nis_total": 44.93656242129944,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       -20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1394046644226671,
+      "nis_total": 48.09460922582015,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       -15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.131185271693202,
+      "nis_total": 45.25891873415468,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       -10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12498800150043106,
+      "nis_total": 43.120860517648715,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       -5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1208128538443544,
+      "nis_total": 41.68043457630227,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11865982872497201,
+      "nis_total": 40.93764091011534,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       5.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.11852892614228389,
+      "nis_total": 40.89247951908794,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       10.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.12042014609629002,
+      "nis_total": 41.54495040322006,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       15.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.1243334885869904,
+      "nis_total": 42.89505356251169,
+      "dof": 345
+     },
+     {
+      "phase": "grid",
+      "coord": 2,
+      "delta_as": [
+       -5.0,
+       5.0,
+       20.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "nis_per_dof": 0.130268953614385,
+      "nis_total": 44.942788996962825,
+      "dof": 345
+     }
+    ],
+    "differential_only": {
+     "applicable": false,
+     "note": "not applicable with one head: the full bias is the gauge",
+     "delta_as": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b1_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "b2_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "nis_per_dof": NaN,
+     "surface": []
+    }
+   },
+   "selected": {
+    "b1_as": [
+     -4.534255508227911,
+     2.776633286213541,
+     1.8745968738694219
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      -2.9290781554318834,
+      2.9397594946321473,
+      -7.4986599809950665
+     ],
+     "norm_as": 8.57039008665796
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "diff_half_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "consistent": {
+    "b1_as": [
+     0.015744491772089177,
+     -0.12336671378645919,
+     -0.9254031261305784
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      1.6209218445681166,
+      0.0397594946321465,
+      -10.298659980995067
+     ],
+     "norm_as": 10.425515135846325
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "differential_only": {
+    "b1_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "b2_as": [
+     NaN,
+     NaN,
+     NaN
+    ],
+    "err1": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "err2": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "common_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    },
+    "diff_half_err": {
+     "per_axis_as": [
+      NaN,
+      NaN,
+      NaN
+     ],
+     "norm_as": NaN
+    }
+   },
+   "window": {
+    "rule": "pass 1 = track start .. +T_ORBIT; window centred on 0.50 T_ORBIT, scanned in the middle half of that pass; fixed length; exact centred window included; mean body rate <= 0.50 deg/s; coverage >= 90%; among eligible, closest to the requested centre",
+    "relaxed": false,
+    "track_start_s": 6.899999999999897,
+    "nominal_center_s": 2862.739320771269,
+    "t0_s": 2802.739320771269,
+    "t1_s": 2922.739320771269,
+    "length_s": 120.0,
+    "n_frames": 120,
+    "n_joint_frames": 0,
+    "n_single_frames": 115,
+    "n_empty": 5,
+    "dof": 345,
+    "mean_rate_deg_s": 0.06318650220859472,
+    "p95_rate_deg_s": 0.068238204977904,
+    "valid_fraction": 0.9583333333333334
+   },
+   "runtime_s": 0.4935160829918459
+  }
+ },
+ "summary": {
+  "n": 6,
+  "filter": {
+   "err1_norm_as_mean": 10.300615851780863,
+   "err1_norm_as_sd": 1.2563020349881584,
+   "err2_norm_as_mean": NaN,
+   "err2_norm_as_sd": NaN,
+   "common_err_norm_as_mean": NaN,
+   "common_err_norm_as_sd": NaN,
+   "diff_half_err_norm_as_mean": NaN,
+   "diff_half_err_norm_as_sd": NaN,
+   "nis_per_dof_at_prior_mean": 0.10338039110836113
+  },
+  "selected": {
+   "err1_norm_as_mean": 14.512049343890169,
+   "err1_norm_as_sd": 5.069162064045189,
+   "err2_norm_as_mean": NaN,
+   "err2_norm_as_sd": NaN,
+   "common_err_norm_as_mean": NaN,
+   "common_err_norm_as_sd": NaN,
+   "diff_half_err_norm_as_mean": NaN,
+   "diff_half_err_norm_as_sd": NaN
+  },
+  "consistent": {
+   "err1_norm_as_mean": 10.300615851780863,
+   "err1_norm_as_sd": 1.2563020349881584,
+   "err2_norm_as_mean": NaN,
+   "err2_norm_as_sd": NaN,
+   "common_err_norm_as_mean": NaN,
+   "common_err_norm_as_sd": NaN,
+   "diff_half_err_norm_as_mean": NaN,
+   "diff_half_err_norm_as_sd": NaN
+  },
+  "differential_only": {
+   "err1_norm_as_mean": NaN,
+   "err1_norm_as_sd": NaN,
+   "err2_norm_as_mean": NaN,
+   "err2_norm_as_sd": NaN,
+   "common_err_norm_as_mean": NaN,
+   "common_err_norm_as_sd": NaN,
+   "diff_half_err_norm_as_mean": NaN,
+   "diff_half_err_norm_as_sd": NaN
+  },
+  "nis_per_dof": {
+   "nominal": {
+    "mean": 0.10338039110836113,
+    "sd": 0.014319024944596562
+   },
+   "ml": {
+    "mean": 0.10079017865933132,
+    "sd": 0.013922647105096888
+   },
+   "truth": {
+    "mean": 0.11033210811986975,
+    "sd": 0.016231035624870806
+   },
+   "consistent": {
+    "mean": 0.10338039110836113,
+    "sd": 0.014319024944596562
+   },
+   "differential_only": {
+    "mean": NaN,
+    "sd": NaN
+   }
+  }
+ }
+}

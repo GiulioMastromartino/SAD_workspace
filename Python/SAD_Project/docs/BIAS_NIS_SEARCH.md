@@ -5,11 +5,13 @@ based on `feature/st-bias-9state` at `49d369ef`.
 
 This is the first test of a proposed feature: during nadir pointing, sweep
 candidate star-tracker bias values and use the filter's own NIS to select the
-candidate closest to the drawn truth.  The result is negative for the
+candidate closest to the drawn truth.  The two-head result is negative for the
 *absolute* per-head bias and positive for the *differential*: the window NIS
 reproduces the filter's state, the absolute error is the unobservable common
 mode, and the observable differential is already estimated better by the
-filter than by the 120 s window search.
+filter than by the 120 s window search.  The single-head control (section 5.5)
+is negative for every component: with one head the entire bias is the gauge,
+so there is no differential to recover.
 
 ## 1. Question
 
@@ -51,6 +53,11 @@ The measured body rate is 0.063 deg/s, far below the bank's schedule threshold
 `w_lo = 5 deg/s`, and no dropout in the window reaches the 10 s coast gate, so
 member 0 stays scheduled there (it is published 95 % of the whole track; the
 other 5 % is the bank's high-rate/coast tail).
+
+The single-head control in section 5.5 is a separate configuration: one
+catalogue head (`st_secondary = 0`), the 9-state filter
+(`qraukf_n_st_heads = 1`).  It is run both at the matched 0.2 s cadence and at
+the 9-state production cadence (1.0 s); everything else is identical.
 
 ## 3. Window
 
@@ -327,6 +334,73 @@ not improved by this window: it scores 0.40" on the differential, versus 0.11"
 for the filter's full-mission state.  The filter has already used the whole
 mission; a 120 s window adds noise, not information.
 
+### 5.5 Single-head control: no observable component at all
+
+The two-head case splits the 6 bias components into **3 observable
+(differential) + 3 gauge (common)**.  With one head the split is **0 + 3**:
+the entire bias vector is the gauge, and there is no differential to fall
+back on.  The algebra is immediate from
+
+```
+z_body = eta + b_used - b_true
+```
+
+A simultaneous gauge shift
+
+```
+q_pred -> q_pred (x) exp(c),    b_used -> b_used + c
+```
+
+changes `eta -> eta - c` and leaves every innovation unchanged for any 3-vector
+`c`.  In the two-head case the *same* `c` is applied to both heads, so it
+cancels in `z1 - z2` and only the common mode is lost.  With one head there is
+no second measurement to cancel against: every component of `b` is
+unobservable.  The filter's bias state is therefore a gauge choice (the prior
+split), not an estimate of the physical bias; the attitude absorbs the truth.
+The NIS search can move that state along the residual mean, but the residual
+mean is the filter's attitude error, not the bias.
+
+Matched control at the same 0.2 s track step as the two-head run
+(`--heads 1 --track-dt 0.2`, seeds 700001-700006).  The filter is the 9-state
+single-bias QRAUKF, so the "bias state" is one 3-vector and there is no head-2
+or differential column.  The control keeps the two-head bank vector (member 0)
+and changes only the head count, so the comparison isolates the measurement
+geometry; the 9-state production bank has a different tuning, but the gauge
+argument is tuning-independent and the documented 9-state estimate also stays
+near zero (`ST_BIAS_STATE_FIX_PLAN.md` §7).
+
+| seed | truth norm | filter \|e1\| | selected \|e1\| | selected shift | NIS/dof nominal | NIS/dof truth |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 700001 | 12.03 | 12.00 | 12.02 | 1.33 | 0.144 | 0.165 |
+| 700002 | 9.89 | 10.87 | 11.35 | 1.42 | 0.136 | 0.155 |
+| 700003 | 11.25 | 10.78 | 10.47 | 1.11 | 0.159 | 0.175 |
+| 700004 | 9.04 | 9.49 | 10.54 | 1.51 | 0.151 | 0.167 |
+| 700005 | 10.82 | 11.35 | 11.31 | 1.02 | 0.157 | 0.176 |
+| 700006 | 9.51 | 9.94 | 10.69 | 0.85 | 0.163 | 0.179 |
+| **mean** | **10.42** | **10.74** | **11.06** | **1.21** | **0.152** | **0.170** |
+
+The filter's bias state stays within ~1.6" of zero, so its absolute error is
+essentially the truth norm (10.42"): the prior/gauge split, not an estimate.
+The NIS-selected shift is only 1.21" on average and does not bridge the ~10"
+error; it makes the error slightly worse (10.74" -> 11.06") and the truth is
+again disfavoured (`NIS/dof` 0.152 nominal vs 0.170 truth, +0.018/dof).
+
+At the 9-state production cadence (1.0 s, `--heads 1` without `--track-dt`)
+the same conclusion is stronger: the filter error is 10.30 ± 1.26", the
+NIS-selected error 14.51 ± 5.07", and the selected shift 7.80 ± 1.83".  With
+fewer updates the attitude error is larger and the NIS fit attributes ~8" of
+it to the bias, moving away from the truth.  One seed (700002) shifts its
+window by 22 s to satisfy the 90 % coverage rule at the 1.0 s cadence.  This is
+the clearest single-head demonstration: the NIS is fitting the gauge, not the
+sensor bias.
+
+**Consequence.**  A single head cannot estimate *any* component of its bias
+from star-tracker data alone.  The two-head differential is not a property of
+"having a bias state"; it is a property of having a second independent
+measurement of the same attitude.  Adding heads is therefore necessary for
+the differential trick, but even infinitely many heads leave the common mode
+unobservable without an independent attitude reference.
+
 ## 6. Interpretation
 
 1. **The NIS sweep does not select a bias closer to the truth than the
@@ -340,7 +414,10 @@ mission; a 120 s window adds noise, not information.
    estimate.
 3. **The observable differential is recovered by the filter, not by the
    window NIS.**  The filter's differential error is 0.11"; the window search
-   is 0.38".  The window is too short and `S` is too conservative.
+   is 0.38".  The window is too short and `S` is too conservative.  With one
+   head even the differential disappears: the whole 3-vector is the gauge
+   (section 5.5), and the matched-cadence NIS selection is 11.06" vs the
+   filter's 10.74" against a 10.42" truth norm.
 4. **The "closest to expected NIS" rule is not usable at this design point.**
    The window and the whole track run at NIS/dof ≈ 0.2, so the expected value
    is not reachable inside a ±20" band; the rule returns the nominal.  This is
@@ -387,6 +464,16 @@ cd ..
     --runs 6 --seed 700001 \
     --out SAD_Project/results_diagnostics/bias_nis_search_initial.json
 
+# single-head control at the matched 0.2 s cadence (section 5.5)
+../Python/env/bin/python -m SAD_Project.diagnostics.bias_nis_search \
+    --runs 6 --seed 700001 --heads 1 --track-dt 0.2 \
+    --out SAD_Project/results_diagnostics/bias_nis_search_single_head_dt02.json
+
+# single-head at the 9-state production cadence (1.0 s)
+../Python/env/bin/python -m SAD_Project.diagnostics.bias_nis_search \
+    --runs 6 --seed 700001 --heads 1 \
+    --out SAD_Project/results_diagnostics/bias_nis_search_single_head.json
+
 # the JSON is resumable: re-running the same command skips finished seeds.
 # use --force to start over.
 
@@ -407,8 +494,12 @@ Useful options: `--bank`, `--tracker-model {2,3}`, `--heads {1,2}`,
   the C++ kernel (single and joint), NIS vs the kernel, 3/6-dof normalisation,
   exact recovery of the bias without an attitude error, and the gauge
   (differential recovered, common offset by `eta`).
-* `results_diagnostics/bias_nis_search_initial.json` - the six-seed result,
-  including the search surface.
+* `results_diagnostics/bias_nis_search_initial.json` - the six-seed two-head
+  result, including the search surface.
+* `results_diagnostics/bias_nis_search_single_head_dt02.json` - the matched
+  0.2 s single-head control (0 observable components).
+* `results_diagnostics/bias_nis_search_single_head.json` - the single-head
+  control at the 9-state production 1.0 s cadence.
 * C++ diagnostic only (no recursion change):
   * `QraUkfState::last_S_full`, `last_nz`, `last_heads`,
     `last_st_bias_prior`, `last_q_pred`;
