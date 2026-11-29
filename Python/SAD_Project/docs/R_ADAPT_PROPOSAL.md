@@ -1105,3 +1105,51 @@ recovers real accuracy under x4-x16 *reported* sigma misreports, and it is
 harmless with the head-2 fix.  It may **not** say that R=9.7" is the true sensor
 noise or that the estimator is "calibrated" until the differential/innovation
 leak of check 2 is resolved.
+
+
+### 8.17 Propagation floor, mount leak, and the 1500-1590 ceiling
+
+**The 24.1" raw+IMU result is the propagation floor, not a filter defect.**  The
+raw average carried with the raw IMU over one step gives 24.1" p50 (and a heavy
+tail); the filter at the record epoch is 17.4".  The filter is therefore *better*
+than the naive propagation, and the remaining gap against the true-dq-carried
+raw (5.07") is dominated by the one-step propagation cost: gyro noise
+(~0.006 deg/s -> ~4"/axis/step, ~7.5" 3-D rms), the 5% axis-1 scale on a 133"
+step, and the lag.  This also explains the record-epoch error being flat across
+K ~ 0.3-1, gamma x0.25-x64 and R x1/64-x1: those act on the posterior, while the
+record error = posterior + propagation, and the propagation depends only on the
+gyro.  The filter's near-Gaussian shape (17.36/20.24 = 1.17) against the raw's
+heavy tail (5.07/8.56 = 1.69) is what a white gyro term dominating the record
+error looks like.  A steady-state Kalman estimate with 0.006 deg/s gyro noise and
+R = 7" gives a ~6.5" 3-D posterior, below the raw 8.6"; the ~20" is added after
+the update.  **The 2.4x and 3.4x gap figures stay out of the report** until the
+two tests are done: (1) the filter with the true rate in the propagation (ideal
+gyro) -- if the record error falls toward 6-8", the floor is confirmed; (2) the
+frame-epoch posterior hook fixed so the error is measured before propagation.
+
+**The mount leak is the leading explanation of the 38% units gap.**  The
+kernel's differential is 9.7"/axis, the frame-based value 7.0"; the quadrature
+9.7^2 ~ 7.0^2 + 6.7^2 is consistent with a ~6.7" state-error projection leak
+when the two heads' innovations are formed in their own sensor frames (different
+mounts) and then subtracted.  Test: regress the recorded `nu1-nu2` on the filter
+error `delta x`; a slope of ~0.55 of the 12" error confirms it; the gamma x0.03
+run (38" error) should show the adapted R inflated.  If confirmed, the "P-free"
+differential is not P-free in the kernel; build the difference in a common frame
+(or apply H1-H2 explicitly) before the R estimator.  Until then "calibrated"
+stays out and R = 9.7" is not the sensor noise.
+
+**The 1500-1590" band is a loop limit cycle, not a ceiling artifact.**  In the
+Safran-rate case: torque p50 8.6 mN m (vs 0.034 at the nominal), max 152 mN m,
+the 100 mN m clamp hit on <0.1% of steps, so the actuator is not the bound; the
+pointing p50 is 1587" with max 5294" and 87% of the visible samples within 1 deg,
+so the in-cone mask is not the bound either.  The three rate sources landing
+within 4% reflects a shared dynamical amplitude.  The simple model (tau
+0.28-0.52 s = 1.4-2.6 steps) is already explained by the >1-step delay result;
+only the Safran case (tau ~0.12 s) needs the closed-loop pole calculation with
+the actual first-order rate filter.
+
+**Report guidance.**  Quote the estimate error at the record epoch together with
+the frame-epoch posterior, and label the propagation floor explicitly.  Keep
+"calibrated" and the "2.4x gap" out until tests 1-2 and the mount-leak
+regression are resolved.  The adaptation remains framed as a validated
+misreport safeguard, `QRAUKF_ADAPT = False`.
