@@ -227,6 +227,8 @@ class QraBatch:
         self.coast_inflate = float(getattr(p, "qraukf_coast_inflate", 1.05))
         self.coast_cap = int(getattr(p, "qraukf_coast_cap", 50))
         self.reset_after = int(getattr(p, "qraukf_reset_after", 10))
+        self.reset_c_after = int(getattr(p, "qraukf_reset_consistent_after", 3))
+        self.reset_c_tol = float(getattr(p, "qraukf_reset_consistent_tol", 0.25))
 
         lam = self.alpha * self.alpha * (N + self.kappa) - N
         c = N + lam
@@ -266,10 +268,10 @@ class QraBatch:
 
         raw = self._step_raw
 
-        def fwd(q, b, bst, P, init, r_diag, coast, streak,
+        def fwd(q, b, bst, P, init, r_diag, coast, streak, consistent, prev_reject,
                 q_meas, q_valid, omega, sigma, dt):
-            return raw(q, b, bst, P, init, r_diag, coast, streak,
-                       q_meas, q_valid, omega, sigma, dt)
+            return raw(q, b, bst, P, init, r_diag, coast, streak, consistent,
+                       prev_reject, q_meas, q_valid, omega, sigma, dt)
 
         self._step = mx.compile(fwd) if compile_step else fwd
 
@@ -286,6 +288,7 @@ class QraBatch:
 
     # -- one step ----------------------------------------------------------
     def _step_raw(self, q, b, bst, P, init, r_diag, coast, streak,
+                  consistent, prev_reject,
                   q_meas, q_valid, omega, sigma, dt, rate=None):
         n = q.shape[0]
         qm_b = q_meas.reshape(-1, 1, 4)          # (1,1,4) or (N,1,4)
@@ -352,7 +355,21 @@ class QraBatch:
             hard = mx.zeros_like(nis) > 0.0
         streak_new = mx.where(upd_path, mx.where(hard, streak1 + self.one_i,
                                                  self.zero_i), streak1)
-        reset = upd_path & hard & (streak_new > self.reset_after)
+        # C++ reset_consistent_*: consecutive hard rejects whose innovations
+        # agree mean the prediction, not the sensor, is wrong.
+        mag = mx.sqrt((zbar * zbar).sum(axis=-1))
+        pmag = mx.sqrt((prev_reject * prev_reject).sum(axis=-1))
+        dprev = mx.sqrt(((zbar - prev_reject) ** 2).sum(axis=-1))
+        agree_tol = self.reset_c_tol * mx.maximum(mag, pmag)
+        agrees = (streak_new > 1) & (dprev < agree_tol)
+        consistent_new = mx.where(upd_path & hard,
+                                  mx.where(agrees, consistent + self.one_i,
+                                           self.zero_i), self.zero_i)
+        reset_fixed = upd_path & hard & (streak_new > self.reset_after)
+        reset_cons = (upd_path & hard & (self.reset_c_after > 0) &
+                      (consistent_new >= self.reset_c_after))
+        reset = reset_fixed | reset_cons
+        prev_new = mx.where((upd_path & hard)[:, None], zbar, mx.zeros_like(zbar))
 
         # ---- Huber weight, Kalman update -----------------------------------
         w = mx.ones_like(nis)
@@ -386,6 +403,8 @@ class QraBatch:
         P2 = mx.where(reset[:, None, None], self.P0, P2)
         rd2 = mx.where(reset[:, None], r_base_c, rd1)
         streak2 = mx.where(reset, self.zero_i, streak_new)
+        consistent2 = mx.where(reset, self.zero_i, consistent_new)
+        prev2 = mx.where(reset[:, None], mx.zeros_like(prev_reject), prev_new)
 
         # ---- dropout coast inflation (Python-port order: before predict) ----
         invalid = init1 & (~q_valid)
@@ -442,7 +461,8 @@ class QraBatch:
         trS0 = S0[:, 0, 0] + S0[:, 1, 1] + S0[:, 2, 2]
         diag = (nis, first, upd, hard, reset, bias_gated, infl, invalid, coast2,
                 w, kn, trP, trS0)
-        return (q_out, b_out, bst_out, P_out, init1, rd2, coast2, streak2), diag
+        return (q_out, b_out, bst_out, P_out, init1, rd2, coast2, streak2,
+                consistent2, prev2), diag
 
     # -- runner ------------------------------------------------------------
     def init_state(self, n):
@@ -451,7 +471,8 @@ class QraBatch:
                                 (n, 4)),
                 z3, mx.zeros_like(z3), mx.zeros((n, N, N), dtype=self.dtype),
                 mx.zeros((n,), dtype=mx.bool_), mx.zeros((n, 3), dtype=self.dtype),
-                mx.zeros((n,), dtype=mx.int32), mx.zeros((n,), dtype=mx.int32))
+                mx.zeros((n,), dtype=mx.int32), mx.zeros((n,), dtype=mx.int32),
+                mx.zeros((n,), dtype=mx.int32), mx.zeros((n, 3), dtype=self.dtype))
 
 
 def _np(x):

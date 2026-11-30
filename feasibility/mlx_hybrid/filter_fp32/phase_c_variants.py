@@ -45,7 +45,8 @@ def exp_so3(w):
 
 class MixedQra:
     def __init__(self, P, sigma_q32=False, z32=False, p32=False, sums32=False,
-                 q_store32=False, recenter_cov=False):
+                 q_store32=False, recenter_cov=False, sigma_scale=1.0,
+                 q_prop32=False, q_norm32=False):
         self.P = P
         self.alpha = P["alpha"]; self.beta = P["beta"]; self.kappa = P["kappa"]
         self.gamma = P["gamma"]; self.q_obs = P["q_obs"]
@@ -58,9 +59,13 @@ class MixedQra:
         self.reset_c_tol = float(P.get("reset_consistent_tol", 0.25))
         lam = self.alpha * self.alpha * (N + self.kappa) - N
         self.c = N + lam
-        self.wM = np.full(2 * N + 1, 1.0 / (2 * self.c)); self.wC = self.wM.copy()
-        self.wM[0] = lam / self.c
+        self.sigma_scale = float(sigma_scale)
+        self.c_eff = self.c * self.sigma_scale * self.sigma_scale
+        lam_eff = self.c_eff - N
+        self.wM = np.full(2 * N + 1, 1.0 / (2 * self.c_eff)); self.wC = self.wM.copy()
+        self.wM[0] = lam_eff / self.c_eff
         self.wC[0] = self.wM[0] + (1.0 - self.alpha * self.alpha + self.beta)
+        self.q_prop32 = bool(q_prop32); self.q_norm32 = bool(q_norm32)
         self.q = np.array([0.0, 0.0, 0.0, 1.0]); self.b = np.zeros(3); self.bst = np.zeros(3)
         self.Pmat = np.zeros((N, N)); self.init = False
         self.r_diag = None; self.coast = 0; self.streak = 0
@@ -85,7 +90,7 @@ class MixedQra:
                 L = np.linalg.cholesky(Ps2)
         x0 = np.zeros(N); x0[3:6] = b; x0[6:9] = bst
         xs = np.zeros((2 * N + 1, N)); xs[0] = x0
-        sc = np.sqrt(self.c)
+        sc = np.sqrt(self.c_eff)
         for i in range(N):
             xs[1 + i] = x0 + sc * L[:, i]
             xs[1 + N + i] = x0 - sc * L[:, i]
@@ -182,6 +187,8 @@ class MixedQra:
                           "K": K.copy(), "Knorm": float(np.linalg.norm(K)),
                           "dx": dx.copy(), "Seff": Seff.copy(), "nis": nis})
         self.q = qnorm(qmul(self.q, q_from_rotvec(dx[0:3])))
+        if self.q_norm32:
+            self.q = s32(self.q)
         self.b = self.b + dx[3:6]; self.bst = self.bst + dx[6:9]
         Pn = self.Pmat - K @ Seff @ K.T
         self.Pmat = 0.5 * (Pn + Pn.T)
@@ -197,6 +204,8 @@ class MixedQra:
             bi = xs[i, 3:6]
             qpred[i] = qnorm(qmul(qs[i], q_from_rotvec((omega - bi) * dt)))
             xpred[i, 3:6] = bi; xpred[i, 6:9] = xs[i, 6:9]
+        if self.q_prop32:
+            qpred = s32(qpred)
         dmean, dd = self._mean(qpred, xpred)
         if self.sums32:
             Pbar = np.zeros((N, N))
@@ -213,6 +222,8 @@ class MixedQra:
         Pbar[3:6, 3:6] += self.gamma * self.q_bias * dt * np.eye(3)
         Pbar[6:9, 6:9] += self.q_st * dt * np.eye(3)
         self.q = qnorm(qmul(qpred[0], q_from_rotvec(dmean[0:3])))
+        if self.q_norm32:
+            self.q = s32(self.q)
         self.b = dmean[3:6]; self.bst = dmean[6:9]
         self.Pmat = 0.5 * (Pbar + Pbar.T)
         if self.p32:
@@ -330,6 +341,8 @@ class LinearKF:
             self.Pmat, dxp = self._potter(P_pre, H, z, Reff)
             dx = dxp
         self.q = qnorm(qmul(self.q, q_from_rotvec(dx[0:3])))
+        if self.q_norm32:
+            self.q = s32(self.q)
         self.b = self.b + dx[3:6]; self.bst = self.bst + dx[6:9]
         self.last["q_upd"] = self.q.copy(); self.last["P_upd"] = self.Pmat.copy()
         self.last["dx"] = dx.copy(); self.last["traceP"] = float(np.trace(self.Pmat))
