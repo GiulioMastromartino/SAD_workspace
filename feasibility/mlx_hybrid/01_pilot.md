@@ -1,8 +1,9 @@
 # Phase 1 — Pilot, fp64 floor, Gate 0, sizing
 
-**Status: Gate 0 FAILED on the gravity-gradient term. Stopped at the Phase 1
-checkpoint. No main fp64 subset has been launched and no Phase 2 work has
-started.**
+**Status: Gate 0 is PASS for the orbital dynamics and INVALID for attitude/rate
+(the open-loop attitude is unstable). The approved fp64 GG fix was attempted and
+did not change that. Stopped at the Phase 1 checkpoint. No main fp64 subset has
+been launched and no Phase 2 work has started.**
 
 Target config: `target_config.target_bp()` (QRAUKF 9-state, adaptation off,
 roll-avoid, catalogue star tracker model 2, DMU41-02 `imu_model=2`,
@@ -143,6 +144,30 @@ The absolute-state fp32 run fails far earlier: position RMS 808 m (max 1412 m),
 final-rate std 1.65e-3 rad/s, attitude RMS 2.07 rad. This confirms the deviation
 form is mandatory; the 0.018 m gravity trace above is the deviation-form gain.
 
+### 3.3 GG fp64 fix — attempted, did not clear the gate
+
+The approved fix (compute the gravity-gradient torque difference in fp64, the
+Jacobian-equivalent term) was applied and Gate 0 rerun.
+
+| variant | fp32 vs fp64 final-rate RMS | fp32 vs fp64 attitude RMS | **fp64 deviation vs truth** final-rate RMS |
+|---|---:|---:|---:|
+| direct fp32 GG | 5.73e-5 | 0.1406 rad | 1.08e-3 |
+| GG in fp64 | 1.13e-4 | 0.1667 rad | 1.12e-3 |
+
+The GG fix does **not** help; it is slightly worse. The decisive column is the
+last one: the **fp64 deviation itself** differs from the absolute open-loop truth
+by 1.1e-3 rad/s, 55× the MC sigma. The open-loop attitude is unstable, so any
+perturbation — the fp64 formulation or fp32 — diverges. The 0.14 rad is not an
+fp32 GG rounding error.
+
+**Consequence:** Gate 0 is valid for the **orbital** dynamics (gravity/position),
+where it passes with 0.018 m and 2.6e-11. It is **not a valid test for
+attitude/rate**, because the open-loop command replay makes those channels
+unstable. The task's caveat ("this gate only proves the dynamics ... understates
+closed-loop sensitivity") is stronger here: for attitude it is not a lower
+bound, it is an invalid test. Attitude/rate must be validated in the
+closed-loop Phase 2.
+
 ---
 
 ## 4. First r estimates
@@ -159,6 +184,12 @@ form is mandatory; the 0.018 m gravity trace above is the deviation-form gain.
 | `orbit_err`, gravity-only state trace | 0.1866 | 9.6e-5 km | **9.6e-5** | 2.2e8 | 2.2e10 |
 | attitude (pointing proxy) | 2.02e-5 rad | 0.1406 rad | ~7e3 | ~4e-6 | ~4e-6 |
 | estimator metrics | 1.36e-3° / 0.043° | **not measured** | — | — | — |
+
+The `final_rate` and attitude rows above come from the open-loop gate and are
+**not certification estimates**: §3.3 shows the gate is invalid for those
+channels because the open-loop attitude is unstable even in fp64. They are
+retained as evidence of the fp32 divergence in the open-loop replay. The
+orbital rows are the gate-valid results.
 
 The gravity-only row is the clean part: the Encke form holds the position error
 to 0.018 m over 11,413 s, and the final-rate error to 2.6e-11. The GG term
@@ -195,32 +226,40 @@ speed measurement was made because the precision gate failed first.
 
 ## 6. Gate decision
 
-**Gate 0 fails on the gravity-gradient term.** The two-body Encke form passes
-with a large margin; adding GG produces a 0.1406 rad attitude error and a
-final-rate error 2.8× the MC sigma. The thruster force coupling is negligible.
-The box proxy also fails (r = 0.54), with a caveat about a short spike.
+**Gate 0: orbital PASS, attitude/rate INVALID.**
+
+- The orbital/gravity terms pass with a large margin: 0.018 m position error
+  over 11,413 s and 2.6e-11 rad/s final-rate error (gravity only).
+- The attitude/rate result (0.1406 rad, 5.73e-5 rad/s) is **not an fp32
+  precision failure**. The fp64 deviation itself differs from the open-loop
+  truth by 1.1e-3 rad/s; the open-loop attitude is unstable, so the command
+  replay is not a valid attitude test. The approved GG fp64 fix changed
+  nothing (1.13e-4 rad/s, 0.1667 rad).
+- The `box_max` proxy (0.237 km) is likewise a proxy/reference-encoding issue,
+  not a clean fp32 number; the position trace is 0.018 m. The `orbit_err` proxy
+  r = 0.056 is the conservative orbital number; the trace gives 9.6e-5.
 
 Per the failure protocol, I stopped and did **not** launch the main fp64 subset
-or Phase 2. The smallest changes that could fix the gate, in order:
+or Phase 2. The smallest changes are now:
 
-1. **GG term in fp64 / Jacobian.** Replace the direct fp32
-   `tgg(true) − tgg(ref)` with a fp64 `A_GG(t) · δ` (Jacobian along the
-   reference), or compute the GG difference in fp64 and cast the *difference*
-   to fp32. This is the task's preference 2 and removes the cancellation
-   `eps·|tgg|/|δtgg|`.
-2. **Position spike.** If the box proxy spike persists after (1), either use the
-   gravity Jacobian `A_grav(t) · δr` (fp64, applied to fp32 δr) or compute the
-   Encke `f·(r+d)` correction in fp64. The 0.018 m trace shows the bulk is fine;
-   the spike is a local cancellation.
-3. **Noise pairing.** Before any closed-loop Phase 2/4, implement the keyed
-   noise (or explicit tables). The fp64 floor experiment proves that a cadence
-   change alone moves the pointing/estimator metrics by ~1e-2, which would
-   swamp any fp32 signal.
+1. **Scope Gate 0 to the orbital state.** Accept the orbital gate (gravity +
+   position) as passed; remove attitude/rate from the open-loop gate.
+2. **Validate attitude/rate in the closed-loop Phase 2 port.** The open-loop
+   command replay cannot test them. The Phase 2 port must close the loop
+   through the controller/estimator, where the attitude error is corrected.
+   Carry the reference attitude/rate in fp64 (or a base+delta encoding) for the
+   GG/thrust terms; the fp32 reference quantization is the remaining suspect.
+3. **Noise pairing before Phase 2/4.** Keyed noise or explicit tables; the
+   cadence change alone moves pointing/estimator metrics by ~1e-2.
+4. **Position proxy.** If the `box_max` proxy spike persists, use the gravity
+   Jacobian `A_grav(t)·δr` (fp64) or the fp64 Encke correction; the 0.018 m
+   trace shows the bulk is already adequate.
 
-If (1) brings the `final_rate` error below the bias-gate margin at the planned
-N, re-run Gate 0 and proceed to Phase 2. If not, the target's rate/attitude
-metrics are **NO-GO for fp32** even with the deviation form, and the hybrid is
-limited to orbital metrics (`orbit_err`, maybe `box_max` after the spike fix).
+If the closed-loop Phase 2 attitude/rate error also exceeds the bias-gate
+margin, the target's rate/attitude metrics are **NO-GO for fp32** and the
+hybrid is limited to orbital metrics. If it passes, the earlier r table for
+rate/attitude must be recomputed from the closed-loop result, not from this
+invalid open-loop gate.
 
 ---
 

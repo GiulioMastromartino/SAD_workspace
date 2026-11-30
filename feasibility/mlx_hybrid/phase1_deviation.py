@@ -47,7 +47,14 @@ def hermite(r0, v0, r1, v1, s, h):
     return h00*r0 + h10*h*v0 + h01*r1 + h11*h*v1
 
 
-def dev_rhs(d, ref, Fb, Tb, mass, inertia, inv, mode, dtype):
+def tgg_fn(r, q, inertia, dtype):
+    rn = np.maximum(np.linalg.norm(r, axis=1), 1e3)
+    Rbi = qdcm(q)
+    rb = np.einsum('nij,nj->ni', Rbi, r)
+    return (3.0*MU/rn**5)[:, None] * np.cross(rb, inertia*rb)
+
+
+def dev_rhs(d, ref, Fb, Tb, mass, inertia, inv, mode, dtype, gg_fp64=False):
     # d: (n,13) [dr, dv, dq(4), dw]; ref: (n,3),(n,4),(n,3) stage values
     r_ref, q_ref, w_ref = ref
     dr, dv, dq, dw = d[:, 0:3], d[:, 3:6], d[:, 6:10], d[:, 10:13]
@@ -77,9 +84,16 @@ def dev_rhs(d, ref, Fb, Tb, mass, inertia, inv, mode, dtype):
     # gravity gradient difference
     Rbi_t = qdcm(q_t); rb_t = np.einsum('nij,nj->ni', Rbi_t, r_t)
     Rbi_r = qdcm(q_ref); rb_r = np.einsum('nij,nj->ni', Rbi_r, r_ref)
-    tgg_t = (3.0*MU/rn**5)[:, None] * np.cross(rb_t, inertia*rb_t)
-    tgg_r = (3.0*MU/rn**5)[:, None] * np.cross(rb_r, inertia*rb_r)
-    dtgg = tgg_t - tgg_r
+    if gg_fp64:
+        tgg_t = tgg_fn(r_t.astype(np.float64), q_t.astype(np.float64),
+                       inertia.astype(np.float64), np.float64)
+        tgg_r = tgg_fn(r_ref.astype(np.float64), q_ref.astype(np.float64),
+                       inertia.astype(np.float64), np.float64)
+        dtgg = (tgg_t - tgg_r).astype(dtype)
+    else:
+        tgg_t = (3.0*MU/rn**5)[:, None] * np.cross(rb_t, inertia*rb_t)
+        tgg_r = (3.0*MU/rn**5)[:, None] * np.cross(rb_r, inertia*rb_r)
+        dtgg = tgg_t - tgg_r
     # thrust force difference (body force same; attitude differs)
     Fi_t = np.einsum('nji,nj->ni', Rbi_t, Fb)
     Fi_r = np.einsum('nji,nj->ni', Rbi_r, Fb)
@@ -106,7 +120,7 @@ def dev_rk4(d, ref_stage, Fb, Tb, h, mass, inertia, inv, mode, dtype):
     return d + (h/dtype(6.0))*(k1 + 2*k2 + 2*k3 + k4)
 
 
-def deviation(files, thr, t, dtype, mode):
+def deviation(files, thr, t, dtype, mode, gg_fp64=False):
     z = [np.load(f) for f in files]
     zref = z[0]
     n = len(files)
@@ -151,10 +165,10 @@ def deviation(files, thr, t, dtype, mode):
                     slerp(Q[i], Q[i+1], dtype((k+0.5)/nsub)),
                     W[i] + dtype((k+0.5)/nsub)*(W[i+1]-W[i]))
             ref1 = (R[i+1], Q[i+1], W[i+1])
-            k1 = dev_rhs(d, ref0, Fb, Tb, mass, inertia, inv, mode, dtype)
-            k2 = dev_rhs(d + dtype(0.5)*h*k1, refh, Fb, Tb, mass, inertia, inv, mode, dtype)
-            k3 = dev_rhs(d + dtype(0.5)*h*k2, refh, Fb, Tb, mass, inertia, inv, mode, dtype)
-            k4 = dev_rhs(d + h*k3, ref1, Fb, Tb, mass, inertia, inv, mode, dtype)
+            k1 = dev_rhs(d, ref0, Fb, Tb, mass, inertia, inv, mode, dtype, gg_fp64)
+            k2 = dev_rhs(d + dtype(0.5)*h*k1, refh, Fb, Tb, mass, inertia, inv, mode, dtype, gg_fp64)
+            k3 = dev_rhs(d + dtype(0.5)*h*k2, refh, Fb, Tb, mass, inertia, inv, mode, dtype, gg_fp64)
+            k4 = dev_rhs(d + h*k3, ref1, Fb, Tb, mass, inertia, inv, mode, dtype, gg_fp64)
             d = d + (h/dtype(6.0))*(k1 + 2*k2 + 2*k3 + k4)
         if (i + 1) % 100 == 0:
             tr_t.append(float(t[i+1])); tr_d.append(np.asarray(d, dtype=np.float64).copy())
@@ -179,11 +193,49 @@ def deviation(files, thr, t, dtype, mode):
             "trace_t": np.array(tr_t), "trace_d": np.stack(tr_d, axis=0) if tr_d else None}
 
 
+def compare(r64, r32, truth):
+    d = {}
+    for name in ("final_rate", "box", "orbit", "point"):
+        a = np.asarray(r64[name], float)[1:]; b = np.asarray(r32[name], float)[1:]
+        tval = np.asarray(truth[name], float)[1:]
+        d[name] = {
+            "fp64_vs_truth_rms": float(np.sqrt(((a-tval)**2).mean())),
+            "fp32_vs_fp64_bias": float((b-a).mean()),
+            "fp32_vs_fp64_std": float((b-a).std(ddof=1)),
+            "fp32_vs_fp64_rms": float(np.sqrt(((b-a)**2).mean())),
+            "fp32_vs_fp64_max": float(np.max(np.abs(b-a))),
+            "fp32_vs_truth_rms": float(np.sqrt(((b-tval)**2).mean())),
+        }
+    dr = np.linalg.norm(r32["final_state"][1:, 0:3]-r64["final_state"][1:, 0:3], axis=1)
+    dv = np.linalg.norm(r32["final_state"][1:, 3:6]-r64["final_state"][1:, 3:6], axis=1)
+    qa = qnorm(r32["final_state"][1:, 6:10]); qb = qnorm(r64["final_state"][1:, 6:10])
+    dth = 2*np.arccos(np.clip(np.abs(np.sum(qa*qb, axis=1)), -1, 1))
+    dw = np.linalg.norm(r32["final_state"][1:, 10:13]-r64["final_state"][1:, 10:13], axis=1)
+    d["final_state_fp32_vs_fp64"] = {
+        "dr_rms": float(np.sqrt((dr**2).mean())), "dr_max": float(dr.max()),
+        "dv_rms": float(np.sqrt((dv**2).mean())), "dtheta_rms": float(np.sqrt((dth**2).mean())),
+        "domega_rms": float(np.sqrt((dw**2).mean())),
+    }
+    if r32.get("trace_d") is not None and r64.get("trace_d") is not None:
+        tr = np.asarray(r32["trace_d"])[:, 1:, :] - np.asarray(r64["trace_d"])[:, 1:, :]
+        dtr = np.linalg.norm(tr[..., 0:3], axis=-1)
+        wtr = np.linalg.norm(tr[..., 10:13], axis=-1)
+        k = int(np.unravel_index(np.argmax(dtr), dtr.shape)[0])
+        d["trace"] = {
+            "t_max_dr_s": float(r32["trace_t"][k]),
+            "dr_max_m": float(dtr.max()),
+            "dr_rms_m": float(np.sqrt((dtr**2).mean())),
+            "dw_max_rad_s": float(wtr.max()),
+            "t_max_dw_s": float(r32["trace_t"][int(np.unravel_index(np.argmax(wtr), wtr.shape)[0])]),
+        }
+    return d
+
+
 def main():
     files = sorted(glob.glob(os.path.join(HERE, "data", "pilot_*.npz")))[:21]
     ref = np.load(files[0])
     t = ref['t']; thr = ref['thr']
-    quick = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    quick = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
     if quick:
         t = t[:quick]; thr = thr[:quick]; files = files[:3]
     out = {"n_samples": len(files)-1, "reference": os.path.basename(files[0]),
@@ -193,42 +245,13 @@ def main():
     for mode in ("gravity", "gg", "full"):
         r64 = deviation(files, thr, t, np.float64, mode)
         r32 = deviation(files, thr, t, np.float32, mode)
-        d = {}
-        for name in ("final_rate", "box", "orbit", "point"):
-            a = np.asarray(r64[name], float)[1:]; b = np.asarray(r32[name], float)[1:]
-            tval = np.asarray(truth[name], float)[1:]
-            d[name] = {
-                "fp64_vs_truth_rms": float(np.sqrt(((a-tval)**2).mean())),
-                "fp32_vs_fp64_bias": float((b-a).mean()),
-                "fp32_vs_fp64_std": float((b-a).std(ddof=1)),
-                "fp32_vs_fp64_rms": float(np.sqrt(((b-a)**2).mean())),
-                "fp32_vs_fp64_max": float(np.max(np.abs(b-a))),
-                "fp32_vs_truth_rms": float(np.sqrt(((b-tval)**2).mean())),
-            }
-        dr = np.linalg.norm(r32["final_state"][1:, 0:3]-r64["final_state"][1:, 0:3], axis=1)
-        dv = np.linalg.norm(r32["final_state"][1:, 3:6]-r64["final_state"][1:, 3:6], axis=1)
-        qa = qnorm(r32["final_state"][1:, 6:10]); qb = qnorm(r64["final_state"][1:, 6:10])
-        dth = 2*np.arccos(np.clip(np.abs(np.sum(qa*qb, axis=1)), -1, 1))
-        dw = np.linalg.norm(r32["final_state"][1:, 10:13]-r64["final_state"][1:, 10:13], axis=1)
-        d["final_state_fp32_vs_fp64"] = {
-            "dr_rms": float(np.sqrt((dr**2).mean())), "dr_max": float(dr.max()),
-            "dv_rms": float(np.sqrt((dv**2).mean())), "dtheta_rms": float(np.sqrt((dth**2).mean())),
-            "domega_rms": float(np.sqrt((dw**2).mean())),
-        }
-        if r32.get("trace_d") is not None and r64.get("trace_d") is not None:
-            tr = np.asarray(r32["trace_d"])[:, 1:, :] - np.asarray(r64["trace_d"])[:, 1:, :]
-            dtr = np.linalg.norm(tr[..., 0:3], axis=-1)          # (ntrace, n-1)
-            wtr = np.linalg.norm(tr[..., 10:13], axis=-1)
-            k = int(np.unravel_index(np.argmax(dtr), dtr.shape)[0])
-            d["trace"] = {
-                "t_max_dr_s": float(r32["trace_t"][k]),
-                "dr_max_m": float(dtr.max()),
-                "dr_rms_m": float(np.sqrt((dtr**2).mean())),
-                "dw_max_rad_s": float(wtr.max()),
-                "t_max_dw_s": float(r32["trace_t"][int(np.unravel_index(np.argmax(wtr), wtr.shape)[0])]),
-            }
-        out["modes"][mode] = d
-        print(mode, json.dumps(d, indent=1))
+        out["modes"][mode] = compare(r64, r32, truth)
+        print(mode, json.dumps(out["modes"][mode], indent=1))
+    if "fix" in sys.argv:
+        r64 = deviation(files, thr, t, np.float64, "full", gg_fp64=True)
+        r32 = deviation(files, thr, t, np.float32, "full", gg_fp64=True)
+        out["fix_gg_fp64"] = compare(r64, r32, truth)
+        print("fix_gg_fp64", json.dumps(out["fix_gg_fp64"], indent=1))
     json.dump(out, open(os.path.join(HERE, "phase1_deviation.json"), "w"), indent=2)
 
 
