@@ -25,7 +25,10 @@ def run_lanes(filt, lanes, steps=None, record_q=True):
     N, T = q_meas.shape[0], q_meas.shape[1]
     if steps is not None:
         T = min(T, int(steps))
-    dt = np.full((N, T), float(lanes["dt"]), dtype=np.float64)
+    if "dt_arr" in lanes:
+        dt = np.asarray(lanes["dt_arr"][:, :T], dtype=np.float64)
+    else:
+        dt = np.full((N, T), float(lanes["dt"]), dtype=np.float64)
     qm = _mx(q_meas[:, :T], filt.dtype)
     qvv = _mx(qv[:, :T], mx.bool_)
     omm = _mx(om[:, :T], filt.dtype)

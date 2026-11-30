@@ -195,13 +195,14 @@ class QraBatch:
     """
 
     def __init__(self, bp, dtype, device, use_sigma=True, compile_step=True,
-                 sanitize=False):
+                 sanitize=False, recenter=False):
         mx.set_default_device(device)
         self.dtype = dtype
         self.npd = np.float64 if dtype == mx.float64 else np.float32
         self.device = device
         self.use_sigma = bool(use_sigma)
         self.sanitize = bool(sanitize)
+        self.recenter = bool(recenter)
 
         p = bp
         self.alpha = float(p.qraukf_alpha)
@@ -321,7 +322,11 @@ class QraBatch:
         z = q_to_rotvec(qmul(qm, qconj(qs)))                      # (N,19,3)
         wM = self.wM[None, :, None]
         wC = self.wC[None, :, None]
-        zbar = (z * wM).sum(axis=1)                               # (N,3)
+        if self.recenter:
+            z0 = z[:, 0, :]
+            zbar = z0 + (wM * (z - z0[:, None, :])).sum(axis=1)  # (N,3)
+        else:
+            zbar = (z * wM).sum(axis=1)                           # (N,3)
         dz = z - zbar[:, None, :]
         S0 = mx.matmul(mx.swapaxes(dz * wC, 1, 2), dz)            # (N,3,3)
         x0 = mx.concatenate([mx.zeros_like(b1), b1, bst1], axis=-1)
@@ -390,7 +395,11 @@ class QraBatch:
         qref = qpred[:, 0, :]
         datt = q_to_rotvec(qmul(qconj(qref)[:, None, :], qpred))
         dd = mx.concatenate([datt, xs2[..., 3:6], xs2[..., 6:9]], axis=-1)
-        dmean = (dd * wM).sum(axis=1)
+        if self.recenter:
+            dd0 = dd[:, 0, :]
+            dmean = dd0 + (wM * (dd - dd0[:, None, :])).sum(axis=1)
+        else:
+            dmean = (dd * wM).sum(axis=1)
         ddm = dd - dmean[:, None, :]
         Pbar = mx.matmul(mx.swapaxes(ddm * wC, 1, 2), ddm)
         var_att = (self.gamma * self.q_gyro) * dt_c
@@ -558,6 +567,26 @@ def numpy_reference(stream, bp):
 def dtheta_deg(a, b):
     return 2.0 * np.degrees(np.arccos(np.clip(np.abs(np.sum(a * b, axis=-1)),
                                               -1.0, 1.0)))
+
+
+def dtheta_rel_deg(a, b):
+    """Sign-invariant angle between quaternions in fp64, via atan2.
+
+    q_rel = a (x) conj(b); angle = 2 atan2(|vec(q_rel)|, |w(q_rel)|).
+    Inputs are cast up to float64 *before* the arithmetic, so fp32-cast
+    quaternions are measured at fp64 resolution.  Valid to ~1e-9 deg.
+    """
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    ax, ay, az, aw = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    bx, by, bz, bw = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    # qmul(a, conj(b))
+    x = -aw * bx + ax * bw - ay * bz + az * by
+    y = -aw * by + ax * bz + ay * bw - az * bx
+    z = -aw * bz - ax * by + ay * bx + az * bw
+    w = aw * bw + ax * bx + ay * by + az * bz
+    vn = np.sqrt(x * x + y * y + z * z)
+    return 2.0 * np.degrees(np.arctan2(vn, np.abs(w)))
 
 
 def chol_check(dtype, device, n=2000, seed=0):
