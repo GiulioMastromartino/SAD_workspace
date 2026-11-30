@@ -1,0 +1,25 @@
+{
+  "seed": 7100,
+  "n": 57186,
+  "n_use": 2000,
+  "first_valid": 146,
+  "primary_max_dtheta_deg": 179.93819225211305,
+  "primary_rms_dtheta_deg": 179.93819225211305,
+  "bankq_max_dtheta_deg": 179.93819225211305,
+  "bankq_rms_dtheta_deg": 179.93819225211305,
+  "max_dtheta_deg": 179.93819225211305,
+  "rms_dtheta_deg": 179.93819225211305,
+  "schedule_frac": [
+    0.927,
+    0.0,
+    0.0,
+    0.073
+  ],
+  "mission_bank_pub": [
+    0.9933200433672578,
+    0.0,
+    0.0,
+    0.0066799566327422795
+  ],
+  "mission_est_track_deg": 0.010311819310223163
+}

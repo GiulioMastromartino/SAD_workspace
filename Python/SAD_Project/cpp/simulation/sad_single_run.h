@@ -727,6 +727,9 @@ public:
     const std::vector<double>& hist_q_frame() const { return hist_q_frame_; }
     const std::vector<double>& hist_qhat_frame() const { return hist_qhat_frame_; }
     const std::vector<double>& hist_st_valid() const { return hist_st_valid_; }
+    const std::vector<double>& hist_q_meas() const { return hist_q_meas_; }
+    const std::vector<double>& hist_st_fresh() const { return hist_st_fresh_; }
+    const std::vector<double>& hist_st_sigma() const { return hist_st_sigma_; }
     const std::vector<double>& hist_st_err_vec() const { return hist_st_err_vec_; }
     const std::vector<double>& hist_st_frame_err() const { return hist_st_frame_err_; }
     const std::vector<double>& hist_st_n_st() const { return hist_st_n_st_; }
@@ -980,6 +983,9 @@ private:
     std::vector<double> hist_st_frame_err_;
     std::vector<double> hist_st_n_st_;
     std::vector<double> hist_st_valid_;    // 1 per step: the tracker frame's valid flag
+    std::vector<double> hist_q_meas_;      // 4 per step: the frame quaternion the filter fuses
+    std::vector<double> hist_st_fresh_;    // 1 per step: the frame is fresh this step
+    std::vector<double> hist_st_sigma_;    // 1 per step: the tracker's reported sigma [rad]
     std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)

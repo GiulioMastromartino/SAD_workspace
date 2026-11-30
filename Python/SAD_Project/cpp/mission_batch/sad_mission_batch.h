@@ -510,6 +510,9 @@ struct BatchResult {
     std::vector<double> hist_q1;   // 4 per step
     std::vector<double> hist_q2;   // 4 per step
     std::vector<double> hist_q_frame;     // 4 per step
+    std::vector<double> hist_q_meas;      // 4 per step: the measurement the filter fuses
+    std::vector<double> hist_st_fresh;    // 1 per step
+    std::vector<double> hist_st_sigma;    // 1 per step
     std::vector<double> hist_qhat_frame;  // 4 per step  // 1 per step: tracker frame error (NaN if none)
     std::vector<double> hist_st_valid;    // 1 per step: the frame's valid flag
     std::vector<double> hist_st_err_vec;  // 3 per step: frame error rotvec, body [deg]

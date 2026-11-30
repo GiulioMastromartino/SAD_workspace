@@ -1185,6 +1185,9 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_q2"] = out.hist_q2;
             d["hist_q_frame"] = out.hist_q_frame;
             d["hist_qhat_frame"] = out.hist_qhat_frame;
+            d["hist_q_meas"] = out.hist_q_meas;
+            d["hist_st_fresh"] = out.hist_st_fresh;
+            d["hist_st_sigma"] = out.hist_st_sigma;
             d["hist_st_avg_err_deg"] = out.hist_st_avg_err_deg;
             d["hist_st_valid"] = out.hist_st_valid;
             d["hist_st_err_vec"] = out.hist_st_err_vec;

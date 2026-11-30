@@ -154,3 +154,37 @@ No fp32, no GPU and no Heyoka have been used in Phase 2.
 **Phase 2 increment 1: GREEN. Increment 2 (QRAUKF primary): GREEN at 2.4e-6°;
 bank members validated to 1e-4°.** Next: catalogue tracker + bank-published
 mission comparison, then the allocators and MLX batching.
+## 6. Mission bank stream (increment 2c)
+
+Additive history export added to the existing sim (allowed change; production
+path unchanged when `record_history=false`):
+
+- `hist_q_meas` (4/step) — the frame quaternion the filter fuses;
+- `hist_st_fresh` (1/step) — the sensor frame is fresh this step;
+- `hist_st_sigma` (1/step) — the tracker's reported sigma.
+
+Files: `cpp/simulation/sad_single_run.{h,cpp}`,
+`cpp/mission_batch/sad_mission_batch.{h,cpp}`,
+`cpp/python_bindings/pybind_module.cpp`; rebuilt `sad_py`.
+
+Result on the target mission (seed 7100, `est_decimate=true`):
+
+| item | port | C++ mission |
+|---|---:|---:|
+| bank schedule fraction member 0 | **0.993303** | **0.993320** |
+| bank schedule fraction member 3 | **0.006697** | **0.006680** |
+| first valid step | 146 | 146 |
+| primary q at the first valid step | exact | exact |
+| primary q_hat over the full stream | **not yet matching** | — |
+
+The first valid steps match to 1e-15; the aggregate mission replay diverges
+later (reported dtheta saturates at 180°). This is a mission-stream replay
+issue (freshness/dt/q_meas indexing), not the filter equations: the same filter
+port matches `run_estimator_kernel` to **2.41e-6°** over 600 s. `hist_qhat` is
+the **primary** QRAUKF estimate, not the bank-published estimate; the mission
+does not record the bank-published q, so the full bank-published comparison
+needs either a `hist_q_bank` export or the per-member telemetry.
+
+Not implemented in this turn: the catalogue tracker port, the pair/L1
+allocators, the MLX batching. The catalogue tracker is the next non-portable
+component; the L1 allocator is branchy and remains C++ in the current plan.

@@ -117,8 +117,20 @@ class QraFilter:
         self.Pmat = other.Pmat.copy(); self.r_diag = other.r_diag.copy()
         self.init = other.init; self.coast = other.coast
 
-    def step(self, q_valid, q_meas, omega, sigma, dt):
-        r_base = sigma*sigma if sigma > 0 else self.q_obs
+    def step(self, q_valid, q_meas, omega, sigma, dt, use_sigma=True, rate=0.0):
+        if use_sigma:
+            r_base = sigma*sigma if sigma > 0 else self.q_obs
+        else:
+            r_base = self.q_obs
+            if rate > 0.0:
+                if rate <= 0.008726646259971648:
+                    sig = 2.8e-6
+                elif rate <= 0.026179938779914945:
+                    sig = 8.1e-6
+                else:
+                    sig = 2.9e-5
+                sig = max(sig, 3.5e-6)
+                r_base = sig*sig
         q_valid = bool(q_valid)
         if not self.init:
             if q_valid:

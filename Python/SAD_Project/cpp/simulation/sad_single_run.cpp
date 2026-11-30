@@ -2337,6 +2337,12 @@ void SingleRun::step() {
                 hist_q_frame_.push_back(last_q12_valid_ ? last_q_frame_[i] : std::nan("1"));
                 hist_qhat_frame_.push_back(last_q12_valid_ ? last_qhat_frame_[i] : std::nan("1"));
             }
+            hist_q_meas_.push_back(sto_.q_meas[0]);
+            hist_q_meas_.push_back(sto_.q_meas[1]);
+            hist_q_meas_.push_back(sto_.q_meas[2]);
+            hist_q_meas_.push_back(sto_.q_meas[3]);
+            hist_st_fresh_.push_back(sto_.fresh ? 1.0 : 0.0);
+            hist_st_sigma_.push_back(sto_.sigma);
         }
         hist_st_valid_.push_back(st_valid_last_ ? 1.0 : 0.0);
         hist_st_err_vec_.push_back(last_st_err_vec_[0]);
