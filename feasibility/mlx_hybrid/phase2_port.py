@@ -112,18 +112,29 @@ def draw(seed):
                           bp.mass/12*(bp.box_x**2+bp.box_z**2),
                           bp.mass/12*(bp.box_x**2+bp.box_y**2)])
     inertia = nominal_I * np.asarray(d["inertia"]).reshape(3)
-    return bp, mass, inertia
+    r0 = np.asarray(d["r0"], float).reshape(3)
+    v0 = np.asarray(d["v0"], float).reshape(3)
+    q0 = np.asarray(d["q0"], float).reshape(4)
+    w0 = np.asarray(d["w0"], float).reshape(3)
+    inc = np.deg2rad(bp.inclination_deg); raan = np.deg2rad(bp.raan_deg)
+    ci, si = np.cos(inc), np.sin(inc)
+    cr, sr = np.cos(raan), np.sin(raan)
+    Rinc = np.array([[1, 0, 0], [0, ci, -si], [0, si, ci]])
+    Rraan = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]])
+    r0 = Rraan @ (Rinc @ r0)
+    v0 = Rraan @ (Rinc @ v0)
+    return bp, mass, inertia, r0, v0, q0, w0
 
 
 def run_port(hist, seed, bp, phase_schedule=None, phase_time0=0.0):
-    mass, inertia = draw(seed)[1:]
+    _, mass, inertia, r0, v0, q0, w0 = draw(seed)
     inv = 1.0 / inertia
-    t = hist["t"]
+    t = np.r_[0.0, hist["t"]]
     n = len(t)
-    q = hist["q"][0].copy(); w = hist["w"][0].copy()
-    r = hist["r"][0].copy(); v = hist["v"][0].copy()
+    q = q0.copy(); w = w0.copy()
+    r = r0.copy(); v = v0.copy()
     phase = 0; phase_time = phase_time0
-    integral = qerr(np.array([0.0, 0.0, 0.0, 1.0]), q) * 0.1
+    integral = np.zeros(3)
     K = np.array([bp.detumble_K, bp.slew_K, bp.track_K])
     P = np.array([bp.detumble_P, bp.slew_P, bp.track_P])
     Ki = np.array([bp.detumble_Ki, bp.slew_Ki, bp.track_Ki])
@@ -199,14 +210,14 @@ def main():
                 "tau": np.asarray(res["hist_tau_cmd"]).reshape(-1, 3)}
         port = run_port(hist, seed, bp, phase_time0=PT0)
         cpp_phase = list(res["timing"]["phase_steps"])
-        # align: port step i controls interval i->i+1; C++ hist_tau[i+1]
         n = len(hist["t"])
-        dr = np.linalg.norm(port["r"] - hist["r"], axis=1)
-        dv = np.linalg.norm(port["v"] - hist["v"], axis=1)
-        qa = qnorm(port["q"]); qb = qnorm(hist["q"])
-        dth = 2*np.arccos(np.clip(np.abs(np.sum(qa*qb, axis=1)), -1, 1))
-        dw = np.linalg.norm(port["w"] - hist["w"], axis=1)
-        dtau = np.linalg.norm(port["tau"][:-1] - hist["tau"][1:], axis=1)
+        pr = port["r"][1:]; pv = port["v"][1:]; pq = qnorm(port["q"][1:]); pw = port["w"][1:]
+        dr = np.linalg.norm(pr - hist["r"], axis=1)
+        dv = np.linalg.norm(pv - hist["v"], axis=1)
+        qb = qnorm(hist["q"])
+        dth = 2*np.arccos(np.clip(np.abs(np.sum(pq*qb, axis=1)), -1, 1))
+        dw = np.linalg.norm(pw - hist["w"], axis=1)
+        dtau = np.linalg.norm(port["tau"][:n] - hist["tau"], axis=1)
         # phase transitions
         cp = np.flatnonzero(np.diff(np.r_[0, port["phase"]]))
         rows.append({"seed": seed, "n": n,
