@@ -74,6 +74,9 @@ ROLL_LABEL = ''
 # Calibration truth seed: the ideal calibration at the first block end.
 CAL_T = 0.0
 CAL_LABEL = ''
+# Mission IMU model: 0 = default, 1 = Safran, 2 = DMU41-02.
+IMU_MODEL = 0
+IMU_LABEL = ''
 
 
 def run(th, dt, seed, ctrl_est, two=False):
@@ -81,6 +84,7 @@ def run(th, dt, seed, ctrl_est, two=False):
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
     bp.ctrl_predict = bool(CTRL_PREDICT)
+    bp.imu_model = int(IMU_MODEL)
     if CAL_T > 0.0:
         bp.qraukf_seed_truth_t_s = float(CAL_T)
         bp.qraukf_disable_gauge = True
@@ -311,7 +315,7 @@ def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -399,7 +403,7 @@ def ground_log_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_log%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -475,7 +479,7 @@ def ground_meters_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_m%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -504,9 +508,12 @@ def main():
                     help='truth-seeded attitude/per-head bias at the first '
                          'calibration block end')
     ap.add_argument('--seed-truth-t', type=float, default=1170.0)
+    ap.add_argument('--imu-model', type=int, default=0, choices=(0, 1, 2),
+                    help='0 = default, 1 = Safran, 2 = DMU41-02')
     a = ap.parse_args()
 
     global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_LABEL
+    global IMU_MODEL, IMU_LABEL
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
     SUFFIX = str(a.suffix)
@@ -516,8 +523,10 @@ def main():
     if a.calibration:
         CAL_T = float(a.seed_truth_t)
         CAL_LABEL = '  calibration seed @ %.0f s' % CAL_T
-    print('pointing: filter_heads=%d ctrl_predict=%s%s%s'
-          % (NST, CTRL_PREDICT, ROLL_LABEL, CAL_LABEL))
+    IMU_MODEL = int(a.imu_model)
+    IMU_LABEL = '  imu_model=%d' % IMU_MODEL
+    print('pointing: filter_heads=%d ctrl_predict=%s%s%s%s'
+          % (NST, CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL))
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
@@ -580,7 +589,7 @@ def main():
                  'pass' % a.runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
