@@ -29,6 +29,19 @@ from lanes_mlx import run_lanes, compare_lanes
 from phase2_mlx import QraBatch, dtheta_rel_deg
 
 
+def crossings(d, t, first, thresholds=(1e-3, 0.1, 1.0, 10.0, 180.0)):
+    out = {}
+    for th in thresholds:
+        rows = []
+        for i in range(d.shape[1]):
+            f = first[i]
+            idx = np.flatnonzero(d[f:, i] >= th)
+            rows.append({"step": int(f + idx[0]) if idx.size else None,
+                         "t": float(t[i, f + idx[0]]) if idx.size else None})
+        out[str(th)] = rows
+    return out
+
+
 def sigma_track(lanes, t_min=30.0):
     qhat = lanes["q_hat"]; qtrue = lanes["q"]; valid = lanes["st_valid"]
     d = dtheta_rel_deg(qhat, qtrue)  # (N,T) deg
@@ -107,6 +120,7 @@ def main():
     ap.add_argument("--n", type=int, default=2)
     ap.add_argument("--device", default="gpu")
     ap.add_argument("--steps", type=int, default=0)
+    ap.add_argument("--recenter-cov", action="store_true")
     a = ap.parse_args()
     out_path = os.path.join(HERE, "phase_c0.json")
     out = json.load(open(out_path)) if os.path.exists(out_path) else {}
@@ -168,6 +182,9 @@ def main():
             idx2 = np.flatnonzero(d[first[i]:, i] > gate_max)
             firstbad_after.append(int(first[i] + idx2[0]) if idx2.size else -1)
         pre = [float(np.nanmax(d[:first[i], i])) if first[i] > 0 else 0.0 for i in range(a.n)]
+        cr = crossings(d, lanes["t"][:, :T], first)
+        np.savez_compressed(os.path.join(HERE, "data", "c0a_v0_q.npz"),
+                            q_hist=qh, d=d, first=np.array(first))
         q0 = qh[0]; qc = lanes["q_hat"][:, 0]
         out["c0a"] = {"device": a.device, "n": a.n, "wall_s": wall,
                       "max_deg": float(np.nanmax(d[m])), "rms_deg": float(np.sqrt(np.nanmean(d[m]**2))),
@@ -179,6 +196,7 @@ def main():
                       "first_bad_t": [float(lanes["t"][i, s]) if s >= 0 else None for i, s in enumerate(firstbad)],
                       "first_bad_after_init_t": [float(lanes["t"][i, s]) if s >= 0 else None for i, s in enumerate(firstbad_after)],
                       "pre_valid_max_deg": pre,
+                      "crossings": cr,
                       "q0_norm_port": np.linalg.norm(q0, axis=1).tolist(),
                       "q0_norm_cpp": np.linalg.norm(qc, axis=1).tolist(),
                       "q0_dot": (q0*qc).sum(axis=1).tolist(),
@@ -187,7 +205,8 @@ def main():
         json.dump(out, open(out_path, "w"), indent=1); return
     if a.mode == "e":
         f = QraBatch(bp, mx.float32, mx.gpu if a.device == "gpu" else mx.cpu,
-                     compile_step=False, recenter=True)
+                     compile_step=False, recenter=True,
+                     recenter_cov=a.recenter_cov)
         t0 = time.perf_counter(); r = run_lanes(f, lanes, steps=T); wall = time.perf_counter()-t0
         qh = r["q_hist"]; d = dtheta_rel_deg(qh, np.transpose(lanes["q_hat"][:, :T], (1, 0, 2)))
         m = lanes["st_valid"][:, :T].T
@@ -199,8 +218,14 @@ def main():
             firstbad.append(int(idx[0]) if idx.size else -1)
             idx2 = np.flatnonzero(d[first[i]:, i] > gate_max)
             firstbad_after.append(int(first[i] + idx2[0]) if idx2.size else -1)
-        out.setdefault("c0e", {})[a.device] = {
+        cr = crossings(d, lanes["t"][:, :T], first)
+        tag = a.device + ("_all" if a.recenter_cov else "")
+        np.savez_compressed(os.path.join(HERE, "data", "c0e_%s_q.npz" % tag),
+                            q_hist=qh, d=d, first=np.array(first))
+        out.setdefault("c0e", {})[tag] = {
             "n": a.n, "wall_s": wall,
+            "recenter_cov": bool(a.recenter_cov),
+            "crossings": cr,
             "max_deg": float(np.nanmax(d[m])), "rms_deg": float(np.sqrt(np.nanmean(d[m]**2))),
             "gate_max_deg": gate_max, "gate_rms_deg": gate_rms,
             "pass_max": bool(np.nanmax(d[m]) <= gate_max),
@@ -208,7 +233,7 @@ def main():
             "first_bad_step": firstbad,
             "first_bad_after_init": firstbad_after,
             "nonfinite_steps": r["nonfinite_steps"]}
-        print(json.dumps(out["c0e"][a.device], indent=1))
+        print(json.dumps(out["c0e"][tag], indent=1))
         json.dump(out, open(out_path, "w"), indent=1); return
 
 

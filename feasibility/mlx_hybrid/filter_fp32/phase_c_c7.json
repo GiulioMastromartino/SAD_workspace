@@ -1,0 +1,22 @@
+{
+ "DeviceType.cpu": {
+  "max_vs_cpp": 0.10570952037195176,
+  "rms_vs_cpp": 0.04414709719796369,
+  "first_bad_after_init": [
+   146,
+   145
+  ]
+ },
+ "DeviceType.gpu": {
+  "max_vs_cpp": 0.0970793413503826,
+  "rms_vs_cpp": 0.04602172626780069,
+  "first_bad_after_init": [
+   146,
+   145
+  ]
+ },
+ "cpu_vs_gpu": {
+  "max": 0.19004411078727257,
+  "rms": 0.04707036768585075
+ }
+}

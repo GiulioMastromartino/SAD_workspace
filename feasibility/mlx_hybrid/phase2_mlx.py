@@ -195,7 +195,7 @@ class QraBatch:
     """
 
     def __init__(self, bp, dtype, device, use_sigma=True, compile_step=True,
-                 sanitize=False, recenter=False):
+                 sanitize=False, recenter=False, recenter_cov=False):
         mx.set_default_device(device)
         self.dtype = dtype
         self.npd = np.float64 if dtype == mx.float64 else np.float32
@@ -203,6 +203,9 @@ class QraBatch:
         self.use_sigma = bool(use_sigma)
         self.sanitize = bool(sanitize)
         self.recenter = bool(recenter)
+        self.recenter_cov = bool(recenter_cov)
+        if self.recenter_cov:
+            self.recenter = True
 
         p = bp
         self.alpha = float(p.qraukf_alpha)
@@ -327,10 +330,18 @@ class QraBatch:
             zbar = z0 + (wM * (z - z0[:, None, :])).sum(axis=1)  # (N,3)
         else:
             zbar = (z * wM).sum(axis=1)                           # (N,3)
-        dz = z - zbar[:, None, :]
-        S0 = mx.matmul(mx.swapaxes(dz * wC, 1, 2), dz)            # (N,3,3)
         x0 = mx.concatenate([mx.zeros_like(b1), b1, bst1], axis=-1)
-        Pxz = mx.matmul(mx.swapaxes((xs - x0[:, None, :]) * wC, 1, 2), dz)
+        if self.recenter_cov:
+            # exact centered-covariance identity, means already re-centered
+            dz0 = z - z0[:, None, :]
+            dzb = zbar - z0
+            S0 = mx.matmul(mx.swapaxes(dz0 * wC, 1, 2), dz0) - \
+                dzb[:, :, None] * dzb[:, None, :]
+            Pxz = mx.matmul(mx.swapaxes((xs - x0[:, None, :]) * wC, 1, 2), dz0)
+        else:
+            dz = z - zbar[:, None, :]
+            S0 = mx.matmul(mx.swapaxes(dz * wC, 1, 2), dz)        # (N,3,3)
+            Pxz = mx.matmul(mx.swapaxes((xs - x0[:, None, :]) * wC, 1, 2), dz)
         R0 = rd1[..., :, None] * self.eye3
         S = S0 + R0
         nis = (zbar * mx.matmul(inv3(S), zbar[..., None])[..., 0]).sum(axis=-1)
@@ -400,8 +411,14 @@ class QraBatch:
             dmean = dd0 + (wM * (dd - dd0[:, None, :])).sum(axis=1)
         else:
             dmean = (dd * wM).sum(axis=1)
-        ddm = dd - dmean[:, None, :]
-        Pbar = mx.matmul(mx.swapaxes(ddm * wC, 1, 2), ddm)
+        if self.recenter_cov:
+            dd0c = dd - dd0[:, None, :]
+            dmc = dmean - dd0
+            Pbar = mx.matmul(mx.swapaxes(dd0c * wC, 1, 2), dd0c) - \
+                dmc[:, :, None] * dmc[:, None, :]
+        else:
+            ddm = dd - dmean[:, None, :]
+            Pbar = mx.matmul(mx.swapaxes(ddm * wC, 1, 2), ddm)
         var_att = (self.gamma * self.q_gyro) * dt_c
         var_slow = (self.gamma * self.q_bias) * dt_c
         var_st = self.q_st * dt_c
@@ -419,7 +436,12 @@ class QraBatch:
         bst_out = mx.where(mi[:, None], bst3, bst2)
         P_out = mx.where(mi[:, None, None], P3, P2)
 
-        diag = (nis, first, upd, hard, reset, bias_gated, infl, invalid, coast2)
+        kn = mx.sqrt((K * K).sum(axis=(1, 2)))
+        trP = P2[:, 0, 0] + P2[:, 1, 1] + P2[:, 2, 2] + P2[:, 3, 3] + P2[:, 4, 4] + \
+              P2[:, 5, 5] + P2[:, 6, 6] + P2[:, 7, 7] + P2[:, 8, 8]
+        trS0 = S0[:, 0, 0] + S0[:, 1, 1] + S0[:, 2, 2]
+        diag = (nis, first, upd, hard, reset, bias_gated, infl, invalid, coast2,
+                w, kn, trP, trS0)
         return (q_out, b_out, bst_out, P_out, init1, rd2, coast2, streak2), diag
 
     # -- runner ------------------------------------------------------------

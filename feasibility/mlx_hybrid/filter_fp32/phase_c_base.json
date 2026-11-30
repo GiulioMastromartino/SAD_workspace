@@ -1,0 +1,104 @@
+{
+ "kind": "base",
+ "n": 2,
+ "T": 57186,
+ "wall_s": 83.75027558300644,
+ "max_deg": 0.0020017929386754642,
+ "rms_deg": 3.051218469610181e-05,
+ "pass_max": false,
+ "pass_rms": true,
+ "first_bad_after_init": [
+  13157,
+  13154
+ ],
+ "first_bad_t": [
+  2624.699999999804,
+  2624.0999999998044
+ ],
+ "n_post_init": 107607,
+ "crossings": {
+  "0.001": [
+   {
+    "t": 2625.0999999998035,
+    "lane": 0,
+    "step": 13159
+   },
+   {
+    "t": 2624.499999999804,
+    "lane": 1,
+    "step": 13156
+   }
+  ],
+  "0.1": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ],
+  "1.0": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ],
+  "10.0": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ],
+  "180.0": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ]
+ },
+ "nonfinite": 0,
+ "nees_mean": 0.1558138686062934,
+ "nees_in95_frac": 0.1853782746475601,
+ "nis_mean": 0.21911504469339288,
+ "nis_in95_frac": 0.28932670414943545,
+ "n_consistency": 107607,
+ "step147": {
+  "P_pre_rel": 0.0,
+  "L_rel": 0.0,
+  "zbar_rel": 0.0,
+  "S0_rel": 0.0,
+  "S_rel": 0.0,
+  "K_rel": 0.0,
+  "P_upd_rel": 0.0,
+  "q_upd_rel": 0.0,
+  "cond_S": 1.0000000003253493,
+  "zbar": [
+   -2.200573292578112e-05,
+   6.013307286364955e-05,
+   2.1419613359292128e-05
+  ],
+  "nis": 0.0842570502136348
+ }
+}

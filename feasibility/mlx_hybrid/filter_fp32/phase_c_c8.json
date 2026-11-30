@@ -1,0 +1,146 @@
+{
+ "kind": "c8",
+ "n": 2,
+ "T": 57186,
+ "wall_s": 76.32222383300541,
+ "max_deg": 0.056867250529534674,
+ "rms_deg": 0.018232278048167926,
+ "pass_max": false,
+ "pass_rms": false,
+ "first_bad_after_init": [
+  146,
+  145
+ ],
+ "first_bad_t": [
+  22.499999999999844,
+  22.299999999999844
+ ],
+ "n_post_init": 107607,
+ "crossings": {
+  "0.001": [
+   {
+    "t": 22.499999999999844,
+    "lane": 0,
+    "step": 146
+   },
+   {
+    "t": 22.299999999999844,
+    "lane": 1,
+    "step": 145
+   }
+  ],
+  "0.1": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": 8359.09999999535,
+    "lane": 1,
+    "step": 41829
+   }
+  ],
+  "1.0": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ],
+  "10.0": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ],
+  "180.0": [
+   {
+    "t": null,
+    "lane": 0,
+    "step": null
+   },
+   {
+    "t": null,
+    "lane": 1,
+    "step": null
+   }
+  ]
+ },
+ "nonfinite": 0,
+ "nees_mean": 0.5228548760452626,
+ "nees_in95_frac": 0.8765414889365933,
+ "nis_mean": 0.6119129914422684,
+ "nis_in95_frac": 0.8669578551182566,
+ "n_consistency": 107607,
+ "step147": {
+  "P_pre_rel": null,
+  "L_rel": null,
+  "zbar_rel": null,
+  "S0_rel": null,
+  "S_rel": null,
+  "K_rel": null,
+  "P_upd_rel": null,
+  "q_upd_rel": null,
+  "cond_S": 3.389498080314435,
+  "zbar": [
+   -0.0001880429481389001,
+   0.0002443079138174653,
+   7.295174145838246e-05
+  ],
+  "nis": 0.5587150563547664
+ },
+ "c8": {
+  "first_gt_1deg_step": [
+   -1,
+   -1
+  ],
+  "first_gt_1deg_t": [
+   null,
+   null
+  ],
+  "first_decision_diff": [
+   {
+    "lane": 0,
+    "step": 1847,
+    "hard32": false,
+    "hard64": false,
+    "bias32": false,
+    "bias64": false,
+    "reset32": false,
+    "reset64": false,
+    "huber32": 0.9039720983252585,
+    "huber64": 1.0,
+    "nis32": 3.2899261687233454,
+    "nis64": 2.130877184974368
+   },
+   {
+    "lane": 1,
+    "step": 1040,
+    "hard32": false,
+    "hard64": false,
+    "bias32": false,
+    "bias64": false,
+    "reset32": false,
+    "reset64": false,
+    "huber32": 0.9986311062682993,
+    "huber64": 1.0,
+    "nis32": 2.6957897900266024,
+    "nis64": 1.4025640802108839
+   }
+  ],
+  "max_abs_diff": 0.11193327754570231,
+  "log_first_over_1deg": []
+ }
+}
