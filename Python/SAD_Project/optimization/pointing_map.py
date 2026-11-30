@@ -71,6 +71,9 @@ ROLL = dict(avoid=False, max_deg=None, rate=None)
 # approved base figures.
 SUFFIX = ''
 ROLL_LABEL = ''
+# Calibration truth seed: the ideal calibration at the first block end.
+CAL_T = 0.0
+CAL_LABEL = ''
 
 
 def run(th, dt, seed, ctrl_est, two=False):
@@ -78,6 +81,9 @@ def run(th, dt, seed, ctrl_est, two=False):
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
     bp.ctrl_predict = bool(CTRL_PREDICT)
+    if CAL_T > 0.0:
+        bp.qraukf_seed_truth_t_s = float(CAL_T)
+        bp.qraukf_disable_gauge = True
     if ROLL['avoid']:
         bp.point_roll_avoid = True
         if ROLL['max_deg'] is not None:
@@ -305,7 +311,7 @@ def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -393,7 +399,7 @@ def ground_log_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_log%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -469,7 +475,7 @@ def ground_meters_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_m%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
@@ -494,17 +500,24 @@ def main():
     ap.add_argument('--roll-rate', type=float, default=2.0)
     ap.add_argument('--suffix', default='',
                     help="output suffix, e.g. '_roll'")
+    ap.add_argument('--calibration', action='store_true',
+                    help='truth-seeded attitude/per-head bias at the first '
+                         'calibration block end')
+    ap.add_argument('--seed-truth-t', type=float, default=1170.0)
     a = ap.parse_args()
 
-    global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL
+    global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_LABEL
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
     SUFFIX = str(a.suffix)
     if a.roll_avoid:
         ROLL.update(avoid=True, max_deg=a.roll_max, rate=a.roll_rate)
         ROLL_LABEL = '  roll %g deg @ %g deg/s' % (a.roll_max, a.roll_rate)
-    print('pointing: filter_heads=%d ctrl_predict=%s%s'
-          % (NST, CTRL_PREDICT, ROLL_LABEL))
+    if a.calibration:
+        CAL_T = float(a.seed_truth_t)
+        CAL_LABEL = '  calibration seed @ %.0f s' % CAL_T
+    print('pointing: filter_heads=%d ctrl_predict=%s%s%s'
+          % (NST, CTRL_PREDICT, ROLL_LABEL, CAL_LABEL))
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
@@ -567,7 +580,7 @@ def main():
                  'pass' % a.runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s' % (CTRL_PREDICT, ROLL_LABEL),
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL),
              fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
