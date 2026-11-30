@@ -10,6 +10,18 @@ Prior MLX prototyping outside `Python/SAD_Project` is **out of scope** (per
 instruction). The intended production vehicle for the fp32 path is an
 **MLX kernel invoked from C++**, not the Python `mlx` driver.
 
+**Confirmed target (2026-11-30):** QRAUKF on (`est_qraukf=true`,
+`est_variant=1`), adaptation **off** (`qraukf_adapt=false`), roll-avoid
+guidance (`point_roll_avoid=true`, 90° at 2°/s), catalogue star tracker
+(`star_tracker_model=2`, mount 53.5°/145.0°), DMU41-02 gyro (`imu_model=2`),
+control on estimate (`ctrl_use_est=true`), 0.2 s track cadence, single-head
+9-state QRAUKF, 4-member filter bank. The last four are taken from the
+`perf_calibrated_control` preset and are **assumed pending confirmation**
+(question 1). Built by `feasibility/mlx_hybrid/target_config.py` from
+`results_opt/bank_result_bank4_twohead_v2.json`. **This config costs 1.62 s/run
+single-threaded, 60× the batch default; all target numbers below supersede the
+batch-default numbers.**
+
 ---
 
 ## 0. Pins and reproducibility
@@ -25,7 +37,8 @@ instruction). The intended production vehicle for the fp32 path is an
 | MLX | 0.32.3 (env), 0.32.0 (system) |
 | macOS | 27.2 (build 26B5112a), arm64 |
 | CPU | Apple M2, 8 logical cores (4 performance + 4 efficiency), 24 GB unified |
-| Seeds used | 42 (metrics/timing/opt-gen); 1000+100·rep (waves); `build_batch_params(DEFAULTS, disperse=True, timing=False)` |
+| Seeds used | 42 (batch-default metrics/timing/opt-gen); 7100 (target metrics); 1000+100·rep (batch waves); 7100+100·rep+i (target waves) |
+| Target config | `target_config.target_bp()`: QRAUKF, adapt=false, roll, ST model 2, IMU model 2, `ctrl_use_est=true`, `track_dt=0.2`, 4 bank members |
 | MLX fp64 check | CPU stream is true IEEE double (`1+2^-52` differs; 64×64 matmul matches NumPy exactly). GPU raises `ValueError: float64 is not supported on the GPU`. |
 
 The machine is **not** 4 cores: it is 8 logical cores. The 4 performance cores
@@ -40,11 +53,14 @@ are the relevant "4-core" machine; §7 reports both W=4 and W=8.
 | `phase0_metrics.py` | `phase0_metrics.json` | `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONPATH=. ./Python/env/bin/python feasibility/mlx_hybrid/phase0_metrics.py 500 42` |
 | `phase0_optgen.py` | `phase0_optgen.json` | `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONPATH=. ./Python/env/bin/python feasibility/mlx_hybrid/phase0_optgen.py` |
 | `phase0_mlx_prototype.py` | `phase0_mlx_prototype.json` | `PYTHONPATH=. ./Python/env/bin/python feasibility/mlx_hybrid/phase0_mlx_prototype.py` |
+| `target_config.py` | resolved target `BatchParams` | `PYTHONPATH=.:Python/SAD_Project ./Python/env/bin/python feasibility/mlx_hybrid/target_config.py` |
+| `phase0_target.py` | `phase0_target.json` | `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 PYTHONPATH=. ./Python/env/bin/python feasibility/mlx_hybrid/phase0_target.py 50 4` |
 | `run_phase0.sh` | runs all of the above | `bash feasibility/mlx_hybrid/run_phase0.sh` |
 
-All numbers below come from these five runs on 2026-11-30 unless a file is
-cited. The MLX prototype numbers (§8.3) come from the fifth script and are
-labelled as such.
+All numbers below come from these seven runs on 2026-11-30 unless a file is
+cited. §3.3, §4.3, §5, §7 and §8 use the confirmed target config; the older
+`phase0_metrics/wave/optgen` numbers are the batch default and are retained in
+§A (appendix) for comparison.
 
 ---
 
@@ -52,7 +68,8 @@ labelled as such.
 
 ### 1.1 Orbit, epoch, duration
 
-Resolved production configuration from `build_batch_params(DEFAULTS)`:
+Resolved **target** configuration from `target_config.target_bp()` (see the
+confirmed-target block above); the batch default is in §A.
 
 | quantity | value | source |
 |---|---|---|
@@ -63,10 +80,10 @@ Resolved production configuration from `build_batch_params(DEFAULTS)`:
 | nominal rate | `(0.017, 0.0087, -0.0087)` rad/s | `sad_mission_batch.cpp:293` |
 | epoch | **none** — `t_` starts at 0; no JD/MJD in the kernel | `sad_single_run.cpp:766` |
 | orbital period | 5 711.7 s (`T = 2π√(a³/μ)`); track = 2 T = 11 423.4 s | `SingleRun::orbital_period()` |
-| mission length | settle 6.9 s + track 11 424 s = **11 431 s**; per-run control steps **11 493**, per-run RK4 steps **12 177** (the extra 63 over 69·10+11 424 are retarget-window substeps) | measured, `phase0_metrics.json` |
-| control cadence | settle 10 Hz (0.1 s), track 1 Hz (`track_dt=1.0`) | `sad_single_run.cpp:1294-1304` |
-| plant cadence | settle 100 Hz (10 × 0.01 s per control interval), track 1 Hz | same |
-| output cadence | one KPI/history sample per control interval (10 Hz settle, 1 Hz track) | `sad_single_run.cpp:2176-2368` |
+| mission length | settle 6.9 s + track 11 423.4 s = **11 430.3 s**; per-run control steps **57 186** (20 detumble + 49 slew + 57 117 track), per-run RK4 steps **57 838** (the extra 31 over 69·10+57 117 are retarget-window substeps) | measured, `phase0_target.json` |
+| control cadence | settle 10 Hz (0.1 s), track **5 Hz (`track_dt=0.2`)** | `sad_single_run.cpp:1294-1304`; target config |
+| plant cadence | settle 100 Hz (10 × 0.01 s per control interval), track **5 Hz (0.2 s)** | same |
+| output cadence | one KPI/history sample per control interval (10 Hz settle, 5 Hz track) | `sad_single_run.cpp:2176-2368` |
 
 The initial state is on the +X axis at perigee, then rotated by inclination and
 RAAN (`sad_mission_batch.cpp:281-353`). There is no ephemeris epoch; the Sun is
@@ -151,23 +168,26 @@ The production disturbance set is **gravity gradient only**
 verified in `phase0_params.py`). The "complete" preset (`complete_batch_params`)
 enables all five, but is not the default.
 
-Hot-path cost per run (timing registry, 5 runs, `timing=true`, so ~40 % overhead):
+Hot-path cost per run for the **target** config (timing registry, 1 run,
+`timing=true`; overhead ~4 %):
 
 | slot | ms/run | share |
 |---|---:|---:|
-| `loop_iteration_total` | 37.0 | 100 % |
-| `att_ukf_step` | 9.67 | 26 % |
-| `dynamics_step` (12 177 calls) | 8.45 | 23 % |
-| `rhs_total` (48 708 calls) | 7.06 | 19 % |
-| `alloc_l1_blocks` | 2.09 | 6 % |
-| `sun_step` | 1.84 | 5 % |
-| `startracker_step` | 1.38 | 4 % |
-| `thruster_step` | 1.19 | 3 % |
-| `quatpd_step` | 0.32 | <1 % |
-| `per_run_setup` | 0.032 | <1 % |
+| `loop_iteration_total` | 1685.0 | 100 % |
+| `qraukf_step` (231 352 calls = 4 members × 57 838) | 1391.0 | **82.6 %** |
+| `startracker_step` (57 838 calls) | 147.5 | 8.8 % |
+| `dynamics_step` (57 838 calls) | 41.1 | 2.4 % |
+| `rhs_total` (231 352 calls) | 34.4 | 2.0 % |
+| `alloc_l1_blocks` | 10.7 | 0.6 % |
+| `sun_step` | 9.2 | 0.5 % |
+| `thruster_step` | 6.2 | 0.4 % |
+| `quatpd_step` | 1.6 | 0.1 % |
 
-With `timing=false`, the measured cost is **27.0 ms/run** (estimator on) and
-**12.5 ms/run** (estimator off) single-threaded.
+With `timing=false`, the target costs **1.62 s/run** single-threaded. The
+batch default (for comparison only) costs 27.0 ms/run with the estimator on and
+12.5 ms/run with it off; its hot path is dynamics/filter balanced, while the
+target is **filter-dominated**. This is the single most important fact for the
+hybrid: the QRAUKF bank, not gravity, is the cost centre.
 
 ---
 
@@ -175,23 +195,24 @@ With `timing=false`, the measured cost is **27.0 ms/run** (estimator on) and
 
 | element | implementation | portability |
 |---|---|---|
-| Loop | closed loop, control on **truth** by default (`ctrl_use_est=false`); AttUkf runs as an observer (telemetry only) | portable |
-| Estimator | AttUkf 6-state (attitude error 3 + gyro bias 3), 13 sigma points, 5σ gate, reset after 10 rejects. QRAUKF 9-state (attitude 3 + gyro bias 3 + tracker bias 3), 19 sigma points, Huber + adaptive R, 5σ gate | portable with masks; covariance conditioning is an fp32 risk |
+| Loop | closed loop, control on the **estimate** for the target (`ctrl_use_est=true`); the batch default is observer mode | portable |
+| Estimator | target: QRAUKF 9-state (attitude 3 + gyro bias 3 + tracker bias 3), 19 sigma points, `adapt=false`, 4-member bank, 5σ gate, Huber δ=1.64, reset after 10 rejects. AttUkf 6-state is the batch-default alternative | portable with masks; covariance conditioning is the top fp32 risk |
 | Attitude control | `QuatPD`: `τ = −K_e e − P_e(ω−ω_ref) − K_i,e∫e`; three gain sets (detumble/slew/track); step-aware gain scaling `D=1+ΔtP/I+½Δt²K/I`; integral clamp ±0.5; `τ_max=0.1 N·m` | portable; quaternion shortest-path error is discontinuous at 180° |
-| Guidance | Earth ground target (`point_mode=1`, lon −117.682°, lat 34.382°), nadir hold while occluded, blend 1°/s, reference-rate limit 8°/s, fine rate 3°/s, lead 60 s, settle blend 30 s | portable with masks |
+| Guidance | Earth ground target (`point_mode=1`, lon −117.682°, lat 34.382°), nadir hold while occluded, blend 1°/s, reference-rate limit 8°/s, fine rate 3°/s, lead 60 s, settle blend 30 s; target adds **roll-avoid 90° at 2°/s** to keep the tracker off the limb | portable with masks |
 | Actuators | 12 monoprop jets, 0.5 N, Isp 220 s, **L1 block allocator** (union-find blocks, exact 2-jet L1, active-set t_max fix-up, 30-iteration bisection on infeasibility) | **not portable as-is**; branchy combinatorial |
 | Saturation | per-axis torque clip ±0.1 N·m, per-jet throttle [0,1] and `t_max` | portable with masks |
 | Mode switches | detumble→slew at `|ω|<0.05 rad/s` and `t>2 s`; slew→track at `angle_err<0.1 rad` and `|ω|<0.05 rad/s`; settle timeout at `TS=278.22 s` | portable with masks |
-| Sensors | star tracker model 0 (σ=1e-4 rad, rate cap 0.1 rad/s, 5 % dropout, Sun/Earth keep-out); IMU model 0 (ARW 1e-4 rad/s/√Hz, bias OU τ=300 s) | portable if noise is keyed/tabulated; dropout is a mask |
+| Sensors | target: catalogue star tracker model 2 (1500 stars, 20° FOV, 10 s acquisition, 5 Hz frames, 30° Sun/Earth keep-out, 5 % dropout) and DMU41-02 IMU model 2 (ARW 5.82e-6 rad/s/√Hz, bias 3.39e-5 rad/s); batch default: model 0 / model 0 | portable if noise is keyed/tabulated; dropout is a mask |
 | Burns | none — the 12 jets are attitude/\(\Delta v\) actuators; thruster pulses every control step | – |
 | Eclipse / visibility | no plant eclipse switch (`dist_in_.eclipse` forced false, `sad_single_run.cpp:1228`); ground-target visibility is a boolean LOS test | portable with masks; C⁰ |
-| Filter bank | optional up to 4 members, scheduled on rate and coast age | portable with masks |
+| Filter bank | 4 QRAUKF members, published by the rate/coast schedule; 231 352 `qraukf_step` calls/run | portable with masks; member scheduling is branchy |
 
 The GNC chain is evaluated once per control interval; the sensor + filter chain
-runs **once per plant substep** by default (12 177 calls/run), or once per
-control interval with `lqg_ordering`. This matters for precision: changing
-`settle_substeps` changes the number of noise draws per second, so trajectories
-differ for *two* reasons (integration and noise realisation).
+runs **once per plant substep** by default (**57 838** calls/run for the target
+at 0.2 s track), or once per control interval with `lqg_ordering`. This matters
+for precision: changing `settle_substeps` or `track_dt` changes the number of
+noise draws per second, so trajectories differ for *two* reasons (integration
+and noise realisation).
 
 ---
 
@@ -236,18 +257,21 @@ parallelism is external: `ProcessPoolExecutor` in `diagnostics/mc8_workers.py`,
 `ThreadPoolExecutor` in `optimization/optimizer.py` (the pybind call releases
 the GIL when no live `env` provider is passed).
 
-### 3.3 Current wall times
+### 3.3 Current wall times (target config)
 
 | configuration | wall | per run |
 |---|---:|---:|
-| 1 run, estimator on (cold process 0.12 s incl. import) | 27.7 ms | **27.0 ms** |
-| 1 run, estimator off | 12.5 ms | **12.5 ms** |
-| 1 000 runs, 8 processes, estimator on | 5.63 s | 5.6 ms aggregate |
-| 1 000 runs, 8 processes, estimator off | 2.61 s | 2.6 ms aggregate |
-| 10 000 runs, 8 processes, estimator on | ~56 s (extrapolated from 5.63 s/1k) | 5.6 ms |
-| 10 000 runs, 8 processes, estimator off | ~26 s | 2.6 ms |
-| optimizer generation, P=15, N=20, W=8, estimator off | 0.75–0.86 s | 2.5–2.9 ms |
-| optimizer generation, P=15, N=20, W=8, estimator on | 1.70–1.73 s | 5.7 ms |
+| 1 run, target, single-thread | **1.62 s** | 1.62 s |
+| 4 runs, W=4 processes | 8.12 s | 0.507 s aggregate |
+| 8 runs, W=8 processes | 13.10 s | **0.409 s aggregate** |
+| 16 runs, W=16 processes | 26.17 s | 0.409 s aggregate (no gain) |
+| 10 000 runs, W=8 (extrapolated) | ~68 min | 0.409 s |
+| tuning generation, P=15, M=20, W=8 (extrapolated) | ~123 s | 0.409 s |
+| batch default, 1 run (not target) | 27.0 ms | 27.0 ms |
+
+The target is ~60× heavier than the batch default. The cost is dominated by
+the 4-member QRAUKF bank: 82.6 % of the wall time, 231 352 filter calls per
+run. A hybrid GPU kernel must address the filter, not just the dynamics.
 
 ---
 
@@ -285,51 +309,57 @@ mission/control arrays are the relevant ones:
 `BatchParams::point_cone_deg`), 1.0° (Earth requirement / optimizer cost), 0.2°
 (Sun config). They are not interchangeable.
 
-### 4.3 Measured distribution (N=500, seed 42, production config)
+### 4.3 Measured distribution (target, N=50, seed 7100)
 
-`phase0_metrics.json`; 0 failed, 500/500 reached track, 13.79 s, 27.6 ms/run.
+`phase0_target.json`; 0 failed, 50/50 reached track, 80.1 s, 1.60 s/run.
 
-| metric | mean | σ | CV | p50 | p99 | max |
+| metric | mean | σ | CV | p50 | p95 | max |
 |---|---:|---:|---:|---:|---:|---:|
-| `final_rate` [rad/s] | 1.1010e-3 | 4.28e-8 | 3.9e-5 | 1.1010e-3 | 1.1011e-3 | 1.1011e-3 |
-| `fuel_used` [kg] | 1.3153e-3 | 9.27e-5 | 7.0 % | 1.2959e-3 | 1.8079e-3 | 2.0134e-3 |
-| `detumble_settle` [s] | 2.0 | ~0 | 0 | 2.0 | 2.0 | 2.0 |
-| `slew_settle` [s] | 6.9 | ~0 | 0 | 6.9 | 6.9 | 6.9 |
-| `orbit_err` [km] | 1.937 | 0.188 | 9.7 % | 1.912 | 2.400 | 2.468 |
-| `box_max` [km] | 3.399 | 0.424 | 12.5 % | 3.249 | 4.603 | 4.739 |
-| `point_ang_rms` [deg] | 0.24169 | 1.88e-4 | 0.08 % | 0.24171 | 0.24207 | 0.24212 |
-| `point_ang_max` [deg] | 0.53196 | 5.33e-4 | 0.10 % | 0.53198 | 0.53310 | 0.53330 |
-| `point_cone_frac` | 1.0 | 0 | 0 | 1.0 | 1.0 | 1.0 |
-| `point_visible_frac` | 0.11092 | 1.13e-4 | 0.10 % | 0.11090 | 0.11116 | 0.11125 |
-| `est_att_rms_track` [deg] | 0.21369 | 8.28e-4 | 0.39 % | 0.21367 | 0.21579 | 0.21644 |
-| `est_att_rms_settle` [deg] | 0.09120 | 4.74e-3 | 5.2 % | 0.09091 | 0.10233 | 0.10476 |
-| `est_att_max` [deg] | 2.4179 | 0.0484 | 2.0 % | 2.4151 | 2.5354 | 2.5656 |
-| `est_nis_mean` | 0.50494 | 0.0228 | 4.5 % | 0.50684 | 0.54765 | 0.56300 |
-| `est_nees_att_mean` | 0.03016 | 2.39e-3 | 7.9 % | 0.03010 | 0.03630 | 0.03777 |
-| `ctrl_jerk_rms_track` [deg/s³] | 9.3895 | 0.1715 | 1.8 % | 9.3895 | 9.7749 | 10.1535 |
+| `final_rate` [rad/s] | 1.0963e-3 | 1.887e-5 | 1.7 % | 1.0949e-3 | 1.1253e-3 | 1.1446e-3 |
+| `fuel_used` [kg] | 3.4243e-3 | 6.616e-5 | 1.9 % | 3.4180e-3 | 3.5504e-3 | 3.5717e-3 |
+| `orbit_err` [km] | 1.9278 | 0.1795 | 9.3 % | 1.9162 | 2.2653 | 2.3515 |
+| `box_max` [km] | 3.4157 | 0.3516 | 10.3 % | 3.3080 | 4.1188 | 4.5465 |
+| `point_ang_rms` [deg] | 0.048946 | 1.170e-3 | 2.4 % | 0.048946 | 0.050414 | 0.051260 |
+| `point_ang_max` [deg] | 0.17737 | 1.729e-3 | 1.0 % | 0.17735 | 0.18008 | 0.18121 |
+| `point_visible_frac` | 0.110938 | 1.144e-4 | 0.10 % | 0.110955 | 0.111113 | 0.111191 |
+| `est_att_rms_track` [deg] | 0.009685 | 1.458e-3 | 15.1 % | 0.009570 | 0.012451 | 0.014237 |
+| `est_att_rms_settle` [deg] | 0 | 0 | – | 0 | 0 | 0 |
+| `est_att_max` [deg] | 0.24541 | 0.04753 | 19.4 % | 0.24446 | 0.32687 | 0.35740 |
+| `est_nis_mean` | 0.22093 | 0.01379 | 6.2 % | 0.21813 | 0.24424 | 0.24541 |
+| `est_nees_att_mean` | 0.59914 | 0.11094 | 18.5 % | 0.59082 | 0.78706 | 0.82199 |
+| `track_ang_max` [deg] | 3.0123 | 1.652e-3 | 0.05 % | 3.0119 | 3.0148 | 3.0177 |
+| `ctrl_jerk_rms_track` [deg/s³] | 4.5421 | 0.0781 | 1.7 % | 4.5337 | 4.6588 | 4.7016 |
+| `settle_blind_frac` | 0.63059 | 0.02135 | 3.4 % | 0.61765 | 0.66985 | 0.69118 |
 
-The current batch default's `est_att_rms_track` is **0.214°**, about 4× the
-0.05° soft requirement and 15× the README's 0.0346°; the latter belongs to the
-QRAUKF estimator-driven config, not this one. This is another reason the
-target configuration must be fixed before Phase 1.
+The target is materially better than the batch default: `point_ang_rms` 0.049°
+(20× better), `est_att_rms_track` 0.0097° (5× better than the 0.05° soft
+requirement). `est_att_rms_settle` is exactly 0: the catalogue tracker's 10 s
+acquisition exceeds the 6.9 s settle, so the estimator is not active there.
+`fuel_used` is 3.42 g, above the 2.02 g worst-case in the older control spec;
+that requirement was written for a different config and must not be applied
+silently.
 
-**Critical observation:** several headline metrics are almost deterministic
-across runs. `final_rate` varies by 3.9e-5 relative, `point_ang_rms` by 8e-4
-relative, and the settle times are exactly 2.0/6.9 s for every run. The 5 %
-mass/inertia and 0.08 rad attitude dispersions do not move them; they are set
-by the thruster limit cycle and the fixed phase logic. For these metrics a
-paired fp32 error almost any size makes `r = σ_d/σ > 1`, so the bias gate
-cannot certify a large N. The orbit metrics (`box_max` 12.5 %, `orbit_err`
-9.7 %) and `fuel_used` (7 %) are the ones with usable MC variability.
+**Critical observation:** the target metrics are no longer near-deterministic.
+CVs are 1.7 % (`final_rate`), 2.4 % (`point_ang_rms`), 15 % (estimator track),
+10 % (`box_max`), 9 % (`orbit_err`). A paired fp32 error of ~1 % of σ gives
+`r ≈ 0.01`, which is a usable regime; the earlier batch-default conclusion
+(any fp32 error gives `r > 1`) does **not** apply to the target. The estimator
+metrics (`est_att_rms_track`, `est_att_max`, NEES) are the most sensitive and
+the most likely to fail in fp32 because the filter covariance is ill-conditioned.
 
 ### 4.4 Rare events and censoring
 
 - **Box violation:** old ±1 km/±0.5 m/s spec gave `P=3.3e-4` (2/6000, max
   5.233 km, `REQ-001.md:46,118`). The current tighter spec + orbit hold gave
-  **0/30 000**, max 2.068 km (`REQ-001.md:118-124`). The *current* production
-  config measured here has `box_max` mean 3.40 km and max 4.74 km — much closer
-  to the 5 km limit than the 30 k artifact (max 2.07 km). This config drift is
-  a real risk: a `1e-4` box claim is not supportable from N=500.
+  **0/30 000**, max 2.068 km (`REQ-001.md:118-124`). The **target** config
+  measured here has `box_max` mean 3.42 km, p95 4.12 km, max 4.55 km — close to
+  the 5 km limit, and far from the 30 k artifact. A `1e-4` box claim is not
+  supportable from N=50; treat box as a tail metric requiring thousands of
+  runs.
+- **Fuel:** the target uses 3.42 g mean, above the older 2.02 g worst-case
+  (`ControlSpec.tex:285-287`). If that requirement still applies, the target
+  config fails it before any precision question is asked; confirm whether the
+  fuel budget was re-baselined for the 5 Hz / QRAUKF design.
 - **Pointing > 1°:** **not directly measurable.** The KPI accumulator only
   counts samples with `point_angle ≤ point_cone_deg = 15°`
   (`sad_single_run.cpp:2288-2295,2573-2582`). A run that points worse than 15°
@@ -338,11 +368,12 @@ cannot certify a large N. The orbit metrics (`box_max` 12.5 %, `orbit_err`
   the censoring gate, and `P(>1°)` cannot be estimated from the stored metrics.
   For the study, `point_cone_deg` must be widened to 180° (it is already a
   `BatchParams` field, no code change) and/or raw per-step pointing must be
-  recorded.
-- **Failure:** 0/1000 in the reference QRAUKF artifact, 0/500 here. Treat as
-  a rare event not measurable at N=500.
+  recorded. The target's p95 is 0.050°, so the 1° tail is currently invisible.
+- **Failure:** 0/50 here; 0/1000 in the reference QRAUKF artifact. Treat as a
+  rare event not measurable at N=50.
 - **Tracker dropout:** 5 % per frame; `st_max_outage_s`, `st_failed`,
-  `st_unacquired` are exported. `settle_blind_frac` ~0.51.
+  `st_unacquired` are exported. `settle_blind_frac` is 0.63 for the target
+  (the catalogue tracker is not yet acquired for most of the 6.9 s settle).
 
 ---
 
@@ -380,6 +411,16 @@ cannot certify a large N. The orbit metrics (`box_max` 12.5 %, `orbit_err`
   the pybind call is one serial batch. This contradicts the `ceil(N/W)*T`
   wave model in the brief: to get a wave, N must be sharded across processes,
   which the optimizer does not do today.
+
+**The control optimizer is not the target QRAUKF optimizer.** The confirmed
+target is tuned by `optimization/bank_optimizer.py`: a 32-D CMA-ES over the
+4-member filter bank, `P=25`, `N=25`, `workers=4`, `catalogue=True`,
+`est_qraukf=True` (`bank_optimizer.py:37-67,90-92`). At 1.62 s/run and 2.44
+runs/s aggregate (W=8), one generation is 625 runs ≈ **256 s**; 25 generations
+≈ **1.8 h**. The `perf_calibrated_control` preset is a diagnostics config
+(N=1-2), not the optimizer's N. The tuning-mode baseline in Phase 5 must
+therefore be specified: control optimizer (estimator off, 0.75–0.86 s/gen) or
+bank optimizer (~256 s/gen). These differ by two orders of magnitude.
 
 ---
 
@@ -426,8 +467,9 @@ cannot certify a large N. The orbit metrics (`box_max` 12.5 %, `orbit_err`
    (12/control step). Counter-based is smaller and avoids 0.5 GB of tables.
    *Needed for paired fp32/fp64.*
 3. **`record_history_all_runs`** (or run each sample as `N=1` with
-   `record_history=True`, 200 calls ≈ 5.4 s — no code change). Keep the per-run
-   binary at control cadence. *Needed for the 200-sample pilot.*
+   `record_history=True`, 200 calls ≈ 5.4 min single-thread, 40 s at W=8 —
+   no code change). Keep the per-run binary at control cadence. *Needed for
+   the 200-sample pilot.*
 4. **`hist_tau_applied` / `hist_force_applied`** — optional; the applied wrench
    is derivable from `hist_thr` + thruster geometry. Add only if the derivation
    fails validation. *Likely unnecessary.*
@@ -445,37 +487,34 @@ fields; the production path is bit-identical when they are unset.
 
 ---
 
-## 7. Wave scaling (measured, real pybind path)
+## 7. Wave scaling (measured, target config)
 
-`phase0_wave.py`: each of W worker processes runs K=20 missions in one
-`run_mission_batch` call; best of 3; production config (estimator on).
+`phase0_target.py`: each of W worker processes runs K=4 missions in one
+`run_mission_batch` call; best of 3; confirmed target config.
 
-| W | runs | wall | aggregate ms/run | runs/s | per-worker ms/run | speedup |
+| W | runs | wall | aggregate ms/run | runs/s | per-worker s/run | speedup |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 20 | 0.649 s | 32.5 | 30.8 | 27.0 | 1.00× |
-| 2 | 40 | 0.673 s | 16.8 | 59.4 | 27.8 | 1.93× |
-| 4 | 80 | 0.709 s | 8.86 | 112.8 | 29.0 | 3.66× |
-| 8 | 160 | 1.097 s | 6.86 | 145.8 | 43.3 | 4.73× |
-| 16 | 320 | 2.126 s | 6.65 | 150.5 | 84.3 | 4.88× |
-| 32 | 640 | 4.226 s | 6.60 | 151.5 | 168.2 | 4.92× |
+| 1 | 4 | 7.32 s | 1831 | 0.55 | 1.63 | 1.00× |
+| 2 | 8 | 7.56 s | 945 | 1.06 | 1.66 | 1.93× |
+| 4 | 16 | 8.12 s | 507 | 1.97 | 1.77 | 3.23× |
+| 8 | 32 | 13.10 s | 409 | 2.44 | 2.86 | 3.96× |
+| 16 | 64 | 26.17 s | 409 | 2.45 | 5.72 | 3.96× |
 
 - **Knee W = 8** (all logical cores). Beyond 8 there is no throughput gain:
-  16 and 32 only increase latency (per-worker 84/168 ms).
-- Ideal scaling would be 8×; measured 4.7× at W=8 (59 % efficiency), 3.7× at
-  W=4 (92 %). The loss is E-core stragglers plus shared memory bandwidth; the
-  M2 has no SMT. The limit is **not** latency-bound (a single call is 27 ms)
+  W=16 doubles latency and leaves throughput at 2.45 runs/s.
+- Ideal scaling would be 8×; measured 4.0× at W=8 (49 % efficiency), 3.2× at
+  W=4 (81 %). The loss is E-core stragglers plus shared memory bandwidth; the
+  M2 has no SMT. The limit is **not** latency-bound (a single call is 1.62 s)
   and not memory-capacity-bound; it is heterogeneous-core + bandwidth.
-- Cold process (interpreter + import + one mission): **0.116–0.122 s**;
-  mission call 27.7 ms. Python startup is 4× the mission; irrelevant for
-  batches, relevant for one-reference-per-candidate if launched per process.
-- Estimator-off wave throughput is ~2× higher (2.6 ms/run aggregate at W=8
-  from the 1000-run bench); the optimizer uses that path.
+- The per-worker slowdown at W=8 is 2.86/1.62 = **1.77×**; a wave of 8 target
+  missions costs ~2.86 s, not 1.62 s.
+- Batch-default scaling (for comparison) saturated at 6.86 ms/run (W=8) and
+  151 runs/s; the target is 60× heavier per run but reaches only 2.44 runs/s.
 
 **Wave cost model:** the brief's `ceil(N/W)·T` is an idealisation. The real
 single call is `N·T` (serial loop); a wave requires external sharding. The
-measured aggregate at W=8 is 5.6 ms/run (est on) / 2.6 ms/run (est off), which
-is the correct break-even number. A wave of W=8 costs ~1.6·T in latency, not T,
-and 8 sims take ~43 ms, not 27 ms.
+measured aggregate at W=8 is **0.409 s/run**, which is the correct break-even
+number. A wave of W=8 costs ~1.77·T in latency, not T.
 
 ---
 
@@ -483,49 +522,55 @@ and 8 sims take ~43 ms, not 27 ms.
 
 ### 8.1 Model
 
-- C++ validation: `N · c_cpp`, with `c_cpp = 5.6 ms` (est on, W=8 aggregate)
-  or `2.6 ms` (est off).
-- Hybrid: `T_ref + t_gpu(N) + transfer`, `T_ref = 27 ms` (est on) or `12.5 ms`
-  (est off) for K=1 validation. For P references in tuning:
-  `ceil(P/W)·T_ref` (2 waves at P=15, W=8).
-- For `N ≤ W`, C++ wins (one wave).
+- C++ target: `N · c_cpp`, with `c_cpp = 0.409 s` (W=8 aggregate, measured).
+- Hybrid: `T_ref + t_gpu(N) + transfer`, `T_ref = 1.62 s` for one reference.
+  For P references in tuning: `ceil(P/W)·T_ref` (2 waves at P=15, W=8 ≈ 3.2 s).
+- For `N ≤ W`, C++ wins (one wave of 8 costs ~2.86 s; the reference alone is
+  1.62 s, before any GPU work).
 - At large N the reference is amortised; the break-even is essentially
-  **`t_gpu,run < c_cpp`**.
+  **`t_gpu,run < 0.409 s`**.
 
 ### 8.2 Numbers
 
 | case | C++ baseline | break-even `t_gpu`/run | 3× gate needs |
 |---|---:|---:|---:|
-| validation, N=10 000, est on | 56 s | 5.6 ms | ≤1.9 ms |
-| validation, N=10 000, est off | 26 s | 2.6 ms | ≤0.87 ms |
-| tuning, P·M=300, est off | 0.78 s (measured 0.75–0.86 s) | 2.6 ms | ≤0.87 ms |
-| tuning, P·M=3 000, est off | 7.8 s | 2.6 ms | ≤0.87 ms |
+| validation, N=10 000 | 4 090 s (68 min) | 0.409 s | ≤0.136 s |
+| tuning, P·M=300 (control optimizer) | 123 s | 0.409 s | ≤0.136 s |
+| tuning, bank optimizer P=25, N=25 (625 runs) | 256 s | 0.409 s | ≤0.136 s |
+| validation, N=1 000 | 409 s | 0.409 s | ≤0.136 s |
 
-### 8.3 What the existing GPU prototype achieves
+The target is a **much better GPU case** than the batch default: 82.6 % of the
+time is the QRAUKF bank, which is dense 9×9/12×12 matrix arithmetic, not the
+branchy L1 allocator. A 3× speedup is plausible *if* the bank vectorises in
+fp32; the risk shifts from "GPU cannot beat the CPU" to "fp32 covariance
+conditioning and divergent gates". The reference cost (1.62 s per candidate,
+3.2 s for P=15) is negligible against a 123–256 s generation.
+
+### 8.3 What the existing GPU prototype achieves (not the target)
 
 The only measured SAD MLX path is `Python/SAD_Project/mlx/` (Python, not the
-intended C++-hosted kernel):
+intended C++-hosted kernel). It implements a **simplified** model: no catalogue
+tracker, no 4-member bank, no roll guidance, and it never reaches track.
 
 - N=1000 / 1000 s: **91.8 s GPU / 83.9 s CPU** with per-step `mx.eval` +
   `gc.collect`; **63.6 s / 52.8 s** with the per-step sync removed.
 - N=12 000: **82.3 s** for 20 000 steps = **6.86 ms/run**; scaled to the
-  production 12 177 RK4 steps ≈ **4.18 ms/run** (extrapolation).
-- That prototype **never leaves detumble** (final rate 0.15 rad/s vs 0.05
-  tolerance; `reached_track=0`), so the 4.18 ms/run is an optimistic lower bound
-  on a kernel that also has to get the GNC right.
-- Per-lane-step cost: 82.3 s / (12 000 × 20 000) ≈ **0.34 µs**. C++ per-lane-step
-  at W=8: 5.6 ms / 12 177 ≈ **0.46 µs** (est on), 2.6 ms → **0.21 µs** (est off).
-  The GPU is ~1.4× faster than 8 CPU cores with the estimator, and ~1.5×
-  *slower* without it.
+  batch-default 12 177 RK4 steps ≈ **4.18 ms/run** (extrapolation).
+- Per-lane-step cost: 82.3 s / (12 000 × 20 000) ≈ **0.34 µs**.
+- It **never leaves detumble** (`reached_track=0`, final rate 0.15 rad/s vs the
+  0.05 tolerance), so these numbers cannot be used as a target-config
+  prediction. They only show that a Python-hosted MLX port is sync-bound and
+  that the simple plant is not the bottleneck.
 
-**Speed pre-check verdict: the 3× gate is not supported by the measured data.**
-Validation mode is 1.4× at best; tuning mode is negative. A C++-hosted MLX
-kernel removes the Python per-step overhead, but the measured per-step compute
-(0.34 µs/lane-step) is already near the model's arithmetic limit; removing
-Python sync cannot buy the 2–4.5× still needed. The only credible levers are
-(a) a cheaper per-step model (no estimator in tuning, no L1 allocator, fewer
-terms), (b) a much larger batch with a single fused graph, or (c) relaxing the
-3× gate. This is the **top risk** and should be resolved before Phase 6.
+**Speed pre-check verdict: conditional.** The 3× gate needs ≤0.136 s/run. The
+target is 0.409 s/run, so the GPU must be ~3× faster than 8 CPU cores. Unlike
+the batch default, the cost is concentrated in a regular filter bank, which is
+the most GPU-friendly part of the model. The decisive measurement is a
+standalone batched fp32 QRAUKF bank in MLX (Phase 2/6), not the existing
+prototype. The main risks are (a) fp32 covariance conditioning (task §6), (b)
+the 4-member bank's data-dependent gates/resets, and (c) the catalogue
+tracker's star-catalogue lookup and Wahba solve (8.8 % of runtime), which is
+less regular than the filter.
 
 ---
 
@@ -575,29 +620,33 @@ terms), (b) a much larger batch with a single fused graph, or (c) relaxing the
 
 ## 10. Questions that cannot be derived from the code (batched)
 
-Please answer these at the checkpoint. Recommended defaults are first.
+Question 1 is answered (target config confirmed). The remaining items:
 
-1. **Target configuration.** The batch default is AttUkf observer
-   (`att_ukf=true`, `ctrl_use_est=false`), Earth point mode 1, GG-only
-   disturbance. The README's "validated production" is QRAUKF estimator-driven
-   (`est_qraukf=true`, `ctrl_use_est=true`, `ctrl_predict=true`). The 30 k
-   box evidence was produced by a different config. Which is the study target?
-   *Recommend: batch default, with the README config as a second strata if time
-   permits.*
+1. **Target sub-choices (confirm the resolved preset).** The confirmed flags
+   are QRAUKF, adapt=false, roll, ST model 2, IMU model 2. The preset I built
+   also sets `ctrl_use_est=true`, `track_dt=0.2`, single-head 9-state,
+   4-member bank, `ctrl_predict=false`. Confirm these four; in particular:
+   single-head 9-state vs two-head 12-state, and 4-member bank vs 1 filter.
+   *Recommend: keep the diagnostics preset as built (`target_config.py`).*
 2. **Metrics that gate the study.** All 137 keys, or the subset
    `{final_rate, fuel_used, orbit_err, box_max, point_ang_rms, point_ang_max,
-   est_att_rms_track, est_att_max, reached_track, failed}` plus the event
-   probabilities `P(box>5 km)`, `P(point>1°)`?
+   est_att_rms_track, est_att_max, est_nees_att_mean, reached_track, failed}`
+   plus the event probabilities `P(box>5 km)`, `P(point>1°)`?
    *Recommend: the subset above.*
-3. **Planned `N_use` (validation).** 1 000 / 10 000 / 30 000?
+3. **Planned `N_use` (validation).** 1 000 / 10 000 / 30 000? At the target
+   0.409 s/run (W=8), 10 000 costs 68 min and 30 000 costs 3.4 h. The fp64
+   subset n=200 costs 5.4 min at W=8.
    *Recommend: 10 000, with 30 000 only if `r ≤ 0.008`.*
-4. **Planned tuning `P`, `M`, generations.** The P3 doc says P=15, N=20,
-   250 gen; the retained artifact says P=16, N=8, 80 gen; the CLI default is
-   P=12, N=5. Which should the tuning gate use?
-   *Recommend: P=15, M=20, 250 gen (documented P3).*
+4. **Which optimizer is the tuning target.** The control optimizer
+   (P=15, N=20, estimator off, 0.75–0.86 s/gen) or the QRAUKF bank optimizer
+   (P=25, N=25, W=4, catalogue, ~256 s/gen at the target)? The brief's
+   "P population members" language fits either, but the cost differs 300×.
+   *Recommend: bank optimizer P=25, N=25, 25 gen; ask for the control
+   optimizer only if the study is about the PD gains.*
 5. **Speed baseline `W`.** The machine has 8 logical cores (4P+4E), not 4.
    Should the 3× gate be measured against W=4 or W=8?
-   *Recommend: W=8, and report W=4 as a secondary.*
+   *Recommend: W=8, and report W=4 as a secondary. At W=4 the target is
+   0.507 s/run; at W=8 it is 0.409 s/run.*
 6. **Bias gate / TOST.** Confirm `0.25·σ/√N_use`, 90 % confidence, power ≥80 %,
    and `N_cert=n/(100 r²)`, `N_useful=n/r²`.
    *Recommend: yes.*
@@ -610,20 +659,53 @@ Please answer these at the checkpoint. Recommended defaults are first.
    accepted.
    *Recommend: approve 1–3; skip 4 and 6.*
 9. **Pointing censoring.** Approve setting `point_cone_deg=180°` for the study
-   and recording raw per-step pointing for the pilot. Without it, `P(>1°)` is
-   unmeasurable.
+   and recording raw per-step pointing for the pilot. The target's p95 is
+   0.050°, so the 1° tail is currently invisible.
    *Recommend: yes.*
 10. **fp64 floor.** Define it as the max |Δ| between two fp64 runs with
-    `settle_substeps=20`, `track_dt=0.5`, same seed/inputs, per metric.
+    `settle_substeps=20`, `track_dt=0.1` (halved from 0.2), same
+    seed/inputs, per metric.
     *Recommend: yes.*
-11. **Storage / pilot size.** 200 samples × 11 493 control steps × ~28 doubles
-    ≈ 0.5 GB. Acceptable? Alternatively record a decimated history (every 10th
-    control step) and full metrics.
+11. **Storage / pilot size.** 200 samples × 57 186 control steps × ~28 doubles
+    ≈ **2.6 GB** (5× the batch-default estimate). Acceptable? Alternatively
+    record every 10th control step and full metrics.
     *Recommend: full control-cadence history for 200 runs, stored outside git.*
-12. **Speed fallback.** If Phase 1/2 shows `t_gpu > c_cpp` (likely per §8),
-    do you want (a) stop and report NO-GO on speed, (b) continue the precision
-    study with the speed gate marked failed, or (c) relax the gate to ≥1.5×?
+12. **Speed fallback.** The target's speed pre-check is conditional (§8.3):
+    the filter-dominated cost makes a 3× GPU win plausible but unproven. If
+    Phase 2/6 shows `t_gpu > c_cpp`, do you want (a) stop and report NO-GO on
+    speed, (b) continue the precision study with the speed gate marked failed,
+    or (c) relax the gate to ≥1.5×?
     *Recommend: (b) for the precision result, with a hard NO-GO on production
     speed unless Phase 6 finds a cheaper kernel.*
 
 **STOP — end of Phase 0.** No Phase 1 work has started.
+---
+
+## Appendix A — batch-default reference (not the target)
+
+`build_batch_params(DEFAULTS, disperse=True)`: AttUkf observer,
+`ctrl_use_est=false`, Earth point mode 1, GG only, `track_dt=1.0`. Kept for
+comparison; the confirmed target is the QRAUKF/roll/catalogue/DMU41 config at
+the top of this document.
+
+| quantity | value |
+|---|---:|
+| single run, estimator on / off | 27.0 / 12.5 ms |
+| 8 workers, estimator on / off | 5.6 / 2.6 ms per run |
+| W=4 / W=8 wave aggregate | 8.86 / 6.86 ms per run |
+| 10 000 runs, W=8, estimator on / off | 56 / 26 s |
+| control optimizer generation (P=15, N=20, W=8, est off) | 0.75–0.86 s |
+
+Batch-default metric variability (N=500, seed 42, `phase0_metrics.json`):
+
+| metric | mean | σ | CV |
+|---|---:|---:|---:|
+| `final_rate` [rad/s] | 1.1010e-3 | 4.28e-8 | 3.9e-5 |
+| `fuel_used` [kg] | 1.3153e-3 | 9.27e-5 | 7.0 % |
+| `orbit_err` [km] | 1.937 | 0.188 | 9.7 % |
+| `box_max` [km] | 3.399 | 0.424 | 12.5 % |
+| `point_ang_rms` [deg] | 0.24169 | 1.88e-4 | 0.08 % |
+| `est_att_rms_track` [deg] | 0.21369 | 8.28e-4 | 0.39 % |
+
+The batch default is nearly deterministic in `final_rate` and pointing; the
+target is not (§4.3). Do not mix the two sets of numbers.
