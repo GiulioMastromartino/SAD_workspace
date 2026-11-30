@@ -161,7 +161,8 @@ path unchanged when `record_history=false`):
 
 - `hist_q_meas` (4/step) — the frame quaternion the filter fuses;
 - `hist_st_fresh` (1/step) — the sensor frame is fresh this step;
-- `hist_st_sigma` (1/step) — the tracker's reported sigma.
+- `hist_st_sigma` (1/step) — the tracker's reported sigma;
+- `hist_q_bank` (4/step) — the bank-published estimate (`est_pub_q_`).
 
 Files: `cpp/simulation/sad_single_run.{h,cpp}`,
 `cpp/mission_batch/sad_mission_batch.{h,cpp}`,
@@ -191,8 +192,9 @@ The earlier 180° was a **comparison bug**, not a filter divergence: `hist_qhat`
 is the **primary** QRAUKF estimate, while `qpub` in the bank script is the
 **selected** member (member 3 during coast). The mission does not record the
 bank-published q; the primary is stable and the bank schedule fractions match
-`bank_pub`. A true bank-published q comparison needs an additive `hist_q_bank`
-export.
+`bank_pub`. A true bank-published q comparison now has the `hist_q_bank` export; the
+comparison script still needs its q0/qpub indexing fixed (it reports a constant
+180° while the primary debug shows 1e-5°).
 
 Not implemented in this turn: the catalogue tracker port, the pair/L1
 allocators, the MLX batching. The catalogue tracker is the next non-portable

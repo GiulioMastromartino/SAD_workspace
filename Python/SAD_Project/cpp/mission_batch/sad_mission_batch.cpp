@@ -947,6 +947,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_omega_imu(), out.hist_omega_imu);
             append(sim.hist_thr(), out.hist_thr);
             append(sim.hist_qhat(), out.hist_qhat);
+            append(sim.hist_q_bank(), out.hist_q_bank);
             append(sim.hist_tau_cmd(), out.hist_tau_cmd);
             append(sim.hist_bias_hat(), out.hist_bias_hat);
             append(sim.hist_st_bias_hat(), out.hist_st_bias_hat);

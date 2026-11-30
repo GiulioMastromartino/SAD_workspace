@@ -2321,6 +2321,8 @@ void SingleRun::step() {
         const Vec4 qh = spec_.qraukf.enabled ? qraukfo_.q_hat : ukfo_.q_hat;
         hist_qhat_.push_back(qh[0]); hist_qhat_.push_back(qh[1]);
         hist_qhat_.push_back(qh[2]); hist_qhat_.push_back(qh[3]);
+        hist_q_bank_.push_back(est_pub_q_[0]); hist_q_bank_.push_back(est_pub_q_[1]);
+        hist_q_bank_.push_back(est_pub_q_[2]); hist_q_bank_.push_back(est_pub_q_[3]);
         hist_est_valid_.push_back(est_initialized_ ? 1 : 0);
         hist_est_err_deg_.push_back(est_err_last_deg_);
         hist_st_err_deg_.push_back(st_meas_last_deg_);

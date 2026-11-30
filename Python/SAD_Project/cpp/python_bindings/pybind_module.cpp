@@ -1160,6 +1160,7 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_thr"] = out.hist_thr;
             d["hist_n_thr"] = out.hist_n_thr;
             d["hist_qhat"] = out.hist_qhat;
+            d["hist_q_bank"] = out.hist_q_bank;
             d["hist_tau_cmd"] = out.hist_tau_cmd;
             d["hist_bias_hat"] = out.hist_bias_hat;
             d["hist_st_bias_hat"] = out.hist_st_bias_hat;

@@ -47,6 +47,7 @@ def main():
     valid = (np.asarray(r["hist_st_valid"]) > 0.5) & (np.asarray(r["hist_st_fresh"]) > 0.5)
     sigma = np.asarray(r["hist_st_sigma"])
     qhat = np.asarray(r["hist_qhat"]).reshape(n, 4)
+    q_bank = np.asarray(r["hist_q_bank"]).reshape(n, 4)
     bank_pub = np.asarray(r["bank_pub"], float).reshape(4)
     t = np.asarray(r["hist_t"])
     n_use = min(n_use, n)
@@ -86,8 +87,8 @@ def main():
     start = np.flatnonzero(valid[:n_use])[0] if valid[:n_use].any() else 0
     qa = qnorm(q0[start:n_use]); qb = qnorm(qhat[start:n_use])
     dth = 2*np.arccos(np.clip(np.abs(np.sum(qa*qb, axis=1)), -1, 1))
-    qpa = qnorm(qpub[start:n_use])
-    dth_pub = 2*np.arccos(np.clip(np.abs(np.sum(qpa*qb, axis=1)), -1, 1))
+    qpa = qnorm(qpub[start:n_use]); qpb = qnorm(q_bank[start:n_use])
+    dth_pub = 2*np.arccos(np.clip(np.abs(np.sum(qpa*qpb, axis=1)), -1, 1))
     print("debug start", start, "primary", q0[start], "cpp", qhat[start],
           "dot", float(q0[start] @ qhat[start]), "valid", bool(valid[start]))
     out = {"seed": seed, "n": n, "n_use": n_use, "first_valid": int(start),

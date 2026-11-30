@@ -716,6 +716,7 @@ public:
     const std::vector<double>& hist_omega_imu() const { return hist_omega_imu_; }
     const std::vector<double>& hist_thr()  const { return hist_thr_; }
     const std::vector<double>& hist_qhat() const { return hist_qhat_; }
+    const std::vector<double>& hist_q_bank() const { return hist_q_bank_; }
     const std::vector<int>& hist_est_valid() const { return hist_est_valid_; }
     const std::vector<double>& hist_est_err_deg() const { return hist_est_err_deg_; }
     const std::vector<double>& hist_st_err_deg() const { return hist_st_err_deg_; }
@@ -963,6 +964,7 @@ private:
     std::vector<double> hist_omega_imu_;  // 3 per step: last IMU sample
     std::vector<double> hist_thr_; // n_thr per step
     std::vector<double> hist_qhat_; // 4 per step (QRAUKF estimate)
+    std::vector<double> hist_q_bank_; // 4 per step (bank-published estimate)
     std::vector<int> hist_est_valid_; // 1 per step: filter initialized
     std::vector<double> hist_est_err_deg_; // 1 per step: estimate error at filter time
     std::vector<double> hist_st_err_deg_;  // 1 per step: tracker frame error (NaN if none)

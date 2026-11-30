@@ -498,6 +498,7 @@ struct BatchResult {
     std::vector<double> hist_omega_imu;  // 3 per step: last IMU sample
     std::vector<double> hist_thr; // n_thr per step
     std::vector<double> hist_qhat; // 4 per step (QRAUKF estimate)
+    std::vector<double> hist_q_bank; // 4 per step (bank-published estimate)
     std::vector<double> hist_tau_cmd;   // 3 per step: commanded torque
     std::vector<double> hist_bias_hat;  // 3 per step: estimated rate error (QRAUKF)
     std::vector<double> hist_st_bias_hat; // 3 per step: tracker-bias estimate (QRAUKF)
