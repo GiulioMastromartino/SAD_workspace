@@ -83,7 +83,8 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.st_secondary = mode
     bp.st2_mount_cant_deg = float(getattr(C, 'ST2_MOUNT_CANT_DEG', 90.0))
     bp.st2_mount_azim_deg = float(getattr(C, 'ST2_MOUNT_AZIM_DEG', 180.0))
-    bp.imu_model = 1 if getattr(C, 'IMU_MODEL', 'basilisk') == 'safran' else 0
+    _imu = getattr(C, 'IMU_MODEL', 'basilisk')
+    bp.imu_model = 1 if _imu == 'safran' else (2 if _imu in ('dmu41', 'dmu41_max') else 0)
     bp.timing = timing
     bp.track_dt = C.TRACK_DT
     bp.settle_substeps = int(getattr(C, 'SETTLE_SUBSTEPS', 10))

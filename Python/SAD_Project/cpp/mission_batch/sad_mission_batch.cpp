@@ -504,6 +504,17 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         }
         spec.imu.seed           = seed + run;
         spec.imu_model          = bp.imu_model;
+        if (bp.imu_model == 2) {
+            // DMU41-02: 0.02 deg/sqrt(h) ARW (1.2 as/sqrt(s)), 7 deg/h
+            // turn-on (7 as/s); the 0.1 deg/h bias instability is below the
+            // ARW over a 58 s coast and is not added as a random walk.
+            for (int k = 0; k < 3; ++k) {
+                spec.imu.gyro_arw[k]       = 5.8178e-6;
+                spec.imu.gyro_bias0[k]     = 3.3940e-5;
+                spec.imu.gyro_bias_walk[k] = 0.0;
+            }
+            spec.imu.bias_tau = 300.0;
+        }
         spec.cached_alloc  = cached_alloc;
 
 
