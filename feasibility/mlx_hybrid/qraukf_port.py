@@ -103,6 +103,10 @@ class QraFilter:
         self.gate = P["gate_sigma"]; self.gate_bias = P["gate_bias_sigma"]
         self.huber = P["huber"]; self.coast_inflate = P.get("coast_inflate", 1.05)
         self.coast_cap = P.get("coast_cap", 50); self.reset_after = P.get("reset_after", 10)
+        # C++ QraUkfParams: re-anchor after this many consecutive hard rejects
+        # whose innovations agree (the prediction, not the sensor, is wrong).
+        self.reset_c_after = int(P.get("reset_consistent_after", 3))
+        self.reset_c_tol = float(P.get("reset_consistent_tol", 0.25))
         lam = self.alpha*self.alpha*(N+self.kappa) - N
         self.c = N + lam
         self.wM = np.full(2*N+1, 1.0/(2*self.c)); self.wC = self.wM.copy()
@@ -111,6 +115,8 @@ class QraFilter:
         self.b = np.zeros(3); self.bst = np.zeros(3)
         self.Pmat = np.zeros((N, N)); self.init = False
         self.r_diag = None; self.coast = 0; self.streak = 0
+        self.consistent = 0; self.prev_reject = np.zeros(3)
+        self.n_rejects = 0; self.n_resets = 0
 
     def copy_from(self, other):
         self.q = other.q.copy(); self.b = other.b.copy(); self.bst = other.bst.copy()
@@ -158,15 +164,32 @@ class QraFilter:
             nis = float(zbar @ np.linalg.solve(S, zbar))
             if nis > self.gate*self.gate:
                 self.streak += 1
-                if self.streak > self.reset_after:
+                self.n_rejects += 1
+                # C++ reset_consistent_*: consecutive rejects that agree with
+                # each other mean the prediction is wrong, so re-anchor to the
+                # frame instead of waiting for the fixed streak limit.
+                mag = float(np.linalg.norm(zbar))
+                agree_tol = self.reset_c_tol*max(
+                    mag, float(np.linalg.norm(self.prev_reject)))
+                agrees = (self.streak > 1) and (
+                    float(np.linalg.norm(zbar - self.prev_reject)) < agree_tol)
+                self.consistent = self.consistent + 1 if agrees else 0
+                self.prev_reject = zbar.copy()
+                reset_now = (self.streak > self.reset_after) or (
+                    self.reset_c_after > 0
+                    and self.consistent >= self.reset_c_after)
+                if reset_now:
                     self.q = qnorm(q_meas); self.b = np.zeros(3); self.bst = np.zeros(3)
                     self.Pmat = np.zeros((N, N))
                     self.Pmat[0:3, 0:3] = self.p0_att*np.eye(3)
                     self.Pmat[3:6, 3:6] = self.p0_bias*np.eye(3)
                     self.Pmat[6:9, 6:9] = self.p0_st*np.eye(3)
                     self.r_diag = np.full(3, r_base); self.streak = 0
+                    self.consistent = 0; self.prev_reject = np.zeros(3)
+                    self.n_resets += 1
             else:
                 self.streak = 0
+                self.consistent = 0; self.prev_reject = np.zeros(3)
                 w = 1.0
                 if self.huber > 0 and nis > self.huber*self.huber:
                     w = max(min(self.huber/np.sqrt(nis), 1.0), 1e-6)

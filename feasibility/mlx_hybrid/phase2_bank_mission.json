@@ -1,19 +1,77 @@
 {
   "seed": 7100,
   "n": 57186,
-  "n_use": 2000,
+  "n_use": 57186,
   "first_valid": 146,
-  "primary_max_dtheta_deg": 179.93819225211305,
-  "primary_rms_dtheta_deg": 179.93819225211305,
-  "bankq_max_dtheta_deg": 179.93819225211305,
-  "bankq_rms_dtheta_deg": 179.93819225211305,
-  "max_dtheta_deg": 179.93819225211305,
-  "rms_dtheta_deg": 179.93819225211305,
+  "first_valid_t_s": 22.499999999999844,
+  "first_valid_dot": 1.0000000000000002,
+  "primary_max_dtheta_deg": 0.0020017931656885557,
+  "primary_rms_dtheta_deg": 3.436328086949776e-05,
+  "primary_median_dtheta_deg": 4.182619578303746e-06,
+  "primary_max_step": 13160,
+  "primary_max_t_s": 2625.2999999998033,
+  "bankq_max_dtheta_deg": 0.007092436172027849,
+  "bankq_rms_dtheta_deg": 0.0002949860763922154,
+  "bankq_median_dtheta_deg": 4.182619578303746e-06,
+  "bankq_max_step": 41843,
+  "bankq_max_t_s": 8361.89999999536,
+  "meas_vs_qhat_max_dtheta_deg": 0.5051224825210204,
+  "meas_vs_qhat_rms_dtheta_deg": 0.04289108502473194,
+  "per_member_published": {
+    "0": {
+      "published_steps": 56804,
+      "max_dtheta_deg": 0.0020017931656885557,
+      "rms_dtheta_deg": 3.282162090847692e-05,
+      "max_step": 13160,
+      "max_t_s": 2625.2999999998033
+    },
+    "1": {
+      "published_steps": 0,
+      "max_dtheta_deg": null,
+      "rms_dtheta_deg": null
+    },
+    "2": {
+      "published_steps": 0,
+      "max_dtheta_deg": null,
+      "rms_dtheta_deg": null
+    },
+    "3": {
+      "published_steps": 236,
+      "max_dtheta_deg": 0.007092436172027849,
+      "rms_dtheta_deg": 0.004557655518469993,
+      "max_step": 41843,
+      "max_t_s": 8361.89999999536
+    }
+  },
+  "member_filter_diag": {
+    "0": {
+      "hard_rejects": 0,
+      "consistent_resets": 0
+    },
+    "1": {
+      "hard_rejects": 3120,
+      "consistent_resets": 8
+    },
+    "2": {
+      "hard_rejects": 29,
+      "consistent_resets": 1
+    },
+    "3": {
+      "hard_rejects": 6000,
+      "consistent_resets": 16
+    }
+  },
+  "schedule_counts": [
+    56804,
+    0,
+    0,
+    382
+  ],
   "schedule_frac": [
-    0.927,
+    0.9933200433672578,
     0.0,
     0.0,
-    0.073
+    0.0066799566327422795
   ],
   "mission_bank_pub": [
     0.9933200433672578,
@@ -21,5 +79,20 @@
     0.0,
     0.0066799566327422795
   ],
+  "schedule_frac_diff": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "schedule": {
+    "w_lo_deg_s": 4.999999999999999,
+    "w_hi_deg_s": 11.685642631987132,
+    "coast_enter_s": 10.000000000000002,
+    "coast_exit_s": 0.12485864592498323,
+    "handover_copy": true,
+    "n_total": 4
+  },
+  "handover_copies": 0,
   "mission_est_track_deg": 0.010311819310223163
 }
