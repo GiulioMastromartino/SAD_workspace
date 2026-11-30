@@ -1,0 +1,770 @@
+{
+  "config": {
+    "mount_cant_deg": 53.5,
+    "mount_azim_deg": 145.0,
+    "n_cat": 1500,
+    "n_max": 20,
+    "n_min": 3,
+    "fov_deg": 20.0,
+    "cat_seed": 2027,
+    "sensor_ts": 0.2,
+    "w_max_deg_s": 3.0000000000000004,
+    "sig3_arcsec": [
+      1.7000014832931758,
+      5.000199192761128,
+      17.999859760067178
+    ],
+    "rate_bands_deg_s": [
+      0.5,
+      1.5000000000000002
+    ],
+    "sun_excl_deg": 30.0,
+    "earth_excl_deg": 30.0,
+    "t_acq": 10.0,
+    "bias_arcsec": 10.0,
+    "dropout_prob": 0.05,
+    "sigma_static": 0.0,
+    "truth": "data/pilot_07100.npz (C++ mission history)",
+    "quick": false
+  },
+  "asb": {
+    "rows": [
+      {
+        "cant": 45.0,
+        "azim": 0.0,
+        "max_abs_diff": 0.0
+      },
+      {
+        "cant": 53.5,
+        "azim": 145.0,
+        "max_abs_diff": 0.0
+      },
+      {
+        "cant": 0.0,
+        "azim": 0.0,
+        "max_abs_diff": 0.0
+      },
+      {
+        "cant": 180.0,
+        "azim": 0.0,
+        "max_abs_diff": 0.0
+      },
+      {
+        "cant": 30.0,
+        "azim": -70.0,
+        "max_abs_diff": 0.0
+      }
+    ],
+    "max_abs_diff": 0.0
+  },
+  "rng": {
+    "backend": "libc++ (/usr/lib/libc++.1.dylib) in sad_py",
+    "components": "std::mt19937 + generate_canonical<double,53> + normal_distribution (Marsaglia polar, u returned, v saved)",
+    "raw_words_checked": 20000,
+    "raw_words_match": true,
+    "catalogue_raw_draws": 4500,
+    "catalogue_raw_draws_exact": true,
+    "catalogue_unit_vectors_max_abs_diff": 2.220446049250313e-16,
+    "note": "the polar radius needs the C++ FMA s=fma(u,u,v*v); reproduced with exact Fraction arithmetic for the catalogue only. The per-frame noise uses plain u*u+v*v (<=1 ulp difference, irrelevant at 1e-7 rad noise scale).",
+    "evidence_stream_match": "q_meas 1.6e-13 rad is impossible unless every normal draw and dropout draw matches; a single desync shifts q by ~1e-6 rad"
+  },
+  "wahba": {
+    "n_sets": 400,
+    "n_range": [
+      3,
+      20
+    ],
+    "max_err_rad": 4.286080117606021e-15,
+    "rms_err_rad": 7.40386525716486e-16,
+    "worst_n": 3
+  },
+  "geometry_sweep": {
+    "n_cases": 16408,
+    "valid_mismatch": 0,
+    "n_st_mismatch": 0,
+    "valid_true": 11169,
+    "valid_frac": 0.6807045343734763
+  },
+  "tiers": {
+    "A_noise_free_s7100": {
+      "frames": 57186,
+      "valid_cpp": 56701,
+      "valid_port": 56701,
+      "valid_mismatch": 0,
+      "valid_agreement": 1.0,
+      "n_st_mismatch": 0,
+      "n_st_max_abs_diff": 0,
+      "n_st_mean": 11.90135697548351,
+      "n_st_min": 2,
+      "n_st_max": 20,
+      "sigma_max_abs_diff": 0.0,
+      "sigma_n_distinct": 1,
+      "q_frames_compared": 56701,
+      "q_max_rad": 1.5156952628051265e-13,
+      "q_rms_rad": 1.8872080769097996e-14,
+      "q_p99_rad": 5.934257970657258e-14,
+      "q_max_arcsec": 3.1263458971214125e-08,
+      "q_rms_arcsec": 3.8926460833175515e-09,
+      "q_max_all_frames_rad": 1.5156952628051265e-13,
+      "bad_geom_frames": 485,
+      "n_st_below_min_frames": 2,
+      "stat_cpp": {
+        "n": 56701,
+        "mean_err_body_rad": [
+          5.735568360976146e-16,
+          -4.1675819046374763e-16,
+          -4.663464407536173e-16
+        ],
+        "mean_err_sensor_rad": [
+          1.2409637598908815e-17,
+          4.6777987344925955e-17,
+          -8.472258595859242e-16
+        ],
+        "mean_err_norm_rad": 8.486069975886897e-16,
+        "mean_err_arcsec": 1.7503775793756124e-10,
+        "rms_angle_rad": 1.4594575143879978e-14,
+        "rms_angle_arcsec": 3.0103472143110923e-09,
+        "p99_angle_arcsec": 9.448091801030274e-09,
+        "max_angle_arcsec": 2.3857936860624925e-08,
+        "centred_rms_rad": 1.456988297118418e-14,
+        "centred_rms_arcsec": 3.0052540880941733e-09,
+        "std_sensor_perp_rad": 5.074062846230765e-16,
+        "std_sensor_bore_rad": 1.4552201466398574e-14,
+        "anisotropy": 28.679584599959345,
+        "sensor_std_rad": [
+          4.656437311145876e-16,
+          5.459836911700526e-16,
+          1.4552201466398507e-14
+        ],
+        "sensor_std_arcsec": [
+          9.604591397852545e-11,
+          1.1261722027326539e-10,
+          3.0016070159354e-09
+        ]
+      },
+      "stat_port": {
+        "n": 56701,
+        "mean_err_body_rad": [
+          7.457173049344657e-17,
+          -7.067951806809227e-17,
+          -2.2632859399023348e-17
+        ],
+        "mean_err_sensor_rad": [
+          1.5124684285876976e-17,
+          4.2255697765704876e-17,
+          -9.51550498885209e-17
+        ],
+        "mean_err_norm_rad": 1.0520828668741341e-16,
+        "mean_err_arcsec": 2.1700766869168294e-11,
+        "rms_angle_rad": 1.236943648157435e-14,
+        "rms_angle_arcsec": 2.5513794192576983e-09,
+        "p99_angle_arcsec": 8.01009583379688e-09,
+        "max_angle_arcsec": 2.1323300580925296e-08,
+        "centred_rms_rad": 1.2368989048750699e-14,
+        "centred_rms_arcsec": 2.5512871296130197e-09,
+        "std_sensor_perp_rad": 4.569141166869727e-16,
+        "std_sensor_bore_rad": 1.2352098974184875e-14,
+        "anisotropy": 27.033743373368292,
+        "sensor_std_rad": [
+          4.213739989108393e-16,
+          4.898826115484833e-16,
+          1.2352098974184877e-14
+        ],
+        "sensor_std_arcsec": [
+          8.691462624290847e-11,
+          1.0104554195486948e-10,
+          2.5478033016552013e-09
+        ]
+      },
+      "port_counters": {
+        "n_frames": 57186,
+        "n_geom_ok": 56864,
+        "n_bad_rate": 83,
+        "n_bad_stars": 2,
+        "n_bad_sun": 0,
+        "n_bad_earth": 286,
+        "n_dropout": 0,
+        "n_unacquired": 163,
+        "n_valid": 56701
+      },
+      "bias_body_port_rad": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias_body_port_arcsec": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rate_band_frames": {
+        "low": 55433,
+        "mid": 1387,
+        "high": 366,
+        "over_w_max": 83
+      },
+      "sigma_values": [
+        [
+          0.0,
+          57186
+        ]
+      ],
+      "mean_err_plus_bias_arcsec": 2.1700766869168294e-11
+    },
+    "A_noise_free_s7101": {
+      "frames": 57186,
+      "valid_cpp": 56701,
+      "valid_port": 56701,
+      "valid_mismatch": 0,
+      "valid_agreement": 1.0,
+      "n_st_mismatch": 0,
+      "n_st_max_abs_diff": 0,
+      "n_st_mean": 11.90135697548351,
+      "n_st_min": 2,
+      "n_st_max": 20,
+      "sigma_max_abs_diff": 0.0,
+      "sigma_n_distinct": 1,
+      "q_frames_compared": 56701,
+      "q_max_rad": 1.5156952628051265e-13,
+      "q_rms_rad": 1.8872080769097996e-14,
+      "q_p99_rad": 5.934257970657258e-14,
+      "q_max_arcsec": 3.1263458971214125e-08,
+      "q_rms_arcsec": 3.8926460833175515e-09,
+      "q_max_all_frames_rad": 1.5156952628051265e-13,
+      "bad_geom_frames": 485,
+      "n_st_below_min_frames": 2,
+      "stat_cpp": {
+        "n": 56701,
+        "mean_err_body_rad": [
+          5.735568360976146e-16,
+          -4.1675819046374763e-16,
+          -4.663464407536173e-16
+        ],
+        "mean_err_sensor_rad": [
+          1.2409637598908815e-17,
+          4.6777987344925955e-17,
+          -8.472258595859242e-16
+        ],
+        "mean_err_norm_rad": 8.486069975886897e-16,
+        "mean_err_arcsec": 1.7503775793756124e-10,
+        "rms_angle_rad": 1.4594575143879978e-14,
+        "rms_angle_arcsec": 3.0103472143110923e-09,
+        "p99_angle_arcsec": 9.448091801030274e-09,
+        "max_angle_arcsec": 2.3857936860624925e-08,
+        "centred_rms_rad": 1.456988297118418e-14,
+        "centred_rms_arcsec": 3.0052540880941733e-09,
+        "std_sensor_perp_rad": 5.074062846230765e-16,
+        "std_sensor_bore_rad": 1.4552201466398574e-14,
+        "anisotropy": 28.679584599959345,
+        "sensor_std_rad": [
+          4.656437311145876e-16,
+          5.459836911700526e-16,
+          1.4552201466398507e-14
+        ],
+        "sensor_std_arcsec": [
+          9.604591397852545e-11,
+          1.1261722027326539e-10,
+          3.0016070159354e-09
+        ]
+      },
+      "stat_port": {
+        "n": 56701,
+        "mean_err_body_rad": [
+          7.457173049344657e-17,
+          -7.067951806809227e-17,
+          -2.2632859399023348e-17
+        ],
+        "mean_err_sensor_rad": [
+          1.5124684285876976e-17,
+          4.2255697765704876e-17,
+          -9.51550498885209e-17
+        ],
+        "mean_err_norm_rad": 1.0520828668741341e-16,
+        "mean_err_arcsec": 2.1700766869168294e-11,
+        "rms_angle_rad": 1.236943648157435e-14,
+        "rms_angle_arcsec": 2.5513794192576983e-09,
+        "p99_angle_arcsec": 8.01009583379688e-09,
+        "max_angle_arcsec": 2.1323300580925296e-08,
+        "centred_rms_rad": 1.2368989048750699e-14,
+        "centred_rms_arcsec": 2.5512871296130197e-09,
+        "std_sensor_perp_rad": 4.569141166869727e-16,
+        "std_sensor_bore_rad": 1.2352098974184875e-14,
+        "anisotropy": 27.033743373368292,
+        "sensor_std_rad": [
+          4.213739989108393e-16,
+          4.898826115484833e-16,
+          1.2352098974184877e-14
+        ],
+        "sensor_std_arcsec": [
+          8.691462624290847e-11,
+          1.0104554195486948e-10,
+          2.5478033016552013e-09
+        ]
+      },
+      "port_counters": {
+        "n_frames": 57186,
+        "n_geom_ok": 56864,
+        "n_bad_rate": 83,
+        "n_bad_stars": 2,
+        "n_bad_sun": 0,
+        "n_bad_earth": 286,
+        "n_dropout": 0,
+        "n_unacquired": 163,
+        "n_valid": 56701
+      },
+      "bias_body_port_rad": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "bias_body_port_arcsec": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rate_band_frames": {
+        "low": 55433,
+        "mid": 1387,
+        "high": 366,
+        "over_w_max": 83
+      },
+      "sigma_values": [
+        [
+          0.0,
+          57186
+        ]
+      ],
+      "mean_err_plus_bias_arcsec": 2.1700766869168294e-11
+    },
+    "B_target_s7100": {
+      "frames": 57186,
+      "valid_cpp": 53876,
+      "valid_port": 53876,
+      "valid_mismatch": 0,
+      "valid_agreement": 1.0,
+      "n_st_mismatch": 0,
+      "n_st_max_abs_diff": 0,
+      "n_st_mean": 11.90135697548351,
+      "n_st_min": 2,
+      "n_st_max": 20,
+      "sigma_max_abs_diff": 0.0,
+      "sigma_n_distinct": 3,
+      "q_frames_compared": 53876,
+      "q_max_rad": 1.61134276650158e-13,
+      "q_rms_rad": 1.8853124959888817e-14,
+      "q_p99_rad": 5.974154461831628e-14,
+      "q_max_arcsec": 3.323633035301087e-08,
+      "q_rms_arcsec": 3.888736167003763e-09,
+      "q_max_all_frames_rad": 1.61134276650158e-13,
+      "bad_geom_frames": 3310,
+      "n_st_below_min_frames": 2,
+      "stat_cpp": {
+        "n": 53876,
+        "mean_err_body_rad": [
+          4.330547407523287e-05,
+          1.9102902078245304e-05,
+          -9.546778789171362e-06
+        ],
+        "mean_err_sensor_rad": [
+          -4.048718078381109e-05,
+          6.9089035791532516e-06,
+          -2.5386633913420075e-05
+        ],
+        "mean_err_norm_rad": 4.828484169945126e-05,
+        "mean_err_arcsec": 9.959463517809032,
+        "rms_angle_rad": 4.836064923363028e-05,
+        "rms_angle_arcsec": 9.975099944158538,
+        "p99_angle_arcsec": 10.673161964830193,
+        "max_angle_arcsec": 19.843057240092865,
+        "centred_rms_rad": 2.706742757852847e-06,
+        "centred_rms_arcsec": 0.5583057705092487,
+        "std_sensor_perp_rad": 3.2048845122783114e-07,
+        "std_sensor_bore_rad": 2.668525934378005e-06,
+        "anisotropy": 8.32643399209722,
+        "sensor_std_rad": [
+          3.215386819007032e-07,
+          3.194347676480878e-07,
+          2.6685259343780077e-06
+        ],
+        "sensor_std_arcsec": [
+          0.0663221139231953,
+          0.06588815045751907,
+          0.5504229848198315
+        ]
+      },
+      "stat_port": {
+        "n": 53876,
+        "mean_err_body_rad": [
+          4.3305474074733496e-05,
+          1.910290207860774e-05,
+          -9.546778788714437e-06
+        ],
+        "mean_err_sensor_rad": [
+          -4.048718078382113e-05,
+          6.908903579153685e-06,
+          -2.5386633912652134e-05
+        ],
+        "mean_err_norm_rad": 4.8284841699056435e-05,
+        "mean_err_arcsec": 9.959463517727594,
+        "rms_angle_rad": 4.8360649233232616e-05,
+        "rms_angle_arcsec": 9.975099944076515,
+        "p99_angle_arcsec": 10.673161964469234,
+        "max_angle_arcsec": 19.84305723913477,
+        "centred_rms_rad": 2.7067427577923835e-06,
+        "centred_rms_arcsec": 0.5583057704967772,
+        "std_sensor_perp_rad": 3.2048845122557146e-07,
+        "std_sensor_bore_rad": 2.6685259343172187e-06,
+        "anisotropy": 8.326433991966258,
+        "sensor_std_rad": [
+          3.215386818989347e-07,
+          3.1943476764533146e-07,
+          2.668525934317222e-06
+        ],
+        "sensor_std_arcsec": [
+          0.06632211392283052,
+          0.06588815045695054,
+          0.5504229848072936
+        ]
+      },
+      "port_counters": {
+        "n_frames": 57186,
+        "n_geom_ok": 56864,
+        "n_bad_rate": 83,
+        "n_bad_stars": 2,
+        "n_bad_sun": 0,
+        "n_bad_earth": 286,
+        "n_dropout": 2845,
+        "n_unacquired": 163,
+        "n_valid": 53876
+      },
+      "bias_body_port_rad": [
+        -4.3283693129124265e-05,
+        -1.9115330623498007e-05,
+        9.531242117784013e-06
+      ],
+      "bias_body_port_arcsec": [
+        -8.927902576937592,
+        -3.942819967405004,
+        1.9659598087188839
+      ],
+      "rate_band_frames": {
+        "low": 55433,
+        "mid": 1387,
+        "high": 366,
+        "over_w_max": 83
+      },
+      "sigma_values": [
+        [
+          2.7472799233567864e-06,
+          55433
+        ],
+        [
+          8.080549923078177e-06,
+          1387
+        ],
+        [
+          2.908859423244526e-05,
+          366
+        ]
+      ],
+      "mean_err_plus_bias_arcsec": 0.006084869340015658
+    },
+    "B_target_s7101": {
+      "frames": 57186,
+      "valid_cpp": 53780,
+      "valid_port": 53780,
+      "valid_mismatch": 0,
+      "valid_agreement": 1.0,
+      "n_st_mismatch": 0,
+      "n_st_max_abs_diff": 0,
+      "n_st_mean": 11.90135697548351,
+      "n_st_min": 2,
+      "n_st_max": 20,
+      "sigma_max_abs_diff": 0.0,
+      "sigma_n_distinct": 3,
+      "q_frames_compared": 53780,
+      "q_max_rad": 1.3343904252792795e-13,
+      "q_rms_rad": 1.8659971842544346e-14,
+      "q_p99_rad": 5.84011870095372e-14,
+      "q_max_arcsec": 2.752377825282111e-08,
+      "q_rms_arcsec": 3.848895476678683e-09,
+      "q_max_all_frames_rad": 1.3343904252792795e-13,
+      "bad_geom_frames": 3406,
+      "n_st_below_min_frames": 2,
+      "stat_cpp": {
+        "n": 53780,
+        "mean_err_body_rad": [
+          3.191855975072203e-06,
+          5.826846218456168e-07,
+          1.138197497903951e-05
+        ],
+        "mean_err_sensor_rad": [
+          -2.308080674687817e-06,
+          1.0505913257967344e-05,
+          4.937141943758026e-06
+        ],
+        "mean_err_norm_rad": 1.1835405373607655e-05,
+        "mean_err_arcsec": 2.441227596243026,
+        "rms_angle_rad": 1.2138372818594887e-05,
+        "rms_angle_arcsec": 2.5037191175824955,
+        "p99_angle_arcsec": 3.1755667979700277,
+        "max_angle_arcsec": 12.965307517756573,
+        "centred_rms_rad": 2.695046256669823e-06,
+        "centred_rms_arcsec": 0.5558931939589634,
+        "std_sensor_perp_rad": 3.24472707394577e-07,
+        "std_sensor_bore_rad": 2.6556937417371934e-06,
+        "anisotropy": 8.184644443785903,
+        "sensor_std_rad": [
+          3.2459235431141403e-07,
+          3.2435301634254457e-07,
+          2.6556937417372015e-06
+        ],
+        "sensor_std_arcsec": [
+          0.06695197907133267,
+          0.06690261207155623,
+          0.5477761550910503
+        ]
+      },
+      "stat_port": {
+        "n": 53780,
+        "mean_err_body_rad": [
+          3.1918559743885053e-06,
+          5.826846223044048e-07,
+          1.1381974979648079e-05
+        ],
+        "mean_err_sensor_rad": [
+          -2.308080674671507e-06,
+          1.050591325796658e-05,
+          4.937141944781643e-06
+        ],
+        "mean_err_norm_rad": 1.183540537403111e-05,
+        "mean_err_arcsec": 2.44122759633037,
+        "rms_angle_rad": 1.2138372818965081e-05,
+        "rms_angle_arcsec": 2.5037191176588536,
+        "p99_angle_arcsec": 3.175566796072246,
+        "max_angle_arcsec": 12.965307518903023,
+        "centred_rms_rad": 2.695046256477923e-06,
+        "centred_rms_arcsec": 0.5558931939193812,
+        "std_sensor_perp_rad": 3.244727073927313e-07,
+        "std_sensor_bore_rad": 2.6556937415429006e-06,
+        "anisotropy": 8.184644443233664,
+        "sensor_std_rad": [
+          3.245923543131273e-07,
+          3.24353016337136e-07,
+          2.6556937415428896e-06
+        ],
+        "sensor_std_arcsec": [
+          0.06695197907168605,
+          0.06690261207044064,
+          0.5477761550509705
+        ]
+      },
+      "port_counters": {
+        "n_frames": 57186,
+        "n_geom_ok": 56864,
+        "n_bad_rate": 83,
+        "n_bad_stars": 2,
+        "n_bad_sun": 0,
+        "n_bad_earth": 286,
+        "n_dropout": 2958,
+        "n_unacquired": 163,
+        "n_valid": 53780
+      },
+      "bias_body_port_rad": [
+        -3.19648443604795e-06,
+        -5.794394493155131e-07,
+        -1.1376685471067294e-05
+      ],
+      "bias_body_port_arcsec": [
+        -0.6593222428732896,
+        -0.11951796574498852,
+        -2.3466098244238514
+      ],
+      "rate_band_frames": {
+        "low": 55433,
+        "mid": 1387,
+        "high": 366,
+        "over_w_max": 83
+      },
+      "sigma_values": [
+        [
+          2.7472799233567864e-06,
+          55433
+        ],
+        [
+          8.080549923078177e-06,
+          1387
+        ],
+        [
+          2.908859423244526e-05,
+          366
+        ]
+      ],
+      "mean_err_plus_bias_arcsec": 0.0015968240938751014
+    }
+  },
+  "independent_stream": {
+    "frames": 51105,
+    "q_max_rad": 0.0001160352596610465,
+    "q_rms_rad": 4.903203238865934e-05,
+    "q_rms_arcsec": 10.113582660548172,
+    "centred_diff_rms_arcsec": 0.7759466586165825,
+    "centred_rms_cpp_arcsec": 0.5583057705092487,
+    "centred_rms_port_arcsec": 0.5558931939193812,
+    "centred_rms_ratio": 0.9956787539780093,
+    "mean_bias_diff_arcsec": 10.084036287358177,
+    "anisotropy_cpp": 8.32643399209722,
+    "anisotropy_port": 8.184644443233664,
+    "stat_cpp": {
+      "n": 53876,
+      "mean_err_body_rad": [
+        4.330547407523287e-05,
+        1.9102902078245304e-05,
+        -9.546778789171362e-06
+      ],
+      "mean_err_sensor_rad": [
+        -4.048718078381109e-05,
+        6.9089035791532516e-06,
+        -2.5386633913420075e-05
+      ],
+      "mean_err_norm_rad": 4.828484169945126e-05,
+      "mean_err_arcsec": 9.959463517809032,
+      "rms_angle_rad": 4.836064923363028e-05,
+      "rms_angle_arcsec": 9.975099944158538,
+      "p99_angle_arcsec": 10.673161964830193,
+      "max_angle_arcsec": 19.843057240092865,
+      "centred_rms_rad": 2.706742757852847e-06,
+      "centred_rms_arcsec": 0.5583057705092487,
+      "std_sensor_perp_rad": 3.2048845122783114e-07,
+      "std_sensor_bore_rad": 2.668525934378005e-06,
+      "anisotropy": 8.32643399209722,
+      "sensor_std_rad": [
+        3.215386819007032e-07,
+        3.194347676480878e-07,
+        2.6685259343780077e-06
+      ],
+      "sensor_std_arcsec": [
+        0.0663221139231953,
+        0.06588815045751907,
+        0.5504229848198315
+      ]
+    },
+    "stat_port": {
+      "n": 53780,
+      "mean_err_body_rad": [
+        3.1918559743885053e-06,
+        5.826846223044048e-07,
+        1.1381974979648079e-05
+      ],
+      "mean_err_sensor_rad": [
+        -2.308080674671507e-06,
+        1.050591325796658e-05,
+        4.937141944781643e-06
+      ],
+      "mean_err_norm_rad": 1.183540537403111e-05,
+      "mean_err_arcsec": 2.44122759633037,
+      "rms_angle_rad": 1.2138372818965081e-05,
+      "rms_angle_arcsec": 2.5037191176588536,
+      "p99_angle_arcsec": 3.175566796072246,
+      "max_angle_arcsec": 12.965307518903023,
+      "centred_rms_rad": 2.695046256477923e-06,
+      "centred_rms_arcsec": 0.5558931939193812,
+      "std_sensor_perp_rad": 3.244727073927313e-07,
+      "std_sensor_bore_rad": 2.6556937415429006e-06,
+      "anisotropy": 8.184644443233664,
+      "sensor_std_rad": [
+        3.245923543131273e-07,
+        3.24353016337136e-07,
+        2.6556937415428896e-06
+      ],
+      "sensor_std_arcsec": [
+        0.06695197907168605,
+        0.06690261207044064,
+        0.5477761550509705
+      ]
+    }
+  },
+  "cadence": {
+    "dt_0.10": {
+      "frames": 3000,
+      "fresh_fraction": 1.0,
+      "n_hold": 0,
+      "q_max_rad": 9.945448250265987e-14,
+      "q_rms_rad": 1.7775483438698304e-14,
+      "valid_mismatch": 0,
+      "n_st_mismatch": 0
+    },
+    "dt_0.05": {
+      "frames": 3000,
+      "fresh_fraction": 0.25,
+      "n_hold": 2250,
+      "q_max_rad": 6.400452587681593e-14,
+      "q_rms_rad": 1.757127525578274e-14,
+      "valid_mismatch": 0,
+      "n_st_mismatch": 0
+    }
+  },
+  "mission_check": {
+    "seed": 7100,
+    "frames": 57186,
+    "effective": {
+      "w_max_rad_s": 0.1,
+      "sigma_static_rad": 0.0001,
+      "note": "legacy StarTrackerParams override in sad_single_run"
+    },
+    "n_st_mismatch": 0,
+    "fresh_mismatch": 0,
+    "sigma_mismatch": 0,
+    "q_max_rad": 2.2106771270078052e-14,
+    "q_rms_rad": null,
+    "err_vs_input_max_diff_deg": 0.0,
+    "counters_cpp": {
+      "n_frames": 57186,
+      "n_geom_ok": 25927,
+      "n_dropout": 2704,
+      "n_bad_rate": 42,
+      "n_bad_stars": 0,
+      "n_bad_sun": 0,
+      "n_bad_earth": 31250,
+      "n_unacquired": 118,
+      "n_valid": 24621
+    },
+    "counters_port": {
+      "n_frames": 57186,
+      "n_geom_ok": 25927,
+      "n_dropout": 2704,
+      "n_bad_rate": 42,
+      "n_bad_stars": 0,
+      "n_bad_sun": 0,
+      "n_bad_earth": 31250,
+      "n_unacquired": 118,
+      "n_valid": 24621
+    },
+    "counter_mismatch": {},
+    "cadence": {
+      "t_first": 0.1,
+      "t_last": 11430.300000006522,
+      "n_dt_0.1": 69
+    },
+    "phase_steps": [
+      0,
+      0,
+      0
+    ]
+  },
+  "verdict": {
+    "verdict": "PASS",
+    "exact": {
+      "valid": true,
+      "n_st": true,
+      "sigma": true,
+      "fresh": true,
+      "counters (mission export)": true,
+      "geometry (rate/sun/earth/n_min)": true,
+      "q_meas": "1e-14 rad (eigensolver rounding; same RNG stream)"
+    },
+    "max_q_rad_all_tiers": 1.61134276650158e-13,
+    "rms_q_rad_target": 1.8853124959888817e-14,
+    "runtime_s": 30.2
+  }
+}

@@ -199,3 +199,11 @@ comparison script still needs its q0/qpub indexing fixed (it reports a constant
 Not implemented in this turn: the catalogue tracker port, the pair/L1
 allocators, the MLX batching. The catalogue tracker is the next non-portable
 component; the L1 allocator is branchy and remains C++ in the current plan.
+
+**Increment 3 (catalogue tracker) — see `02_catalogue.md`.** The
+`star_tracker_model = 2` sensor is ported to NumPy fp64 in
+`catalogue_port.py` and matches the C++ exactly on `valid`, `fresh`, `n_st`,
+`sigma`, `err_vs_input_deg` and all mission counters, with `q_meas` at
+1.6e-13 rad max / 1.9e-14 rad RMS (Eigen vs numpy eigensolver). The libc++
+`mt19937`/normal/dropout stream and the synthetic catalogue are reproduced
+bit-exactly. Verdict: PASS.
