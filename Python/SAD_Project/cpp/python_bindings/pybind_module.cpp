@@ -850,6 +850,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_adapt", &BatchParams::qraukf_adapt)
         .def_readwrite("qraukf_adapt_freeze", &BatchParams::qraukf_adapt_freeze)
         .def_readwrite("qraukf_seed_truth_t_s", &BatchParams::qraukf_seed_truth_t_s)
+  .def_readwrite("qraukf_seed_truth_t2_s", &BatchParams::qraukf_seed_truth_t2_s)
         .def_readwrite("qraukf_disable_gauge", &BatchParams::qraukf_disable_gauge)
         .def_readwrite("qraukf_jae_fault_detect", &BatchParams::qraukf_jae_fault_detect)
         .def_readwrite("qraukf_jae_chi2_threshold", &BatchParams::qraukf_jae_chi2_threshold)

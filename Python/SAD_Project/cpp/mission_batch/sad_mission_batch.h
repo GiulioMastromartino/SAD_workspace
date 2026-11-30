@@ -217,6 +217,7 @@ struct BatchParams {
     // attitude) from the drawn truth at this mission time [s]; 0 = off.
     // Used to ask "what would the NIS be if the bias guess were the truth?".
     double qraukf_seed_truth_t_s = 0.0;
+    double qraukf_seed_truth_t2_s = 0.0;
     // DIAGNOSTIC: skip the per-head gauge projection (b2 = -b1).  With this on
     // the seeded truth stays in the bias blocks; off is the production gauge.
     bool   qraukf_disable_gauge = false;

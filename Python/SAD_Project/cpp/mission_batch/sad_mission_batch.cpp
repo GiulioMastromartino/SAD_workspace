@@ -420,6 +420,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.qraukf.enabled     = bp.est_qraukf;
         spec.qraukf.disable_gauge = bp.qraukf_disable_gauge;
         spec.qraukf_seed_truth_t_s = bp.qraukf_seed_truth_t_s;
+        spec.qraukf_seed_truth_t2_s = bp.qraukf_seed_truth_t2_s;
         spec.est_track_only     = bp.est_track_only;
         spec.ctrl_use_est      = bp.ctrl_use_est;
         spec.ctrl_predict     = bp.ctrl_predict;

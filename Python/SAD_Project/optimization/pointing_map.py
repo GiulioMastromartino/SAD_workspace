@@ -73,6 +73,7 @@ SUFFIX = ''
 ROLL_LABEL = ''
 # Calibration truth seed: the ideal calibration at the first block end.
 CAL_T = 0.0
+CAL_T2 = 0.0
 CAL_LABEL = ''
 # Mission IMU model: 0 = default, 1 = Safran, 2 = DMU41-02.
 IMU_MODEL = 0
@@ -88,6 +89,8 @@ def run(th, dt, seed, ctrl_est, two=False):
     if CAL_T > 0.0:
         bp.qraukf_seed_truth_t_s = float(CAL_T)
         bp.qraukf_disable_gauge = True
+    if CAL_T2 > 0.0:
+        bp.qraukf_seed_truth_t2_s = float(CAL_T2)
     if ROLL['avoid']:
         bp.point_roll_avoid = True
         if ROLL['max_deg'] is not None:
@@ -508,11 +511,14 @@ def main():
                     help='truth-seeded attitude/per-head bias at the first '
                          'calibration block end')
     ap.add_argument('--seed-truth-t', type=float, default=1170.0)
+    ap.add_argument('--seed-truth-t2', type=float, default=0.0,
+                    help='second calibration epoch [s]; 7410 = end of the '
+                         '6840 s block, the last before pass 2')
     ap.add_argument('--imu-model', type=int, default=0, choices=(0, 1, 2),
                     help='0 = default, 1 = Safran, 2 = DMU41-02')
     a = ap.parse_args()
 
-    global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_LABEL
+    global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_T2, CAL_LABEL
     global IMU_MODEL, IMU_LABEL
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
@@ -522,7 +528,9 @@ def main():
         ROLL_LABEL = '  roll %g deg @ %g deg/s' % (a.roll_max, a.roll_rate)
     if a.calibration:
         CAL_T = float(a.seed_truth_t)
-        CAL_LABEL = '  calibration seed @ %.0f s' % CAL_T
+        CAL_T2 = float(a.seed_truth_t2)
+        CAL_LABEL = ('  calibration seed @ %.0f s' % CAL_T
+                     + (' + %.0f s' % CAL_T2 if CAL_T2 > 0 else ''))
     IMU_MODEL = int(a.imu_model)
     IMU_LABEL = '  imu_model=%d' % IMU_MODEL
     print('pointing: filter_heads=%d ctrl_predict=%s%s%s%s'

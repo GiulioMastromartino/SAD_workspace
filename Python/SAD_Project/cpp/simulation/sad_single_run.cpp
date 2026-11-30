@@ -550,6 +550,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     }
     hash_value(h, spec_.est_track_only);
     hash_value(h, spec_.qraukf_seed_truth_t_s);
+    hash_value(h, spec_.qraukf_seed_truth_t2_s);
     hash_value(h, spec_.seed);
     hash_value(h, spec_.sun.distance);
     hash_value(h, spec_.sun.year);
@@ -605,6 +606,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     est_pub_bias_ = spec_.qraukf.enabled ? qraukf_.bias : ukf_.bias;
     est_pub_init_ = false;
     truth_seeded_ = false;
+    truth_seeded2_ = false;
     q_ref_lim_init_ = false;
     q_ref_lim_ = Vec4(0, 0, 0, 1);
     point_blend_init_ = false;
@@ -2095,6 +2097,15 @@ void SingleRun::step() {
                         if (spec_.qraukf.n_st_heads >= 2)
                             qraukf_.st_bias[1] = catalogue_star2_.bias_body;
                         truth_seeded_ = true;
+                    }
+                    if (spec_.qraukf_seed_truth_t2_s > 0.0 && !truth_seeded2_ &&
+                        qraukf_.initialized &&
+                        t_ + 1e-9 >= spec_.qraukf_seed_truth_t2_s) {
+                        qraukf_.q = dyn_.q;
+                        qraukf_.st_bias[0] = catalogue_star_.bias_body;
+                        if (spec_.qraukf.n_st_heads >= 2)
+                            qraukf_.st_bias[1] = catalogue_star2_.bias_body;
+                        truth_seeded2_ = true;
                     }
                     if (spec_.est_update_then_predict) {
                     // update at the frame epoch (dt = 0: no propagation), then
