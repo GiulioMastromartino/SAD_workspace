@@ -42,17 +42,20 @@ def _theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
-def one_run(th, seed, seed_t, roll, dt=0.2):
+def one_run(th, seed, seed_t, roll, heads=2, dt=0.2):
     bp = B._bp(th, 4, True)
     bp.ctrl_use_est = True
     bp.track_dt = float(dt)
-    bp.qraukf_n_st_heads = 2
-    bp.st_secondary = 2
-    bp.st2_mount_cant_deg = 100.0
-    bp.st2_mount_azim_deg = 180.0
+    bp.qraukf_n_st_heads = int(heads)
+    if heads == 2:
+        bp.st_secondary = 2
+        bp.st2_mount_cant_deg = 100.0
+        bp.st2_mount_azim_deg = 180.0
+    else:
+        bp.st_secondary = 0
     bp.record_history = True
     bp.qraukf_seed_truth_t_s = float(seed_t)
-    bp.qraukf_disable_gauge = bool(seed_t)
+    bp.qraukf_disable_gauge = bool(seed_t) and heads == 2
     if roll:
         bp.point_roll_avoid = True
         bp.point_roll_max_deg = 90.0
@@ -85,24 +88,31 @@ def main():
                     help='truth-seed epoch [s]; 0 = no calibration (baseline). '
                          '1170 = end of the first 570 s block from 600 s')
     ap.add_argument('--roll', action='store_true')
+    ap.add_argument('--heads', type=int, default=2, choices=(1, 2),
+                    help='1 = the single-head 9-state; 2 = the 12-state design')
     ap.add_argument('--vector', default=os.path.join(
         here, '..', 'results_opt', 'bank_result_bank4_twohead_v2.json'))
-    ap.add_argument('--out', default=os.path.join(
-        here, '..', 'results_diagnostics', 'perf_calibrated_control.json'))
+    ap.add_argument('--out', default='')
     a = ap.parse_args()
 
     th = _theta(a.vector)
     seeds = [int(x) for x in a.seeds.split(',') if x.strip()]
+    if not a.out:
+        suffix = '_1head' if a.heads == 1 else ''
+        a.out = os.path.join(here, '..', 'results_diagnostics',
+                             'perf_calibrated_control%s.json' % suffix)
     cases = [
         ('baseline (no cal, gauge on)', 0.0, False),
         ('calibrated (truth seed %.0f s)' % a.seed_t, a.seed_t, False),
         ('calibrated + roll 90', a.seed_t, True),
     ]
-    out = dict(seeds=seeds, seed_t=a.seed_t, cases={})
+    out = dict(seeds=seeds, seed_t=a.seed_t, heads=a.heads, cases={})
+    print('heads=%d  seeds=%s  seed_t=%.0f'
+          % (a.heads, seeds, a.seed_t))
     print('%-34s %9s %9s %9s %9s %9s'
           % ('case', 'inp50', 'inp90', 'quiet50', 'q_rms', 'bias'))
     for name, st, roll in cases:
-        rows = [one_run(th, sd, st, roll) for sd in seeds]
+        rows = [one_run(th, sd, st, roll, heads=a.heads) for sd in seeds]
         m = {k: float(np.mean([r[k] for r in rows])) for k in rows[0]}
         out['cases'][name] = dict(mean=m, runs=rows)
         print('%-34s %9.1f %9.1f %9.1f %9.1f %9.1f'
