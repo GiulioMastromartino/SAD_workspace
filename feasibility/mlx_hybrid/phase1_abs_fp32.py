@@ -71,14 +71,18 @@ def qderiv(q, w):
 def rhs(x, Fb, Tb, mass, inertia, inv, dtype):
     r, v, q, w = x[:, 0:3], x[:, 3:6], x[:, 6:10], x[:, 10:13]
     q = qnorm(q)
-    Rn = np.maximum(np.linalg.norm(r, axis=1), 1e3)
-    a_grav = -MU * r / (Rn**3)[:, None]
+    Rn = np.sqrt(r[:, 0]*r[:, 0] + r[:, 1]*r[:, 1] + r[:, 2]*r[:, 2])
+    Rn = np.maximum(Rn, dtype(1e3))
+    Rn3 = Rn * Rn * Rn
+    a_grav = -MU * r / Rn3[:, None]
     Rbi = qdcm(q)
     Fi = np.einsum('nji,nj->ni', Rbi, Fb)          # Rib @ Fb
     ai = Fi / mass[:, None] + a_grav
     rb = np.einsum('nij,nj->ni', Rbi, r)
     Ir = inertia * rb
-    tgg = (3.0 * MU / Rn**5)[:, None] * np.cross(rb, Ir)
+    Rn5 = Rn3 * Rn * Rn
+    invR5 = dtype(1.0) / Rn5
+    tgg = (dtype(3.0) * MU * invR5)[:, None] * np.cross(rb, Ir)
     Iw = inertia * w
     wdot = inv * (Tb + tgg - np.cross(w, Iw))
     return np.concatenate([v, ai, qderiv(q, w), wdot], axis=1)
