@@ -437,29 +437,21 @@ def ground_log_figure(th, runs, seed):
     print('wrote %s' % out)
 
 
-def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
-    """Ground-log sibling of the truth-seeded calibration map, no truth.
+def _ground_log_rows(th, runs, seed, rows, title, footnote, out):
+    """2x2 ground-log map for two rows of run configurations.
 
-    Two rows: the production per-head gauge (whose mean bias is projected to
-    zero, so the absolute tracker bias is not retained) and the gauge disabled
-    (the per-head block keeps whatever absolute value it has).  Columns are
-    the two ground passes.  The truth-free calibration maneuver is flown
-    through the guidance at `t0`; the filter sees only the star tracker and the
-    IMU, and qraukf_seed_truth_t* stays zero.
+    ``rows`` is exactly two ``(label, kwargs)`` entries; the kwargs are passed
+    to :func:`run`.  Columns are the two ground passes; every panel carries
+    p50 and r68/r95, and the rings are decades of ground radius.
     """
     lat0 = float(C.EARTH_TARGET_LAT_DEG); lon0 = float(C.EARTH_TARGET_LON_DEG)
     rings = [(1.0, '1 m'), (10.0, '10 m'), (100.0, '100 m'),
              (1e3, '1 km'), (1e4, '10 km'), (1e5, '100 km')]
-    # (row label, gauge disabled?)  Row 1 is the production configuration.
-    cfgs = [('gauge / no calibration (production)', False),
-            ('no gauge / calibration (absolute)', True)]
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.8))
     acc = {(row, pr): ([], [], []) for row in range(2) for pr in range(2)}
     for k in range(runs):
-        for row, (label, disable_gauge) in enumerate(cfgs):
-            t, q, rv, vis, keep = run(
-                th, dt=0.2, seed=seed + k, ctrl_est=True, two=True,
-                imu=2, maneuver_t0=t0, gauge=disable_gauge, roll=True)
+        for row, (label, kw) in enumerate(rows):
+            t, q, rv, vis, keep = run(th, seed=seed + k, **kw)
             lab, wins = passes(t, vis)
             for pr in range(min(2, len(wins))):
                 for i in np.flatnonzero((lab == pr) & keep):
@@ -515,7 +507,7 @@ def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
             ax.set_aspect('equal', adjustable='box')
             ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
             ax.grid(alpha=0.18)
-            ax.set_title('%s — pass %d' % (cfgs[row][0], pr + 1), fontsize=10)
+            ax.set_title('%s — pass %d' % (rows[row][0], pr + 1), fontsize=10)
             if pr == 1:
                 ax.set_xlabel('log radius, east positive')
             if row == 1:
@@ -523,22 +515,69 @@ def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
             ax.annotate('each ring is one decade', (0.98, 0.02),
                         xycoords='axes fraction', fontsize=7, ha='right',
                         va='bottom', color='#777777')
-    fig.suptitle('Ground offset from the target, LOG radial axis\n'
-                 '%d runs, truth-free calibration maneuver at %.0f s — '
-                 'no truth seed' % (runs, t0), fontsize=11.5)
+    fig.suptitle(title, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    if out is None:
-        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
-                           'fig_pointing_map_ground_log_maneuver_gauge_nogauge.png')
-    fig.text(0.01, 0.005,
-             'maneuver t0=%.0f s  imu_model=2  ctrl_predict=%s  '
-             'roll 90 deg @ 2 deg/s  '
-             'row1 gauge/no calibration (disable_gauge=False)  '
-             'row2 no gauge/calibration (disable_gauge=True)'
-             % (t0, CTRL_PREDICT), fontsize=8)
+    fig.text(0.01, 0.005, footnote, fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     plt.close(fig)
     print('wrote %s' % out)
+
+
+def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
+    """Ground-log sibling of the truth-seeded calibration map, no truth.
+
+    Two rows: the production per-head gauge (whose mean bias is projected to
+    zero, so the absolute tracker bias is not retained) and the gauge disabled
+    (the per-head block keeps whatever absolute value it has).  Columns are
+    the two ground passes.  The truth-free calibration maneuver is flown
+    through the guidance at `t0`; the filter sees only the star tracker and the
+    IMU, and qraukf_seed_truth_t* stays zero.
+    """
+    common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
+                  maneuver_t0=t0, roll=True)
+    rows = [('gauge / no calibration (production)', dict(common, gauge=False)),
+            ('no gauge / calibration (absolute)', dict(common, gauge=True))]
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground_log_maneuver_gauge_nogauge.png')
+    _ground_log_rows(
+        th, runs, seed, rows,
+        'Ground offset from the target, LOG radial axis\n'
+        '%d runs, truth-free calibration maneuver at %.0f s — no truth seed'
+        % (runs, t0),
+        'maneuver t0=%.0f s  imu_model=2  ctrl_predict=%s  '
+        'roll 90 deg @ 2 deg/s  '
+        'row1 gauge/no calibration (disable_gauge=False)  '
+        'row2 no gauge/calibration (disable_gauge=True)'
+        % (t0, CTRL_PREDICT), out)
+
+
+def maneuver_1head_figure(th, runs, seed, t0=600.0, out=None):
+    """One-head (9-state) sibling: no calibration vs the calibration block.
+
+    Both rows fly the roll-avoid 90 deg @ 2 deg/s baseline, so the star
+    tracker's pass-2 blind section is minimised in both.  Row 1 has no
+    maneuver; row 2 flies the truth-free block at `t0`.  The single-head
+    filter has no per-head gauge, so there is no gauge flag: this is the
+    production flight mode's calibration contrast.  No truth seed is used.
+    """
+    common = dict(dt=0.2, ctrl_est=True, two=False, imu=2, roll=True)
+    rows = [('no calibration (roll only)', dict(common, maneuver_t0=0.0)),
+            ('calibration maneuver (roll + block)',
+             dict(common, maneuver_t0=t0))]
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground_log_maneuver_1head_cal_vs_nocal.png')
+    _ground_log_rows(
+        th, runs, seed, rows,
+        'Ground offset from the target, LOG radial axis\n'
+        '%d runs, one head (9-state), roll 90 deg, maneuver at %.0f s — '
+        'no truth seed' % (runs, t0),
+        'maneuver t0=%.0f s  imu_model=2  ctrl_predict=%s  '
+        'roll 90 deg @ 2 deg/s  one head (9-state)  '
+        'row1 no calibration (no maneuver)  '
+        'row2 calibration (truth-free maneuver)'
+        % (t0, CTRL_PREDICT), out)
 
 
 def ground_meters_figure(th, runs, seed):
@@ -654,6 +693,9 @@ def main():
                          '(disable_gauge=True); default leaves the scenario')
     ap.add_argument('--maneuver-only', action='store_true',
                     help='write only the gauge/no-gauge maneuver figure')
+    ap.add_argument('--maneuver-1head', action='store_true',
+                    help='write the one-head calibration vs no-calibration '
+                         'figure (both with roll)')
     a = ap.parse_args()
 
     global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_T2, CAL_LABEL
@@ -681,13 +723,19 @@ def main():
     print('pointing: filter_heads=%d ctrl_predict=%s%s%s%s%s'
           % (NST, CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL,
              MANEUVER_LABEL))
+    if a.maneuver_1head:
+        print('  --maneuver-1head: both rows one head (9-state)')
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
-    if a.maneuver_only:
+    if a.maneuver_only or a.maneuver_1head:
         if MANEUVER_T0 <= 0.0:
-            ap.error('--maneuver-only requires --maneuver-t0 > 0')
-        maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
+            ap.error('--maneuver-only/--maneuver-1head require '
+                     '--maneuver-t0 > 0')
+        if a.maneuver_1head:
+            maneuver_1head_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
+        if a.maneuver_only:
+            maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
         return
 
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.6))

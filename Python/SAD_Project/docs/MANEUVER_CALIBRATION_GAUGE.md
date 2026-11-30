@@ -92,6 +92,28 @@ The two rows are nearly identical, as the table predicts.  The existing
 `fig_pointing_map_ground_log_roll_calibration.png` is the truth-seeded oracle
 and is intentionally left untouched.
 
+### 3.1 One-head sibling: no calibration vs the maneuver
+
+`pointing_map.py --maneuver-1head` writes
+`results_opt/fig_pointing_map_ground_log_maneuver_1head_cal_vs_nocal.png`
+(copied to `Report/Figures/`): 6 runs, seeds 990000-990005, one head
+(9-state), `imu_model=2`, `ctrl_predict=False`, both rows with roll 90 @
+2 deg/s, no truth seed.  Row 1 is roll only; row 2 adds the truth-free block
+at 600 s.
+
+| one head (6 runs) | final bias err [" ] | pass-1 p50/r68/r95 | pass-2 p50/r68/r95 | quiet p50/rms [" ] |
+| --- | ---: | ---: | ---: | ---: |
+| no calibration (roll only) | 10.46 | 8" / 632 / 4242 m | 10" / 340 / 7594 m | 13.0 / 17.1 |
+| calibration maneuver (roll + block) | 10.45 | 9" / 654 / 4893 m | 9" / 300 / 2971 m | 13.0 / 17.3 |
+
+The single-head filter has no per-head differential to estimate: its one bias
+block is the common mode, so the maneuver cannot calibrate the absolute value
+(10.46" vs 10.45" against the drawn bias).  The pass-2 tail changes by ~2x but
+the pass-1 tail moves the other way; this is run-to-run scatter, not a bias
+calibration.  The figure is the production single-head calibration contrast;
+the truth-seeded oracle is the one-head column of the existing
+`fig_pointing_map_ground_log_roll_calibration.png`, not a truth-free result.
+
 ## 4. Regression
 
 The production path is unchanged:
@@ -118,6 +140,11 @@ cd Python
 python3 -m SAD_Project.optimization.pointing_map \
     --runs 6 --seed 990000 --maneuver-t0 600 --imu-model 2 \
     --maneuver-only
+
+# one-head no-calibration vs maneuver sibling (6 runs, both with roll)
+python3 -m SAD_Project.optimization.pointing_map \
+    --runs 6 --seed 990000 --maneuver-t0 600 --imu-model 2 \
+    --maneuver-1head
 
 # performance table (3 seeds, three cases)
 python3 -m SAD_Project.diagnostics.perf_calibrated_control \
@@ -148,4 +175,7 @@ python3 -m pytest SAD_Project/tests/test_calibration_maneuver.py -q
 * `results_diagnostics/perf_calibrated_control_maneuver.json` and
   `..._1head_maneuver.json` — the table above;
 * `results_opt/fig_pointing_map_ground_log_maneuver_gauge_nogauge.png` —
-  the sibling figure (also copied to `Report/Figures/`).
+  the two-head gauge/no-gauge sibling (also copied to `Report/Figures/`);
+* `results_opt/fig_pointing_map_ground_log_maneuver_1head_cal_vs_nocal.png`
+  — the one-head roll-only vs maneuver sibling (also copied to
+  `Report/Figures/`).
