@@ -111,12 +111,46 @@ higher. The command/attitude/torque errors are at the 1e-7 level.
   the fp64 floor; the remaining increments are:
   1. pair allocator (portable) → L1 block allocator (non-portable; masks);
   2. Earth target + roll guidance;
-  3. QRAUKF 9-state + 4-member bank + catalogue tracker, validated against the
-     estimator-kernel stream;
+  3. catalogue tracker port (the filter measurement stream is validated);
   4. batched MLX in deviation coordinates with `mx.where` masks;
   5. fp64 MLX/NumPy validation, then fp32.
 
+## 5. QRAUKF 9-state and bank (increment 2)
+
+Port: `qraukf_port.QraFilter`, mirroring `step_impl<1>` (19 sigma points,
+tangent-space mean, Huber + hard gate + bias gate, single tracker-bias state,
+coast inflation, adapt=false).
+
+Validation stream: `run_estimator_kernel`, 600 s at 0.1 s, primary filter,
+`qraukf_adapt=false`, catalogue-style measurement sigma.
+
+| item | result |
+|---|---|
+| primary q_hat, max | **2.41e-6°** over the 460 valid steps |
+| primary q_hat, RMS | 1.39e-7° |
+| last q_hat | matches the C++ to 1e-15 per component |
+| bank member 0 / 2 | 2.41e-6° / 2.41e-6° |
+| bank member 1 | 1.91e-4° |
+| bank member 3 | 6.05e-4° |
+| measurement stream | identical across the four member replays (max diff 0) |
+
+The bank members 1 and 3 are tuned to much smaller/larger `q_obs`/`gamma` and
+their residual is ~1e-4°, still **1% of the 0.0097° track-estimator sigma**.
+The primary (the filter that publishes 97.7% of the track samples) is at 2e-6°.
+
+Bank schedule on the 600 s stream: `[5860, 0, 0, 141]` samples =
+97.65% member 0, 0% mid/high rate bands, 2.35% coast member 3. The 0.5°/s and
+3°/s rate bands are not crossed in this track stream; the coast hysteresis
+(0.5/0.2 s) selects member 3 during the tracker dropouts.
+
+Caveat: the estimator kernel runs only the **primary** filter, so the bank
+members were validated by copying each member's parameters into the primary and
+replaying the same sensor stream. The full bank-published stream (`hist_qhat` /
+`bank_pub` in a mission run) is the next comparison, together with the catalogue
+tracker port.
+
 No fp32, no GPU and no Heyoka have been used in Phase 2.
 
-**Phase 2 increment 1: GREEN.** Next increment: QRAUKF filter port against
-`run_estimator_kernel`.
+**Phase 2 increment 1: GREEN. Increment 2 (QRAUKF primary): GREEN at 2.4e-6°;
+bank members validated to 1e-4°.** Next: catalogue tracker + bank-published
+mission comparison, then the allocators and MLX batching.
