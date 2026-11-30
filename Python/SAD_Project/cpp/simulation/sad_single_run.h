@@ -240,8 +240,11 @@ struct ScenarioSpec {
     // slews and one at the end: 570 s for the defaults.  The estimator sees
     // only the star tracker and the gyro; the command is built from the
     // captured reference attitude and the sequence, never from truth.
-    // 0 = off (production default).
+    // 0 = off (production default).  A second, independent block can be
+    // scheduled with `maneuver_t2_s` (e.g. 6840 s, ending 7410 s before the
+    // second pass); each block captures its own start attitude.
     double maneuver_t0_s = 0.0;
+    double maneuver_t2_s = 0.0;
     double maneuver_hold_s = 30.0;         // still hold between slews [s]
     double maneuver_slew_s = 60.0;         // per 90 deg slew [s]
     double maneuver_angle_deg = 90.0;      // slew size [deg]
@@ -887,10 +890,12 @@ private:
     std::array<double, kMaxThrusters> thr_buf_{};
 
     ExternalInput ext_;
-    // calibration maneuver: the reference captured at t0 and whether it has
-    // been captured (the block is armed by maneuver_t0_s > 0)
+    // calibration maneuver: the reference captured at each block start and
+    // whether it has been captured (a block is armed by its start > 0)
     bool maneuver_started_ = false;
     Vec4 maneuver_q_start_ = Vec4(0, 0, 0, 1);
+    bool maneuver_started2_ = false;
+    Vec4 maneuver_q_start2_ = Vec4(0, 0, 0, 1);
     EnvironmentProvider env_provider_;
     DisturbanceState  dist_;
     DisturbanceInput  dist_in_;

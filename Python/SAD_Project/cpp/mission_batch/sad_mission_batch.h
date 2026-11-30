@@ -219,9 +219,11 @@ struct BatchParams {
     double qraukf_seed_truth_t_s = 0.0;
     double qraukf_seed_truth_t2_s = 0.0;
     // ---- truth-free calibration maneuver (ScenarioSpec) -----------------
-    // 570 s closed three-axis block starting at maneuver_t0_s; 0 = off.
-    // See ScenarioSpec::maneuver_t0_s for the sequence.
+    // 570 s closed three-axis blocks starting at maneuver_t0_s and (optionally)
+    // maneuver_t2_s; 0 = off.  See ScenarioSpec::maneuver_t0_s for the
+    // sequence.  Both blocks share the hold/slew/angle parameters.
     double maneuver_t0_s = 0.0;
+    double maneuver_t2_s = 0.0;
     double maneuver_hold_s = 30.0;
     double maneuver_slew_s = 60.0;
     double maneuver_angle_deg = 90.0;

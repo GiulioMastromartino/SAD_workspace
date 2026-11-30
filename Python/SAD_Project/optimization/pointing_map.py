@@ -79,7 +79,9 @@ CAL_T = 0.0
 CAL_T2 = 0.0
 CAL_LABEL = ''
 # Truth-free calibration maneuver: 0 = off; otherwise the block start [s].
+# A second block can be scheduled at MANEUVER_T2 (e.g. 6840 = pre-pass-2).
 MANEUVER_T0 = 0.0
+MANEUVER_T2 = 0.0
 MANEUVER_LABEL = ''
 # Per-head gauge override: None = the scenario default (production gauge on),
 # True = disable the gauge (keep the absolute per-head bias).
@@ -91,7 +93,7 @@ IMU_LABEL = ''
 
 
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
-        gauge=None, roll=False):
+        maneuver_t2=None, gauge=None, roll=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
@@ -110,6 +112,10 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         bp.maneuver_t0_s = float(maneuver_t0)
     elif MANEUVER_T0 > 0.0:
         bp.maneuver_t0_s = float(MANEUVER_T0)
+    if maneuver_t2 is not None:
+        bp.maneuver_t2_s = float(maneuver_t2)
+    elif MANEUVER_T2 > 0.0:
+        bp.maneuver_t2_s = float(MANEUVER_T2)
     if roll:
         bp.point_roll_avoid = True
         bp.point_roll_max_deg = 90.0
@@ -523,7 +529,7 @@ def _ground_log_rows(th, runs, seed, rows, title, footnote, out):
     print('wrote %s' % out)
 
 
-def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
+def maneuver_gauge_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
     """Ground-log sibling of the truth-seeded calibration map, no truth.
 
     Two rows: the production per-head gauge (whose mean bias is projected to
@@ -534,25 +540,26 @@ def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
     IMU, and qraukf_seed_truth_t* stays zero.
     """
     common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
-                  maneuver_t0=t0, roll=True)
+                  maneuver_t0=t0, maneuver_t2=t2, roll=True)
     rows = [('gauge / no calibration (production)', dict(common, gauge=False)),
             ('no gauge / calibration (absolute)', dict(common, gauge=True))]
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground_log_maneuver_gauge_nogauge.png')
+    starts = '%.0f s' % t0 if t2 <= 0.0 else '%.0f + %.0f s' % (t0, t2)
     _ground_log_rows(
         th, runs, seed, rows,
         'Ground offset from the target, LOG radial axis\n'
-        '%d runs, truth-free calibration maneuver at %.0f s — no truth seed'
-        % (runs, t0),
-        'maneuver t0=%.0f s  imu_model=2  ctrl_predict=%s  '
+        '%d runs, truth-free calibration at %s — no truth seed'
+        % (runs, starts),
+        'maneuver t0=%.0f s%s  imu_model=2  ctrl_predict=%s  '
         'roll 90 deg @ 2 deg/s  '
         'row1 gauge/no calibration (disable_gauge=False)  '
         'row2 no gauge/calibration (disable_gauge=True)'
-        % (t0, CTRL_PREDICT), out)
+        % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 
-def maneuver_1head_figure(th, runs, seed, t0=600.0, out=None):
+def maneuver_1head_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
     """One-head (9-state) sibling: no calibration vs the calibration block.
 
     Both rows fly the roll-avoid 90 deg @ 2 deg/s baseline, so the star
@@ -562,22 +569,24 @@ def maneuver_1head_figure(th, runs, seed, t0=600.0, out=None):
     production flight mode's calibration contrast.  No truth seed is used.
     """
     common = dict(dt=0.2, ctrl_est=True, two=False, imu=2, roll=True)
-    rows = [('no calibration (roll only)', dict(common, maneuver_t0=0.0)),
-            ('calibration maneuver (roll + block)',
-             dict(common, maneuver_t0=t0))]
+    rows = [('no calibration (roll only)',
+             dict(common, maneuver_t0=0.0, maneuver_t2=0.0)),
+            ('calibration maneuver (roll + blocks)',
+             dict(common, maneuver_t0=t0, maneuver_t2=t2))]
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground_log_maneuver_1head_cal_vs_nocal.png')
+    starts = '%.0f s' % t0 if t2 <= 0.0 else '%.0f + %.0f s' % (t0, t2)
     _ground_log_rows(
         th, runs, seed, rows,
         'Ground offset from the target, LOG radial axis\n'
-        '%d runs, one head (9-state), roll 90 deg, maneuver at %.0f s — '
-        'no truth seed' % (runs, t0),
-        'maneuver t0=%.0f s  imu_model=2  ctrl_predict=%s  '
+        '%d runs, one head (9-state), roll 90 deg, truth-free calibration at '
+        '%s' % (runs, starts),
+        'maneuver t0=%.0f s%s  imu_model=2  ctrl_predict=%s  '
         'roll 90 deg @ 2 deg/s  one head (9-state)  '
         'row1 no calibration (no maneuver)  '
         'row2 calibration (truth-free maneuver)'
-        % (t0, CTRL_PREDICT), out)
+        % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 
 def ground_meters_figure(th, runs, seed):
@@ -687,6 +696,9 @@ def main():
                     help='0 = default, 1 = Safran, 2 = DMU41-02')
     ap.add_argument('--maneuver-t0', type=float, default=0.0,
                     help='truth-free calibration maneuver start [s]; 0 = off')
+    ap.add_argument('--maneuver-t2', type=float, default=0.0,
+                    help='second truth-free block start [s]; 0 = off, '
+                         '6840 = pre-pass-2 (ends 7410 s)')
     ap.add_argument('--gauge', choices=('on', 'off'), default=None,
                     help='per-head gauge: on = production (disable_gauge='
                          'False), off = absolute bias retained '
@@ -699,7 +711,7 @@ def main():
     a = ap.parse_args()
 
     global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_T2, CAL_LABEL
-    global IMU_MODEL, IMU_LABEL, MANEUVER_T0, MANEUVER_LABEL
+    global IMU_MODEL, IMU_LABEL, MANEUVER_T0, MANEUVER_T2, MANEUVER_LABEL
     global GAUGE_DISABLE, GAUGE_LABEL
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
@@ -716,7 +728,11 @@ def main():
     IMU_LABEL = '  imu_model=%d' % IMU_MODEL
     if a.maneuver_t0 > 0.0:
         MANEUVER_T0 = float(a.maneuver_t0)
-        MANEUVER_LABEL = '  maneuver @ %.0f s (no truth seed)' % MANEUVER_T0
+        MANEUVER_T2 = float(max(0.0, a.maneuver_t2))
+        MANEUVER_LABEL = ('  maneuver @ %.0f s' % MANEUVER_T0
+                          + (' + %.0f s' % MANEUVER_T2
+                             if MANEUVER_T2 > 0.0 else '')
+                          + ' (no truth seed)')
     if a.gauge is not None:
         GAUGE_DISABLE = (a.gauge == 'off')
         GAUGE_LABEL = '  gauge %s' % a.gauge
@@ -733,9 +749,11 @@ def main():
             ap.error('--maneuver-only/--maneuver-1head require '
                      '--maneuver-t0 > 0')
         if a.maneuver_1head:
-            maneuver_1head_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
+            maneuver_1head_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
+                                  t2=MANEUVER_T2)
         if a.maneuver_only:
-            maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
+            maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
+                                  t2=MANEUVER_T2)
         return
 
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.6))
@@ -818,7 +836,8 @@ def main():
                   out=os.path.join(here, '..', 'results_opt',
                                    'fig_pointing_map_ground_p90%s.png' % SUFFIX))
     if MANEUVER_T0 > 0.0:
-        maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
+        maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
+                              t2=MANEUVER_T2)
 
 
 if __name__ == '__main__':

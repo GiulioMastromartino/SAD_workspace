@@ -312,10 +312,20 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.point_blend_settle_s >= 0.0))            bad("point_blend_settle_s must be >= 0");
     if (!(s.point_roll_max_deg >= 0.0))              bad("point_roll_max_deg must be >= 0");
     if (!(s.point_roll_rate_deg_s >= 0.0))           bad("point_roll_rate_deg_s must be >= 0");
-    if (s.maneuver_t0_s > 0.0) {
+    if (s.maneuver_t0_s > 0.0 || s.maneuver_t2_s > 0.0) {
+        if (!(s.maneuver_t0_s >= 0.0))       bad("maneuver_t0_s must be >= 0");
+        if (!(s.maneuver_t2_s >= 0.0))       bad("maneuver_t2_s must be >= 0");
         if (!(s.maneuver_hold_s >= 0.0))     bad("maneuver_hold_s must be >= 0");
         if (!(s.maneuver_slew_s > 0.0))      bad("maneuver_slew_s must be > 0");
         if (!(s.maneuver_angle_deg > 0.0))   bad("maneuver_angle_deg must be > 0");
+        const double total = 6.0 * (s.maneuver_slew_s + s.maneuver_hold_s) +
+                             s.maneuver_hold_s;
+        if (s.maneuver_t0_s > 0.0 && s.maneuver_t2_s > 0.0) {
+            if (s.maneuver_t2_s < s.maneuver_t0_s)
+                bad("maneuver_t2_s must not precede maneuver_t0_s");
+            if (s.maneuver_t2_s < s.maneuver_t0_s + total)
+                bad("calibration blocks must not overlap");
+        }
     }
     if (!(s.st_secondary >= 0 && s.st_secondary <= 2))
         bad("st_secondary must be 0 (off), 1 (selection) or 2 (fusion)");
@@ -556,10 +566,11 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.est_track_only);
     hash_value(h, spec_.qraukf_seed_truth_t_s);
     hash_value(h, spec_.qraukf_seed_truth_t2_s);
-    if (spec_.maneuver_t0_s > 0.0) {
-        // Only hash the block when it is armed: a production run keeps the
+    if (spec_.maneuver_t0_s > 0.0 || spec_.maneuver_t2_s > 0.0) {
+        // Only hash the blocks when armed: a production run keeps the
         // pre-maneuver config identity (and restores old snapshots).
         hash_value(h, spec_.maneuver_t0_s);
+        hash_value(h, spec_.maneuver_t2_s);
         hash_value(h, spec_.maneuver_hold_s);
         hash_value(h, spec_.maneuver_slew_s);
         hash_value(h, spec_.maneuver_angle_deg);
@@ -622,6 +633,8 @@ void SingleRun::init(const ScenarioSpec& s) {
     truth_seeded2_ = false;
     maneuver_started_ = false;
     maneuver_q_start_ = Vec4(0, 0, 0, 1);
+    maneuver_started2_ = false;
+    maneuver_q_start2_ = Vec4(0, 0, 0, 1);
     q_ref_lim_init_ = false;
     q_ref_lim_ = Vec4(0, 0, 0, 1);
     point_blend_init_ = false;
@@ -1634,19 +1647,26 @@ void SingleRun::step() {
     // sees only the star tracker and the IMU.  Capture at the first step of
     // the block only (a t0 that does not fall on a track step is ignored
     // rather than started mid-sequence).
-    if (spec_.maneuver_t0_s > 0.0 && ms_.phase == MissionPhase::Track) {
-        const double tau = t_ - spec_.maneuver_t0_s;
+    if ((spec_.maneuver_t0_s > 0.0 || spec_.maneuver_t2_s > 0.0) &&
+        ms_.phase == MissionPhase::Track) {
+        const double starts[2] = {spec_.maneuver_t0_s, spec_.maneuver_t2_s};
+        bool*  started[2] = {&maneuver_started_, &maneuver_started2_};
+        Vec4*  q_start[2] = {&maneuver_q_start_, &maneuver_q_start2_};
         const double total = maneuver_duration_();
-        if (tau >= 0.0 && tau < total - 1e-9) {
-            if (!maneuver_started_ && tau <= dt_ctrl + 1e-9) {
-                maneuver_q_start_ = quat_normalize(q_guidance);
-                maneuver_started_ = true;
+        for (int b = 0; b < 2; ++b) {
+            if (!(starts[b] > 0.0)) continue;
+            const double tau = t_ - starts[b];
+            if (tau < 0.0 || tau >= total - 1e-9) continue;
+            if (!*started[b] && tau <= dt_ctrl + 1e-9) {
+                *q_start[b] = quat_normalize(q_guidance);
+                *started[b] = true;
             }
-            if (maneuver_started_) {
+            if (*started[b]) {
                 const Vec4 q_rel = maneuver_rotation_(tau);
                 mo_.q_desired =
-                    quat_normalize(quat_mul(maneuver_q_start_, q_rel));
+                    quat_normalize(quat_mul(*q_start[b], q_rel));
             }
+            break;   // at most one block is active (validated non-overlap)
         }
     }
 
@@ -2785,6 +2805,8 @@ std::string SingleRun::save() const {
     // calibration maneuver existed, so the restore path treats it as optional.
     os << "maneuver " << (maneuver_started_ ? 1 : 0);
     for (int i = 0; i < 4; ++i) os << ' ' << maneuver_q_start_[i];
+    os << ' ' << (maneuver_started2_ ? 1 : 0);
+    for (int i = 0; i < 4; ++i) os << ' ' << maneuver_q_start2_[i];
     os << "\n";
     return os.str();
 }
@@ -2944,6 +2966,17 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
         for (int i = 0; i < 4; ++i) {
             if (!(is >> maneuver_q_start_[i]))
                 return fail("malformed snapshot (maneuver)");
+        }
+        // Second block: optional, so one-block snapshots still load.
+        int started2 = 0;
+        if (is >> started2) {
+            maneuver_started2_ = (started2 != 0);
+            for (int i = 0; i < 4; ++i) {
+                if (!(is >> maneuver_q_start2_[i]))
+                    return fail("malformed snapshot (maneuver)");
+            }
+        } else {
+            is.clear();
         }
     } else {
         is.clear();   // EOF right after rng is the pre-maneuver format

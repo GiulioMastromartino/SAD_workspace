@@ -853,6 +853,7 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("qraukf_seed_truth_t2_s", &BatchParams::qraukf_seed_truth_t2_s)
         .def_readwrite("qraukf_disable_gauge", &BatchParams::qraukf_disable_gauge)
         .def_readwrite("maneuver_t0_s", &BatchParams::maneuver_t0_s)
+        .def_readwrite("maneuver_t2_s", &BatchParams::maneuver_t2_s)
         .def_readwrite("maneuver_hold_s", &BatchParams::maneuver_hold_s)
         .def_readwrite("maneuver_slew_s", &BatchParams::maneuver_slew_s)
         .def_readwrite("maneuver_angle_deg", &BatchParams::maneuver_angle_deg)

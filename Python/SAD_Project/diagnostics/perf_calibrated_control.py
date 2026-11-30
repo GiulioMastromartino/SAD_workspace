@@ -18,7 +18,7 @@ unchanged; the DMU41-02 is the calibration model's gyro.
 The truth-free variant flies the closed-loop maneuver instead:
 
   python -m SAD_Project.diagnostics.perf_calibrated_control \\
-      --maneuver-t0 600 --imu-model 2 --seeds 7100,7101
+      --maneuver-t0 600 --maneuver-t2 6840 --imu-model 2 --seeds 7100,7101
 
 With ``--maneuver-t0`` the default case list becomes the production gauge and
 the gauge-disabled per-head filter (the two rows of the sibling pointing map);
@@ -79,7 +79,7 @@ def _pass_metrics(t, q, rv, pt, keep, lab, pr):
 
 
 def one_run(th, seed, seed_t, roll, heads=2, dt=0.2, imu=0,
-            maneuver_t0=0.0, gauge=None):
+            maneuver_t0=0.0, maneuver_t2=0.0, gauge=None, seed_t2=0.0):
     bp = B._bp(th, 4, True)
     bp.ctrl_use_est = True
     bp.track_dt = float(dt)
@@ -94,11 +94,13 @@ def one_run(th, seed, seed_t, roll, heads=2, dt=0.2, imu=0,
     bp.record_history = True
     bp.history_run = 0
     bp.qraukf_seed_truth_t_s = float(seed_t)
+    bp.qraukf_seed_truth_t2_s = float(seed_t2)
     if gauge is None:
         bp.qraukf_disable_gauge = bool(seed_t) and heads == 2
     else:
         bp.qraukf_disable_gauge = bool(gauge)
     bp.maneuver_t0_s = float(maneuver_t0)
+    bp.maneuver_t2_s = float(maneuver_t2)
     if roll:
         bp.point_roll_avoid = True
         bp.point_roll_max_deg = 90.0
@@ -162,10 +164,16 @@ def main():
     ap.add_argument('--seed-t', type=float, default=1170.0,
                     help='truth-seed epoch [s]; 0 = no calibration (baseline). '
                          '1170 = end of the first 570 s block from 600 s')
+    ap.add_argument('--seed-t2', type=float, default=0.0,
+                    help='second truth-seed epoch [s]; 7410 = end of the '
+                         '6840 s block, the last before pass 2')
     ap.add_argument('--roll', action='store_true')
     ap.add_argument('--imu-model', type=int, default=0, choices=(0, 1, 2))
     ap.add_argument('--maneuver-t0', type=float, default=0.0,
                     help='truth-free calibration maneuver start [s]; 0 = off')
+    ap.add_argument('--maneuver-t2', type=float, default=0.0,
+                    help='second truth-free block start [s]; 0 = off, '
+                         '6840 = pre-pass-2 (ends 7410 s)')
     ap.add_argument('--gauge', choices=('on', 'off'), default=None,
                     help='override the per-head gauge (maneuver cases default '
                          'to both rows when this is omitted)')
@@ -187,36 +195,40 @@ def main():
     if a.maneuver_t0 > 0.0:
         if a.heads == 1:
             cases = [('maneuver 1 head (no gauge)', 0.0, a.roll,
-                      None, a.maneuver_t0)]
+                      None, a.maneuver_t0, a.maneuver_t2, 0.0)]
         elif a.gauge is not None:
             cases = [('maneuver gauge %s' % a.gauge, 0.0, a.roll,
-                      a.gauge == 'off', a.maneuver_t0)]
+                      a.gauge == 'off', a.maneuver_t0, a.maneuver_t2, 0.0)]
         else:
             cases = [('maneuver, gauge on (no cal)', 0.0, a.roll,
-                      False, a.maneuver_t0),
+                      False, a.maneuver_t0, a.maneuver_t2, 0.0),
                      ('maneuver, gauge off (absolute)', 0.0, a.roll,
-                      True, a.maneuver_t0)]
+                      True, a.maneuver_t0, a.maneuver_t2, 0.0)]
         if a.seed_t > 0.0 and a.heads == 2:
-            cases.append(('maneuver + truth seed %.0f s (oracle)' % a.seed_t,
-                          a.seed_t, a.roll, True, a.maneuver_t0))
+            cases.append(('maneuver + truth seed (oracle)',
+                          a.seed_t, a.roll, True, a.maneuver_t0,
+                          a.maneuver_t2, a.seed_t2))
     else:
         cases = [
-            ('baseline (no cal, gauge on)', 0.0, False, None, 0.0),
+            ('baseline (no cal, gauge on)', 0.0, False, None, 0.0, 0.0, 0.0),
             ('calibrated (truth seed %.0f s)' % a.seed_t,
-             a.seed_t, False, None, 0.0),
-            ('calibrated + roll 90', a.seed_t, True, None, 0.0),
+             a.seed_t, False, None, 0.0, 0.0, 0.0),
+            ('calibrated + roll 90', a.seed_t, True, None, 0.0, 0.0, 0.0),
         ]
-    out = dict(seeds=seeds, seed_t=a.seed_t, heads=a.heads,
+    out = dict(seeds=seeds, seed_t=a.seed_t, seed_t2=a.seed_t2, heads=a.heads,
                imu_model=a.imu_model, maneuver_t0=a.maneuver_t0,
-               roll=bool(a.roll), cases={})
-    print('heads=%d  imu=%d  maneuver_t0=%.0f  roll=%s  seed_t=%.0f  seeds=%s'
-          % (a.heads, a.imu_model, a.maneuver_t0, a.roll, a.seed_t, seeds))
+               maneuver_t2=a.maneuver_t2, roll=bool(a.roll), cases={})
+    print('heads=%d  imu=%d  maneuver_t0=%.0f  maneuver_t2=%.0f  roll=%s  '
+          'seed_t=%.0f  seed_t2=%.0f  seeds=%s'
+          % (a.heads, a.imu_model, a.maneuver_t0, a.maneuver_t2,
+             a.roll, a.seed_t, a.seed_t2, seeds))
     print('%-40s %7s %7s %7s %7s %7s %7s %7s %7s %7s %7s'
           % ('case', 'bias', 'diff', 'mean', 'inp50', 'inp90', 'p2_r68',
              'p2_r95', 'quiet50', 'q_rms', 'biasRMS'))
-    for name, st, roll, gauge, mt0 in cases:
+    for name, st, roll, gauge, mt0, mt2, st2 in cases:
         rows = [one_run(th, sd, st, roll, heads=a.heads,
-                        imu=a.imu_model, maneuver_t0=mt0, gauge=gauge)
+                        imu=a.imu_model, maneuver_t0=mt0, maneuver_t2=mt2,
+                        gauge=gauge, seed_t2=st2)
                 for sd in seeds]
         m = {k: (float(np.mean([r[k] for r in rows]))
                  if isinstance(rows[0][k], (int, float)) else None)

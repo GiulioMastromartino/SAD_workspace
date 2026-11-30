@@ -36,7 +36,7 @@ def _theta():
     return np.array([J['params'][n] for n in names], float)
 
 
-def _bp(seed, maneuver_t0=0.0):
+def _bp(seed, maneuver_t0=0.0, maneuver_t2=0.0):
     bp = B._bp(_theta(), 4, True)
     bp.track_dt = 0.2
     bp.ctrl_use_est = True
@@ -44,6 +44,7 @@ def _bp(seed, maneuver_t0=0.0):
     bp.qraukf_n_st_heads = 1
     bp.qraukf_seed_truth_t_s = 0.0
     bp.maneuver_t0_s = float(maneuver_t0)
+    bp.maneuver_t2_s = float(maneuver_t2)
     bp.record_history = True
     return bp
 
@@ -86,6 +87,7 @@ def _qrel(tau, hold=30.0, slew=60.0, angle=90.0):
 def test_maneuver_defaults_are_production_off():
     bp = sad_py.BatchParams()
     assert bp.maneuver_t0_s == 0.0
+    assert bp.maneuver_t2_s == 0.0
     assert bp.maneuver_hold_s == 30.0
     assert bp.maneuver_slew_s == 60.0
     assert bp.maneuver_angle_deg == 90.0
@@ -125,3 +127,17 @@ def test_maneuver_flies_the_closed_sequence():
     assert 2.0 < wmax < 2.6
     # No truth seed: the filter is not initialised from the simulator truth.
     assert np.asarray(res['est_st_bias_hat'], float).shape == (3,)
+
+
+def test_two_blocks_fly_before_each_pass():
+    """The pre-pass-1 and pre-pass-2 starts are both valid nadir sections."""
+    res = sad_py.run_mission_batch(1, 990002, _bp(990002, 600.0, 6840.0))
+    t = np.asarray(res['hist_t'], float)
+    w = np.asarray(res['hist_w'], float).reshape(len(t), 3)
+    vis = np.asarray(res['hist_point_vis'], float) > 0.5
+    for start, stop in ((600.0, 1170.0), (6840.0, 7410.0)):
+        m = (t >= start) & (t <= stop)
+        assert m.sum() > 0
+        assert vis[m].sum() == 0, (start, 'target visible inside the block')
+        wmax = np.degrees(np.linalg.norm(w[m], axis=1)).max()
+        assert 2.0 < wmax < 2.6, (start, wmax)
