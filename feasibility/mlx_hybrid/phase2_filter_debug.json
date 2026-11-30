@@ -1,0 +1,8 @@
+{
+  "first_valid": 146,
+  "first_bad": 13159,
+  "t_first_bad": 2625.0999999998035,
+  "min_eig": 2.118865941477307e-09,
+  "chol_failures": 0,
+  "n": 57186
+}
