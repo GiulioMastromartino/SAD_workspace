@@ -121,7 +121,7 @@ def sample(seed):
     return bp, hrs, r, mass, inertia, tmax
 
 
-def replay(hrs, mass, inertia, tmax, tmax_shift=1):
+def replay(hrs, mass, inertia, tmax, tmax_shift=1, nsub_track=1):
     t = hrs["t"]
     n = len(t)
     x = np.concatenate([hrs["r"][0], hrs["v"][0], hrs["q"][0], hrs["w"][0]])
@@ -135,7 +135,7 @@ def replay(hrs, mass, inertia, tmax, tmax_shift=1):
         Fb = (u * tmax)[:, None] * DIR
         Fb = Fb.sum(axis=0)
         Tb = np.cross(POS, (u * tmax)[:, None] * DIR).sum(axis=0)
-        nsub = 10 if abs(dt - 0.1) < 1e-9 else 1
+        nsub = 10 if abs(dt - 0.1) < 1e-9 else nsub_track
         h = dt / nsub
         for _ in range(nsub):
             x = rk4(x, Fb, Tb, h, mass, inertia, inv, mu)

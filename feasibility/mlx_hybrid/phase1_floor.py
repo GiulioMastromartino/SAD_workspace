@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Phase 1: fp64 numerical floor.
+"""Phase 1: fp64 numerical floor (RK4 only).
 
 Reruns the first 20 pilot seeds with halved step (track_dt 0.1, settle
-substeps 20) and, on 3 seeds, the Heyoka Taylor backend (tol 1e-12).
-Floor = |metric(halved) - metric(baseline)| per metric.  Because halving the
-step also changes the number of sensor-noise draws, this is an upper bound
-that includes the noise-realisation change; it is reported as such.
+substeps 20).  Floor = |metric(halved) - metric(baseline)| per metric.  Because
+halving the step also changes the number of sensor-noise draws, this is an
+upper bound that includes the noise-realisation change; it is reported as such.
+Heyoka is not used.
 """
 import sys, os, json
 import numpy as np
@@ -28,9 +28,6 @@ def run(args):
     if mode == "halved":
         bp.track_dt = 0.1
         bp.settle_substeps = 20
-    elif mode == "heyoka":
-        bp.use_heyoka = True
-        bp.heyoka_tol = 1e-12
     r = sad_py.run_mission_batch(1, seed, bp)
     return {"seed": seed, "mode": mode,
             **{k: float(np.asarray(r[k]).reshape(-1)[0]) for k in KEYS}}
@@ -40,17 +37,17 @@ def main():
     pilot = json.load(open(os.path.join(os.path.dirname(__file__), "phase1_pilot.json")))
     base = {row["seed"]: row for row in pilot["rows"]}
     seeds = [row["seed"] for row in pilot["rows"][:20]]
-    args = [(s, "halved") for s in seeds] + [(s, "heyoka") for s in seeds[:3]]
+    args = [(s, "halved") for s in seeds]
     rows = []
     with ProcessPoolExecutor(max_workers=8) as pool:
         for row in pool.map(run, args):
             rows.append(row)
-    out = {"n_base": len(seeds), "n_heyoka": 3, "rows": [], "floor": {}}
+    out = {"n_base": len(seeds), "rows": [], "floor": {}}
     for row in rows:
         b = base[row["seed"]]
         diffs = {k: row[k] - b[k] for k in KEYS}
         out["rows"].append({**row, "diffs": diffs})
-    for mode in ("halved", "heyoka"):
+    for mode in ("halved",):
         sel = [r for r in out["rows"] if r["mode"] == mode]
         out["floor"][mode] = {
             k: {"max_abs": float(max(abs(r["diffs"][k]) for r in sel)),

@@ -46,35 +46,40 @@ Metric variability across the 200 samples (the `sigma` used below):
 
 ---
 
-## 2. fp64 numerical floor
+## 2. fp64 numerical floor (RK4 only)
 
-Two independent fp64 variations were run on the first 20 seeds:
+Heyoka is **discarded** per instruction. No Heyoka number is used anywhere in
+this study: the reference, the floor, and the GPU/hybrid kernel are fixed-step
+RK4.
 
-| variation | how | what it measures |
-|---|---|---|
-| tighter scheme | Heyoka Taylor `tol=1e-12` vs the production RK4 | true integration/floor difference |
-| halved step | `track_dt=0.1`, `settle_substeps=20` | step-convergence, **plus** the change in the sensor-noise draw count |
+The floor is the **RK4 halved-step** run on the first 20 seeds:
+`track_dt=0.2 → 0.1`, `settle_substeps=10 → 20`, same seeds and inputs.
 
-Floor (max |Δ| over 20 samples):
+| metric | RK4 halved step (max |Δ|) |
+|---|---:|
+| `final_rate` [rad/s] | 8.17e-5 |
+| `fuel_used` [kg] | 7.69e-4 |
+| `orbit_err` [km] | 1.26e-3 |
+| `box_max` [km] | 3.16e-3 |
+| `point_ang_rms` [deg] | 2.41e-2 |
+| `est_att_rms_track` [deg] | 4.87e-3 |
+| `est_att_max` [deg] | 1.995e-1 |
+| `est_nis_mean` | 6.47e-2 |
+| `est_nees_att_mean` | 1.48e-1 |
 
-| metric | Heyoka vs RK4 | halved step |
-|---|---:|---:|
-| `final_rate` [rad/s] | 2.48e-12 | 8.17e-5 |
-| `fuel_used` [kg] | 5.66e-11 | 7.69e-4 |
-| `orbit_err` [km] | 4.03e-12 | 1.26e-3 |
-| `box_max` [km] | 4.66e-12 | 3.16e-3 |
-| `point_ang_rms` [deg] | 8.06e-11 | 2.41e-2 |
-| `est_att_rms_track` [deg] | 8.74e-11 | 4.87e-3 |
-| `est_att_max` [deg] | 3.91e-9 | 1.995e-1 |
-| `est_nis_mean` | 1.45e-10 | 6.47e-2 |
-| `est_nees_att_mean` | 1.32e-9 | 1.48e-1 |
+**Pure RK4 refinement (no noise, open-loop reference):** integrating the
+reference plant with 2×0.1 s substeps vs 4×0.05 s substeps (same commands,
+same initial state) gives max |Δr| = **4.76e-6 m**, max |Δv| = 5.18e-9 m/s.
+The open-loop rate/attitude channel diverges (1.64e-3 rad/s, 2.49 rad) because
+the open-loop attitude is unstable; that is not a closed-loop floor. The clean
+RK4 position floor is 4.8e-6 m. The closed-loop halved-step table above is the
+relevant RK4 floor for the mission metrics.
 
-**Finding:** the true fp64 floor is ~1e-9 (Heyoka and RK4 agree to that level).
-The halved-step differences are **not** a numerical floor: they are dominated by
-the fact that `track_dt` sets the sensor/filter call rate, so halving it changes
-the noise realisation. **Any precision comparison that changes the cadence
-without pairing the noise is invalid.** This makes the additive keyed-noise
-change (§6.3 of `00_config.md`) a hard prerequisite for Phase 2/4, not an
+**Finding:** the halved-step RK4 difference is **not** a pure integration floor:
+`track_dt` also sets the sensor/filter call rate, so halving it changes the noise
+realisation. **Any precision comparison that changes the cadence without pairing
+the noise is invalid.** This makes the additive keyed-noise change (§6.3 of
+`00_config.md`) a hard prerequisite for Phase 2/4, not an
 optimisation.
 
 ---

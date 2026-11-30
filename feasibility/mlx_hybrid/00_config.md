@@ -30,7 +30,7 @@ batch-default numbers.**
 |---|---|
 | Parent repo commit | `40fe45c92eb86ebc8f280a6e95fbd141177e07ab` |
 | Working branch | `feasibility/mlx-hybrid` (created for this study) |
-| SAD C++ build | Release, `-O3 -DNDEBUG`, Heyoka ON but `use_heyoka=false` |
+| SAD C++ build | Release, `-O3 -DNDEBUG`; **RK4 only** (Heyoka discarded for this study) |
 | `sad_py` binary | `Python/SAD_Project/python/sad_py.cpython-311-darwin.so` (built 2026-11-30 08:34) |
 | Python | 3.11.16 (`Python/env`), 3.12.7 (system) |
 | NumPy / cma | 2.4.6 / 4.5.0 |
@@ -132,8 +132,10 @@ projection, not a pure polynomial.
   but they are not passed to the RHS.
 - `cpp/core/sad_integrator.h` defines a generic `rk4_step` with explicit stage
   times; it is **dead code** (no caller). Do not model the plant from it.
-- Optional Heyoka Taylor backend exists (`use_heyoka`, tol 1e-12) but is off in
-  production (`BatchParams::use_heyoka=false`).
+- **RK4 only.** The optional Heyoka Taylor backend exists in the tree but is
+  **discarded for this study** per instruction. The reference trajectory, the
+  fp64 floor, and the GPU/hybrid kernel are fixed-step RK4. `use_heyoka` is
+  never set.
 - No dense output and no stage-time table export. One control-interval sample
   per KPI step.
 
@@ -662,9 +664,11 @@ Question 1 is answered (target config confirmed). The remaining items:
    and recording raw per-step pointing for the pilot. The target's p95 is
    0.050°, so the 1° tail is currently invisible.
    *Recommend: yes.*
-10. **fp64 floor.** Define it as the max |Δ| between two fp64 runs with
-    `settle_substeps=20`, `track_dt=0.1` (halved from 0.2), same
-    seed/inputs, per metric.
+10. **fp64 floor (RK4 only).** Define it as the max |Δ| between two RK4 fp64
+    runs with `settle_substeps=20`, `track_dt=0.1` (halved from 0.2), same
+    seed/inputs, per metric. Heyoka is not used. Because the cadence change
+    also changes the noise-realisation, pair the noise (keyed noise) before
+    treating this as a pure integration floor.
     *Recommend: yes.*
 11. **Storage / pilot size.** 200 samples × 57 186 control steps × ~28 doubles
     ≈ **2.6 GB** (5× the batch-default estimate). Acceptable? Alternatively
