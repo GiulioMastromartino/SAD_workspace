@@ -175,15 +175,24 @@ Result on the target mission (seed 7100, `est_decimate=true`):
 | bank schedule fraction member 3 | **0.006697** | **0.006680** |
 | first valid step | 146 | 146 |
 | primary q at the first valid step | exact | exact |
-| primary q_hat over the full stream | **not yet matching** | — |
+| primary q_hat, full 11,430 s | **stable, ~1e-5°** | — |
+| primary q_hat, worst transient | **1.9e-3° at t=2625 s** | — |
+| min covariance eigenvalue | **2.12e-9** | — |
+| Cholesky failures | **0 / 57,040** | — |
 
-The first valid steps match to 1e-15; the aggregate mission replay diverges
-later (reported dtheta saturates at 180°). This is a mission-stream replay
-issue (freshness/dt/q_meas indexing), not the filter equations: the same filter
-port matches `run_estimator_kernel` to **2.41e-6°** over 600 s. `hist_qhat` is
-the **primary** QRAUKF estimate, not the bank-published estimate; the mission
-does not record the bank-published q, so the full bank-published comparison
-needs either a `hist_q_bank` export or the per-member telemetry.
+The primary filter is **stable over the full mission** (`phase2_filter_debug.py`):
+first valid step 146 (22.5 s), q matches to 1e-15; one transient at
+t = 2625.1 s with dtheta = 1.9e-3° (a frame outlier/gate event) that decays
+immediately; then ~1e-5° (4.5e-6 at 2874 s, 3.8e-6 at 5726 s, 6.8e-6 at
+11430 s). The covariance stays well conditioned (min eigenvalue 2.12e-9 at
+122 s) and there is no Cholesky failure in 57,040 steps.
+
+The earlier 180° was a **comparison bug**, not a filter divergence: `hist_qhat`
+is the **primary** QRAUKF estimate, while `qpub` in the bank script is the
+**selected** member (member 3 during coast). The mission does not record the
+bank-published q; the primary is stable and the bank schedule fractions match
+`bank_pub`. A true bank-published q comparison needs an additive `hist_q_bank`
+export.
 
 Not implemented in this turn: the catalogue tracker port, the pair/L1
 allocators, the MLX batching. The catalogue tracker is the next non-portable
