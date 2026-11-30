@@ -135,6 +135,17 @@ AXES = [np.array([1.0, 0.0, 0.0]),
         np.array([0.0, 1.0, 0.0]),
         np.array([0.0, 0.0, 1.0])]
 
+# Gyro profiles used by the calibration study.  Random walk is in
+# arcsec/sqrt(s); constant bias in arcsec/s (1 deg/h = 1 arcsec/s).
+GYRO_PROFILES = {
+    'safran': dict(arw_as_sqrt_s=9.0, bias_as_s=0.3,
+                   label='Safran STIM277H (0.15 deg/sqrt(h), 0.3 deg/h)'),
+    'dmu41': dict(arw_as_sqrt_s=1.2, bias_as_s=7.0,
+                  label='DMU41-02 typical (0.02 deg/sqrt(h), 7 deg/h)'),
+    'dmu41_max': dict(arw_as_sqrt_s=2.4, bias_as_s=20.0,
+                      label='DMU41-02 max (0.04 deg/sqrt(h), 20 deg/h)'),
+}
+
 
 def load_nominal(t0: float, seed: int = 700001):
     """Run the nominal two-head mission and return the geometry at t0."""
@@ -563,6 +574,9 @@ def _parse(argv=None):
                    help='gyro ARW [arcsec/sqrt(s)] (Safran ~9)')
     p.add_argument('--gyro-bias-as-s', type=float, default=0.0,
                    help='constant gyro bias [arcsec/s]')
+    p.add_argument('--gyro', choices=sorted(GYRO_PROFILES), default=None,
+                   help='use a named gyro profile (overrides the ARW/bias '
+                        'options above): safran, dmu41, dmu41_max')
     p.add_argument('--bias-max-as', type=float, default=10.0,
                    help='uniform truth envelope per axis [arcsec]')
     p.add_argument('--seed', type=int, default=1234)
@@ -570,7 +584,16 @@ def _parse(argv=None):
         os.path.dirname(os.path.abspath(__file__)), '..', 'results_diagnostics',
         'gyro_bias_calibration'))
     p.add_argument('--no-plots', action='store_true')
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.gyro:
+        g = GYRO_PROFILES[args.gyro]
+        args.arw_as_sqrt_s = float(g['arw_as_sqrt_s'])
+        args.gyro_bias_as_s = float(g['bias_as_s'])
+        args.gyro_label = g['label']
+    else:
+        args.gyro_label = 'custom (ARW %.3f as/sqrt(s), bias %.3f as/s)' % (
+            args.arw_as_sqrt_s, args.gyro_bias_as_s)
+    return args
 
 
 def main(argv=None) -> int:
