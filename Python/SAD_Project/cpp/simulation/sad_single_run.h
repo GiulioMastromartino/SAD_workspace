@@ -232,6 +232,19 @@ struct ScenarioSpec {
     // at this mission time [s]; 0 = off.  See BatchParams for the intent.
     double qraukf_seed_truth_t_s = 0.0;
     double qraukf_seed_truth_t2_s = 0.0;   // second calibration epoch
+    // ---- truth-free calibration maneuver ---------------------------------
+    // A closed three-axis attitude block flown through the guidance reference
+    // in the track phase.  From the nadir attitude captured at `t0`, hold
+    // `hold_s`, then slew 90 deg about +x, -y, +z, -z, +y, -x (each over
+    // `slew_s`, smoothstep rate profile), with a `hold_s` still hold between
+    // slews and one at the end: 570 s for the defaults.  The estimator sees
+    // only the star tracker and the gyro; the command is built from the
+    // captured reference attitude and the sequence, never from truth.
+    // 0 = off (production default).
+    double maneuver_t0_s = 0.0;
+    double maneuver_hold_s = 30.0;         // still hold between slews [s]
+    double maneuver_slew_s = 60.0;         // per 90 deg slew [s]
+    double maneuver_angle_deg = 90.0;      // slew size [deg]
     // The estimator's rate source.  With RateSource::Actuator there is *no
     // IMU* in the loop: the star tracker is the only sensor and the rate
     // comes from the control output (the commanded body torque) propagated
@@ -790,6 +803,11 @@ private:
     void finish_summary();
     void latch_fault();
     void validate(const ScenarioSpec& s) const;
+    // Calibration maneuver (ScenarioSpec::maneuver_t0_s).  `tau` is the
+    // elapsed block time; the cumulative body rotation is the ordered
+    // product of the six axis slews, never a sum of rotation vectors.
+    double maneuver_duration_() const;
+    Vec4   maneuver_rotation_(double tau) const;
 
     ScenarioSpec spec_;
     std::uint64_t cfg_hash_ = 0;
@@ -869,6 +887,10 @@ private:
     std::array<double, kMaxThrusters> thr_buf_{};
 
     ExternalInput ext_;
+    // calibration maneuver: the reference captured at t0 and whether it has
+    // been captured (the block is armed by maneuver_t0_s > 0)
+    bool maneuver_started_ = false;
+    Vec4 maneuver_q_start_ = Vec4(0, 0, 0, 1);
     EnvironmentProvider env_provider_;
     DisturbanceState  dist_;
     DisturbanceInput  dist_in_;

@@ -312,6 +312,11 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.point_blend_settle_s >= 0.0))            bad("point_blend_settle_s must be >= 0");
     if (!(s.point_roll_max_deg >= 0.0))              bad("point_roll_max_deg must be >= 0");
     if (!(s.point_roll_rate_deg_s >= 0.0))           bad("point_roll_rate_deg_s must be >= 0");
+    if (s.maneuver_t0_s > 0.0) {
+        if (!(s.maneuver_hold_s >= 0.0))     bad("maneuver_hold_s must be >= 0");
+        if (!(s.maneuver_slew_s > 0.0))      bad("maneuver_slew_s must be > 0");
+        if (!(s.maneuver_angle_deg > 0.0))   bad("maneuver_angle_deg must be > 0");
+    }
     if (!(s.st_secondary >= 0 && s.st_secondary <= 2))
         bad("st_secondary must be 0 (off), 1 (selection) or 2 (fusion)");
     if (!(s.t_settle_budget > 0.0))          bad("t_settle_budget must be > 0");
@@ -551,6 +556,14 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.est_track_only);
     hash_value(h, spec_.qraukf_seed_truth_t_s);
     hash_value(h, spec_.qraukf_seed_truth_t2_s);
+    if (spec_.maneuver_t0_s > 0.0) {
+        // Only hash the block when it is armed: a production run keeps the
+        // pre-maneuver config identity (and restores old snapshots).
+        hash_value(h, spec_.maneuver_t0_s);
+        hash_value(h, spec_.maneuver_hold_s);
+        hash_value(h, spec_.maneuver_slew_s);
+        hash_value(h, spec_.maneuver_angle_deg);
+    }
     hash_value(h, spec_.seed);
     hash_value(h, spec_.sun.distance);
     hash_value(h, spec_.sun.year);
@@ -607,6 +620,8 @@ void SingleRun::init(const ScenarioSpec& s) {
     est_pub_init_ = false;
     truth_seeded_ = false;
     truth_seeded2_ = false;
+    maneuver_started_ = false;
+    maneuver_q_start_ = Vec4(0, 0, 0, 1);
     q_ref_lim_init_ = false;
     q_ref_lim_ = Vec4(0, 0, 0, 1);
     point_blend_init_ = false;
@@ -1263,6 +1278,36 @@ static inline Vec4 quat_from_rotvec_diag(const Vec3& r) {
     return Vec4(r[0] * s, r[1] * s, r[2] * s, std::cos(0.5 * a));
 }
 
+double SingleRun::maneuver_duration_() const {
+    // one leading hold, six (slew + hold) pairs; the last hold is the tail
+    return 6.0 * (spec_.maneuver_slew_s + spec_.maneuver_hold_s) +
+           spec_.maneuver_hold_s;
+}
+
+Vec4 SingleRun::maneuver_rotation_(double tau) const {
+    // closed sequence +x, -y, +z, -z, +y, -x, applied on the right of the
+    // captured attitude.  The cumulative rotation is the ordered product: at
+    // 90 deg the factors do not commute, so they must not be summed.
+    static const int kAxis[6] = {0, 1, 2, 2, 1, 0};
+    static const int kSign[6] = {1, -1, 1, -1, 1, -1};
+    const double hold = spec_.maneuver_hold_s;
+    const double slew = spec_.maneuver_slew_s;
+    const double ang = spec_.maneuver_angle_deg * M_PI / 180.0;
+    Vec4 q(0, 0, 0, 1);
+    for (int k = 0; k < 6; ++k) {
+        const double t_start = hold + static_cast<double>(k) * (slew + hold);
+        if (tau <= t_start) break;
+        double u = (tau - t_start) / slew;
+        if (u > 1.0) u = 1.0;
+        // smoothstep position: rate = 6 u (1-u) angle / slew, peak 1.5 angle/slew
+        const double frac = u * u * (3.0 - 2.0 * u);
+        Vec3 r = Vec3::Zero();
+        r[kAxis[k]] = static_cast<double>(kSign[k]) * ang * frac;
+        q = quat_mul(q, quat_from_rotvec_diag(r));
+    }
+    return q;
+}
+
 void SingleRun::step() {
     if (done()) return;
 
@@ -1581,7 +1626,29 @@ void SingleRun::step() {
         sum_.detumble_settle = t_ + dt;
     if (phase_before == MissionPhase::Slew && ms_.phase == MissionPhase::Track)
         sum_.slew_settle = t_ + dt;
+    const Vec4 q_guidance = mo_.q_desired;
     if (ext_.q_cmd_enable) mo_.q_desired = ext_.q_cmd;   // override only the reference
+    // ---- truth-free calibration maneuver --------------------------------
+    // The command is the nadir/track reference captured once at t0, rotated
+    // by the closed three-axis block.  The estimator is untouched: it still
+    // sees only the star tracker and the IMU.  Capture at the first step of
+    // the block only (a t0 that does not fall on a track step is ignored
+    // rather than started mid-sequence).
+    if (spec_.maneuver_t0_s > 0.0 && ms_.phase == MissionPhase::Track) {
+        const double tau = t_ - spec_.maneuver_t0_s;
+        const double total = maneuver_duration_();
+        if (tau >= 0.0 && tau < total - 1e-9) {
+            if (!maneuver_started_ && tau <= dt_ctrl + 1e-9) {
+                maneuver_q_start_ = quat_normalize(q_guidance);
+                maneuver_started_ = true;
+            }
+            if (maneuver_started_) {
+                const Vec4 q_rel = maneuver_rotation_(tau);
+                mo_.q_desired =
+                    quat_normalize(quat_mul(maneuver_q_start_, q_rel));
+            }
+        }
+    }
 
     // ---- LQG ordering: run filter predict+measure before controller --------
     // (proper LQG: update → control → predict, instead of control → update)
@@ -2713,6 +2780,12 @@ std::string SingleRun::save() const {
 
     // mt19937 streams to text with embedded whitespace: keep it last.
     os << "rng " << star_.rng << ' ' << star_.valid << "\n";
+
+    // Optional trailing block: absent in snapshots written before the
+    // calibration maneuver existed, so the restore path treats it as optional.
+    os << "maneuver " << (maneuver_started_ ? 1 : 0);
+    for (int i = 0; i < 4; ++i) os << ' ' << maneuver_q_start_[i];
+    os << "\n";
     return os.str();
 }
 
@@ -2860,6 +2933,21 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
     }
     if (tag != "rng") return fail("malformed snapshot (rng)");
     is >> star_.rng >> star_.valid;
+
+    // Calibration-maneuver state: optional, so pre-maneuver snapshots load.
+    std::string extra;
+    if (is >> extra) {
+        if (extra != "maneuver") return fail("unexpected trailing snapshot data");
+        int started = 0;
+        if (!(is >> started)) return fail("malformed snapshot (maneuver)");
+        maneuver_started_ = (started != 0);
+        for (int i = 0; i < 4; ++i) {
+            if (!(is >> maneuver_q_start_[i]))
+                return fail("malformed snapshot (maneuver)");
+        }
+    } else {
+        is.clear();   // EOF right after rng is the pre-maneuver format
+    }
 
     if (is.fail()) return fail("snapshot truncated or corrupt");
 

@@ -12,6 +12,9 @@ Per pass (rows) and per configuration (columns); colour is time since the pass
 began, so the sweep of the pass is still visible.
 
     python -m SAD_Project.optimization.pointing_map --runs 6
+    # truth-free maneuver, gauge vs absolute per-head bias, one 2x2 figure
+    python -m SAD_Project.optimization.pointing_map --runs 6 --maneuver-t0 600 \
+        --imu-model 2 --maneuver-only
 """
 import argparse
 import json
@@ -75,22 +78,42 @@ ROLL_LABEL = ''
 CAL_T = 0.0
 CAL_T2 = 0.0
 CAL_LABEL = ''
+# Truth-free calibration maneuver: 0 = off; otherwise the block start [s].
+MANEUVER_T0 = 0.0
+MANEUVER_LABEL = ''
+# Per-head gauge override: None = the scenario default (production gauge on),
+# True = disable the gauge (keep the absolute per-head bias).
+GAUGE_DISABLE = None
+GAUGE_LABEL = ''
 # Mission IMU model: 0 = default, 1 = Safran, 2 = DMU41-02.
 IMU_MODEL = 0
 IMU_LABEL = ''
 
 
-def run(th, dt, seed, ctrl_est, two=False):
+def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
+        gauge=None, roll=False):
     bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
     bp.ctrl_predict = bool(CTRL_PREDICT)
-    bp.imu_model = int(IMU_MODEL)
+    bp.imu_model = int(IMU_MODEL if imu is None else imu)
     if CAL_T > 0.0:
         bp.qraukf_seed_truth_t_s = float(CAL_T)
         bp.qraukf_disable_gauge = True
     if CAL_T2 > 0.0:
         bp.qraukf_seed_truth_t2_s = float(CAL_T2)
+    if gauge is not None:
+        bp.qraukf_disable_gauge = bool(gauge)
+    elif GAUGE_DISABLE is not None:
+        bp.qraukf_disable_gauge = bool(GAUGE_DISABLE)
+    if maneuver_t0 is not None:
+        bp.maneuver_t0_s = float(maneuver_t0)
+    elif MANEUVER_T0 > 0.0:
+        bp.maneuver_t0_s = float(MANEUVER_T0)
+    if roll:
+        bp.point_roll_avoid = True
+        bp.point_roll_max_deg = 90.0
+        bp.point_roll_rate_deg_s = 2.0
     if ROLL['avoid']:
         bp.point_roll_avoid = True
         if ROLL['max_deg'] is not None:
@@ -318,8 +341,9 @@ def ground_figure(th, runs, seed, span_km=80.0, p90_only=False, out=None):
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
-             fontsize=8)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s%s%s'
+             % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL,
+                MANEUVER_LABEL, GAUGE_LABEL), fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
 
@@ -406,9 +430,114 @@ def ground_log_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_log%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
-             fontsize=8)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s%s%s'
+             % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL,
+                MANEUVER_LABEL, GAUGE_LABEL), fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
+    print('wrote %s' % out)
+
+
+def maneuver_gauge_figure(th, runs, seed, t0=600.0, out=None):
+    """Ground-log sibling of the truth-seeded calibration map, no truth.
+
+    Two rows: the production per-head gauge (whose mean bias is projected to
+    zero, so the absolute tracker bias is not retained) and the gauge disabled
+    (the per-head block keeps whatever absolute value it has).  Columns are
+    the two ground passes.  The truth-free calibration maneuver is flown
+    through the guidance at `t0`; the filter sees only the star tracker and the
+    IMU, and qraukf_seed_truth_t* stays zero.
+    """
+    lat0 = float(C.EARTH_TARGET_LAT_DEG); lon0 = float(C.EARTH_TARGET_LON_DEG)
+    rings = [(1.0, '1 m'), (10.0, '10 m'), (100.0, '100 m'),
+             (1e3, '1 km'), (1e4, '10 km'), (1e5, '100 km')]
+    # (row label, gauge disabled?)  Row 1 is the production configuration.
+    cfgs = [('gauge / no calibration (production)', False),
+            ('no gauge / calibration (absolute)', True)]
+    fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.8))
+    acc = {(row, pr): ([], [], []) for row in range(2) for pr in range(2)}
+    for k in range(runs):
+        for row, (label, disable_gauge) in enumerate(cfgs):
+            t, q, rv, vis, keep = run(
+                th, dt=0.2, seed=seed + k, ctrl_est=True, two=True,
+                imu=2, maneuver_t0=t0, gauge=disable_gauge, roll=True)
+            lab, wins = passes(t, vis)
+            for pr in range(min(2, len(wins))):
+                for i in np.flatnonzero((lab == pr) & keep):
+                    bx = body_x(q[i])
+                    p = ellipsoid_hit(rv[i], bx)
+                    if p is None:
+                        continue
+                    th_e = OMEGA_E * t[i]; ct, st = np.cos(th_e), np.sin(th_e)
+                    pe = np.array([ct * p[0] + st * p[1],
+                                   -st * p[0] + ct * p[1], p[2]])
+                    la, lo = geodetic(pe)
+                    e, n = enu_km(lat0, lon0, la, lo)
+                    los = los_unit(np.array([t[i]]), rv[i:i + 1])[0]
+                    ang = np.degrees(np.arccos(np.clip(bx @ los, -1.0, 1.0))) * 3600.0
+                    acc[(row, pr)][0].append(np.hypot(e, n) * 1e3)
+                    acc[(row, pr)][1].append(np.arctan2(n, e))
+                    acc[(row, pr)][2].append(ang)
+
+    for row in range(2):
+        for pr in range(2):
+            ax = axs[row, pr]
+            r, az, ang = acc[(row, pr)]
+            if r:
+                r = np.maximum(np.array(r), 1.0)
+                az = np.array(az); ang = np.array(ang)
+                sc = ax.scatter(np.log10(r) * np.cos(az),
+                                np.log10(r) * np.sin(az), c=ang, s=4,
+                                cmap='viridis', alpha=0.55, linewidths=0,
+                                norm=matplotlib.colors.LogNorm(
+                                    vmin=max(1.0, ang.min()),
+                                    vmax=max(2.0, ang.max())))
+                fig.colorbar(sc, ax=ax, pad=0.015, fraction=0.045,
+                             label='pointing error [arcsec]')
+                for r_m, txt in rings:
+                    rr = np.log10(r_m)
+                    ax.add_patch(plt.Circle((0, 0), rr, fill=False, lw=0.8,
+                                            ls='--', color='#888888'))
+                    ax.annotate(txt, (rr * 0.71, -rr * 0.71), fontsize=7.5,
+                                color='#555555', rotation=-45, ha='center',
+                                va='top',
+                                bbox=dict(fc='white', ec='none', alpha=0.75,
+                                          pad=0.8))
+                ax.annotate('p50 %.0f"   r68 %.0f m   r95 %.0f m'
+                            % (np.median(ang), np.percentile(r, 68.3),
+                               np.percentile(r, 95.5)),
+                            (0.02, 0.02), xycoords='axes fraction',
+                            fontsize=7.5, va='bottom',
+                            bbox=dict(fc='white', ec='none', alpha=0.85, pad=2))
+                lim = min(5.4, max(2.5, np.log10(np.percentile(r, 99.5)) + 0.4))
+            else:
+                lim = 5.0
+            ax.plot(0, 0, marker='+', ms=13, mew=1.8, color='k', zorder=5)
+            ax.set_aspect('equal', adjustable='box')
+            ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
+            ax.grid(alpha=0.18)
+            ax.set_title('%s — pass %d' % (cfgs[row][0], pr + 1), fontsize=10)
+            if pr == 1:
+                ax.set_xlabel('log radius, east positive')
+            if row == 1:
+                ax.set_ylabel('log radius, north positive')
+            ax.annotate('each ring is one decade', (0.98, 0.02),
+                        xycoords='axes fraction', fontsize=7, ha='right',
+                        va='bottom', color='#777777')
+    fig.suptitle('Ground offset from the target, LOG radial axis\n'
+                 '%d runs, truth-free calibration maneuver at %.0f s — '
+                 'no truth seed' % (runs, t0), fontsize=11.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground_log_maneuver_gauge_nogauge.png')
+    fig.text(0.01, 0.005,
+             'maneuver t0=%.0f s  imu_model=2  ctrl_predict=%s  '
+             'roll 90 deg @ 2 deg/s  '
+             'row1 gauge/no calibration (disable_gauge=False)  '
+             'row2 no gauge/calibration (disable_gauge=True)'
+             % (t0, CTRL_PREDICT), fontsize=8)
+    fig.savefig(out, dpi=150, bbox_inches='tight')
+    plt.close(fig)
     print('wrote %s' % out)
 
 
@@ -482,8 +611,9 @@ def ground_meters_figure(th, runs, seed):
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                        'fig_pointing_map_ground_m%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
-             fontsize=8)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s%s%s'
+             % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL,
+                MANEUVER_LABEL, GAUGE_LABEL), fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
 
@@ -516,10 +646,19 @@ def main():
                          '6840 s block, the last before pass 2')
     ap.add_argument('--imu-model', type=int, default=0, choices=(0, 1, 2),
                     help='0 = default, 1 = Safran, 2 = DMU41-02')
+    ap.add_argument('--maneuver-t0', type=float, default=0.0,
+                    help='truth-free calibration maneuver start [s]; 0 = off')
+    ap.add_argument('--gauge', choices=('on', 'off'), default=None,
+                    help='per-head gauge: on = production (disable_gauge='
+                         'False), off = absolute bias retained '
+                         '(disable_gauge=True); default leaves the scenario')
+    ap.add_argument('--maneuver-only', action='store_true',
+                    help='write only the gauge/no-gauge maneuver figure')
     a = ap.parse_args()
 
     global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_T2, CAL_LABEL
-    global IMU_MODEL, IMU_LABEL
+    global IMU_MODEL, IMU_LABEL, MANEUVER_T0, MANEUVER_LABEL
+    global GAUGE_DISABLE, GAUGE_LABEL
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
     SUFFIX = str(a.suffix)
@@ -533,10 +672,23 @@ def main():
                      + (' + %.0f s' % CAL_T2 if CAL_T2 > 0 else ''))
     IMU_MODEL = int(a.imu_model)
     IMU_LABEL = '  imu_model=%d' % IMU_MODEL
-    print('pointing: filter_heads=%d ctrl_predict=%s%s%s%s'
-          % (NST, CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL))
+    if a.maneuver_t0 > 0.0:
+        MANEUVER_T0 = float(a.maneuver_t0)
+        MANEUVER_LABEL = '  maneuver @ %.0f s (no truth seed)' % MANEUVER_T0
+    if a.gauge is not None:
+        GAUGE_DISABLE = (a.gauge == 'off')
+        GAUGE_LABEL = '  gauge %s' % a.gauge
+    print('pointing: filter_heads=%d ctrl_predict=%s%s%s%s%s'
+          % (NST, CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL,
+             MANEUVER_LABEL))
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
+
+    if a.maneuver_only:
+        if MANEUVER_T0 <= 0.0:
+            ap.error('--maneuver-only requires --maneuver-t0 > 0')
+        maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
+        return
 
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.6))
     acc = {(pr, col): ([], [], [], []) for pr in range(2) for col in range(2)}
@@ -597,8 +749,9 @@ def main():
                  'pass' % a.runs, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     out = os.path.join(here, '..', 'results_opt', 'fig_pointing_map%s.png' % SUFFIX)
-    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s' % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL),
-             fontsize=8)
+    fig.text(0.01, 0.005, 'hand-off: ctrl_predict=%s%s%s%s%s%s'
+             % (CTRL_PREDICT, ROLL_LABEL, CAL_LABEL, IMU_LABEL,
+                MANEUVER_LABEL, GAUGE_LABEL), fontsize=8)
     fig.savefig(out, dpi=150, bbox_inches='tight')
     print('wrote %s' % out)
     for pr in range(2):
@@ -616,6 +769,8 @@ def main():
     ground_figure(th, a.runs, a.seed, p90_only=True,
                   out=os.path.join(here, '..', 'results_opt',
                                    'fig_pointing_map_ground_p90%s.png' % SUFFIX))
+    if MANEUVER_T0 > 0.0:
+        maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0)
 
 
 if __name__ == '__main__':

@@ -218,6 +218,13 @@ struct BatchParams {
     // Used to ask "what would the NIS be if the bias guess were the truth?".
     double qraukf_seed_truth_t_s = 0.0;
     double qraukf_seed_truth_t2_s = 0.0;
+    // ---- truth-free calibration maneuver (ScenarioSpec) -----------------
+    // 570 s closed three-axis block starting at maneuver_t0_s; 0 = off.
+    // See ScenarioSpec::maneuver_t0_s for the sequence.
+    double maneuver_t0_s = 0.0;
+    double maneuver_hold_s = 30.0;
+    double maneuver_slew_s = 60.0;
+    double maneuver_angle_deg = 90.0;
     // DIAGNOSTIC: skip the per-head gauge projection (b2 = -b1).  With this on
     // the seeded truth stays in the bias blocks; off is the production gauge.
     bool   qraukf_disable_gauge = false;

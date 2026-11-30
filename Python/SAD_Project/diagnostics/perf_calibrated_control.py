@@ -1,8 +1,8 @@
-"""Control-on-estimate performance after a gyro-calibrated tracker bias.
+"""Control-on-estimate performance after a tracker-bias calibration.
 
-This is the closed-loop performance companion to the gyro calibration study
-(``docs/GYRO_BIAS_CALIBRATION.md``).  It runs the 12-state two-head QRAUKF with
-``ctrl_use_est=True`` and compares three cases:
+Closed-loop companion to the gyro calibration study
+(``docs/GYRO_BIAS_CALIBRATION.md``).  It runs the QRAUKF with
+``ctrl_use_est=True`` and compares:
 
   baseline          no calibration, production per-head gauge
   calibrated        the truth-seeded attitude + per-head bias at the end of
@@ -13,11 +13,18 @@ The truth seed is the *ideal* calibration: it sets the attitude and both bias
 blocks from the truth, so its 0.2" bias error is an upper bound.  The realistic
 DMU41-02 calibration carries ~6.1" (1 block), ~4.0" (2 blocks), ~3.2" (4) of
 bias error and does not reset the attitude.  The mission's IMU profile is
-unchanged; the DMU41-02 is the calibration model's gyro.  The in-mission
-maneuver (closed-loop guidance through the blocks) is the next step.
+unchanged; the DMU41-02 is the calibration model's gyro.
 
-Run:
-    python -m SAD_Project.diagnostics.perf_calibrated_control
+The truth-free variant flies the closed-loop maneuver instead:
+
+  python -m SAD_Project.diagnostics.perf_calibrated_control \\
+      --maneuver-t0 600 --imu-model 2 --seeds 7100,7101
+
+With ``--maneuver-t0`` the default case list becomes the production gauge and
+the gauge-disabled per-head filter (the two rows of the sibling pointing map);
+``--seed-t > 0`` adds the truth-seeded oracle for contrast.  Nothing is seeded
+in the no-truth cases: ``qraukf_seed_truth_t*`` stays 0 and truth is only the
+score.
 """
 from __future__ import annotations
 
@@ -33,6 +40,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
 
 import SAD_Project.optimization.bank_optimizer as B
 import SAD_Project.optimization.bank_params as BP
+import SAD_Project.optimization.pointing_map as PM
+import SAD_Project.core.config as C
 import sad_py
 
 
@@ -42,10 +51,39 @@ def _theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
-def one_run(th, seed, seed_t, roll, heads=2, dt=0.2):
+def _pass_metrics(t, q, rv, pt, keep, lab, pr):
+    """Pointing-angle and ground-radius percentiles for one pass."""
+    sel = (lab == pr) & keep
+    if not sel.any():
+        return dict(n=0, p50=float('nan'), p90=float('nan'),
+                    r68=float('nan'), r95=float('nan'))
+    idx = np.flatnonzero(sel)
+    lat0 = float(C.EARTH_TARGET_LAT_DEG)
+    lon0 = float(C.EARTH_TARGET_LON_DEG)
+    rad = []
+    for i in idx:
+        bx = PM.body_x(q[i])
+        p = PM.ellipsoid_hit(rv[i], bx)
+        if p is None:
+            continue
+        th = PM.OMEGA_E * t[i]; ct, st = np.cos(th), np.sin(th)
+        pe = np.array([ct * p[0] + st * p[1], -st * p[0] + ct * p[1], p[2]])
+        la, lo = PM.geodetic(pe)
+        e, n = PM.enu_km(lat0, lon0, la, lo)
+        rad.append(np.hypot(e, n) * 1e3)
+    ang = pt[idx] * 3600.0
+    return dict(n=int(sel.sum()), p50=float(np.median(ang)),
+                p90=float(np.percentile(ang, 90)),
+                r68=float(np.percentile(rad, 68.3)) if rad else float('nan'),
+                r95=float(np.percentile(rad, 95.5)) if rad else float('nan'))
+
+
+def one_run(th, seed, seed_t, roll, heads=2, dt=0.2, imu=0,
+            maneuver_t0=0.0, gauge=None):
     bp = B._bp(th, 4, True)
     bp.ctrl_use_est = True
     bp.track_dt = float(dt)
+    bp.imu_model = int(imu)
     bp.qraukf_n_st_heads = int(heads)
     if heads == 2:
         bp.st_secondary = 2
@@ -54,30 +92,67 @@ def one_run(th, seed, seed_t, roll, heads=2, dt=0.2):
     else:
         bp.st_secondary = 0
     bp.record_history = True
+    bp.history_run = 0
     bp.qraukf_seed_truth_t_s = float(seed_t)
-    bp.qraukf_disable_gauge = bool(seed_t) and heads == 2
+    if gauge is None:
+        bp.qraukf_disable_gauge = bool(seed_t) and heads == 2
+    else:
+        bp.qraukf_disable_gauge = bool(gauge)
+    bp.maneuver_t0_s = float(maneuver_t0)
     if roll:
         bp.point_roll_avoid = True
         bp.point_roll_max_deg = 90.0
         bp.point_roll_rate_deg_s = 2.0
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.asarray(r['hist_t'], float)
+    q = np.asarray(r['hist_q'], float).reshape(len(t), 4)
+    rv = np.asarray(r['hist_r'], float).reshape(len(t), 3)
     pt = np.asarray(r['hist_point_raw_ang_deg'], float)          # deg
     vis = np.asarray(r['hist_point_vis'], float) > 0.5
     est = np.asarray(r['hist_est_err_deg'], float) * 3600.0      # arcsec
+    stv = np.asarray(r['hist_st_valid'], float).ravel() > 0.5
     w = np.asarray(r['hist_w'], float).reshape(len(t), 3)
     wn = np.linalg.norm(w, axis=1) * 180.0 / np.pi
     keep = vis & np.isfinite(pt) & (pt <= 1.0) & (t >= 600.0)
-    q = np.isfinite(est) & (wn < 0.16)
+    quiet = stv & np.isfinite(est) & (wn < 0.16)
     bh = np.asarray(r['est_st_bias_hat'], float).reshape(-1, 3)
     bd = np.asarray(r['est_st_bias_drawn'], float).reshape(-1, 3)
-    return dict(
+    b2 = np.asarray(r['est_st_bias2_hat'], float).reshape(-1, 3)
+    d2 = np.asarray(r['est_st_bias2_drawn'], float).reshape(-1, 3)
+    lab, _wins = PM.passes(t, vis)
+
+    out = dict(
+        seed=int(seed),
         inpass50=float(np.median(pt[keep]) * 3600.0),
         inpass90=float(np.percentile(pt[keep], 90) * 3600.0),
-        quiet50=float(np.median(est[q])),
-        quiet_rms=float(np.sqrt(np.mean(est[q] ** 2))),
+        quiet50=float(np.median(est[quiet])),
+        quiet_rms=float(np.sqrt(np.mean(est[quiet] ** 2))),
         bias_as=float(np.degrees(np.linalg.norm(bh[0] - bd[0])) * 3600.0),
+        bias_axes_as=[float(x) for x in np.degrees(bh[0] - bd[0]) * 3600.0],
+        st_bias_hat_as=[float(x) for x in np.degrees(bh[0]) * 3600.0],
+        st_bias_drawn_as=[float(x) for x in np.degrees(bd[0]) * 3600.0],
+        st_bias2_hat_as=[float(x) for x in np.degrees(b2[0]) * 3600.0],
+        st_bias2_drawn_as=[float(x) for x in np.degrees(d2[0]) * 3600.0],
+        bias_err_rms_as=float(np.degrees(r['est_st_bias_err_rms'][0]) * 3600.0),
+        bias_diff_err_rms_as=float(
+            np.degrees(r['est_st_bias_diff_err_rms'][0]) * 3600.0),
+        # Common mode: only meaningful with two heads.  It is the quantity
+        # the declared gauge holds at zero and no measurement can move.
+        bias_mean_hat_as=float(
+            np.degrees(np.linalg.norm((bh[0] + b2[0]) / 2.0)) * 3600.0)
+        if heads == 2 else float('nan'),
+        bias_mean_drawn_as=float(
+            np.degrees(np.linalg.norm((bd[0] + d2[0]) / 2.0)) * 3600.0)
+        if heads == 2 else float('nan'),
     )
+    for pr in range(2):
+        m = _pass_metrics(t, q, rv, pt, keep, lab, pr)
+        out['pass%d_p50' % (pr + 1)] = m['p50']
+        out['pass%d_p90' % (pr + 1)] = m['p90']
+        out['pass%d_r68' % (pr + 1)] = m['r68']
+        out['pass%d_r95' % (pr + 1)] = m['r95']
+        out['pass%d_n' % (pr + 1)] = m['n']
+    return out
 
 
 def main():
@@ -88,6 +163,12 @@ def main():
                     help='truth-seed epoch [s]; 0 = no calibration (baseline). '
                          '1170 = end of the first 570 s block from 600 s')
     ap.add_argument('--roll', action='store_true')
+    ap.add_argument('--imu-model', type=int, default=0, choices=(0, 1, 2))
+    ap.add_argument('--maneuver-t0', type=float, default=0.0,
+                    help='truth-free calibration maneuver start [s]; 0 = off')
+    ap.add_argument('--gauge', choices=('on', 'off'), default=None,
+                    help='override the per-head gauge (maneuver cases default '
+                         'to both rows when this is omitted)')
     ap.add_argument('--heads', type=int, default=2, choices=(1, 2),
                     help='1 = the single-head 9-state; 2 = the 12-state design')
     ap.add_argument('--vector', default=os.path.join(
@@ -99,25 +180,53 @@ def main():
     seeds = [int(x) for x in a.seeds.split(',') if x.strip()]
     if not a.out:
         suffix = '_1head' if a.heads == 1 else ''
+        if a.maneuver_t0 > 0.0:
+            suffix += '_maneuver'
         a.out = os.path.join(here, '..', 'results_diagnostics',
                              'perf_calibrated_control%s.json' % suffix)
-    cases = [
-        ('baseline (no cal, gauge on)', 0.0, False),
-        ('calibrated (truth seed %.0f s)' % a.seed_t, a.seed_t, False),
-        ('calibrated + roll 90', a.seed_t, True),
-    ]
-    out = dict(seeds=seeds, seed_t=a.seed_t, heads=a.heads, cases={})
-    print('heads=%d  seeds=%s  seed_t=%.0f'
-          % (a.heads, seeds, a.seed_t))
-    print('%-34s %9s %9s %9s %9s %9s'
-          % ('case', 'inp50', 'inp90', 'quiet50', 'q_rms', 'bias'))
-    for name, st, roll in cases:
-        rows = [one_run(th, sd, st, roll, heads=a.heads) for sd in seeds]
-        m = {k: float(np.mean([r[k] for r in rows])) for k in rows[0]}
+    if a.maneuver_t0 > 0.0:
+        if a.heads == 1:
+            cases = [('maneuver 1 head (no gauge)', 0.0, a.roll,
+                      None, a.maneuver_t0)]
+        elif a.gauge is not None:
+            cases = [('maneuver gauge %s' % a.gauge, 0.0, a.roll,
+                      a.gauge == 'off', a.maneuver_t0)]
+        else:
+            cases = [('maneuver, gauge on (no cal)', 0.0, a.roll,
+                      False, a.maneuver_t0),
+                     ('maneuver, gauge off (absolute)', 0.0, a.roll,
+                      True, a.maneuver_t0)]
+        if a.seed_t > 0.0 and a.heads == 2:
+            cases.append(('maneuver + truth seed %.0f s (oracle)' % a.seed_t,
+                          a.seed_t, a.roll, True, a.maneuver_t0))
+    else:
+        cases = [
+            ('baseline (no cal, gauge on)', 0.0, False, None, 0.0),
+            ('calibrated (truth seed %.0f s)' % a.seed_t,
+             a.seed_t, False, None, 0.0),
+            ('calibrated + roll 90', a.seed_t, True, None, 0.0),
+        ]
+    out = dict(seeds=seeds, seed_t=a.seed_t, heads=a.heads,
+               imu_model=a.imu_model, maneuver_t0=a.maneuver_t0,
+               roll=bool(a.roll), cases={})
+    print('heads=%d  imu=%d  maneuver_t0=%.0f  roll=%s  seed_t=%.0f  seeds=%s'
+          % (a.heads, a.imu_model, a.maneuver_t0, a.roll, a.seed_t, seeds))
+    print('%-40s %7s %7s %7s %7s %7s %7s %7s %7s %7s %7s'
+          % ('case', 'bias', 'diff', 'mean', 'inp50', 'inp90', 'p2_r68',
+             'p2_r95', 'quiet50', 'q_rms', 'biasRMS'))
+    for name, st, roll, gauge, mt0 in cases:
+        rows = [one_run(th, sd, st, roll, heads=a.heads,
+                        imu=a.imu_model, maneuver_t0=mt0, gauge=gauge)
+                for sd in seeds]
+        m = {k: (float(np.mean([r[k] for r in rows]))
+                 if isinstance(rows[0][k], (int, float)) else None)
+             for k in rows[0]}
         out['cases'][name] = dict(mean=m, runs=rows)
-        print('%-34s %9.1f %9.1f %9.1f %9.1f %9.1f'
-              % (name, m['inpass50'], m['inpass90'], m['quiet50'],
-                 m['quiet_rms'], m['bias_as']), flush=True)
+        print('%-40s %7.2f %7.2f %7.2f %7.1f %7.1f %7.0f %7.0f %7.1f %7.1f %7.2f'
+              % (name, m['bias_as'], m['bias_diff_err_rms_as'],
+                 m['bias_mean_hat_as'], m['inpass50'], m['inpass90'],
+                 m['pass2_r68'], m['pass2_r95'], m['quiet50'],
+                 m['quiet_rms'], m['bias_err_rms_as']), flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, 'w', encoding='utf-8') as f:
         json.dump(out, f, indent=2)
