@@ -1,0 +1,62 @@
+{
+  "source": "/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/mlx/mc_mlx.py",
+  "python": "3.11.16",
+  "mlx": "0.32.3",
+  "runs": [
+    {
+      "mode": "orig",
+      "device": "gpu",
+      "N": 1000,
+      "horizon_s": 1000.0,
+      "wall_s": 91.848,
+      "ms_per_run": 91.848,
+      "reached_track": 0,
+      "failed": 0,
+      "final_rate_median": 0.14997491240501404
+    },
+    {
+      "mode": "orig",
+      "device": "cpu",
+      "N": 1000,
+      "horizon_s": 1000.0,
+      "wall_s": 83.887,
+      "ms_per_run": 83.887,
+      "reached_track": 0,
+      "failed": 0,
+      "final_rate_median": 0.14997491240501404
+    },
+    {
+      "mode": "nosync",
+      "device": "gpu",
+      "N": 1000,
+      "horizon_s": 1000.0,
+      "wall_s": 63.636,
+      "ms_per_run": 63.636,
+      "reached_track": 0,
+      "failed": 0,
+      "final_rate_median": 0.14997491240501404
+    },
+    {
+      "mode": "nosync",
+      "device": "cpu",
+      "N": 1000,
+      "horizon_s": 1000.0,
+      "wall_s": 52.828,
+      "ms_per_run": 52.828,
+      "reached_track": 0,
+      "failed": 0,
+      "final_rate_median": 0.14997491240501404
+    },
+    {
+      "mode": "nosync",
+      "device": "gpu",
+      "N": 12000,
+      "horizon_s": 1000.0,
+      "wall_s": 82.288,
+      "ms_per_run": 6.857,
+      "reached_track": 0,
+      "failed": 0,
+      "final_rate_median": 0.1499723345041275
+    }
+  ]
+}
