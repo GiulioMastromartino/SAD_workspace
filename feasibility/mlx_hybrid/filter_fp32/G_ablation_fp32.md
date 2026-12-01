@@ -92,12 +92,14 @@ not the cause.
 Pxz does not change that at 3000.
 
 20000 steps: `const+ppre` **fails at ~10k** (max 4.756e-4, first
-2.427e-4 crossings 9987–10217). Adding zbar/center/S0/Pxz still crosses at
-~10k (4.6–6.1e-4). The full HYBRID_model passes at **5.98e-5** (no crossings).
-The 20000 greedy chain continues; the first passing set is reported in
-`v5_ablation_chain20000.json` (the run was still extending at the time of
-this report; see that file for the final set). Ablation rows at 20000:
-`const` f32 with the hybrid base → **180°**, `ppre` f32 → 18.2°, both → 18.6°.
+2.427e-4 crossings 9987–10217). Adding zbar, center, S0, Pxz, sinvk, dx or
+pupd still crosses at ~10k (4.7–6.1e-4). Adding **qbar** passes:
+**4.840e-5 max, 5.25e-6 RMS, no 2.427e-4 crossings** (and adding inputs
+after it: 5.98e-5). The greedy minimal 20000 set is
+**{const, ppre, zbar, center, S0, Pxz, sinvk, dx, pupd, qbar}** in fp64;
+sym, inputs, chol, sigma, dev, z, coast and state stay fp32. The full
+HYBRID_model passes at 5.98e-5. Ablation rows at 20000: `const` f32 with the
+hybrid base → **180°**, `ppre` f32 → 18.2°, both → 18.6°.
 
 ## Step 3 — the two phenomena
 
@@ -257,5 +259,6 @@ to localize this.
 Scripts: `v5_ablation.py`, `v5_ablation_sets.py`, `v5_ablation_chain20000.py`,
 `v5_step3.py`, `p1b_concurrency.py`, `p5c_gpu_throughput.py`,
 `p6_cpp_exports.py`. Results: `v5_ablation_3000.json`,
-`v5_ablation_sets.json`, `v5_ablation_chain20000.json`, `v5_step3a/b/c/d.json`,
+`v5_ablation_sets.json`, `v5_ablation_chain20000.json`,
+`v5_ablation_chain_par.json`, `v5_step3a/b/c/d.json`,
 `p1b_concurrency.json`, `p5c_gpu_throughput.json`, `p6_cpp_exports.json`.
