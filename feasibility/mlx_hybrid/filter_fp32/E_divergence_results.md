@@ -197,6 +197,10 @@ The 20000-step run includes the 2625 s branch event (~step 13150); the peak
 
 ## fp32 matrix (reference = MLX V5 fp64)
 
+> Superseded by `F_fp32_validation.md`: the NumPy fp32 row below is a hybrid
+> (fp64 weights/accumulators), not a true-fp32 test. F has the revised matrix
+> with a strict all-fp32 NumPy row.
+
 Rows are the three fp32 paths, N=8, post-init, spans 300/3000/20000. Each
 run its own process; guard asserted. `v5_fp32_matrix.json`.
 

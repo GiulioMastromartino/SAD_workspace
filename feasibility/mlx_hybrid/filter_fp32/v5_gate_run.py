@@ -40,14 +40,17 @@ QKEYS = ("P_pre", "L", "zbar", "S0", "S", "K", "P_upd", "q_upd", "b_upd",
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", required=True, choices=["numpy", "mlx"])
+    ap.add_argument("--port", required=True,
+                    choices=["numpy", "mlx", "numpy32s"])
     ap.add_argument("--dtype", default="float64", choices=["float64", "float32"])
     ap.add_argument("--device", default="cpu", choices=["cpu", "gpu"])
     ap.add_argument("--lanes", type=int, default=8)
     ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--captures", default="")
     a = ap.parse_args()
-    caps = [c for c in CAPTURE if c < a.steps]
+    caps = ([int(x) for x in a.captures.split(",") if x]
+            if a.captures else [c for c in CAPTURE if c < a.steps])
 
     L = make_mission_lanes(a.lanes, True)
     p = params_from_bp(target_bp())
@@ -59,10 +62,14 @@ def main():
 
     q = np.zeros((a.steps, a.lanes, 4), dtype=np.float64)
     t0 = time.perf_counter()
-    if a.port == "numpy":
-        from v5_deviation_ukf import DevUKF
-        dtp = np.float64 if a.dtype == "float64" else np.float32
-        fs = [DevUKF(p, dtype=dtp) for _ in range(a.lanes)]
+    if a.port in ("numpy", "numpy32s"):
+        if a.port == "numpy32s":
+            from v5_deviation_ukf32 import DevUKF32
+            fs = [DevUKF32(p) for _ in range(a.lanes)]
+        else:
+            from v5_deviation_ukf import DevUKF
+            dtp = np.float64 if a.dtype == "float64" else np.float32
+            fs = [DevUKF(p, dtype=dtp) for _ in range(a.lanes)]
         for k in range(a.steps):
             for i in range(a.lanes):
                 fs[i].step(bool(L["st_valid"][i, k]), L["q_meas"][i, k],
@@ -90,6 +97,7 @@ def main():
         from v5_mlx import DevMLX
         d = DevMLX(p, mx.float64 if a.dtype == "float64" else mx.float32,
                    mx.cpu if a.device == "cpu" else mx.gpu)
+        d.buggy_coast = bool(os.environ.get("V5_BUGGY_COAST", "0") == "1")
         d.init(a.lanes)
         mx.set_cache_limit(0)
         for k in range(a.steps):

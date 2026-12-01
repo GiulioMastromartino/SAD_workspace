@@ -78,10 +78,11 @@ def run_numpy(L, p, T, N):
     return recs
 
 
-def run_mlx(L, p, T, N, device):
+def run_mlx(L, p, T, N, device, dtype="float64"):
     import mlx.core as mx
     from v5_mlx import DevMLX
-    dev = DevMLX(p, mx.float64, mx.cpu if device == "cpu" else mx.gpu)
+    dtp = mx.float64 if dtype == "float64" else mx.float32
+    dev = DevMLX(p, dtp, mx.cpu if device == "cpu" else mx.gpu)
     dev.buggy_coast = bool(os.environ.get("V5_BUGGY_COAST", "0") == "1")
     dev.init(N)
     dev.record = True
@@ -109,6 +110,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", required=True, choices=["numpy", "mlx"])
     ap.add_argument("--device", default="cpu", choices=["cpu", "gpu"])
+    ap.add_argument("--dtype", default="float64", choices=["float64", "float32"])
     ap.add_argument("--lanes", type=int, default=2)
     ap.add_argument("--steps", type=int, default=180)
     ap.add_argument("--out", required=True)
@@ -122,7 +124,7 @@ def main():
     if a.port == "numpy":
         recs = run_numpy(L, p, a.steps, a.lanes)
     else:
-        recs = run_mlx(L, p, a.steps, a.lanes, a.device)
+        recs = run_mlx(L, p, a.steps, a.lanes, a.device, a.dtype)
 
     # per-key shapes (from the first non-None sample) and stacking
     keys = sorted({k for step in recs for lane in step for k in lane})

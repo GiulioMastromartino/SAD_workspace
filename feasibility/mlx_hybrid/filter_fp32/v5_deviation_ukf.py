@@ -51,6 +51,9 @@ class DevUKF:
         self.consistent = 0; self.prev_reject = np.zeros(3)
         self.n_rejects = 0; self.n_resets = 0; self.last = {}
         self.record = False; self.rec = {}
+        # P3: C++ applies the dropout coast AFTER the time update
+        # (sad_qraukf.cpp:789-818); the V5/V0 ports apply it before.
+        self.coast_after = False
 
     def _sigma(self):
         P = 0.5 * (self.Pmat + self.Pmat.T)
@@ -217,21 +220,29 @@ class DevUKF:
                 self.r_diag = np.full(3, r_base); self.init = True; self.coast = 0
         elif q_valid:
             self._update(q_meas, sigma)
-        if self.init and not q_valid:
-            self.coast += 1
-            if self.coast <= self.coast_cap and self.coast_inflate > 1.0:
-                self.Pmat[0:3, 0:3] *= self.coast_inflate
-                self.Pmat[3:6, 3:6] *= self.coast_inflate
-                self.Pmat = 0.5 * (self.Pmat + self.Pmat.T)
-                if self.record:
-                    self.rec["s_coast"] = True
-        elif q_valid:
-            self.coast = 0
-        if self.record:
-            self.rec["c_P_post"] = self.Pmat.copy()
-            self.rec["c_coast_out"] = int(self.coast)
-        if self.init:
-            self._predict(omega, dt)
+        def _coast_block():
+            if self.init and not q_valid:
+                self.coast += 1
+                if self.coast <= self.coast_cap and self.coast_inflate > 1.0:
+                    self.Pmat[0:3, 0:3] *= self.coast_inflate
+                    self.Pmat[3:6, 3:6] *= self.coast_inflate
+                    self.Pmat = 0.5 * (self.Pmat + self.Pmat.T)
+                    if self.record:
+                        self.rec["s_coast"] = True
+            elif q_valid:
+                self.coast = 0
+            if self.record:
+                self.rec["c_P_post"] = self.Pmat.copy()
+                self.rec["c_coast_out"] = int(self.coast)
+
+        if self.coast_after:
+            if self.init:
+                self._predict(omega, dt)
+            _coast_block()
+        else:
+            _coast_block()
+            if self.init:
+                self._predict(omega, dt)
         if self.dt is np.float32:
             self.q = np.asarray(self.q, dtype=np.float32)
             self.b = np.asarray(self.b, dtype=np.float32)
