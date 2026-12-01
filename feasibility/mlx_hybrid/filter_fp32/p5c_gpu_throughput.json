@@ -1,0 +1,38 @@
+{
+ "eval": "q,P,hard,reset every step; cache cleared every step; median steps 2-9",
+ "rows": [
+  {
+   "N": 64,
+   "ms_per_step": 4.110146008315496,
+   "lane_steps_per_s": 15571.22298587874,
+   "first_ms": 22.987667005509138
+  },
+  {
+   "N": 1024,
+   "ms_per_step": 5.532583483727649,
+   "lane_steps_per_s": 185085.32279933477,
+   "first_ms": 6.9680830056313425
+  },
+  {
+   "N": 2048,
+   "ms_per_step": 6.225645978702232,
+   "lane_steps_per_s": 328961.8470125274,
+   "first_ms": 6.337958999210969
+  },
+  {
+   "N": 4096,
+   "ms_per_step": 10.650374984834343,
+   "lane_steps_per_s": 384587.3977050123,
+   "first_ms": 34.80666599352844
+  },
+  {
+   "N": 8192,
+   "error": "SIGKILL (exit 137) during setup/first step; no throughput"
+  },
+  {
+   "N": 32768,
+   "error": "not attempted: 8192 already SIGKILL"
+  }
+ ],
+ "note": "launch-bound floor 4.1-6.2 ms/step up to N=2048; compute onset at 4096 (10.65 ms); N>=8192 killed. FLOP estimate ~1e4 per filter lane-step (2 chol 9x9, 19 sigma points, S0/Pxz outer products, 3x3 inverse, K/dx, P update, predict means/Pbar)."
+}

@@ -1,0 +1,144 @@
+{
+ "rows": [
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 1,
+   "bank": 1,
+   "wall_s": 1.5640695419861004,
+   "lane_steps_per_s": 36562.312905463,
+   "sum_batch_ms": 681.167,
+   "per_process_ms": 681.167,
+   "filter_share": 0.5552908959031749
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 2,
+   "bank": 1,
+   "wall_s": 1.561999375000596,
+   "lane_steps_per_s": 73221.54018144621,
+   "sum_batch_ms": 1319.3827919999999,
+   "per_process_ms": 659.6913959999999,
+   "filter_share": 0.5558877246849822
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 4,
+   "bank": 1,
+   "wall_s": 1.8676895830139983,
+   "lane_steps_per_s": 122474.31376195964,
+   "sum_batch_ms": 3001.037584,
+   "per_process_ms": 750.259396,
+   "filter_share": 0.5569157180264651
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 8,
+   "bank": 1,
+   "wall_s": 2.7206365420133807,
+   "lane_steps_per_s": 168154.76559814214,
+   "sum_batch_ms": 8702.048335,
+   "per_process_ms": 1087.756041875,
+   "filter_share": 0.5547492756794183
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 16,
+   "bank": 1,
+   "wall_s": 5.431126334005967,
+   "lane_steps_per_s": 168468.92223276992,
+   "sum_batch_ms": 34103.87566600001,
+   "per_process_ms": 2131.4922291250004,
+   "filter_share": 0.5556239947378849
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 1,
+   "bank": 4,
+   "wall_s": 2.5466288340103347,
+   "lane_steps_per_s": 22455.56919653095,
+   "sum_batch_ms": 1732.622208,
+   "per_process_ms": 1732.622208,
+   "filter_share": 0.8312549688467031
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 2,
+   "bank": 4,
+   "wall_s": 2.6568948329950217,
+   "lane_steps_per_s": 43047.24394042822,
+   "sum_batch_ms": 3547.376292,
+   "per_process_ms": 1773.688146,
+   "filter_share": 0.8289270039768992
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 4,
+   "bank": 4,
+   "wall_s": 3.1790304580063093,
+   "lane_steps_per_s": 71954.01334514236,
+   "sum_batch_ms": 8169.476874999999,
+   "per_process_ms": 2042.3692187499998,
+   "filter_share": 0.8260828796388388
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 8,
+   "bank": 4,
+   "wall_s": 5.141167958994629,
+   "lane_steps_per_s": 88985.2274130844,
+   "sum_batch_ms": 26122.425666000003,
+   "per_process_ms": 3265.3032082500004,
+   "filter_share": 0.8262122898431357
+  },
+  {
+   "kind": "ProcessPoolExecutor",
+   "size": 16,
+   "bank": 4,
+   "wall_s": 9.287658957997337,
+   "lane_steps_per_s": 98515.24524510457,
+   "sum_batch_ms": 95751.11983099997,
+   "per_process_ms": 5984.444989437498,
+   "filter_share": 0.8229706242524373
+  },
+  {
+   "kind": "ThreadPoolExecutor",
+   "size": 1,
+   "bank": 4,
+   "wall_s": 1.7338182499806862,
+   "lane_steps_per_s": 32982.69585098497,
+   "sum_batch_ms": 1732.219583,
+   "per_process_ms": 1732.219583,
+   "filter_share": 0.8221015469272379
+  },
+  {
+   "kind": "ThreadPoolExecutor",
+   "size": 2,
+   "bank": 4,
+   "wall_s": 1.8153292500064708,
+   "lane_steps_per_s": 63003.446895152665,
+   "sum_batch_ms": 3619.774458,
+   "per_process_ms": 1809.887229,
+   "filter_share": 0.8244164430723746
+  },
+  {
+   "kind": "ThreadPoolExecutor",
+   "size": 4,
+   "bank": 4,
+   "wall_s": 2.269053999974858,
+   "lane_steps_per_s": 100810.29363009191,
+   "sum_batch_ms": 8842.298583,
+   "per_process_ms": 2210.57464575,
+   "filter_share": 0.8270276618839014
+  },
+  {
+   "kind": "ThreadPoolExecutor",
+   "size": 8,
+   "bank": 4,
+   "wall_s": 3.3228284590004478,
+   "lane_steps_per_s": 137680.29425678466,
+   "sum_batch_ms": 26257.26875,
+   "per_process_ms": 3282.15859375,
+   "filter_share": 0.8407054168492106
+  }
+ ]
+}
