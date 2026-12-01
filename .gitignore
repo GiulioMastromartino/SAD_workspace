@@ -65,3 +65,4 @@ Python/SAD_Project/results_opt/viz_*.bin
 Python/SAD_Project/results_opt/viz_*.csv
 *.slx.original
 nohup.out
+Report/Figures/fig_pointing_map_ground_log copy.png
