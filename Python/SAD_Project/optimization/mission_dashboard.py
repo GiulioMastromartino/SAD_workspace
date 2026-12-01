@@ -199,7 +199,8 @@ def main():
     t2_ref = None
     tf_ref = None
     for i, sd in enumerate(seeds):
-        t, e, st, wn, pt, vis = one_run(th1, False, 1.0, sd)
+        # Fair baseline: same vector and cadence as the two-head design point.
+        t, e, st, wn, pt, vis = one_run(th2, False, a.dt_two_head, sd)
         if t_ref is None:
             t_ref = t
         E1.append(e); S1.append(st); W1.append(wn); P1.append(pt); V1.append(vis)
@@ -209,7 +210,8 @@ def main():
         E2.append(e2); S2.append(st2); W2.append(wn2); P2.append(pt2)
         # the estimate-closed loop: the only one with a run-to-run pointing
         # spread, and the only one where the head count changes the pointing
-        _, _, _, _, pt_est, _ = one_run(th1, False, 1.0, sd, ctrl_est=True)
+        _, _, _, _, pt_est, _ = one_run(th2, False, a.dt_two_head, sd,
+                                        ctrl_est=True)
         PE1.append(pt_est)
         _, _, _, _, pt_est2, _ = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True)
         PE2.append(pt_est2)
@@ -277,7 +279,7 @@ def main():
                     color='#33506b')
     sf = np.nanpercentile(S1, 50, axis=0)
     ax.plot(t, sf, '.', ms=1.4, color='#9fb0c0', alpha=0.45, label='one frame (median)')
-    draw_bands(ax, t, E1, '#c2302b', 'flight — one head, 1 s')
+    draw_bands(ax, t, E1, '#c2302b', 'one head, %.1f s' % a.dt_two_head)
     draw_bands(ax, t, E2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head)
     ax.set_yscale('log'); ax.set_ylim(3, 6e4)
     ax.set_xlabel('mission time [s]')
@@ -297,7 +299,7 @@ def main():
     keep = vis_major & (np.nanmedian(P1, axis=0) <= a.cone)
     xc, keep_s = compressed_time_axis(t, keep)
     for sub, (Pk, col, lbl) in enumerate((
-            (PE1, '#4a6d8c', 'one head, 1 s'),
+            (PE1, '#4a6d8c', 'one head, %.1f s' % a.dt_two_head),
             (PE2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head))):
         ax = fig.add_subplot(gs[1, 2 * sub:2 * sub + 2])
         shown = np.where(keep_s[None, :], 3600.0 * Pk, np.nan)   # deg -> arcsec
@@ -329,6 +331,8 @@ def main():
             v = stack[np.isfinite(stack)]
             return np.median(v), np.sqrt(np.mean(v ** 2)), np.percentile(v, 99)
         me = _stat(shown)[0]
+        print('B%d %s: in-pass median %.0f"'
+              % (sub + 1, lbl, me), flush=True)
         mt = _stat(truth)[0]
         ax.annotate('median:  estimate loop %.0f"   floor %.1f"   (x%.0f)'
                     % (me, mt, me / max(mt, 1e-9)),
@@ -363,7 +367,7 @@ def main():
         duty = 100.0 * np.mean(keep_s)
         ax.set_title('B$_{%d}$ — %s\nestimate loop vs the %.2f s truth floor · %.1f %% in req.'
                      % (sub + 1,
-                        'one head, 1 s' if sub == 0
+                        'one head, %.1f s' % a.dt_two_head if sub == 0
                         else 'two heads fused, %.1f s' % a.dt_two_head,
                         a.dt_floor,
                         100.0 * np.nanmean(Pk <= a.cone)), fontsize=9.5)
@@ -410,7 +414,7 @@ def main():
     # ---- D: per-pass statistics across runs -----------------------------
     ax = fig.add_subplot(gs[2, 0:3])
     x = np.arange(len(ps)); bw = 0.26
-    for k, (lbl, col, E, W) in enumerate((('flight', '#c2302b', E1, W1),
+    for k, (lbl, col, E, W) in enumerate((('one head', '#c2302b', E1, W1),
                                           ('two heads', '#1e7f4f', E2, W2))):
         meds, lo, hi = [], [], []
         tt = t if E is E1 or E.shape == E1.shape else np.linspace(t[0], t[-1], E.shape[1])
@@ -437,12 +441,15 @@ def main():
     # ---- E: run-to-run distribution -------------------------------------
     ax = fig.add_subplot(gs[2, 3:6])
     for lbl, S, Wt, col in (('one frame', S1, W1, '#9fb0c0'),
-                            ('flight', E1, W1, '#c2302b'),
+                            ('one head', E1, W1, '#c2302b'),
                             ('two heads', E2, W2, '#1e7f4f')):
         m = quiet(S, Wt)
         per_run = np.array([np.median(S[r][m[r]]) for r in range(S.shape[0])
                             if m[r].any()])
         if per_run.size:
+            print('E %s: median %.0f" std %.0f" n=%d'
+                  % (lbl, np.median(per_run), np.std(per_run, ddof=1),
+                     per_run.size), flush=True)
             ax.hist(per_run, bins=22, histtype='step', lw=1.3, color=col,
                     label='%s (median %.0f", spread %.0f")'
                           % (lbl, np.median(per_run), np.std(per_run, ddof=1)))
