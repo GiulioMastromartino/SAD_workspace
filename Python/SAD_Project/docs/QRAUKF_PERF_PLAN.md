@@ -1,0 +1,136 @@
+# QRAUKF speed-up plan (branch `perf/qraukf-fast`)
+
+Status: **branch opened, baseline measured, allocation hot spot identified; no
+algorithm change.**  This branch exists to make `qraukf_step` faster while
+keeping the filter's state, tuning and output numerically the same.
+
+## 1. Why the filter
+
+At the two-head / IMU-v2 / 0.2 s design point the kernel timing registry
+(`results_diagnostics/st_v3_revalidation_twohead_imu2.json`) is:
+
+| slot | % of kernel |
+| --- | ---: |
+| `qraukf_step` | **93.2** |
+| `dynamics_step` | 1.4 |
+| `startracker_step` | 0.4 |
+| everything else | <1 |
+
+The bank runs four QRAUKF members per step (primary + three extras) and the
+two-head path uses the 12-state recursion (`kSP = 25` sigma points).  A
+behaviour-preserving filter speed-up is therefore the only lever that moves
+the kernel without changing the mission.
+
+## 2. Baseline
+
+`diagnostics/bench_qraukf.py` calls the pybind `qraukf_step` directly on a
+steady synthetic stream (20 000 rows, 5 Hz, 0.7" frame noise, both heads valid
+80 %, primary 90 %).  Best of five:
+
+| variant | µs/step |
+| --- | ---: |
+| 9-state, adaptation on | 6.43 |
+| 9-state, adaptation off | 5.94 |
+| 12-state, adaptation on | 9.58 |
+| 12-state, adaptation off | 8.87 |
+
+Baseline is `results_diagnostics/qraukf_bench.json`; the state checksum after
+the stream is stored there so the optimised build can be compared exactly.
+
+## 3. Where the time goes
+
+`sample` on a loop of the replay, 4 614 samples inside `qraukf_step`:
+
+```
+qraukf_step
+  + 710  (Eigen measurement-update body)
+     + 262  szone_malloc_should_clear / tiny_malloc / free_tiny
+     + 448  Eigen math
+  ...
+```
+
+Grepping the leaf frames gives ~1 000 malloc/free samples out of 4 614:
+**~20-25 % of the step is heap churn**, and the allocation is not the sigma
+point machinery (`Dim::Mat`, `std::array` are stack/fixed) — it is the
+measurement update.  Every fused frame builds, on the heap:
+
+* `zs(nz, kSP)`, `zbar`, `S`, `Pxz`, `S0`, `R0`, `innov`;
+* `Reff`, `Seff`, `Si`, `K`, `dx`;
+* plus the Eigen temporaries (`dz = zs.col(i)-zbar`, `dz*dz'`,
+  `xs[i]-xs[0]`, `Pxz*Si`, `K*Seff*K'`).
+
+and it calls `.inverse()` three times (`S`, `Sdd`/`Scc`, `Seff`/`Si`).
+
+The time update and `build_sigma` already use fixed-size `Dim::Mat`; the LLT
+is stack-based.  The measurement update is the only dynamic-size block.
+
+## 4. Numerics (checked, healthy)
+
+On 3 000 two-head joint updates of the synthetic stream:
+
+| quantity | result |
+| --- | --- |
+| `S` symmetry | `max |S-Sᵀ| / max|S| = 3.3e-16` |
+| `cond(S)` | median 7.3, p95 9.9, max 30.7 |
+| `min eig(S)` | 1.1e-8 (the R scale) |
+| `P` symmetry / conditioning | exact, `cond = 4.95e3`, `min eig = 3.2e-11` |
+| solve residual | `1e-15` |
+
+So the `.inverse()` calls are numerically safe; the speed-up is not a
+conditioning fix.  A fixed-size `LDLT` (or `LLT`) solve is both cheaper and
+equally accurate; it is the right replacement, not a workaround.
+
+## 5. Optimisations, in order of expected gain
+
+All of these keep the algorithm, the sigma-point set, the weights, the
+adaptation law and the gates unchanged.
+
+1. **Fixed-size measurement update.**  Template the update on `NZ ∈ {3, 6}`
+   and store `zs`, `zbar`, `S`, `Pxz`, `R0`, `K`, `dx` as fixed-size Eigen
+   types.  Removes every heap allocation in the update.  Expected 1.4-1.6× on
+   the 12-state path (the 20-25 % malloc share plus the `inverse()` savings).
+2. **One factorisation per update.**  Replace `S.inverse()` (NIS), `Si` (gain)
+   and `Seff.inverse()` with `S.ldlt()` / `Seff.ldlt()` and `.solve()`;
+   reuse the factorisation when the Huber weight is 1 (`Seff == S`).
+3. **No-alias symmetric updates.**  `Pbar.noalias() += wC[i]*dd*dd.transpose()`
+   and `P.noalias() -= K*(Seff*K.transpose())`; keep the explicit
+   symmetrisation.  Removes the 12×12 temporaries.
+4. **Cache the constants.**  `wM/wC`, `lambda`, `c`, the `1/(2c)` and the
+   `sqrt(c)` depend only on `params`; compute them once per parameter change,
+   not per step (small, but free).
+5. **Optional (separate commit, rounding changes):** replace the O(256)
+   R-adaptation window scans with running sums, and skip the second
+   `build_sigma` when the measurement did not change the state.  These are
+   measurable but not bit-identical; keep them behind a flag or out.
+
+Out of scope for "without changing it": reducing the bank from four members,
+changing the sigma-point spread, dropping the adaptation, or fusing the two
+heads differently.
+
+## 6. Acceptance
+
+A change is accepted only if:
+
+* `tests/test_qraukf.py`, `tests/test_qraukf_two_heads.py`,
+  `tests/test_online_qraukf.py` and `tests/test_st_performance.py` pass;
+* the `qraukf_bench.py` state checksum matches the baseline to `<= 1e-12`
+  (the `LDLT` solve may differ from `inverse()` in the last bits; document any
+  non-zero difference);
+* a mission replay (`bank_result_bank4_twohead_v2`, 0.2 s, two heads, IMU-v2)
+  produces array-equal `hist_q`, `hist_est_err_deg`, `hist_st_err1_deg` to
+  within the same `1e-12` bound;
+* the benchmark reports the speed-up, not just the wall time of one run.
+
+## 7. Reproduction
+
+```bash
+cd Python
+PYTHONPATH=.:SAD_Project/python env/bin/python \
+    -m SAD_Project.diagnostics.bench_qraukf --rows 20000 --reps 5
+PYTHONPATH=.:SAD_Project/python env/bin/python \
+    -m pytest SAD_Project/tests/test_qraukf.py \
+               SAD_Project/tests/test_qraukf_two_heads.py -q
+```
+
+Baseline: `results_diagnostics/qraukf_bench.json` on branch
+`perf/qraukf-fast`, parent `main@1301ef94`.
