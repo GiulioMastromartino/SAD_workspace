@@ -188,3 +188,58 @@ and the 25 outer products.  The next candidate is the `.noalias()` covariance
 update and a cached weight/constant block; the bank-size reduction is
 algorithmic and out of scope.  Keep the `qraukf_bench_optimized.json`
 checksum as the regression baseline for any further change.
+
+## 9. Component timing inside `qraukf_step`
+
+The filter records its internals with the same `SAD_TIME` registry, so the
+mission timing table now shows them as children of `qraukf_step` (the
+`st_v3_revalidate_timing --mode timing` table picks them up automatically).
+`diagnostics/qraukf_breakdown.py` separates the three configurations;
+`results_diagnostics/qraukf_components.json` is the data.
+
+### Design point (bank of 4: 1 x 12-state + 3 x 9-state), v3, 6 seeds
+
+`qraukf_step` **1050.6 ms/run**, 86.7 % of the 1211.7 ms/run kernel,
+6.48 filter calls per mission step.
+
+| component | ms/run | % of step | ns/call | what it is |
+| --- | ---: | ---: | ---: | --- |
+| `qraukf_predict` | 351.5 | **33.5** | 5693 | sigma propagation, tangent mean, `Pbar` |
+| `qraukf_meas_solve` | 192.1 | **18.3** | 3276 | gate, NIS, LDLT gain, state/cov update |
+| `qraukf_sigma_pred` | 132.3 | **12.6** | 2142 | `build_sigma` for the time update (LLT) |
+| `qraukf_sigma_meas` | 126.6 | **12.0** | 2159 | `build_sigma` for the update (LLT) |
+| `qraukf_meas_model` | 67.2 | 6.4 | 1146 | per-sigma quaternion residuals |
+| `qraukf_meas_cov` | 48.5 | 4.6 | 827 | `zbar`, `S`, `Pxz`, `R0` |
+| `qraukf_noise` | 35.5 | 3.4 | 574 | process noise + symmetrisation |
+| `qraukf_adapt` | 7.0 | 0.7 | 124 | R-adaptation window |
+| `qraukf_gauge` | 1.8 | 0.2 | 190 | per-head gauge |
+| `qraukf_coast` | 1.0 | 0.1 | 299 | dropout inflation |
+| `qraukf_rate_model` | 0 | 0 | — | off for the IMU rate source |
+| `qraukf_rate_meas` | 0 | 0 | — | off for the IMU rate source |
+| **sum children** | 963.4 | 91.7 | | |
+| **unattributed** | 87.2 | 8.3 | | timer reads + init/rate/output |
+
+### Per-filter, one call per step
+
+| component | 12-state primary (ns/call) | 9-state single (ns/call) |
+| --- | ---: | ---: |
+| `qraukf_predict` | 6778 | 5465 |
+| `qraukf_meas_solve` | 5509 | 3226 |
+| `qraukf_sigma_pred` | 3140 | 1938 |
+| `qraukf_sigma_meas` | 3157 | 1955 |
+| `qraukf_meas_model` | 2114 | 953 |
+| `qraukf_meas_cov` | 1700 | 660 |
+| `qraukf_noise` | 871 | 519 |
+| `qraukf_adapt` | 122 | 126 |
+| **step total** | **244.0 ms/run** | **149.0 ms/run** |
+
+The 12-state primary is 1.64x the 9-state step; the two `build_sigma` calls
+(2 x ~3.1 µs) are 25 % of the prime step, and the propagation + tangent mean
+is the single largest block (27 %).  That is the natural next target: the
+25 sigma-point quaternion/outer-product loops.
+
+**Instrumentation caveat:** each component costs two clock reads, so the
+absolute milliseconds are ~8-10 % above an untimed run and the smallest slots
+are over-weighted.  The untimed filter is unchanged (`qraukf_bench_optimized`
+still 2.76 / 4.56 µs/step), and the 46 filter/parity tests pass with the
+timers compiled in (they are no-ops when `BatchParams.timing` is false).

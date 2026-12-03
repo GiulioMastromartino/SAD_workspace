@@ -33,6 +33,20 @@ const char* timing_slot_name(int slot) {
         case TDispersion:     return "dispersion";
         case TPerRunSetup:    return "per_run_setup";
         case TLoopOverhead:   return "loop_iteration_total";
+        // QRAUKF internals: two leading spaces keep the existing table's
+        // child indentation.
+        case TQraSigmaMeas:   return "  qraukf_sigma_meas";
+        case TQraMeasModel:   return "  qraukf_meas_model";
+        case TQraMeasCov:     return "  qraukf_meas_cov";
+        case TQraMeasSolve:   return "  qraukf_meas_solve";
+        case TQraAdapt:       return "  qraukf_adapt";
+        case TQraGauge:       return "  qraukf_gauge";
+        case TQraSigmaPred:   return "  qraukf_sigma_pred";
+        case TQraPredict:     return "  qraukf_predict";
+        case TQraNoise:       return "  qraukf_noise";
+        case TQraCoast:       return "  qraukf_coast";
+        case TQraRateModel:   return "  qraukf_rate_model";
+        case TQraRateMeas:    return "  qraukf_rate_meas";
         default:              return "?";
     }
 }

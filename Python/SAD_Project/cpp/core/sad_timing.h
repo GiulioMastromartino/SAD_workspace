@@ -47,6 +47,19 @@ enum TimingSlot : int {
     TDispersion,     // per-run dispersion draws
     TPerRunSetup,    // per-run state/param construction
     TLoopOverhead,   // whole iteration minus nothing booked (residual)
+    // ---- QRAUKF internals (children of TQraUkf) ----
+    TQraSigmaMeas,   //   build_sigma for the measurement update (LLT + sigma points)
+    TQraMeasModel,   //   per-sigma measurement model (quaternion residuals)
+    TQraMeasCov,     //   innovation mean/covariance and Pxz accumulation
+    TQraMeasSolve,   //   gate, NIS, LDLT gain, state/covariance update
+    TQraAdapt,       //   on-line R adaptation window
+    TQraGauge,       //   declared per-head gauge projection
+    TQraSigmaPred,   //   build_sigma for the time update
+    TQraPredict,     //   sigma-point propagation, tangent mean, Pbar
+    TQraNoise,       //   process-noise injection + symmetrisation
+    TQraCoast,       //   dropout covariance inflation
+    TQraRateModel,   //   nominal-rate torque model (omega_nom)
+    TQraRateMeas,    //   IMU-vs-model rate measurement
     TCount
 };
 

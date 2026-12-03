@@ -236,43 +236,54 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
 
     typename D::Vec xs[kSP];
     std::array<Vec4, kSP> qs;
-    build_sigma<NST>(s.q, s.bias, bst_arr, P, c, xs, qs);
+    {
+        SAD_TIME(TQraSigmaMeas);
+        build_sigma<NST>(s.q, s.bias, bst_arr, P, c, xs, qs);
+    }
 
     Eigen::Matrix<double, NZ, kSP> zs;
-    for (int i = 0; i < kSP; ++i) {
-        for (int r = 0; r < NM; ++r) {
-            const Vec3 b_r = xs[i].template segment<3>(6 + 3 * hm[r]);
-            // q_meas_i = q_meas (x) conj(exp(-b_st_i)): the correction is
-            // applied per sigma point, so the derivative with respect to the
-            // tracker bias is part of the same sigma-point spread.
-            const Vec4 qm_r = quat_mul(qmm[r],
-                                       quat_conj(quat_from_rotvec(-b_r)));
-            zs.template block<3, 1>(3 * r, i) =
-                quat_to_rotvec_impl(quat_mul(qm_r, quat_conj(qs[i])));
+    {
+        SAD_TIME(TQraMeasModel);
+        for (int i = 0; i < kSP; ++i) {
+            for (int r = 0; r < NM; ++r) {
+                const Vec3 b_r = xs[i].template segment<3>(6 + 3 * hm[r]);
+                // q_meas_i = q_meas (x) conj(exp(-b_st_i)): the correction is
+                // applied per sigma point, so the derivative with respect to
+                // the tracker bias is part of the same sigma-point spread.
+                const Vec4 qm_r = quat_mul(qmm[r],
+                                           quat_conj(quat_from_rotvec(-b_r)));
+                zs.template block<3, 1>(3 * r, i) =
+                    quat_to_rotvec_impl(quat_mul(qm_r, quat_conj(qs[i])));
+            }
         }
     }
     VecN zbar = VecN::Zero();
-    for (int i = 0; i < kSP; ++i) zbar += wM[i] * zs.col(i);
     MatN S = MatN::Zero();
     MatKN Pxz = MatKN::Zero();
-    for (int i = 0; i < kSP; ++i) {
-        const VecN dz = zs.col(i) - zbar;
-        S.noalias() += wC[i] * dz * dz.transpose();
-        Pxz.noalias() += wC[i] * (xs[i] - xs[0]) * dz.transpose();
-    }
-    const MatN S0 = S;                 // sigma-point spread only
-    MatN R0 = MatN::Zero();
-    for (int r = 0; r < NM; ++r) {
-        // One adapted diagonal for the sensor model: with two heads the
-        // differential estimator (below) is what updates it.
-        if (r == 0 || p.adapt) {
-            R0.template block<3, 3>(3 * r, 3 * r) = s.r_diag.asDiagonal();
-        } else {
-            R0.template block<3, 3>(3 * r, 3 * r) =
-                Vec3::Constant(sig[r] * sig[r]).asDiagonal();
+    MatN S0;
+    MatN R0;
+    {
+        SAD_TIME(TQraMeasCov);
+        for (int i = 0; i < kSP; ++i) zbar += wM[i] * zs.col(i);
+        for (int i = 0; i < kSP; ++i) {
+            const VecN dz = zs.col(i) - zbar;
+            S.noalias() += wC[i] * dz * dz.transpose();
+            Pxz.noalias() += wC[i] * (xs[i] - xs[0]) * dz.transpose();
         }
+        S0 = S;                        // sigma-point spread only
+        R0 = MatN::Zero();
+        for (int r = 0; r < NM; ++r) {
+            // One adapted diagonal for the sensor model: with two heads the
+            // differential estimator (below) is what updates it.
+            if (r == 0 || p.adapt) {
+                R0.template block<3, 3>(3 * r, 3 * r) = s.r_diag.asDiagonal();
+            } else {
+                R0.template block<3, 3>(3 * r, 3 * r) =
+                    Vec3::Constant(sig[r] * sig[r]).asDiagonal();
+            }
+        }
+        S += R0;
     }
-    S += R0;
 
     const VecN innov = zbar;           // residual of the mean
     // Mode-resolved NIS (two heads only): (d, c) = ((z1-z2), (z1+z2))/sqrt2.
@@ -296,6 +307,10 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         }
     }
 
+    bool hard_reject = false;
+    bool bias_gated = false;
+    {
+    SAD_TIME(TQraMeasSolve);
     if (!S.allFinite() || !Pxz.allFinite() || !innov.allFinite()) {
         s.measurements_rejected++;
         s.reject_streak++;
@@ -323,7 +338,6 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     y.r_diag = s.r_diag;
     y.S = S.template topLeftCorner<3, 3>();
     y.nis = nis_raw;
-    bool hard_reject = false;
     // The gate threshold is a per-dof sigma: scale it with the dimension.
     const double gate2 = p.gate_sigma * p.gate_sigma *
                          (static_cast<double>(NZ) / 3.0);
@@ -401,7 +415,6 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
 
         // The gyro-bias/rate-error state has its own gate: during a manoeuvre
         // the model error must not be absorbed as a bias.
-        bool bias_gated = false;
         if (p.gate_bias_sigma > 0.0 &&
             nis > p.gate_bias_sigma * p.gate_bias_sigma) {
             dx.template segment<3>(3).setZero();
@@ -437,7 +450,10 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         s.measurements_used++;
         y.updated = true;
         if (p.store_nees) store_nees(s);
-
+        }
+    }
+    if (!hard_reject) {
+        SAD_TIME(TQraAdapt);
         // ---- on-line adaptation -----------------------------------------
         // Only clean samples are allowed to teach the noise model.
         const bool r_frozen = (p.adapt_freeze_after > 0 &&
@@ -626,6 +642,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
     // (q -> q exp(d), b_j -> b_j + d) leaves every residual unchanged; taking
     // d = -c puts the bias mean at zero and the attitude takes the difference.
     if (NST > 1 && !p.disable_gauge) {
+        SAD_TIME(TQraGauge);
         Vec3 c = Vec3::Zero();
         for (int j = 0; j < NST; ++j) c += s.st_bias[j];
         c /= static_cast<double>(NST);
@@ -636,6 +653,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
     // ---------------- the rate measurement (the IMU against the model) ------
     if (p.rate_source == QraUkfParams::RateSource::ImuAndActuator &&
         s.initialized) {
+        SAD_TIME(TQraRateMeas);
         const Vec3 z = u.omega_meas - s.omega_nom;
         Eigen::Matrix3d S = P.template block<3, 3>(3, 3) +
                             p.r_rate * Eigen::Matrix3d::Identity();
@@ -669,122 +687,134 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         for (int j = 0; j < NST; ++j) bst_arr[j] = s.st_bias[j];
         typename D::Vec xs[D::kSP];
         std::array<Vec4, D::kSP> qs;
-        build_sigma<NST>(s.q, s.bias, bst_arr, P, c, xs, qs);
+        {
+            SAD_TIME(TQraSigmaPred);
+            build_sigma<NST>(s.q, s.bias, bst_arr, P, c, xs, qs);
+        }
 
-        typename D::Vec xpred[D::kSP];
+typename D::Vec xpred[D::kSP];
         std::array<Vec4, D::kSP> qpred;
-
-        // ---- disturbance-torque feedforward (onboard model) ---------------
-        // Computed once from the filter's estimated attitude (s.q), never
-        // from truth.  The wrong nominal inertia is I_nom * (1 + error_pct).
-        Vec3 tau_dist = Vec3::Zero();
-        Vec3 inv_I_wrong = Vec3::Zero();
-        if (p.disturbance_feedforward && u.disturbance_enabled &&
-            p.rate_source == QraUkfParams::RateSource::Imu &&
-            u.r_orbit_i.squaredNorm() > 0.0) {
-            const Vec3 I_wrong_vec = p.inertia.cwiseProduct(
-                Vec3(1.0 + p.inertia_error_pct,
-                     1.0 + p.inertia_error_pct,
-                     1.0 + p.inertia_error_pct));
-            Mat3 I_wrong_diag = Mat3::Zero();
-            I_wrong_diag(0,0) = I_wrong_vec[0];
-            I_wrong_diag(1,1) = I_wrong_vec[1];
-            I_wrong_diag(2,2) = I_wrong_vec[2];
-            inv_I_wrong = Vec3(1.0 / I_wrong_vec[0], 1.0 / I_wrong_vec[1],
-                               1.0 / I_wrong_vec[2]);
-
-            DisturbanceInput du;
-            du.q_bi = s.q;              // estimated attitude, never truth
-            du.r_i = u.r_orbit_i;       // orbit position input
-            du.inertia = I_wrong_diag;  // deliberately wrong nominal inertia
-            du.mu = 3.986004418e14;     // Earth [m^3/s^2]
-            du.earth_radius = 6378.137e3;
-
-            GravityGradientDisturbanceParams ggp;
-            ggp.enabled = true;
-            tau_dist = gravity_gradient_torque_b_onboard(du, ggp);
-        }
-
-        for (int i = 0; i < D::kSP; ++i) {
-            const Vec3 b_i(xs[i](3), xs[i](4), xs[i](5));
-            Vec3 w;
-            if (p.rate_source == QraUkfParams::RateSource::Imu) {
-                w = u.omega_meas - b_i;
-                if (p.ca_model && s.have_prev) {
-                    const Vec3 alpha = (u.omega_meas - s.omega_prev) / dt;
-                    w += 0.5 * alpha * dt;
-                }
-                // Commanded-torque midpoint: the gyro difference above is zero
-                // on the very step where a retarget starts (both samples are
-                // pre-ramp), but the command is already known.
-                if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
-                    w += 0.5 * p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
-                }
-                // Onboard disturbance angular acceleration: alpha = I^-1 * tau.
-                // Applied as the average over [t, t+dt], so add alpha*dt/2
-                // to the rate w (w is multiplied by dt in the rotvec).
-                if (inv_I_wrong.squaredNorm() > 0.0) {
-                    w += inv_I_wrong.cwiseProduct(tau_dist) * dt * 0.5;
-                }
-            } else {
-                w = s.omega_nom + b_i;
-            }
-            qpred[i] = quat_normalize(quat_mul(qs[i], quat_from_rotvec(w * dt)));
-            xpred[i].template head<3>().setZero();
-            xpred[i].template segment<3>(3) = b_i;
-            for (int j = 0; j < NST; ++j)
-                xpred[i].template segment<3>(6 + 3 * j) =
-                    xs[i].template segment<3>(6 + 3 * j);
-        }
-
-        // Tangent mean relative to the propagated central point.
         typename D::Vec d[D::kSP];
-        const typename D::Vec dmean = mean_tangent<NST>(qpred, xpred, wM, D::kSP, d);
-        const Vec3 dbar(dmean[0], dmean[1], dmean[2]);
-        const Vec3 bbar(dmean[3], dmean[4], dmean[5]);
+        typename D::Vec dmean;
+        Vec3 dbar = Vec3::Zero();
+        Vec3 bbar = Vec3::Zero();
         Vec3 stbar[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
-        for (int j = 0; j < NST; ++j)
-            stbar[j] = dmean.template segment<3>(6 + 3 * j);
-
         typename D::Mat Pbar = D::Mat::Zero();
-        for (int i = 0; i < D::kSP; ++i) {
-            typename D::Vec dd = d[i] - dmean;
-            Pbar += wC[i] * dd * dd.transpose();
-        }
+        {
+            SAD_TIME(TQraPredict);
+            // ---- disturbance-torque feedforward (onboard model) -----------
+            // Computed once from the filter's estimated attitude (s.q), never
+            // from truth.  The wrong nominal inertia is I_nom * (1 + error_pct).
+            Vec3 tau_dist = Vec3::Zero();
+            Vec3 inv_I_wrong = Vec3::Zero();
+            if (p.disturbance_feedforward && u.disturbance_enabled &&
+                p.rate_source == QraUkfParams::RateSource::Imu &&
+                u.r_orbit_i.squaredNorm() > 0.0) {
+                const Vec3 I_wrong_vec = p.inertia.cwiseProduct(
+                    Vec3(1.0 + p.inertia_error_pct,
+                         1.0 + p.inertia_error_pct,
+                         1.0 + p.inertia_error_pct));
+                Mat3 I_wrong_diag = Mat3::Zero();
+                I_wrong_diag(0,0) = I_wrong_vec[0];
+                I_wrong_diag(1,1) = I_wrong_vec[1];
+                I_wrong_diag(2,2) = I_wrong_vec[2];
+                inv_I_wrong = Vec3(1.0 / I_wrong_vec[0], 1.0 / I_wrong_vec[1],
+                                   1.0 / I_wrong_vec[2]);
 
-        // Process noise, scaled by gamma and the adapted q factor.
-        const double var_att = p.gamma *
-            ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_gyro : p.q_att) *
-            dt * s.q_factor;
-        const double var_slow = p.gamma *
-            ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_bias : p.q_rate) *
-            dt * s.q_factor;
-        // The tracker bias is constant hardware per run; q_st is its bias
-        // stability, not a process scale, so it is not multiplied by gamma.
-        const double var_st = p.q_st * dt * s.q_factor;
-        for (int i = 0; i < 3; ++i) Pbar(i, i) += var_att;
-        for (int i = 3; i < 6; ++i) Pbar(i, i) += var_slow;
-        for (int j = 0; j < NST; ++j)
-            for (int i = 6 + 3 * j; i < 9 + 3 * j; ++i) Pbar(i, i) += var_st;
+                DisturbanceInput du;
+                du.q_bi = s.q;              // estimated attitude, never truth
+                du.r_i = u.r_orbit_i;       // orbit position input
+                du.inertia = I_wrong_diag;  // deliberately wrong nominal inertia
+                du.mu = 3.986004418e14;     // Earth [m^3/s^2]
+                du.earth_radius = 6378.137e3;
 
-        s.q = quat_normalize(quat_mul(qpred[0], quat_from_rotvec(dbar)));
-        s.bias = bbar;
-        for (int j = 0; j < NST; ++j) s.st_bias[j] = stbar[j];
-        typename D::Mat Pnew = 0.5 * (Pbar + Pbar.transpose());
-        bool finite = Pnew.allFinite() && s.q.allFinite() && s.bias.allFinite();
-        for (int j = 0; j < NST; ++j) finite = finite && s.st_bias[j].allFinite();
-        if (!finite) {
-            Pnew = psd_clamp<NST>(Pnew);
-            if (!s.q.allFinite()) s.q = Vec4(0, 0, 0, 1);
-            if (!s.bias.allFinite()) s.bias.setZero();
+                GravityGradientDisturbanceParams ggp;
+                ggp.enabled = true;
+                tau_dist = gravity_gradient_torque_b_onboard(du, ggp);
+            }
+
+            for (int i = 0; i < D::kSP; ++i) {
+                const Vec3 b_i(xs[i](3), xs[i](4), xs[i](5));
+                Vec3 w;
+                if (p.rate_source == QraUkfParams::RateSource::Imu) {
+                    w = u.omega_meas - b_i;
+                    if (p.ca_model && s.have_prev) {
+                        const Vec3 alpha = (u.omega_meas - s.omega_prev) / dt;
+                        w += 0.5 * alpha * dt;
+                    }
+                    // Commanded-torque midpoint: the gyro difference above is
+                    // zero on the very step where a retarget starts (both
+                    // samples are pre-ramp), but the command is already known.
+                    if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
+                        w += 0.5 * p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+                    }
+                    // Onboard disturbance angular acceleration: alpha = I^-1
+                    // * tau, applied as the average over [t, t+dt].
+                    if (inv_I_wrong.squaredNorm() > 0.0) {
+                        w += inv_I_wrong.cwiseProduct(tau_dist) * dt * 0.5;
+                    }
+                } else {
+                    w = s.omega_nom + b_i;
+                }
+                qpred[i] = quat_normalize(quat_mul(qs[i], quat_from_rotvec(w * dt)));
+                xpred[i].template head<3>().setZero();
+                xpred[i].template segment<3>(3) = b_i;
+                for (int j = 0; j < NST; ++j)
+                    xpred[i].template segment<3>(6 + 3 * j) =
+                        xs[i].template segment<3>(6 + 3 * j);
+            }
+
+            // Tangent mean relative to the propagated central point.
+            dmean = mean_tangent<NST>(qpred, xpred, wM, D::kSP, d);
+            dbar = Vec3(dmean[0], dmean[1], dmean[2]);
+            bbar = Vec3(dmean[3], dmean[4], dmean[5]);
             for (int j = 0; j < NST; ++j)
-                if (!s.st_bias[j].allFinite()) s.st_bias[j].setZero();
+                stbar[j] = dmean.template segment<3>(6 + 3 * j);
+
+            Pbar = D::Mat::Zero();
+            for (int i = 0; i < D::kSP; ++i) {
+                typename D::Vec dd = d[i] - dmean;
+                Pbar += wC[i] * dd * dd.transpose();
+            }
         }
-        P = Pnew;
+
+        {
+            SAD_TIME(TQraNoise);
+            // Process noise, scaled by gamma and the adapted q factor.
+            const double var_att = p.gamma *
+                ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_gyro : p.q_att) *
+                dt * s.q_factor;
+            const double var_slow = p.gamma *
+                ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_bias : p.q_rate) *
+                dt * s.q_factor;
+            // The tracker bias is constant hardware per run; q_st is its bias
+            // stability, not a process scale, so it is not multiplied by gamma.
+            const double var_st = p.q_st * dt * s.q_factor;
+            for (int i = 0; i < 3; ++i) Pbar(i, i) += var_att;
+            for (int i = 3; i < 6; ++i) Pbar(i, i) += var_slow;
+            for (int j = 0; j < NST; ++j)
+                for (int i = 6 + 3 * j; i < 9 + 3 * j; ++i) Pbar(i, i) += var_st;
+
+            s.q = quat_normalize(quat_mul(qpred[0], quat_from_rotvec(dbar)));
+            s.bias = bbar;
+            for (int j = 0; j < NST; ++j) s.st_bias[j] = stbar[j];
+            typename D::Mat Pnew = 0.5 * (Pbar + Pbar.transpose());
+            bool finite = Pnew.allFinite() && s.q.allFinite() && s.bias.allFinite();
+            for (int j = 0; j < NST; ++j) finite = finite && s.st_bias[j].allFinite();
+            if (!finite) {
+                Pnew = psd_clamp<NST>(Pnew);
+                if (!s.q.allFinite()) s.q = Vec4(0, 0, 0, 1);
+                if (!s.bias.allFinite()) s.bias.setZero();
+                for (int j = 0; j < NST; ++j)
+                    if (!s.st_bias[j].allFinite()) s.st_bias[j].setZero();
+            }
+            P = Pnew;
+        }
     }
 
     // ---------------- dropout coast ----------------------------------------
     if (!q_valid_eff && s.initialized) {
+        SAD_TIME(TQraCoast);
         // Inflate for at most `coast_cap` steps: the covariance growth has to
         // stop, otherwise a long dropout multiplies P by coast_inflate every
         // step and P overflows (1.05^15000 > realmax), which is what the cap
@@ -807,6 +837,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
 
     // ---------------- the nominal rate (the torque model) ------------------
     if (p.rate_source != QraUkfParams::RateSource::Imu) {
+        SAD_TIME(TQraRateModel);
         const Vec3 I = p.inertia;
         // The nominal rate is a *model*, and at the track step (dt = 1 s) an
         // explicit Euler update of the gyroscopic term is unstable: over the

@@ -64,6 +64,12 @@ on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
 [`../docs/QRAUKF_PERF_PLAN.md`](../docs/QRAUKF_PERF_PLAN.md).
 
+`qraukf_breakdown` runs the mission with the timing registry on and prints the
+`qraukf_step` components (sigma build, measurement model/covariance/solve,
+adaptation, gauge, predict, noise) for the full bank, the 12-state primary and
+the 9-state single head.  The filter records them with `SAD_TIME`, so they are
+also children of `qraukf_step` in the normal `profile_batch` table.
+
 ## Integrator backends: RK4 and Heyoka
 
 The mission batch now has two plant integrators behind the same C++ loop,
