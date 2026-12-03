@@ -188,6 +188,71 @@ def run_mission_history(params: dict, duration: float | None = None, star_tracke
     }
 
 
+
+# --------------------------------------------------------------------------- #
+# 2b. fly the filter-bank design point (two-head bank, best MC seed)
+# --------------------------------------------------------------------------- #
+BANK_FIELDS = ('kind', 'alpha', 'gamma', 'q_obs', 'q_gyro', 'q_bias', 'rho',
+               'delta', 'gate_sigma', 'rate_source')
+
+
+def run_bank_history(seed: int, n_members: int = 2, skip_zero_predict: bool = True,
+                     sensor: str = "v3", vector: str | None = None) -> dict[str, np.ndarray]:
+    """Run the two-head bank design point and record the same history fields.
+
+    n_members=2 keeps m0 and substitutes m3 (the coast tuning) for the whole
+    standby set; skip_zero_predict removes the redundant dt=0 time update on
+    the second-head sequential calls.  Both are the validated MC configuration.
+    """
+    import json as _json
+    import sad_py
+    import SAD_Project.optimization.bank_optimizer as B
+    import SAD_Project.optimization.bank_params as BP
+    import SAD_Project.optimization.st_performance as SP
+
+    vpath = Path(vector) if vector else (_ROOT / "results_opt" /
+                                         "bank_result_bank4_twohead_v2.json")
+    J = _json.loads(vpath.read_text())
+    names, _, _ = BP.space(4)
+    theta = np.array([J["params"][n] for n in names], float)
+    if sensor == "v3":
+        bp = B._bp(theta, 4, True, st_performance=SP.load())
+    else:
+        bp = B._bp(theta, 4, True)
+    bp.track_dt = 0.2
+    bp.imu_model = 2
+    bp.st_secondary = 2
+    bp.st2_mount_cant_deg = 100.0
+    bp.st2_mount_azim_deg = 180.0
+    bp.qraukf_n_st_heads = 2
+    bp.ctrl_use_est = True
+    bp.qraukf_skip_zero_predict = bool(skip_zero_predict)
+    bp.est_bank_n = int(n_members)
+    if int(n_members) == 2:
+        for f in BANK_FIELDS:
+            setattr(bp.bank1, f, getattr(bp.bank3, f))
+    bp.record_history = True
+    bp.history_run = 0
+    bp.track_embedded = False
+
+    res = sad_py.run_mission_batch(1, int(seed), bp)
+    if not res.get("has_history", False):
+        raise RuntimeError("C++ kernel did not return history; check record_history")
+
+    n_thr = int(res["hist_n_thr"])
+    n = len(res["hist_t"])
+    t = np.array(res["hist_t"], dtype=float)
+    r = np.array(res["hist_r"], dtype=float).reshape(n, 3)
+    v = np.array(res["hist_v"], dtype=float).reshape(n, 3)
+    q = np.array(res["hist_q"], dtype=float).reshape(n, 4)
+    w = np.array(res["hist_w"], dtype=float).reshape(n, 3)
+    thr = np.array(res["hist_thr"], dtype=float).reshape(n, n_thr)
+    qhat = np.array(res["hist_qhat"], dtype=float).reshape(n, 4)
+    print(f"[vizard] bank: seed {seed}, members {n_members}, skip "
+          f"{skip_zero_predict}, {n} steps, T_end={t[-1]:.1f}s, "
+          f"failed={int(res['failed'][0])}, reached={int(res['reached_track'][0])}")
+    return {"t": t, "r": r, "v": v, "q": q, "qhat": qhat, "w": w, "thr": thr}
+
 # --------------------------------------------------------------------------- #
 # 3. resample + CSV for dataFileToViz
 # --------------------------------------------------------------------------- #
@@ -595,6 +660,17 @@ def main() -> None:
         action="store_true",
         help="omit thruster plumes/nozzles and the thruster CSV columns",
     )
+    parser.add_argument("--bank", action="store_true",
+                        help="fly the two-head filter-bank design point instead of opt_result.json")
+    parser.add_argument("--seed", type=int, default=700454,
+                        help="MC seed for --bank (default 700454, best pass-1+2 r95)")
+    parser.add_argument("--bank-members", type=int, default=2, choices=(2, 4))
+    parser.add_argument("--bank-vector", default=None,
+                        help="bank vector JSON (default bank_result_bank4_twohead_v2.json)")
+    parser.add_argument("--sensor", default="v3", choices=("v2", "v3"),
+                        help="ST model for --bank (v3 = performance replica, the MC model)")
+    parser.add_argument("--no-skip-zero-predict", dest="skip_zero_predict",
+                        action="store_false", default=True)
     args = parser.parse_args()
 
     result_path = Path(args.result)
@@ -602,15 +678,27 @@ def main() -> None:
     csv_path = Path(args.csv) if args.csv else bin_path.with_suffix(".csv")
     with_thrusters = not args.no_thrusters
 
-    params, payload = load_best_params(result_path)
-    if payload is None:
-        print(f"[vizard] {result_path} not found; using optimization/params.py DEFAULTS")
+    if args.bank:
+        from SAD_Project.optimization.params import DEFAULTS as _MD, PARAM_NAMES as _PN
+        from SAD_Project.core import config as _C
+        _C.TS = float(_MD[_PN.index("TS")])
+        _C.T_END = _C.TS + 2.0 * _C.T_ORBIT
+        print(f"[vizard] flying bank: seed {args.seed}, members "
+              f"{args.bank_members}, skip {args.skip_zero_predict}, "
+              f"sensor {args.sensor}")
+        history = run_bank_history(args.seed, args.bank_members,
+                                  args.skip_zero_predict, args.sensor,
+                                  args.bank_vector)
     else:
-        print(f"[vizard] best config: cost={payload.get('cost')} params={params}")
+        params, payload = load_best_params(result_path)
+        if payload is None:
+            print(f"[vizard] {result_path} not found; using optimization/params.py DEFAULTS")
+        else:
+            print(f"[vizard] best config: cost={payload.get('cost')} params={params}")
 
-    print("[vizard] flying mission (sad_py)...")
-    history = run_mission_history(params, args.duration, star_tracker=args.star_tracker,
-                                 imu=args.imu, estimator=args.estimator)
+        print("[vizard] flying mission (sad_py)...")
+        history = run_mission_history(params, args.duration, star_tracker=args.star_tracker,
+                                     imu=args.imu, estimator=args.estimator)
     print(f"[vizard] recorded {history['t'].size} steps, T_end={history['t'][-1]:.1f}s")
 
     from SAD_Project.core import config as C
