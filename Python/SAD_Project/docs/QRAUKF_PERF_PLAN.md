@@ -150,10 +150,10 @@ formulas are unchanged.
 
 | variant | before µs/step | after µs/step | speed-up |
 | --- | ---: | ---: | ---: |
-| 9-state, adaptation on | 6.43 | 2.80 | 2.30× |
-| 9-state, adaptation off | 5.94 | 2.44 | 2.43× |
-| 12-state, adaptation on | 9.58 | 4.85 | 1.98× |
-| 12-state, adaptation off | 8.87 | 3.89 | 2.28× |
+| 9-state, adaptation on | 6.43 | 2.24 | 2.87× |
+| 9-state, adaptation off | 5.94 | 1.86 | 3.19× |
+| 12-state, adaptation on | 9.58 | 3.98 | 2.41× |
+| 12-state, adaptation off | 8.87 | 3.40 | 2.61× |
 
 The Python/pybind call overhead dilutes the ratio; the mission timing, which
 calls the C++ step 6.5× per mission step and includes the two-head joint
@@ -161,9 +161,9 @@ update, is the number that matters:
 
 | slot | before ms/run | after ms/run | speed-up |
 | --- | ---: | ---: | ---: |
-| `qraukf_step` | 3566.5 | 943.2 | **3.78×** |
-| `batch_ms` | 3827.8 | 1109.9 | **3.45×** |
-| `qraukf` share of kernel | 93.2 % | 85.0 % | - |
+| `qraukf_step` | 3566.5 | 874.8 | **4.08×** |
+| `batch_ms` | 3827.8 | 1034.8 | **3.70×** |
+| `qraukf` share of kernel | 93.2 % | 84.5 % | - |
 
 (v3 replica, two-head, IMU-v2, `ctrl_use_est=True`, six seeds, 0.2 s.)
 
@@ -199,47 +199,91 @@ mission timing table now shows them as children of `qraukf_step` (the
 
 ### Design point (bank of 4: 1 x 12-state + 3 x 9-state), v3, 6 seeds
 
-`qraukf_step` **1050.6 ms/run**, 86.7 % of the 1211.7 ms/run kernel,
+`qraukf_step` **874.8 ms/run**, 84.5 % of the 1034.8 ms/run kernel,
 6.48 filter calls per mission step.
 
 | component | ms/run | % of step | ns/call | what it is |
 | --- | ---: | ---: | ---: | --- |
-| `qraukf_predict` | 351.5 | **33.5** | 5693 | sigma propagation, tangent mean, `Pbar` |
-| `qraukf_meas_solve` | 192.1 | **18.3** | 3276 | gate, NIS, LDLT gain, state/cov update |
-| `qraukf_sigma_pred` | 132.3 | **12.6** | 2142 | `build_sigma` for the time update (LLT) |
-| `qraukf_sigma_meas` | 126.6 | **12.0** | 2159 | `build_sigma` for the update (LLT) |
-| `qraukf_meas_model` | 67.2 | 6.4 | 1146 | per-sigma quaternion residuals |
-| `qraukf_meas_cov` | 48.5 | 4.6 | 827 | `zbar`, `S`, `Pxz`, `R0` |
-| `qraukf_noise` | 35.5 | 3.4 | 574 | process noise + symmetrisation |
-| `qraukf_adapt` | 7.0 | 0.7 | 124 | R-adaptation window |
-| `qraukf_gauge` | 1.8 | 0.2 | 190 | per-head gauge |
-| `qraukf_coast` | 1.0 | 0.1 | 299 | dropout inflation |
+| `qraukf_predict` | 195.2 | **22.3** | 3162 | sigma propagation, tangent mean, `Pbar` |
+| `qraukf_meas_solve` | 190.1 | **21.7** | 3242 | gate, NIS, LDLT gain, state/cov update |
+| `qraukf_sigma_pred` | 123.3 | **14.1** | 1998 | `build_sigma` for the time update (LLT) |
+| `qraukf_sigma_meas` | 117.9 | **13.5** | 2011 | `build_sigma` for the update (LLT) |
+| `qraukf_meas_model` | 67.0 | 7.7 | 1143 | per-sigma quaternion residuals |
+| `qraukf_meas_cov` | 48.7 | 5.6 | 830 | `zbar`, `S`, `Pxz`, `R0` |
+| `qraukf_noise` | 36.9 | 4.2 | 597 | process noise + symmetrisation |
+| `qraukf_adapt` | 6.8 | 0.8 | 120 | R-adaptation window |
+| `qraukf_gauge` | 1.8 | 0.2 | 188 | per-head gauge |
+| `qraukf_coast` | 0.9 | 0.1 | 289 | dropout inflation |
 | `qraukf_rate_model` | 0 | 0 | — | off for the IMU rate source |
 | `qraukf_rate_meas` | 0 | 0 | — | off for the IMU rate source |
-| **sum children** | 963.4 | 91.7 | | |
-| **unattributed** | 87.2 | 8.3 | | timer reads + init/rate/output |
+| **sum children** | 788.7 | 90.2 | | |
+| **unattributed** | 86.1 | 9.8 | | timer reads + init/rate/output |
 
 ### Per-filter, one call per step
 
 | component | 12-state primary (ns/call) | 9-state single (ns/call) |
 | --- | ---: | ---: |
-| `qraukf_predict` | 6778 | 5465 |
-| `qraukf_meas_solve` | 5509 | 3226 |
-| `qraukf_sigma_pred` | 3140 | 1938 |
-| `qraukf_sigma_meas` | 3157 | 1955 |
-| `qraukf_meas_model` | 2114 | 953 |
-| `qraukf_meas_cov` | 1700 | 660 |
-| `qraukf_noise` | 871 | 519 |
-| `qraukf_adapt` | 122 | 126 |
-| **step total** | **244.0 ms/run** | **149.0 ms/run** |
+| `qraukf_predict` | 3914 | 2834 |
+| `qraukf_meas_solve` | 5479 | 2958 |
+| `qraukf_sigma_pred` | 2910 | 1808 |
+| `qraukf_sigma_meas` | 2934 | 1829 |
+| `qraukf_meas_model` | 2107 | 947 |
+| `qraukf_meas_cov` | 1715 | 651 |
+| `qraukf_noise` | 879 | 541 |
+| `qraukf_adapt` | 124 | 120 |
+| **step total** | **212.0 ms/run** | **118.8 ms/run** |
 
-The 12-state primary is 1.64x the 9-state step; the two `build_sigma` calls
-(2 x ~3.1 µs) are 25 % of the prime step, and the propagation + tangent mean
-is the single largest block (27 %).  That is the natural next target: the
-25 sigma-point quaternion/outer-product loops.
+The 12-state primary is 1.78x the 9-state step; after the `D W D^T` change the
+propagation block fell from 33.5 % to 22.3 %, and the two `build_sigma` calls
+are now 27.6 % combined.
 
 **Instrumentation caveat:** each component costs two clock reads, so the
 absolute milliseconds are ~8-10 % above an untimed run and the smallest slots
 are over-weighted.  The untimed filter is unchanged (`qraukf_bench_optimized`
-still 2.76 / 4.56 µs/step), and the 46 filter/parity tests pass with the
-timers compiled in (they are no-ops when `BatchParams.timing` is false).
+2.24 / 3.98 µs/step), and the 46 filter/parity tests pass with the timers
+compiled in (they are no-ops when `BatchParams.timing` is false).
+
+## 10. Sigma-point pair sharing and `D W D^T`
+
+Two changes target the two largest blocks; both are algebraic rewrites, not
+algorithm changes.
+
+1. **Pair sharing in `build_sigma`.**  The ± sigma-point pairs share the
+   exponential: `exp(-r) = conj(exp(r))`, so one `quat_from_rotvec` serves
+   both and the `sqrt(c) L_i` column is built once.  This halves the
+   exp-map/series calls in the build (25 → 13 for the 12-state) and removes
+   one pass over `xs`.  `sigma_meas` 3157 → 2934 ns/call, `sigma_pred`
+   3140 → 2910 (about 7 % each, including the timer noise).
+2. **`Pbar = D W D^T` as one fixed-size GEMM.**  The 25 rank-1 outer products
+   in the predict are replaced by `D (kN x kSP) * diag(wC) * D^T`.  The predict
+   block fell from 6778 → 3914 ns/call (12-state) and 5465 → 2834 (9-state),
+   a 1.7-1.9× on the largest block.
+
+The same rewrite **regressed** the measurement covariance (`S`, `Pxz`):
+`NZ` is only 3 or 6 there, and the fixed-size GEMM cost 139 ms/run against
+49 ms/run for the rank-1 loop.  It was reverted in the update and kept only in
+the predict, where the matrices are `kN x kN`.
+
+The two changes together: microbenchmark 2.87× / 2.41× (9/12-state, against
+the original), mission `qraukf_step` 1050.6 → 874.8 ms/run (-16.7 %), and the
+combined fixed-size + pair + GEMM filter is **4.08×** the original kernel
+step.  State difference vs the previous commit: `|Δq| ≤ 4.4e-15`,
+`|Δbias| ≤ 2.4e-14`; the 46 tests pass.
+
+### What is left
+
+The two `build_sigma` calls (27.6 %) and the propagation (22.3 %) are the
+remaining targets:
+
+* **Tangent-space predict.**  Propagate the sigma-point deviations linearly
+  (`dθ_i + (w_i - w_0) dt`) and apply one exp for the central attitude, with
+  no per-point `log`.  This is the UKF-LA idea (arXiv:2005.00385, 37.3 % of
+  the baseline).  It is a first-order approximation; it needs an accuracy
+  check against the exact propagation before it can replace it.
+* **Second `build_sigma` reuse.**  Reusing the propagated points in the next
+  update removes one LLT and one exp pass, but the update then ignores the
+  process-noise spread added by the predict; test against redrawing.
+* **Spherical-simplex set.**  `n+2` points (14 instead of 25 for the
+  12-state) changes the sigma-point set itself and is an algorithm change;
+  measure the accuracy cost in the slew/tracker-outage regimes before
+  considering it.

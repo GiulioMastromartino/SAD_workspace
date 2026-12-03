@@ -139,14 +139,22 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3* bst,
     }
     const typename D::Mat L = llt.matrixL();
     pack_central<NST>(xs[0], b, bst);
+    // Central point: exp(0) is the identity, so qs[0] is q itself.
+    qs[0] = quat_normalize(q);
+    const double sc = std::sqrt(c);
     for (int i = 0; i < D::kN; ++i) {
-        const typename D::Vec d = std::sqrt(c) * L.col(i);
+        const typename D::Vec d = sc * L.col(i);
         xs[1 + i] = xs[0] + d;
         xs[1 + D::kN + i] = xs[0] - d;
-    }
-    for (int i = 0; i < D::kSP; ++i) {
-        const Vec3 dtheta(xs[i](0), xs[i](1), xs[i](2));
-        qs[i] = quat_normalize(quat_mul(q, quat_from_rotvec(dtheta)));
+        // The sigma points come in +/- pairs, so exp(-r) = conj(exp(r)) and
+        // one exp-map serves both.  This halves the sin/cos (or series) calls
+        // in the most expensive inner loop; the two quaternion products with
+        // q are still needed.
+        const Vec3 dtheta(d[0], d[1], d[2]);
+        const Vec4 qp = quat_from_rotvec(dtheta);
+        const Vec4 qm(-qp[0], -qp[1], -qp[2], qp[3]);
+        qs[1 + i] = quat_normalize(quat_mul(q, qp));
+        qs[1 + D::kN + i] = quat_normalize(quat_mul(q, qm));
     }
 }
 
@@ -265,6 +273,9 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     {
         SAD_TIME(TQraMeasCov);
         for (int i = 0; i < kSP; ++i) zbar += wM[i] * zs.col(i);
+        // NZ is only 3 or 6, so the rank-1 loop beats a fixed-size GEMM here
+        // (measured: 49 vs 139 ms/run).  The predict keeps D W D^T, where the
+        // matrices are kN x kN and the GEMM wins.
         for (int i = 0; i < kSP; ++i) {
             const VecN dz = zs.col(i) - zbar;
             S.noalias() += wC[i] * dz * dz.transpose();
@@ -772,10 +783,14 @@ typename D::Vec xpred[D::kSP];
                 stbar[j] = dmean.template segment<3>(6 + 3 * j);
 
             Pbar = D::Mat::Zero();
+            Eigen::Matrix<double, D::kN, D::kSP> Dm;
+            Eigen::Matrix<double, D::kSP, 1> wcv;
             for (int i = 0; i < D::kSP; ++i) {
-                typename D::Vec dd = d[i] - dmean;
-                Pbar += wC[i] * dd * dd.transpose();
+                Dm.col(i) = d[i] - dmean;
+                wcv[i] = wC[i];
             }
+            // D W D^T as one fixed-size matrix product (see the update).
+            Pbar.noalias() = Dm * wcv.asDiagonal() * Dm.transpose();
         }
 
         {
