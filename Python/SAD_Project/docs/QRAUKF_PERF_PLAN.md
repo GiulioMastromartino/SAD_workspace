@@ -437,3 +437,23 @@ selected.  The test cannot validate the m3-for-mid/high substitution in a
 slew-heavy or different-cadence mission; that needs a separate A/B before the
 2-member bank is adopted for every profile.  Data:
 `results_diagnostics/mc1000_bank2_skip.json`.
+
+### Per-pass p50 / r68 / r95, 1000 runs
+
+Each run needs its own history for the ground-radius percentile, so this was
+collected with single-run calls (`record_history` on) and the same
+`_pass_metrics` used by `perf_calibrated_control.py`: 1 000 runs, 4 cores,
+177.4 s (5.64 runs/s; slower than the 7.95 runs/s batch because of the history
+and the Python ground-radius loop), 0 failures.
+
+| pass | metric | mean | std | run-p50 | run-p90 | worst |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | p50 [" ] | 5.45 | 1.12 | 5.61 | 7.44 | 7.89 |
+| 1 | r68 [m] | 368 | 98 | 362 | 517 | 607 |
+| 1 | r95 [m] | 2 727 | 601 | 2 762 | 3 461 | 4 405 |
+| 2 | p50 [" ] | 65.7 | 9.6 | 66.5 | 77.8 | 84.1 |
+| 2 | r68 [m] | 2 103 | 79 | 2 099 | 2 210 | 2 297 |
+| 2 | r95 [m] | 12 879 | 1 497 | 12 989 | 14 773 | 16 667 |
+
+The 4-seed A/B (5.3/341/2 509 and 62.9/2 069/12 943) sits on these means.
+Data: `results_diagnostics/passes1000_bank2_skip.json`.
