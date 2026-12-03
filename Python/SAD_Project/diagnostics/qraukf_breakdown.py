@@ -77,7 +77,7 @@ def _theta(path):
     return np.array([J['params'][n] for n in names], float)
 
 
-def _run(th, perf, seed, bank_n, heads):
+def _run(th, perf, seed, bank_n, heads, tangent):
     if perf is None:
         bp = B._bp(th, 4, True)
     else:
@@ -93,12 +93,13 @@ def _run(th, perf, seed, bank_n, heads):
     else:
         bp.st_secondary = 0
     bp.ctrl_use_est = True
+    bp.qraukf_tangent_predict = bool(tangent)
     bp.timing = True
     return sad_py.run_mission_batch(1, seed, bp)
 
 
-def _aggregate(th, perf, seeds, bank_n, heads):
-    runs = [_run(th, perf, s, bank_n, heads) for s in seeds]
+def _aggregate(th, perf, seeds, bank_n, heads, tangent=False):
+    runs = [_run(th, perf, s, bank_n, heads, tangent) for s in seeds]
     ns, calls = {}, {}
     for r in runs:
         for k, v in r['timing']['ns'].items():
@@ -153,6 +154,8 @@ def main():
     ap.add_argument('--seeds', default='7000,7001,7002,7003,7004,7005')
     ap.add_argument('--sensor', choices=('v2', 'v3'), default='v3',
                     help='v3 = performance replica (faster, same filter cost)')
+    ap.add_argument('--la', action='store_true',
+                    help='use the experimental tangent-space predict')
     ap.add_argument('--out', default=DEFAULT_OUT)
     a = ap.parse_args()
 
@@ -161,9 +164,9 @@ def main():
     perf = SP.load() if a.sensor == 'v3' else None
 
     out = dict(sensor=a.sensor, vector=os.path.abspath(a.vector),
-               configs={})
+               tangent_predict=bool(a.la), configs={})
     for label, bank_n, heads, desc in CONFIGS:
-        d = _aggregate(th, perf, seeds, bank_n, heads)
+        d = _aggregate(th, perf, seeds, bank_n, heads, a.la)
         d['description'] = desc
         out['configs'][label] = d
         _print(label, desc, d)

@@ -435,6 +435,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("coast_inflate", &QraUkfParams::coast_inflate)
         .def_readwrite("coast_cap", &QraUkfParams::coast_cap)
         .def_readwrite("ca_model", &QraUkfParams::ca_model)
+        .def_readwrite("tangent_predict", &QraUkfParams::tangent_predict)
         .def_readwrite("enabled", &QraUkfParams::enabled)
         .def_readwrite("disturbance_feedforward", &QraUkfParams::disturbance_feedforward)
         .def_readwrite("inertia_error_pct", &QraUkfParams::inertia_error_pct);
@@ -847,6 +848,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_gate_bias_sigma", &BatchParams::qraukf_gate_bias_sigma)
         .def_readwrite("qraukf_huber_delta", &BatchParams::qraukf_huber_delta)
         .def_readwrite("qraukf_rho", &BatchParams::qraukf_rho)
+        .def_readwrite("qraukf_tangent_predict", &BatchParams::qraukf_tangent_predict)
         .def_readwrite("qraukf_adapt", &BatchParams::qraukf_adapt)
         .def_readwrite("qraukf_adapt_freeze", &BatchParams::qraukf_adapt_freeze)
         .def_readwrite("qraukf_seed_truth_t_s", &BatchParams::qraukf_seed_truth_t_s)

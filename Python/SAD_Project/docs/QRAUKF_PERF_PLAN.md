@@ -287,3 +287,37 @@ remaining targets:
   12-state) changes the sigma-point set itself and is an algorithm change;
   measure the accuracy cost in the slew/tracker-outage regimes before
   considering it.
+
+## 11. Tangent-space predict: evaluated, kept behind a flag
+
+`QraUkfParams::tangent_predict` (and `BatchParams::qraukf_tangent_predict`)
+implements the UKF-LA-style error-state predict: build the sigma deviations,
+propagate them linearly,
+
+```
+dtheta_i(t+dt) = dtheta_i(t) - (b_i - b_0) dt      (IMU rate source)
+```
+
+apply one exp for the central attitude and one for the tangent mean, and form
+`Pbar = D W D^T` from the propagated deviations.  There are no per-point logs
+and no per-point propagation exp.
+
+**Accuracy** (two-head, v3, `ctrl_use_est=True`, seeds 7000-7002): the mission
+metrics are identical to the printed precision — est RMS 0.020391°,
+est max 0.522205°, NIS 0.6011, differential bias 1.428″, pointing 4.8424°,
+final rate 1.08e-3 rad/s.  The direct 20k-step replay differs by 3.2e-10 rad in
+the bias, 1.0e-10 in the per-head bias, and has identical accept/reject counts.
+
+**Speed:** `qraukf_step` 874.8 → 856.3 ms/run (**-2.1 %**), `sigma_pred`
+123.3 → 117.7, `predict` 195.2 → 185.6.  The 37.3 % from the UKF-LA paper does
+not transfer here because this filter's `exp`/`log` are already small-angle
+series (`|dtheta| < 0.05` rad, `|v| < 0.01` for the residual), so the
+transcendentals were never the cost; the LLT and the GEMM are.  The LA predict
+is therefore **not enabled by default** (the flag is off), kept only as a
+verified alternative for a future regime where the deviations are large enough
+for the exp-map to matter.
+
+**Not adopted:** the second `build_sigma` reuse would need predict-then-update
+ordering and drops the process-noise spread from the update; the spherical
+simplex changes the sigma-point set.  Both are accuracy experiments for a
+separate branch, not behaviour-preserving speed-ups.

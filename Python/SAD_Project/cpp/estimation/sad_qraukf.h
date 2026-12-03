@@ -160,6 +160,11 @@ struct QraUkfParams {
 
     // ---- constant-acceleration process model ----
     bool ca_model = false;
+    // EXPERIMENTAL: first-order tangent-space time update (UKF-LA style).
+    // One exp for the central attitude instead of one per sigma point and no
+    // per-point log.  Needs the accuracy check in QRAUKF_PERF_PLAN.md before
+    // it is enabled by default.
+    bool tangent_predict = false;
     // Store the posterior for the offline NEES diagnostic.  Only the filter the
     // mission reports needs it; the bank's other members can skip it (a 6x6
     // copy per accepted measurement, which at 5 Hz x several members is real

@@ -482,6 +482,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.qraukf.huber_delta = bp.qraukf_huber_delta;
         spec.qraukf.rho        = bp.qraukf_rho;
         spec.qraukf.adapt      = bp.qraukf_adapt;
+        spec.qraukf.tangent_predict = bp.qraukf_tangent_predict;
         spec.qraukf.adapt_freeze_after = bp.qraukf_adapt_freeze;
         spec.qraukf.jae_fault_detect = bp.qraukf_jae_fault_detect;
         spec.qraukf.jae_chi2_threshold = bp.qraukf_jae_chi2_threshold;

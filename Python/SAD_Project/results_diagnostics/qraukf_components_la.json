@@ -1,0 +1,361 @@
+{
+  "sensor": "v3",
+  "vector": "/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/results_opt/bank_result_bank4_twohead_v2.json",
+  "tangent_predict": true,
+  "configs": {
+    "full": {
+      "bank_n": 4,
+      "heads": 2,
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005
+      ],
+      "steps_per_run": 57186.0,
+      "qraukf_ms": 856.3384683333334,
+      "batch_ms": 1017.5670486666668,
+      "qraukf_pct": 84.15548336155406,
+      "calls_per_step": 6.47734585388032,
+      "child_ms": 771.21893,
+      "unattributed_ms": 85.11953833333337,
+      "rows": [
+        {
+          "slot": "qraukf_sigma_meas",
+          "ms": 118.47266716666667,
+          "pct": 13.834794482285325,
+          "calls_per_run": 351823.6666666667,
+          "calls_per_step": 6.152269203418086,
+          "ns_per_call": 2020.4325926529482
+        },
+        {
+          "slot": "qraukf_meas_model",
+          "ms": 67.61916383333333,
+          "pct": 7.896312770456119,
+          "calls_per_run": 351823.6666666667,
+          "calls_per_step": 6.152269203418086,
+          "ns_per_call": 1153.1770640785014
+        },
+        {
+          "slot": "qraukf_meas_cov",
+          "ms": 49.46323433333333,
+          "pct": 5.776131303502245,
+          "calls_per_run": 351823.6666666667,
+          "calls_per_step": 6.152269203418086,
+          "ns_per_call": 843.5458842545177
+        },
+        {
+          "slot": "qraukf_meas_solve",
+          "ms": 193.37009716666668,
+          "pct": 22.581035924150093,
+          "calls_per_run": 351823.6666666667,
+          "calls_per_step": 6.152269203418086,
+          "ns_per_call": 3297.733191153523
+        },
+        {
+          "slot": "qraukf_adapt",
+          "ms": 7.2096105,
+          "pct": 0.8419113197182249,
+          "calls_per_run": 341353.6666666667,
+          "calls_per_step": 5.969182433929051,
+          "ns_per_call": 126.72388558884676
+        },
+        {
+          "slot": "qraukf_gauge",
+          "ms": 1.8549161666666667,
+          "pct": 0.21661016470237943,
+          "calls_per_run": 57838.0,
+          "calls_per_step": 1.0114013919490785,
+          "ns_per_call": 192.42534319997233
+        },
+        {
+          "slot": "qraukf_sigma_pred",
+          "ms": 117.74489716666666,
+          "pct": 13.749808226626808,
+          "calls_per_run": 370413.5,
+          "calls_per_step": 6.47734585388032,
+          "ns_per_call": 1907.2452353923386
+        },
+        {
+          "slot": "qraukf_predict",
+          "ms": 185.58275516666666,
+          "pct": 21.67165928302403,
+          "calls_per_run": 370413.5,
+          "calls_per_step": 6.47734585388032,
+          "ns_per_call": 3006.090574452605
+        },
+        {
+          "slot": "qraukf_noise",
+          "ms": 28.9579585,
+          "pct": 3.3816019682451066,
+          "calls_per_run": 312575.5,
+          "calls_per_step": 5.465944461931242,
+          "ns_per_call": 555.8585077845192
+        },
+        {
+          "slot": "qraukf_coast",
+          "ms": 0.9436300000000001,
+          "pct": 0.11019357822807607,
+          "calls_per_run": 19688.666666666668,
+          "calls_per_step": 0.3442917264132247,
+          "ns_per_call": 287.56543527579316
+        },
+        {
+          "slot": "qraukf_rate_model",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        },
+        {
+          "slot": "qraukf_rate_meas",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        }
+      ],
+      "description": "four-member bank, two heads (design point)"
+    },
+    "primary": {
+      "bank_n": 1,
+      "heads": 2,
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005
+      ],
+      "steps_per_run": 57186.0,
+      "qraukf_ms": 199.17476333333332,
+      "batch_ms": 351.7773958333333,
+      "qraukf_pct": 56.61954568215044,
+      "calls_per_step": 1.0114013919490785,
+      "child_ms": 181.10976083333333,
+      "unattributed_ms": 18.06500249999999,
+      "rows": [
+        {
+          "slot": "qraukf_sigma_meas",
+          "ms": 28.386074500000003,
+          "pct": 14.25184296691939,
+          "calls_per_run": 56397.5,
+          "calls_per_step": 0.9862116601965516,
+          "ns_per_call": 3019.9290216764925
+        },
+        {
+          "slot": "qraukf_meas_model",
+          "ms": 20.567246,
+          "pct": 10.326230921926204,
+          "calls_per_run": 56397.5,
+          "calls_per_step": 0.9862116601965516,
+          "ns_per_call": 2188.1018839487565
+        },
+        {
+          "slot": "qraukf_meas_cov",
+          "ms": 16.511692666666665,
+          "pct": 8.290052610246187,
+          "calls_per_run": 56397.5,
+          "calls_per_step": 0.9862116601965516,
+          "ns_per_call": 1756.6409149341725
+        },
+        {
+          "slot": "qraukf_meas_solve",
+          "ms": 53.47133733333334,
+          "pct": 26.846442008240373,
+          "calls_per_run": 56397.5,
+          "calls_per_step": 0.9862116601965516,
+          "ns_per_call": 5688.692300190612
+        },
+        {
+          "slot": "qraukf_adapt",
+          "ms": 1.2485035,
+          "pct": 0.6268381993307753,
+          "calls_per_run": 56397.5,
+          "calls_per_step": 0.9862116601965516,
+          "ns_per_call": 132.8254089277007
+        },
+        {
+          "slot": "qraukf_gauge",
+          "ms": 1.8847141666666667,
+          "pct": 0.9462615318952139,
+          "calls_per_run": 57838.0,
+          "calls_per_step": 1.0114013919490785,
+          "ns_per_call": 195.51652892561984
+        },
+        {
+          "slot": "qraukf_sigma_pred",
+          "ms": 22.577166333333334,
+          "pct": 11.335354919211738,
+          "calls_per_run": 57838.0,
+          "calls_per_step": 1.0114013919490785,
+          "ns_per_call": 2342.110688474705
+        },
+        {
+          "slot": "qraukf_predict",
+          "ms": 36.214215,
+          "pct": 18.182130303020823,
+          "calls_per_run": 57838.0,
+          "calls_per_step": 1.0114013919490785,
+          "ns_per_call": 3756.791209931187
+        },
+        {
+          "slot": "qraukf_noise",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        },
+        {
+          "slot": "qraukf_coast",
+          "ms": 0.24881133333333336,
+          "pct": 0.12492111408558806,
+          "calls_per_run": 4923.166666666667,
+          "calls_per_step": 0.08609041840077408,
+          "ns_per_call": 303.2332848099123
+        },
+        {
+          "slot": "qraukf_rate_model",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        },
+        {
+          "slot": "qraukf_rate_meas",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        }
+      ],
+      "description": "12-state primary only"
+    },
+    "single": {
+      "bank_n": 1,
+      "heads": 1,
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005
+      ],
+      "steps_per_run": 57186.0,
+      "qraukf_ms": 105.15212283333334,
+      "batch_ms": 241.13272916666665,
+      "qraukf_pct": 43.60756965540504,
+      "calls_per_step": 1.0114013919490785,
+      "child_ms": 94.497874,
+      "unattributed_ms": 10.654248833333341,
+      "rows": [
+        {
+          "slot": "qraukf_sigma_meas",
+          "ms": 15.9885455,
+          "pct": 15.205157127775658,
+          "calls_per_run": 52121.5,
+          "calls_per_step": 0.9114381142237611,
+          "ns_per_call": 1840.5316999702618
+        },
+        {
+          "slot": "qraukf_meas_model",
+          "ms": 8.480918666666666,
+          "pct": 8.065380363370283,
+          "calls_per_run": 52121.5,
+          "calls_per_step": 0.9114381142237611,
+          "ns_per_call": 976.2864077204225
+        },
+        {
+          "slot": "qraukf_meas_cov",
+          "ms": 5.708018,
+          "pct": 5.428343095885223,
+          "calls_per_run": 52121.5,
+          "calls_per_step": 0.9114381142237611,
+          "ns_per_call": 657.0821637903745
+        },
+        {
+          "slot": "qraukf_meas_solve",
+          "ms": 26.196616833333334,
+          "pct": 24.91306511695927,
+          "calls_per_run": 52121.5,
+          "calls_per_step": 0.9114381142237611,
+          "ns_per_call": 3015.640397916407
+        },
+        {
+          "slot": "qraukf_adapt",
+          "ms": 1.1239234999999999,
+          "pct": 1.068854788392075,
+          "calls_per_run": 52121.5,
+          "calls_per_step": 0.9114381142237611,
+          "ns_per_call": 129.38117667373348
+        },
+        {
+          "slot": "qraukf_gauge",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        },
+        {
+          "slot": "qraukf_sigma_pred",
+          "ms": 12.353163,
+          "pct": 11.747896920331154,
+          "calls_per_run": 57838.0,
+          "calls_per_step": 1.0114013919490785,
+          "ns_per_call": 1281.492755627788
+        },
+        {
+          "slot": "qraukf_predict",
+          "ms": 24.46963,
+          "pct": 23.270695199168244,
+          "calls_per_run": 57838.0,
+          "calls_per_step": 1.0114013919490785,
+          "ns_per_call": 2538.4311352398076
+        },
+        {
+          "slot": "qraukf_noise",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        },
+        {
+          "slot": "qraukf_coast",
+          "ms": 0.1770585,
+          "pct": 0.16838319116071357,
+          "calls_per_run": 4922.166666666667,
+          "calls_per_step": 0.08607293160330617,
+          "ns_per_call": 215.829952934006
+        },
+        {
+          "slot": "qraukf_rate_model",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        },
+        {
+          "slot": "qraukf_rate_meas",
+          "ms": 0.0,
+          "pct": 0.0,
+          "calls_per_run": 0.0,
+          "calls_per_step": 0.0,
+          "ns_per_call": 0.0
+        }
+      ],
+      "description": "9-state single head only"
+    }
+  }
+}

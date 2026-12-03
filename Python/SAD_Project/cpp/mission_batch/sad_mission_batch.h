@@ -213,6 +213,9 @@ struct BatchParams {
     double qraukf_huber_delta = 3.0;
     double qraukf_rho = 0.1;
     bool   qraukf_adapt = true;
+    // EXPERIMENTAL: first-order tangent-space time update (see
+    // QraUkfParams::tangent_predict).  Off by default.
+    bool   qraukf_tangent_predict = false;
     // DIAGNOSTIC: initialise the tracker-bias state (and optionally the
     // attitude) from the drawn truth at this mission time [s]; 0 = off.
     // Used to ask "what would the NIS be if the bias guess were the truth?".

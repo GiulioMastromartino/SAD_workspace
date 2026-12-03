@@ -118,7 +118,7 @@ inline typename Dim<NST>::Mat psd_clamp(const MatType& Pin,
            es.eigenvectors().transpose();
 }
 
-template <int NST, typename MatType>
+template <int NST, bool WITH_Q = true, typename MatType>
 inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3* bst,
                         const MatType& Pin, double c,
                         typename Dim<NST>::Vec* xs,
@@ -139,23 +139,23 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3* bst,
     }
     const typename D::Mat L = llt.matrixL();
     pack_central<NST>(xs[0], b, bst);
-    // Central point: exp(0) is the identity, so qs[0] is q itself.
-    qs[0] = quat_normalize(q);
     const double sc = std::sqrt(c);
     for (int i = 0; i < D::kN; ++i) {
         const typename D::Vec d = sc * L.col(i);
         xs[1 + i] = xs[0] + d;
         xs[1 + D::kN + i] = xs[0] - d;
-        // The sigma points come in +/- pairs, so exp(-r) = conj(exp(r)) and
-        // one exp-map serves both.  This halves the sin/cos (or series) calls
-        // in the most expensive inner loop; the two quaternion products with
-        // q are still needed.
-        const Vec3 dtheta(d[0], d[1], d[2]);
-        const Vec4 qp = quat_from_rotvec(dtheta);
-        const Vec4 qm(-qp[0], -qp[1], -qp[2], qp[3]);
-        qs[1 + i] = quat_normalize(quat_mul(q, qp));
-        qs[1 + D::kN + i] = quat_normalize(quat_mul(q, qm));
+        if constexpr (WITH_Q) {
+            // The sigma points come in +/- pairs, so exp(-r) = conj(exp(r))
+            // and one exp-map serves both.  This halves the sin/cos (or
+            // series) calls in the most expensive inner loop.
+            const Vec3 dtheta(d[0], d[1], d[2]);
+            const Vec4 qp = quat_from_rotvec(dtheta);
+            const Vec4 qm(-qp[0], -qp[1], -qp[2], qp[3]);
+            qs[1 + i] = quat_normalize(quat_mul(q, qp));
+            qs[1 + D::kN + i] = quat_normalize(quat_mul(q, qm));
+        }
     }
+    if constexpr (WITH_Q) qs[0] = quat_normalize(q);
 }
 
 // Weighted quaternion increments: return the weighted mean of the tangent
@@ -550,6 +550,154 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// Tangent-space (error-state) time update.  EXPERIMENTAL, behind
+// QraUkfParams::tangent_predict.
+//
+// The exact predict propagates every sigma point with its own exp-map
+// (`qpred_i = q_i * exp(w_i dt)`) and then takes 25 logarithms to form the
+// tangent deviations.  Over one control step the IMU-driven error dynamics are
+// nearly linear, so the sigma-point deviation can be propagated directly,
+//
+//     dtheta_i(t+dt) = dtheta_i(t) + (w_i - w_0) dt,
+//
+// with one exp for the central attitude and one for the mean.  The only
+// per-point rate difference is the gyro-bias sigma point (the torque,
+// disturbance and ca terms are common to all points), so the term is
+// `sgn * (b_i - b_0) dt`.
+//
+// This is first-order in the BCH sense; the neglected commutator is
+// O(|dtheta| |w dt|) ~ 1e-8 rad in the track regime, far below the 1e-4 rad
+// measurement noise.  The driver compares it against redrawing before it is
+// enabled by default.
+// ---------------------------------------------------------------------------
+template <int NST>
+static void time_update_tangent(QraUkfState& s, const QraUkfParams& p,
+                                const QraUkfInput& u, double dt, double c,
+                                const double* wM, const double* wC) {
+    using D = Dim<NST>;
+    auto P = s.P.template topLeftCorner<D::kN, D::kN>();
+    Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
+    for (int j = 0; j < NST; ++j) bst_arr[j] = s.st_bias[j];
+
+    typename D::Vec xs[D::kSP];
+    std::array<Vec4, D::kSP> qs_unused;
+    {
+        SAD_TIME(TQraSigmaPred);
+        build_sigma<NST, false>(s.q, s.bias, bst_arr, P, c, xs, qs_unused);
+    }
+
+    {
+    SAD_TIME(TQraPredict);
+    // Same onboard disturbance model as the exact predict.
+    Vec3 tau_dist = Vec3::Zero();
+    Vec3 inv_I_wrong = Vec3::Zero();
+    if (p.disturbance_feedforward && u.disturbance_enabled &&
+        p.rate_source == QraUkfParams::RateSource::Imu &&
+        u.r_orbit_i.squaredNorm() > 0.0) {
+        const Vec3 I_wrong_vec = p.inertia.cwiseProduct(
+            Vec3(1.0 + p.inertia_error_pct,
+                 1.0 + p.inertia_error_pct,
+                 1.0 + p.inertia_error_pct));
+        Mat3 I_wrong_diag = Mat3::Zero();
+        I_wrong_diag(0,0) = I_wrong_vec[0];
+        I_wrong_diag(1,1) = I_wrong_vec[1];
+        I_wrong_diag(2,2) = I_wrong_vec[2];
+        inv_I_wrong = Vec3(1.0 / I_wrong_vec[0], 1.0 / I_wrong_vec[1],
+                           1.0 / I_wrong_vec[2]);
+        DisturbanceInput du;
+        du.q_bi = s.q;
+        du.r_i = u.r_orbit_i;
+        du.inertia = I_wrong_diag;
+        du.mu = 3.986004418e14;
+        du.earth_radius = 6378.137e3;
+        GravityGradientDisturbanceParams ggp;
+        ggp.enabled = true;
+        tau_dist = gravity_gradient_torque_b_onboard(du, ggp);
+    }
+
+    auto rate_of = [&](const Vec3& b) -> Vec3 {
+        Vec3 w;
+        if (p.rate_source == QraUkfParams::RateSource::Imu) {
+            w = u.omega_meas - b;
+            if (p.ca_model && s.have_prev) {
+                const Vec3 alpha = (u.omega_meas - s.omega_prev) / dt;
+                w += 0.5 * alpha * dt;
+            }
+            if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
+                w += 0.5 * p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+            }
+            if (inv_I_wrong.squaredNorm() > 0.0) {
+                w += inv_I_wrong.cwiseProduct(tau_dist) * dt * 0.5;
+            }
+        } else {
+            w = s.omega_nom + b;
+        }
+        return w;
+    };
+
+    const Vec3 b0 = s.bias;
+    const Vec3 w0 = rate_of(b0);
+    const double sgn = (p.rate_source == QraUkfParams::RateSource::Imu)
+                           ? -1.0 : 1.0;
+
+    typename D::Vec d[D::kSP];
+    for (int i = 0; i < D::kSP; ++i) {
+        const Vec3 bi(xs[i](3), xs[i](4), xs[i](5));
+        const Vec3 dtheta = xs[i].template head<3>() + sgn * (bi - b0) * dt;
+        d[i].template head<3>() = dtheta;
+        d[i].template segment<3>(3) = xs[i].template segment<3>(3);
+        for (int j = 0; j < NST; ++j)
+            d[i].template segment<3>(6 + 3 * j) =
+                xs[i].template segment<3>(6 + 3 * j);
+    }
+
+    typename D::Vec dmean = D::Vec::Zero();
+    for (int i = 0; i < D::kSP; ++i) dmean += wM[i] * d[i];
+
+    const Vec4 qpred0 = quat_normalize(quat_mul(s.q, quat_from_rotvec(w0 * dt)));
+    s.q = quat_normalize(quat_mul(
+        qpred0, quat_from_rotvec(Vec3(dmean[0], dmean[1], dmean[2]))));
+    s.bias = Vec3(dmean[3], dmean[4], dmean[5]);
+    for (int j = 0; j < NST; ++j)
+        s.st_bias[j] = Vec3(dmean[6 + 3 * j], dmean[7 + 3 * j],
+                            dmean[8 + 3 * j]);
+
+    typename D::Mat Pbar = D::Mat::Zero();
+    Eigen::Matrix<double, D::kN, D::kSP> Dm;
+    Eigen::Matrix<double, D::kSP, 1> wcv;
+    for (int i = 0; i < D::kSP; ++i) {
+        Dm.col(i) = d[i] - dmean;
+        wcv[i] = wC[i];
+    }
+    Pbar.noalias() = Dm * wcv.asDiagonal() * Dm.transpose();
+
+    const double var_att = p.gamma *
+        ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_gyro : p.q_att) *
+        dt * s.q_factor;
+    const double var_slow = p.gamma *
+        ((p.rate_source == QraUkfParams::RateSource::Imu) ? p.q_bias : p.q_rate) *
+        dt * s.q_factor;
+    const double var_st = p.q_st * dt * s.q_factor;
+    for (int i = 0; i < 3; ++i) Pbar(i, i) += var_att;
+    for (int i = 3; i < 6; ++i) Pbar(i, i) += var_slow;
+    for (int j = 0; j < NST; ++j)
+        for (int i = 6 + 3 * j; i < 9 + 3 * j; ++i) Pbar(i, i) += var_st;
+
+    typename D::Mat Pnew = 0.5 * (Pbar + Pbar.transpose());
+    bool finite = Pnew.allFinite() && s.q.allFinite() && s.bias.allFinite();
+    for (int j = 0; j < NST; ++j) finite = finite && s.st_bias[j].allFinite();
+    if (!finite) {
+        Pnew = psd_clamp<NST>(Pnew);
+        if (!s.q.allFinite()) s.q = Vec4(0, 0, 0, 1);
+        if (!s.bias.allFinite()) s.bias.setZero();
+        for (int j = 0; j < NST; ++j)
+            if (!s.st_bias[j].allFinite()) s.st_bias[j].setZero();
+    }
+    P = Pnew;
+    }
+}
+
 // One QRAUKF step for a given number of star-tracker heads.  The head being
 // fused is u.st_head; its bias is the only one this measurement observes, the
 // others are carried by the predict step.
@@ -693,7 +841,9 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
     }
 
     // ---------------- time update (predict forward by dt) -----------------
-    {
+    if (p.tangent_predict) {
+        time_update_tangent<NST>(s, p, u, dt, c, wM, wC);
+    } else {
         Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
         for (int j = 0; j < NST; ++j) bst_arr[j] = s.st_bias[j];
         typename D::Vec xs[D::kSP];
