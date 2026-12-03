@@ -20,6 +20,7 @@ ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)          # .../Python
 cd "$ROOT"
 
 RUNS=${RUNS:-60}
+WORKERS=${WORKERS:-4}
 LOG=${LOG:-$ROOT/SAD_Project/results_opt/logs/fair_dashboard.log}
 PY="$ROOT/env/bin/python"
 
@@ -27,11 +28,11 @@ mkdir -p "$(dirname "$LOG")"
 echo "fair dashboard: runs=$RUNS log=$LOG"
 
 # ---- base dashboard -------------------------------------------------------
-"$PY" -m SAD_Project.optimization.mission_dashboard --runs "$RUNS" \
+"$PY" -m SAD_Project.optimization.mission_dashboard --runs "$RUNS" --workers "$WORKERS" \
     >"$LOG" 2>&1
 
 # ---- roll-90 dashboard (same fair baseline, 90 deg clamp at 2 deg/s) ------
-"$PY" -m SAD_Project.optimization.mission_dashboard --runs "$RUNS" \
+"$PY" -m SAD_Project.optimization.mission_dashboard --runs "$RUNS" --workers "$WORKERS" \
     --roll-avoid --roll-max 90 --roll-rate 2 \
     --out "$ROOT/SAD_Project/results_opt/fig_mission_dashboard_roll90.png" \
     >>"$LOG" 2>&1

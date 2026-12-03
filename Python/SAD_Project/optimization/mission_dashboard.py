@@ -171,6 +171,8 @@ def main():
                     help='drop the floor\'s one-step prediction: it then carries '
                          'the 0.1 s hold and reads ~67 arcsec instead of ~4')
     ap.add_argument('--runs', type=int, default=100)
+    ap.add_argument('--workers', type=int, default=4,
+                    help='per-seed threads (the C++ kernel releases the GIL)')
     ap.add_argument('--seed', type=int, default=600000)
     ap.add_argument('--cone', type=float, default=None)
     ap.add_argument('--roll-avoid', action='store_true',
@@ -198,35 +200,44 @@ def main():
     t_ref = None
     t2_ref = None
     tf_ref = None
-    for i, sd in enumerate(seeds):
+    def one_seed(sd):
         # Fair baseline: same vector and cadence as the two-head design point.
-        t, e, st, wn, pt, vis = one_run(th2, False, a.dt_two_head, sd)
+        r1 = one_run(th2, False, a.dt_two_head, sd)
+        r2 = one_run(th2, True, a.dt_two_head, sd)
+        # the estimate-closed loop: the only one with a run-to-run pointing
+        # spread, and the only one where the head count changes the pointing
+        r3 = one_run(th2, False, a.dt_two_head, sd, ctrl_est=True)
+        r4 = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True)
+        # The floor: the same attitude loop closed on the truth, integrated and
+        # control-updated at a roll-free fine step, so it does not carry the
+        # one-step hold that the 1 s truth loop has.  Head count is irrelevant
+        # here -- with the loop on the truth the estimator never enters -- so
+        # one run serves both panels.  --floor-no-predict drops the prediction.
+        r5 = one_run(th1, False, a.dt_floor, sd,
+                     ctrl_predict_truth=a.floor_predict)
+        return r1, r2, r3, r4, r5
+
+    workers = max(1, int(a.workers))
+    if workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(one_seed, seeds))
+    else:
+        results = [one_seed(sd) for sd in seeds]
+    for i, (r1, r2, r3, r4, r5) in enumerate(results):
+        t, e, st, wn, pt, vis = r1
         if t_ref is None:
             t_ref = t
         E1.append(e); S1.append(st); W1.append(wn); P1.append(pt); V1.append(vis)
-        t2, e2, st2, wn2, pt2, _ = one_run(th2, True, a.dt_two_head, sd)
+        t2, e2, st2, wn2, pt2, _ = r2
         if t2_ref is None:
             t2_ref = t2
         E2.append(e2); S2.append(st2); W2.append(wn2); P2.append(pt2)
-        # the estimate-closed loop: the only one with a run-to-run pointing
-        # spread, and the only one where the head count changes the pointing
-        _, _, _, _, pt_est, _ = one_run(th2, False, a.dt_two_head, sd,
-                                        ctrl_est=True)
+        _, _, _, _, pt_est, _ = r3
         PE1.append(pt_est)
-        _, _, _, _, pt_est2, _ = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True)
+        _, _, _, _, pt_est2, _ = r4
         PE2.append(pt_est2)
-        # The floor: the same attitude loop closed on the truth, integrated and
-        # control-updated at a.roll-free fine step, so it does not carry the
-        # one-step hold that the 1 s truth loop has.  Head count is irrelevant
-        # here -- with the loop on the truth the estimator never enters -- so
-        # one run serves both panels.
-        # The floor is the truth loop at the fine step *with* the same one-step
-        # prediction the estimate loop uses: a perfect state and no hold, i.e.
-        # what the control law can do when the estimator is not in the way.  It
-        # lands at a few arcsec, which is the point -- the control is not the
-        # limit, the estimate is.  --floor-no-predict drops the prediction.
-        tf, _, _, _, pt_floor, vis_floor = one_run(th1, False, a.dt_floor, sd,
-                                                   ctrl_predict_truth=a.floor_predict)
+        tf, _, _, _, pt_floor, vis_floor = r5
         PF.append(pt_floor)
         VF.append(vis_floor)
         if tf_ref is None:
