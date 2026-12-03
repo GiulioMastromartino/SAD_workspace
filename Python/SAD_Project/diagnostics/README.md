@@ -64,6 +64,11 @@ on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
 [`../docs/QRAUKF_PERF_PLAN.md`](../docs/QRAUKF_PERF_PLAN.md).
 
+`pointing_3d` renders the ground pointing map in 3D with Plotly: x east [km],
+y north [km], z pointing error [arcsec, log], pass 1/2 as separate traces and
+the target at the origin.  `--seed 700454` is the best 1000-run MC seed.
+Writes a self-contained `results_opt/fig_pointing_map_ground_3d.html`.
+
 `qraukf_breakdown` runs the mission with the timing registry on and prints the
 `qraukf_step` components (sigma build, measurement model/covariance/solve,
 adaptation, gauge, predict, noise) for the full bank, the 12-state primary and
