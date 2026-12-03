@@ -61,3 +61,51 @@ def test_save_load_roundtrip(tmp_path):
     assert q["evidence"]["frame"]["primary"]["n"] == 4
     # non-finite values become null in JSON
     assert q["model"]["bias_std_deg"]["primary"][1] is None
+
+
+def test_fresh_seed_replays_a_whole_calibration_run():
+    """Out-of-sample seeds pair the bias with its own white residual.
+
+    The stored ``white_samples_deg`` are the remainder of each calibration
+    run's frame error *after that run's own bias*, not zero-mean noise: every
+    run carries a residual offset of a few arcseconds.  A fresh seed must
+    therefore replay the bias and the residual from the *same* run block.  The
+    old fallback pooled all residuals and inflated the frame median by ~3.9"
+    (seed 7100: 17.6" pooled vs 12.1" paired).  The threshold is below the
+    pooled level and above the paired level so the regression is caught.
+    """
+    import json
+    import os
+    import sys
+
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
+    import numpy as np
+    import sad_py
+
+    import SAD_Project.optimization.bank_optimizer as B
+    import SAD_Project.optimization.bank_params as BP
+
+    root = os.path.join(os.path.dirname(__file__), '..')
+    vector = os.path.join(root, 'results_opt', 'bank_result_bank4_twohead_v2.json')
+    perf_path = os.path.join(root, 'results_opt', 'st_performance_v2.json')
+    J = json.load(open(vector))
+    names, _, _ = BP.space(4)
+    th = np.array([J['params'][n] for n in names], float)
+    bp = B._bp(th, 4, True, st_performance=SP.load(perf_path))
+    bp.track_dt = 0.2
+    bp.record_history = True
+    bp.imu_model = 2
+    bp.st_secondary = 2
+    bp.st2_mount_cant_deg = 100.0
+    bp.st2_mount_azim_deg = 180.0
+    bp.qraukf_n_st_heads = 2
+    r = sad_py.run_mission_batch(1, 7100, bp)
+    e = np.asarray(r['hist_st_err1_deg'], float)
+    e = e[np.isfinite(e)]
+    median_as = float(np.median(e) * 3600.0)
+    assert median_as < 15.0, (
+        'fresh seed 7100 frame median %.1f": the replica has fallen back to '
+        'pooled white samples instead of replaying a whole calibration run'
+        % median_as)

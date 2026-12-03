@@ -41,32 +41,6 @@ void draw_bias(CatalogueStarTrackerState& s) {
     s.bias_body = -s.A_SB.transpose() * th;
 }
 
-// Performance replica: draw the body bias from the calibrated samples.  The
-// same (seed, sample list) reproduces the same bias, which is the per-run
-// CRN the calibration was taken with.
-static void draw_perf_bias(CatalogueStarTrackerState& s) {
-    s.perf_bias_body.setZero();
-    const auto& v = s.params.perf_bias;
-    if (!v.empty()) {
-        // Seed-keyed replay: the calibration stored the samples in the seed
-        // order, so the same run seed sees the same per-run bias (CRN).  A
-        // seed outside the list falls back to a random sample.
-        const auto& seeds = s.params.perf_seeds;
-        const auto it = std::find(seeds.begin(), seeds.end(), s.params.perf_seed);
-        const std::size_t idx = (it != seeds.end())
-            ? static_cast<std::size_t>(it - seeds.begin()) : v.size();
-        if (idx < v.size()) {
-            s.perf_bias_body = v[idx];
-        } else {
-            std::uniform_int_distribution<std::size_t> ud(0, v.size() - 1);
-            s.perf_bias_body = v[ud(s.rng)];
-        }
-    }
-    s.bias_body = s.perf_bias_body;   // the KPI truth
-    s.bias_rotvec.setZero();
-    s.A_eps.setIdentity();
-}
-
 // Keyed white noise: the same (run seed, frame index) gives the same draw in
 // every configuration, so the one-head and two-head runs share the primary
 // head's noise (CRN) without sharing the closed-loop state.
@@ -77,25 +51,60 @@ static inline std::uint64_t splitmix64(std::uint64_t x) {
     return x ^ (x >> 31);
 }
 
+// Run index that pairs the per-run bias with its own per-run white residual.
+// Seeds recorded at calibration map to their own sample (CRN).  A seed outside
+// the list picks a calibrated run block deterministically, so the bias and the
+// residual still come from the *same* run.  This matters: the stored residual
+// is the remainder of that run's frame error after its own bias, not a
+// zero-mean white term.  Pooling residuals across runs (the previous fallback)
+// inflated the frame median by ~3.9" and put the replica several MC sigmas
+// outside the catalogue on fresh seeds.
 static int perf_run_index(const CatalogueStarTrackerParams& p) {
-    if (p.perf_seeds.empty()) return -1;
-    const auto it = std::find(p.perf_seeds.begin(), p.perf_seeds.end(),
-                              p.perf_seed);
-    return (it != p.perf_seeds.end())
-               ? static_cast<int>(it - p.perf_seeds.begin()) : -1;
+    const std::size_t nr = p.perf_bias.size();
+    if (nr == 0) return -1;
+    if (!p.perf_seeds.empty()) {
+        const auto it = std::find(p.perf_seeds.begin(), p.perf_seeds.end(),
+                                  p.perf_seed);
+        if (it != p.perf_seeds.end())
+            return static_cast<int>(it - p.perf_seeds.begin());
+    }
+    const std::uint64_t h = splitmix64(
+        static_cast<std::uint64_t>(p.perf_seed) * 0x9E3779B97F4A7C15ULL);
+    return static_cast<int>(h % nr);
+}
+
+// Performance replica: draw the body bias from the calibrated samples.  The
+// same (seed, sample list) reproduces the same bias, which is the per-run
+// CRN the calibration was taken with.
+static void draw_perf_bias(CatalogueStarTrackerState& s) {
+    s.perf_bias_body.setZero();
+    const auto& v = s.params.perf_bias;
+    const int idx = perf_run_index(s.params);
+    if (!v.empty() && idx >= 0 && static_cast<std::size_t>(idx) < v.size())
+        s.perf_bias_body = v[static_cast<std::size_t>(idx)];
+    s.bias_body = s.perf_bias_body;   // the KPI truth
+    s.bias_rotvec.setZero();
+    s.A_eps.setIdentity();
 }
 
 static Vec3 keyed_pick(unsigned seed, std::uint64_t frame,
                        const std::vector<Vec3>& v, int run, int run_len) {
     if (v.empty()) return Vec3::Zero();
     std::size_t lo = 0, n = v.size();
-    if (run >= 0 && run_len > 0) {
-        lo = static_cast<std::size_t>(run) * static_cast<std::size_t>(run_len);
-        if (lo >= v.size()) {
-            lo = 0;
-        } else {
-            n = std::min<std::size_t>(static_cast<std::size_t>(run_len),
-                                      v.size() - lo);
+    if (run_len > 0) {
+        const std::size_t blocks =
+            v.size() / static_cast<std::size_t>(run_len);
+        if (blocks > 0) {
+            std::size_t b;
+            if (run >= 0) {
+                b = static_cast<std::size_t>(run) % blocks;
+            } else {
+                b = static_cast<std::size_t>(
+                    splitmix64(static_cast<std::uint64_t>(seed) *
+                               0x9E3779B97F4A7C15ULL) % blocks);
+            }
+            lo = b * static_cast<std::size_t>(run_len);
+            n = static_cast<std::size_t>(run_len);
         }
     }
     const std::uint64_t h = splitmix64(

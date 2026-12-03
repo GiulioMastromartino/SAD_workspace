@@ -54,6 +54,11 @@ efficiency), and projects full-run wall time per worker count.
 `bench_one_gen` runs two real generations (cold + steady) at pop 15, N=50,
 8 workers and prints the per-subprocess breakdown.
 
+`st_v3_revalidate_timing` revalidates the star-tracker v3 performance replica
+against the catalogue (v2) on the two-head / IMU-v2 design point, in-sample and
+on fresh seeds, then A/Bs the kernel timing registry.  It reproduces the
+tables in [`../docs/ST_PERFORMANCE_REPLICA.md`](../docs/ST_PERFORMANCE_REPLICA.md).
+
 ## Integrator backends: RK4 and Heyoka
 
 The mission batch now has two plant integrators behind the same C++ loop,
