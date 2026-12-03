@@ -1,8 +1,10 @@
 # QRAUKF speed-up plan (branch `perf/qraukf-fast`)
 
-Status: **branch opened, baseline measured, allocation hot spot identified; no
-algorithm change.**  This branch exists to make `qraukf_step` faster while
-keeping the filter's state, tuning and output numerically the same.
+Status: **implemented on the branch: the fixed-size measurement update is
+2.0-2.4× faster in isolation and 3.8× on the kernel's `qraukf_step`, with the
+state identical to 1e-15 and the algorithm/tuning unchanged.**  This branch
+exists to make `qraukf_step` faster while keeping the filter's state, tuning
+and output numerically the same.
 
 ## 1. Why the filter
 
@@ -134,3 +136,55 @@ PYTHONPATH=.:SAD_Project/python env/bin/python \
 
 Baseline: `results_diagnostics/qraukf_bench.json` on branch
 `perf/qraukf-fast`, parent `main@1301ef94`.
+
+## 8. Implemented (first commit on the branch)
+
+The measurement update is now a template on the measurement dimension,
+`measurement_update<NST, NZ>` with `NZ = 3` (one head) or `NZ = 6` (joint
+two-head).  Every matrix in it is fixed-size and stack-based; the three
+`.inverse()` calls are one LDLT per covariance with `.solve()`.  The sigma
+points, weights, `R0`/adaptation law, Huber weight, gate, state and covariance
+formulas are unchanged.
+
+### Microbenchmark
+
+| variant | before µs/step | after µs/step | speed-up |
+| --- | ---: | ---: | ---: |
+| 9-state, adaptation on | 6.43 | 2.80 | 2.30× |
+| 9-state, adaptation off | 5.94 | 2.44 | 2.43× |
+| 12-state, adaptation on | 9.58 | 4.85 | 1.98× |
+| 12-state, adaptation off | 8.87 | 3.89 | 2.28× |
+
+The Python/pybind call overhead dilutes the ratio; the mission timing, which
+calls the C++ step 6.5× per mission step and includes the two-head joint
+update, is the number that matters:
+
+| slot | before ms/run | after ms/run | speed-up |
+| --- | ---: | ---: | ---: |
+| `qraukf_step` | 3566.5 | 943.2 | **3.78×** |
+| `batch_ms` | 3827.8 | 1109.9 | **3.45×** |
+| `qraukf` share of kernel | 93.2 % | 85.0 % | - |
+
+(v3 replica, two-head, IMU-v2, `ctrl_use_est=True`, six seeds, 0.2 s.)
+
+### Numerical equivalence
+
+* state checksum after 20 000 steps: `|Δq| ≤ 3.7e-15`, `|Δbias| ≤ 1e-14`,
+  `|Δst_bias| ≤ 6.3e-15`, `|ΔΣP| ≤ 1e-20`; `measurements_used` and
+  `measurements_rejected` bit-identical;
+* full mission replay (two-head, v2 and v3, in-sample and out-of-sample):
+  `est_track_deg` differs by `≤ 8.8e-13°`, `bias_norm_as` by `≤ 1e-8"`,
+  `nis_diff_dof` by `≤ 1.1e-10`; the ST frame statistics are identical
+  (they depend on truth, not on the filter);
+* `test_qraukf.py`, `test_qraukf_two_heads.py`, `test_st_performance.py`,
+  `test_calibration_maneuver.py`, `test_est_kernel.py` and
+  `test_cpp_parity.py`: 46 passed.  `test_online_qraukf` has two failures that
+  also fail on `main` (pure-numpy tuner, pre-existing).
+
+### Next
+
+The remaining `qraukf_step` time is the sigma-point build (two LLTs per step)
+and the 25 outer products.  The next candidate is the `.noalias()` covariance
+update and a cached weight/constant block; the bank-size reduction is
+algorithmic and out of scope.  Keep the `qraukf_bench_optimized.json`
+checksum as the regression baseline for any further change.

@@ -59,6 +59,11 @@ against the catalogue (v2) on the two-head / IMU-v2 design point, in-sample and
 on fresh seeds, then A/Bs the kernel timing registry.  It reproduces the
 tables in [`../docs/ST_PERFORMANCE_REPLICA.md`](../docs/ST_PERFORMANCE_REPLICA.md).
 
+`bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
+on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
+for the `perf/qraukf-fast` work; see
+[`../docs/QRAUKF_PERF_PLAN.md`](../docs/QRAUKF_PERF_PLAN.md).
+
 ## Integrator backends: RK4 and Heyoka
 
 The mission batch now has two plant integrators behind the same C++ loop,
