@@ -124,6 +124,9 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3* bst,
                         typename Dim<NST>::Vec* xs,
                         std::array<Vec4, Dim<NST>::kSP>& qs) {
     using D = Dim<NST>;
+    typename D::Mat L;
+    {
+    SAD_TIME(TQraBuildLLT);
     typename D::Mat Ps = 0.5 * (Pin + Pin.transpose());
     Eigen::LLT<typename D::Mat> llt(Ps);
     if (llt.info() != Eigen::Success) {
@@ -137,7 +140,10 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3* bst,
             llt.compute(Ps);
         }
     }
-    const typename D::Mat L = llt.matrixL();
+    L = llt.matrixL();
+    }
+    {
+    SAD_TIME(TQraBuildPoints);
     pack_central<NST>(xs[0], b, bst);
     const double sc = std::sqrt(c);
     for (int i = 0; i < D::kN; ++i) {
@@ -156,6 +162,7 @@ inline void build_sigma(const Vec4& q, const Vec3& b, const Vec3* bst,
         }
     }
     if constexpr (WITH_Q) qs[0] = quat_normalize(q);
+    }
 }
 
 // Weighted quaternion increments: return the weighted mean of the tangent
@@ -322,13 +329,15 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     bool bias_gated = false;
     {
     SAD_TIME(TQraMeasSolve);
+    const bool _tm = g_timing.enabled;
+    double _t = _tm ? sad_now_ns() : 0.0;
     if (!S.allFinite() || !Pxz.allFinite() || !innov.allFinite()) {
         s.measurements_rejected++;
         s.reject_streak++;
         y.rejected = true;
         return false;
     }
-    const auto ldlt_S = S.ldlt();
+    auto ldlt_S = S.ldlt();
     const double nis_raw = innov.dot(ldlt_S.solve(innov));
     s.last_nis = nis_raw;
     s.last_nis_valid = true;
@@ -393,6 +402,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             s.prev_reject_innov.setZero();
         }
     }
+    if (_tm) g_timing.add(TQraSolveGate, sad_now_ns() - _t);
 
     if (!hard_reject) {
         s.reject_streak = 0;
@@ -412,7 +422,12 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         // by w is the same as scaling R by 1/w^2.
         const MatN Reff = R0 / (w * w);
         const MatN Seff = S0 + Reff;
-        const auto ldlt_eff = Seff.ldlt();
+        // When the Huber weight is 1, Seff == S exactly (R0/1 == R0), so reuse
+        // the NIS factorisation instead of a second LDLT.
+        Eigen::LDLT<MatN> ldlt_eff;
+        _t = _tm ? sad_now_ns() : 0.0;
+        if (w == 1.0) ldlt_eff = ldlt_S;
+        else ldlt_eff = Seff.ldlt();
         const double nis = innov.dot(ldlt_eff.solve(innov));
         y.jae_beta = nis;
         y.jae_fault = false;
@@ -420,7 +435,9 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             y.jae_fault = true;
             s.measurements_rejected++;  // count as a detected fault
         }
+        if (_tm) g_timing.add(TQraSolveFactor, sad_now_ns() - _t);
         const MatN I = MatN::Identity();
+        _t = _tm ? sad_now_ns() : 0.0;
         const MatKN K = Pxz * ldlt_eff.solve(I);
         Eigen::Matrix<double, kN, 1> dx = -K * innov;
 
@@ -433,6 +450,8 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             s.measurements_rejected++;
             y.rejected = true;
         }
+        if (_tm) g_timing.add(TQraSolveGain, sad_now_ns() - _t);
+        _t = _tm ? sad_now_ns() : 0.0;
 
         const Vec3 dtheta(dx[0], dx[1], dx[2]);
         s.q = quat_normalize(quat_mul(s.q, quat_from_rotvec(dtheta)));
@@ -461,6 +480,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         s.measurements_used++;
         y.updated = true;
         if (p.store_nees) store_nees(s);
+        if (_tm) g_timing.add(TQraSolveCov, sad_now_ns() - _t);
         }
     }
     if (!hard_reject) {
@@ -841,7 +861,13 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
     }
 
     // ---------------- time update (predict forward by dt) -----------------
-    if (p.tangent_predict) {
+    const bool _z = (dt == 0.0) && g_timing.enabled;
+    double _tz = _z ? sad_now_ns() : 0.0;
+    if (dt == 0.0 && p.skip_zero_predict) {
+        // No propagation and no process noise at dt=0: the time update is an
+        // identity up to the sigma-point round trip.  Skipping it removes the
+        // redundant predict on the second-head sequential calls.
+    } else if (p.tangent_predict) {
         time_update_tangent<NST>(s, p, u, dt, c, wM, wC);
     } else {
         Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
@@ -976,6 +1002,7 @@ typename D::Vec xpred[D::kSP];
             P = Pnew;
         }
     }
+    if (_z) g_timing.add(TQraZeroPredict, sad_now_ns() - _tz);
 
     // ---------------- dropout coast ----------------------------------------
     if (!q_valid_eff && s.initialized) {

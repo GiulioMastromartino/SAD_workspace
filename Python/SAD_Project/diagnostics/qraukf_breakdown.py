@@ -63,6 +63,14 @@ CHILDREN = [
     'qraukf_sigma_pred', 'qraukf_predict', 'qraukf_noise',
     'qraukf_coast', 'qraukf_rate_model', 'qraukf_rate_meas',
 ]
+# Sub-slots are subsets of the children above, not additional cost; print
+# them but keep them out of the sum.  zero_predict is a duplicate view of the
+# dt==0 time updates (already inside sigma_pred/predict/noise).
+NESTED = [
+    'qraukf_build_llt', 'qraukf_build_points',
+    'qraukf_solve_gate', 'qraukf_solve_factor', 'qraukf_solve_gain',
+    'qraukf_solve_cov', 'qraukf_zero_predict',
+]
 
 CONFIGS = [
     ('full', 4, 2, 'four-member bank, two heads (design point)'),
@@ -114,15 +122,16 @@ def _aggregate(th, perf, seeds, bank_n, heads, tangent=False):
     q_ms = ns['qraukf_step'] / 1e6 / n
     q_calls = calls['qraukf_step'] / n
     rows = []
-    for k in CHILDREN:
+    for k in CHILDREN + NESTED:
         ms = ns.get(k, 0.0) / 1e6 / n
         c = calls.get(k, 0) / n
+        c_tot = calls.get(k, 0)
         rows.append(dict(slot=k, ms=ms,
                          pct=100.0 * ms / q_ms if q_ms else 0.0,
                          calls_per_run=c,
                          calls_per_step=c / steps if steps else 0.0,
-                         ns_per_call=(ns.get(k, 0.0) / c) if c else 0.0))
-    child_ms = sum(r['ms'] for r in rows)
+                         ns_per_call=(ns.get(k, 0.0) / c_tot) if c_tot else 0.0))
+    child_ms = sum(r['ms'] for r in rows if r['slot'] in CHILDREN)
     return dict(bank_n=bank_n, heads=heads, seeds=[int(s) for s in seeds],
                 steps_per_run=steps, qraukf_ms=q_ms, batch_ms=batch,
                 qraukf_pct=100.0 * q_ms / batch if batch else 0.0,
@@ -139,8 +148,9 @@ def _print(label, desc, d):
     print('%-22s %9s %7s %11s %10s'
           % ('component', 'ms/run', '% step', 'calls/step', 'ns/call'))
     for r in d['rows']:
-        print('%-22s %9.3f %6.1f%% %11.3f %10.1f'
-              % (r['slot'], r['ms'], r['pct'], r['calls_per_step'],
+        tag = '  ' if r['slot'] in NESTED else ''
+        print('%s%-22s %9.3f %6.1f%% %11.3f %10.1f'
+              % (tag, r['slot'], r['ms'], r['pct'], r['calls_per_step'],
                  r['ns_per_call']))
     print('%-22s %9.3f %6.1f%%' % ('sum children', d['child_ms'],
                                    100.0 * d['child_ms'] / d['qraukf_ms']))

@@ -204,16 +204,16 @@ mission timing table now shows them as children of `qraukf_step` (the
 
 | component | ms/run | % of step | ns/call | what it is |
 | --- | ---: | ---: | ---: | --- |
-| `qraukf_predict` | 195.2 | **22.3** | 3162 | sigma propagation, tangent mean, `Pbar` |
-| `qraukf_meas_solve` | 190.1 | **21.7** | 3242 | gate, NIS, LDLT gain, state/cov update |
-| `qraukf_sigma_pred` | 123.3 | **14.1** | 1998 | `build_sigma` for the time update (LLT) |
-| `qraukf_sigma_meas` | 117.9 | **13.5** | 2011 | `build_sigma` for the update (LLT) |
-| `qraukf_meas_model` | 67.0 | 7.7 | 1143 | per-sigma quaternion residuals |
-| `qraukf_meas_cov` | 48.7 | 5.6 | 830 | `zbar`, `S`, `Pxz`, `R0` |
-| `qraukf_noise` | 36.9 | 4.2 | 597 | process noise + symmetrisation |
-| `qraukf_adapt` | 6.8 | 0.8 | 120 | R-adaptation window |
-| `qraukf_gauge` | 1.8 | 0.2 | 188 | per-head gauge |
-| `qraukf_coast` | 0.9 | 0.1 | 289 | dropout inflation |
+| `qraukf_predict` | 189.4 | **19.5** | 511 | sigma propagation, tangent mean, `Pbar` |
+| `qraukf_meas_solve` | 219.6 | **22.7** | 624 | gate, NIS, LDLT gain, state/cov update |
+| `qraukf_sigma_pred` | 152.8 | **15.8** | 413 | `build_sigma` for the time update (LLT) |
+| `qraukf_sigma_meas` | 146.1 | **15.1** | 415 | `build_sigma` for the update (LLT) |
+| `qraukf_meas_model` | 68.2 | 7.0 | 194 | per-sigma quaternion residuals |
+| `qraukf_meas_cov` | 49.0 | 5.1 | 139 | `zbar`, `S`, `Pxz`, `R0` |
+| `qraukf_noise` | 38.7 | 4.0 | 105 | process noise + symmetrisation |
+| `qraukf_adapt` | 7.7 | 0.8 | 23 | R-adaptation window |
+| `qraukf_gauge` | 1.9 | 0.2 | 34 | per-head gauge |
+| `qraukf_coast` | 1.0 | 0.1 | 49 | dropout inflation |
 | `qraukf_rate_model` | 0 | 0 | — | off for the IMU rate source |
 | `qraukf_rate_meas` | 0 | 0 | — | off for the IMU rate source |
 | **sum children** | 788.7 | 90.2 | | |
@@ -223,15 +223,15 @@ mission timing table now shows them as children of `qraukf_step` (the
 
 | component | 12-state primary (ns/call) | 9-state single (ns/call) |
 | --- | ---: | ---: |
-| `qraukf_predict` | 3914 | 2834 |
-| `qraukf_meas_solve` | 5479 | 2958 |
-| `qraukf_sigma_pred` | 2910 | 1808 |
-| `qraukf_sigma_meas` | 2934 | 1829 |
-| `qraukf_meas_model` | 2107 | 947 |
-| `qraukf_meas_cov` | 1715 | 651 |
-| `qraukf_noise` | 879 | 541 |
-| `qraukf_adapt` | 124 | 120 |
-| **step total** | **212.0 ms/run** | **118.8 ms/run** |
+| `qraukf_predict` | 661 | 480 |
+| `qraukf_meas_solve` | 940 | 581 |
+| `qraukf_sigma_pred` | 552 | 386 |
+| `qraukf_sigma_meas` | 555 | 387 |
+| `qraukf_meas_model` | 356 | 163 |
+| `qraukf_meas_cov` | 288 | 112 |
+| `qraukf_noise` | 150 | 97 |
+| `qraukf_adapt` | 23 | 22 |
+| **step total** | **222.6 ms/run** | **134.2 ms/run** |
 
 The 12-state primary is 1.78x the 9-state step; after the `D W D^T` change the
 propagation block fell from 33.5 % to 22.3 %, and the two `build_sigma` calls
@@ -252,11 +252,12 @@ algorithm changes.
    exponential: `exp(-r) = conj(exp(r))`, so one `quat_from_rotvec` serves
    both and the `sqrt(c) L_i` column is built once.  This halves the
    exp-map/series calls in the build (25 → 13 for the 12-state) and removes
-   one pass over `xs`.  `sigma_meas` 3157 → 2934 ns/call, `sigma_pred`
-   3140 → 2910 (about 7 % each, including the timer noise).
+   one pass over `xs`.  The gain is small: the corrected per-call split is
+   341 ns LLT + 147 ns points (12-state), so the ±-pair exp sharing (147 ns
+   of points) cannot move the build much — the LLT dominates.
 2. **`Pbar = D W D^T` as one fixed-size GEMM.**  The 25 rank-1 outer products
    in the predict are replaced by `D (kN x kSP) * diag(wC) * D^T`.  The predict
-   block fell from 6778 → 3914 ns/call (12-state) and 5465 → 2834 (9-state),
+   block fell from ~1130 → 661 ns/call (12-state) and ~911 → 480 (9-state),
    a 1.7-1.9× on the largest block.
 
 The same rewrite **regressed** the measurement covariance (`S`, `Pxz`):
@@ -321,3 +322,81 @@ for the exp-map to matter.
 ordering and drops the process-noise spread from the update; the spherical
 simplex changes the sigma-point set.  Both are accuracy experiments for a
 separate branch, not behaviour-preserving speed-ups.
+## 12. Deep profile: LLT, `meas_solve`, and the 6.48 calls
+
+**Correction first.**  The `ns/call` column in the earlier reports divided by
+calls-per-run instead of total calls, so every per-call number was **6x too
+high**.  The `ms/run` and `%` shares were correct; the tables in §9 are now
+corrected, and `qraukf_components.json` is regenerated.
+
+### Bare Cholesky (`sad_py.bench_llt`, fixed-size, Release)
+
+| | ns |
+| --- | ---: |
+| 12x12 LLT | 262 |
+| 12x12 + `matrixL()` copy | 230 |
+| `0.5(P+Pᵀ)` + 12x12 LLT | 297 |
+| 9x9 LLT | 155 |
+| 9x9 + `matrixL()` copy | 158 |
+| `0.5(P+Pᵀ)` + 9x9 LLT | 170 |
+
+The in-filter `build_llt` is 341 ns (12-state) / 213 (9-state), so the bare
+factor is 262/155 and the rest is the symmetrising copy and the timer.  There
+is **no 2 µs of assembly overhead**: the 12-state `build_sigma` is ~490 ns
+total (LLT 341 + points 147), and the LLT is ~70 % of it.  The earlier "the
+LLT is the floor" claim was wrong in one direction: the LLT is the *bulk* of a
+small build, not a minority.
+
+### `meas_solve` split (12-state, per call)
+
+| sub-block | ns |
+| --- | ---: |
+| gate + NIS | 192 |
+| Seff factor (LDLT) | 66 |
+| gain `K` | 260 |
+| covariance + state | 309 |
+| remainder (Huber setup/bookkeeping) | 113 |
+| **total** | **940** |
+
+- The covariance update is the **standard form** `P − K S Kᵀ`, not Joseph, so
+  there is no 2x Joseph penalty.  It is symmetric; one-triangle-and-mirror
+  could save ~150 ns, but the update is only 309 ns (8 % of the step).
+- The gain and NIS now share one factorisation when the Huber weight is 1
+  (`ldlt_eff = ldlt_S` when `w == 1`); the second LDLT is paid only on
+  down-weighted frames, and the factor slot is 66 ns.
+- A closed-form 3x3 solve would shave ~20-30 ns from the factor; not a
+  priority.
+
+### The 6.48 calls
+
+`qraukf_step` is called 6.48x per mission step:
+
+* 1 primary (12-state joint update);
+* 3 bank extras (9-state, one call each);
+* **2.43 second-head sequential updates on the extras at `dt = 0`**.
+
+`qraukf_zero_predict` measures the dt=0 time update: 2.43 calls/step,
+1.07 µs each, **15.4 % of the filter**.  The 9-state extras cannot fuse the
+two heads jointly (the single-bias covariance is singular with `q_obs = 0`),
+so the second call is structural; but the time update at dt=0 is an identity.
+`qraukf_skip_zero_predict` skips it:
+
+| | `qraukf_step` | kernel | metrics |
+| --- | ---: | ---: | --- |
+| skip off | 989.7 ms/run | 1153.1 ms/run | baseline |
+| skip on | **835.2 ms/run** | **998.6 ms/run** | identical to printed precision |
+
+State delta after 4 000 steps with a dt=0 call each: `|dq| 1.7e-6°`,
+`|dbias| 6.8e-15`, `|dst| 2.6e-15`.  The flag is **off by default** to keep
+the default path bit-identical; enabling it is a one-line change and worth
+~15.6 % on `qraukf_step` / 13.4 % on the kernel.
+
+### What is left
+
+* `meas_solve` 22.7 % (gate 192, gain 260, cov 309 ns) — one-triangle
+  covariance is the only obvious ~5 % there.
+* The two σ builds 30.9 % (LLT ~340 ns each + points ~147) — a rank-1
+  Cholesky update or a smaller sigma set would be the next step, both
+  accuracy-sensitive.
+* The bank's 3 extras are structurally 3x the primary; reducing the bank is
+  an algorithm choice.

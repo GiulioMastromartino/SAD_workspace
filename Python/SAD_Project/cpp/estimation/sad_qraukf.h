@@ -165,6 +165,10 @@ struct QraUkfParams {
     // per-point log.  Needs the accuracy check in QRAUKF_PERF_PLAN.md before
     // it is enabled by default.
     bool tangent_predict = false;
+    // EXPERIMENTAL: skip the time update on dt == 0 calls (the second-head
+    // sequential updates).  The dt=0 time update is an identity up to the
+    // sigma-point round trip; skipping it removes the redundant predict.
+    bool skip_zero_predict = false;
     // Store the posterior for the offline NEES diagnostic.  Only the filter the
     // mission reports needs it; the bank's other members can skip it (a 6x6
     // copy per accepted measurement, which at 5 Hz x several members is real

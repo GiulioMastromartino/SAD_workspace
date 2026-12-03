@@ -60,6 +60,14 @@ enum TimingSlot : int {
     TQraCoast,       //   dropout covariance inflation
     TQraRateModel,   //   nominal-rate torque model (omega_nom)
     TQraRateMeas,    //   IMU-vs-model rate measurement
+    // ---- finer QRAUKF sub-blocks (children of the slots above) ----
+    TQraBuildLLT,    //     build_sigma: Cholesky (+ psd clamp)
+    TQraBuildPoints, //     build_sigma: tangent columns + exp-map
+    TQraSolveGate,   //     finite check + NIS + hard gate
+    TQraSolveFactor, //     Seff LDLT + Huber NIS
+    TQraSolveGain,   //     K = Pxz * Seff^-1
+    TQraSolveCov,    //     state update + P - K S K^T + symmetrise
+    TQraZeroPredict, //   whole time update at dt == 0 (second-head calls)
     TCount
 };
 

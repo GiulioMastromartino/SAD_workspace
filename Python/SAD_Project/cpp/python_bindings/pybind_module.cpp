@@ -4,6 +4,7 @@
 #include <cstring>
 #include <cmath>
 #include <limits>
+#include <chrono>
 #include "sad_dynamics.h"
 #include "sad_disturbance.h"
 #include "sad_disturbance_config.h"
@@ -436,6 +437,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("coast_cap", &QraUkfParams::coast_cap)
         .def_readwrite("ca_model", &QraUkfParams::ca_model)
         .def_readwrite("tangent_predict", &QraUkfParams::tangent_predict)
+        .def_readwrite("skip_zero_predict", &QraUkfParams::skip_zero_predict)
         .def_readwrite("enabled", &QraUkfParams::enabled)
         .def_readwrite("disturbance_feedforward", &QraUkfParams::disturbance_feedforward)
         .def_readwrite("inertia_error_pct", &QraUkfParams::inertia_error_pct);
@@ -523,6 +525,64 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("qraukf_init", &qraukf_init);
     m.def("qraukf_reset", &qraukf_reset);
     m.def("qraukf_step", &qraukf_step);
+    // Bare fixed-size Cholesky benchmark: separates the factor from the
+    // symmetric copy and the matrixL() copy used by build_sigma.
+    m.def("bench_llt", [](int reps) {
+        Eigen::Matrix<double, 12, 12> A12 =
+            Eigen::Matrix<double, 12, 12>::Random();
+        Eigen::Matrix<double, 12, 12> P12 =
+            A12 * A12.transpose() +
+            12.0 * Eigen::Matrix<double, 12, 12>::Identity();
+        Eigen::Matrix<double, 9, 9> A9 = Eigen::Matrix<double, 9, 9>::Random();
+        Eigen::Matrix<double, 9, 9> P9 =
+            A9 * A9.transpose() + 9.0 * Eigen::Matrix<double, 9, 9>::Identity();
+        auto time_it = [&](auto&& fn) -> double {
+            const auto t0 = std::chrono::steady_clock::now();
+            double acc = 0.0;
+            for (int r = 0; r < reps; ++r) acc += fn();
+            const auto t1 = std::chrono::steady_clock::now();
+            volatile double sink = acc; (void)sink;
+            return std::chrono::duration<double, std::nano>(t1 - t0).count()
+                   / reps;
+        };
+        const double llt12 = time_it([&] {
+            Eigen::LLT<decltype(P12)> llt(P12);
+            return llt.matrixL()(0, 0);
+        });
+        const double llt12_copy = time_it([&] {
+            Eigen::LLT<decltype(P12)> llt(P12);
+            const auto L = llt.matrixL().toDenseMatrix();
+            return L(0, 0);
+        });
+        const double sym12 = time_it([&] {
+            decltype(P12) Ps = 0.5 * (P12 + P12.transpose());
+            Eigen::LLT<decltype(P12)> llt(Ps);
+            return llt.matrixL()(0, 0);
+        });
+        const double llt9 = time_it([&] {
+            Eigen::LLT<decltype(P9)> llt(P9);
+            return llt.matrixL()(0, 0);
+        });
+        const double llt9_copy = time_it([&] {
+            Eigen::LLT<decltype(P9)> llt(P9);
+            const auto L = llt.matrixL().toDenseMatrix();
+            return L(0, 0);
+        });
+        const double sym9 = time_it([&] {
+            decltype(P9) Ps = 0.5 * (P9 + P9.transpose());
+            Eigen::LLT<decltype(P9)> llt(Ps);
+            return llt.matrixL()(0, 0);
+        });
+        py::dict d;
+        d["reps"] = reps;
+        d["llt12_ns"] = llt12;
+        d["llt12_plus_matrixL_copy_ns"] = llt12_copy;
+        d["sym_plus_llt12_ns"] = sym12;
+        d["llt9_ns"] = llt9;
+        d["llt9_plus_matrixL_copy_ns"] = llt9_copy;
+        d["sym_plus_llt9_ns"] = sym9;
+        return d;
+    }, py::arg("reps") = 200000);
 
     // Batch mission runner (C++ kernel)
     // Disturbance torque budget (five sources)
@@ -849,6 +909,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_huber_delta", &BatchParams::qraukf_huber_delta)
         .def_readwrite("qraukf_rho", &BatchParams::qraukf_rho)
         .def_readwrite("qraukf_tangent_predict", &BatchParams::qraukf_tangent_predict)
+        .def_readwrite("qraukf_skip_zero_predict", &BatchParams::qraukf_skip_zero_predict)
         .def_readwrite("qraukf_adapt", &BatchParams::qraukf_adapt)
         .def_readwrite("qraukf_adapt_freeze", &BatchParams::qraukf_adapt_freeze)
         .def_readwrite("qraukf_seed_truth_t_s", &BatchParams::qraukf_seed_truth_t_s)

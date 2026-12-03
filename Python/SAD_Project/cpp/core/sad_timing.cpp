@@ -47,6 +47,13 @@ const char* timing_slot_name(int slot) {
         case TQraCoast:       return "  qraukf_coast";
         case TQraRateModel:   return "  qraukf_rate_model";
         case TQraRateMeas:    return "  qraukf_rate_meas";
+        case TQraBuildLLT:    return "    qraukf_build_llt";
+        case TQraBuildPoints: return "    qraukf_build_points";
+        case TQraSolveGate:   return "    qraukf_solve_gate";
+        case TQraSolveFactor: return "    qraukf_solve_factor";
+        case TQraSolveGain:   return "    qraukf_solve_gain";
+        case TQraSolveCov:    return "    qraukf_solve_cov";
+        case TQraZeroPredict: return "  qraukf_zero_predict";
         default:              return "?";
     }
 }

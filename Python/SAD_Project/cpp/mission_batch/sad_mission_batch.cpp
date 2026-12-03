@@ -483,6 +483,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.qraukf.rho        = bp.qraukf_rho;
         spec.qraukf.adapt      = bp.qraukf_adapt;
         spec.qraukf.tangent_predict = bp.qraukf_tangent_predict;
+        spec.qraukf.skip_zero_predict = bp.qraukf_skip_zero_predict;
         spec.qraukf.adapt_freeze_after = bp.qraukf_adapt_freeze;
         spec.qraukf.jae_fault_detect = bp.qraukf_jae_fault_detect;
         spec.qraukf.jae_chi2_threshold = bp.qraukf_jae_chi2_threshold;
@@ -567,6 +568,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                 m.qra.adapt    = spec.qraukf.adapt;
                 m.qra.adapt_freeze_after = spec.qraukf.adapt_freeze_after;
                 m.qra.rate_source = static_cast<QraUkfParams::RateSource>(mb[k]->rate_source);
+                // The members' second-head sequential update is a dt=0 call;
+                // carry the (experimental) skip switch so they don't pay for
+                // the redundant identity time update either.
+                m.qra.skip_zero_predict = spec.qraukf.skip_zero_predict;
             }
         }
         spec.star_tracker_model = bp.star_tracker_model;
