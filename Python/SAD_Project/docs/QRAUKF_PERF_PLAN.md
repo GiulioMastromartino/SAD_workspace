@@ -400,3 +400,40 @@ the default path bit-identical; enabling it is a one-line change and worth
   accuracy-sensitive.
 * The bank's 3 extras are structurally 3x the primary; reducing the bank is
   an algorithm choice.
+
+### 2-member {m0, m3} bank: full 1000-run MC
+
+Publish fractions from the 4-member design point: **m0 95.1 %, m1 0.0 %,
+m2 0.0 %, m3 (coast) 4.9 %**.  The bank is a hot standby for bands that the
+0.2 s track point almost never enters.  Rebuilding it as
+`est_bank_n = 2, bank1 <- m3` (mid/high/coast clamp to the last member) is
+**identical to the 4-member bank** on the 4-seed A/B — estimate RMS/max, NIS,
+differential bias, pass-1/2 p50/r68/r95, pointing, final rate, failures — and
+**1.78x faster per run**.
+
+Full MC, 1000 runs, 4 performance cores, seed 700000, `skip_zero_predict` on
+(`diagnostics/mc_bank2.py`):
+
+* **125.8 s wall, 7.95 runs/s** (1000 runs ≈ 2.1 min); 0 failures,
+  1000/1000 reached;
+* publish 95.1 % m0 / 4.9 % m3.
+
+| metric | mean | std | p50 | p90 | worst |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| estimate RMS track [°] | 0.0205 | 0.00021 | 0.0205 | 0.0208 | 0.0209 |
+| estimate max [°] | 0.522 | 0.0033 | 0.522 | 0.527 | 0.534 |
+| NIS mean | 0.634 | 0.117 | 0.541 | 0.809 | 0.823 |
+| NEES att mean | 0.689 | 0.074 | 0.671 | 0.816 | 0.829 |
+| NIS 95 % coverage | 1.000 | - | 1.000 | 1.000 | 1.000 |
+| differential bias RMS [" ] | 1.60 | 0.30 | 1.52 | 2.08 | 2.33 |
+| pointing raw RMS [°] | 4.84 | 0.0011 | 4.84 | 4.84 | 4.84 |
+| final rate [rad/s] | 1.10e-3 | 2.4e-5 | 1.10e-3 | 1.13e-3 | 1.19e-3 |
+| fuel [kg] | 2.65e-3 | 1.3e-4 | 2.64e-3 | 2.79e-3 | 3.51e-3 |
+
+(Estimate RMS std is 0.7 % of the mean; the 1000-seed spread is tight.)
+
+**Caveat:** this is the nominal 0.2 s track profile, where m1/m2 are never
+selected.  The test cannot validate the m3-for-mid/high substitution in a
+slew-heavy or different-cadence mission; that needs a separate A/B before the
+2-member bank is adopted for every profile.  Data:
+`results_diagnostics/mc1000_bank2_skip.json`.
