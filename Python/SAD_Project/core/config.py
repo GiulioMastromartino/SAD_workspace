@@ -371,10 +371,12 @@ POINT_HOLD_LOS = False
 # same 0.24 deg / 0.5 deg in-pass error and the best estimate error of the
 # variants.  The 60 s lead then covers the 30 s slew with a 30 s margin.
 # The two passes need different leads: pass 1 rises without a large hand-over
-# (a short lead is better; measured r68 341 -> 300 m, r95 2509 -> 2227 m),
-# pass 2 follows the long nadir hold with a 64 deg hand-over (the 60 s lead is
-# needed).  Hence the per-pass pair below; the second half is the second pass.
-POINT_LEAD_S = 10.0
+# (a shorter lead is better; 1000-run r68 367.6 -> 335.1 m at 20 s, r95
+# 2727 -> 2528 m), pass 2 follows the long nadir hold with a 64 deg hand-over
+# (the 60 s lead is needed).  20 s is the compromise: 10 s gives a slightly
+# better r68 (327.9) but a worse r95 (2613) and p90 (3684); 20 s keeps the
+# pass-1 tails closer to the base.
+POINT_LEAD_S = 20.0
 POINT_LEAD2_S = 60.0
 POINT_BLEND_SETTLE_S = 30.0
 # ---- roll about the target line of sight (TESTING, default off) ----------
