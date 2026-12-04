@@ -309,6 +309,7 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.track_fine_rate >= 0.0))                 bad("track_fine_rate must be >= 0");
     if (!(s.point_blend_rate >= 0.0))                bad("point_blend_rate must be >= 0");
     if (!(s.point_lead_s >= 0.0))                    bad("point_lead_s must be >= 0");
+    if (!(s.point_lead2_s >= -1.0))                  bad("point_lead2_s must be >= -1 (-1 = same as point_lead_s)");
     if (!(s.point_blend_settle_s >= 0.0))            bad("point_blend_settle_s must be >= 0");
     if (!(s.point_roll_max_deg >= 0.0))              bad("point_roll_max_deg must be >= 0");
     if (!(s.point_roll_rate_deg_s >= 0.0))           bad("point_roll_rate_deg_s must be >= 0");
@@ -594,6 +595,7 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.track_fine_rate);
     hash_value(h, spec_.point_blend_rate);
     hash_value(h, spec_.point_lead_s);
+    hash_value(h, spec_.point_lead2_s);
     hash_value(h, spec_.point_blend_settle_s);
     hash_value(h, spec_.point_roll_avoid);
     hash_value(h, spec_.point_roll_max_deg);
@@ -1458,8 +1460,14 @@ void SingleRun::step() {
             // the lead window, command it now so the slew is finished when it
             // rises.  Straight-line propagation over the lead is ample (the
             // orbital rate is 1.2 mrad/s and the lead is tens of seconds).
-            const bool lead_vis = (!point_vis_ && spec_.point_lead_s > 0.0)
-                ? visible_from(dyn_.r + dyn_.v * spec_.point_lead_s)
+            // Second half of the track = pass 2; -1 keeps point_lead_s.
+            const double point_lead =
+                (spec_.point_lead2_s >= 0.0 && track_start_ >= 0.0 &&
+                 t_ >= track_start_ + 0.5 * track_dur_)
+                    ? spec_.point_lead2_s
+                    : spec_.point_lead_s;
+            const bool lead_vis = (!point_vis_ && point_lead > 0.0)
+                ? visible_from(dyn_.r + dyn_.v * point_lead)
                 : false;
             if (point_vis_ || lead_vis || !spec_.point_hold_nadir) {
                 target = los_n;

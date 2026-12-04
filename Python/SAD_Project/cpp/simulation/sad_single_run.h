@@ -197,6 +197,10 @@ struct ScenarioSpec {
     // rise, and the guidance blend then spends tens of seconds covering it --
     // exactly the first part of the pass.
     double point_lead_s = 0.0;
+    // Second-pass (second half of the track) lead.  -1 keeps point_lead_s, so
+    // the default behaviour is unchanged.  The passes need different leads:
+    // pass 1 is better with a short lead, pass 2 with a long one.
+    double point_lead2_s = -1.0;
     // Bound the hand-over *duration*: the blend rate is raised, for large steps
     // only, to angle / point_blend_settle_s.  A 1 deg/s blend alone needs 64 s to
     // cover the 64 deg nadir -> ground-point step, which is most of a pass.
