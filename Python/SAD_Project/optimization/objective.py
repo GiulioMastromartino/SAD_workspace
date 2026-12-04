@@ -97,6 +97,7 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.point_blend_rate = blend_deg_s * np.pi / 180.0
     bp.point_hold_los = bool(getattr(C, 'POINT_HOLD_LOS', False))
     bp.point_lead_s = float(getattr(C, 'POINT_LEAD_S', 0.0))
+    bp.point_lead2_s = float(getattr(C, 'POINT_LEAD2_S', -1.0))
     bp.point_blend_settle_s = float(getattr(C, 'POINT_BLEND_SETTLE_S', 0.0))
     bp.point_roll_avoid = bool(getattr(C, 'POINT_ROLL_AVOID', False))
     bp.point_roll_max_deg = float(getattr(C, 'POINT_ROLL_MAX_DEG', 60.0))

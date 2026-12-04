@@ -370,7 +370,12 @@ POINT_HOLD_LOS = False
 # rejected) costs 0.059 mg -- 2 % more than the old guidance in total, with the
 # same 0.24 deg / 0.5 deg in-pass error and the best estimate error of the
 # variants.  The 60 s lead then covers the 30 s slew with a 30 s margin.
-POINT_LEAD_S = 60.0
+# The two passes need different leads: pass 1 rises without a large hand-over
+# (a short lead is better; measured r68 341 -> 300 m, r95 2509 -> 2227 m),
+# pass 2 follows the long nadir hold with a 64 deg hand-over (the 60 s lead is
+# needed).  Hence the per-pass pair below; the second half is the second pass.
+POINT_LEAD_S = 10.0
+POINT_LEAD2_S = 60.0
 POINT_BLEND_SETTLE_S = 30.0
 # ---- roll about the target line of sight (TESTING, default off) ----------
 # The payload constrains only where +X points; the roll is free, and rolling

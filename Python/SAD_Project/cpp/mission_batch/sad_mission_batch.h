@@ -331,6 +331,7 @@ struct BatchParams {
     double point_cone_deg = 15.0;
     bool point_hold_nadir = true;
     double point_lead_s = 0.0;      // predictive hand-over lead [s]
+    double point_lead2_s = -1.0;    // second-pass lead [s]; -1 = point_lead_s
     double point_blend_settle_s = 0.0; // bounded hand-over duration [s]
     // TESTING: roll about the target line of sight to keep the tracker off the
     // Earth's limb (see ScenarioSpec::point_roll_avoid).

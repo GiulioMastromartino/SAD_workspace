@@ -620,6 +620,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_cone_deg = bp.point_cone_deg;
         spec.point_hold_nadir = bp.point_hold_nadir;
         spec.point_lead_s = bp.point_lead_s;
+        spec.point_lead2_s = bp.point_lead2_s;
         spec.point_blend_settle_s = bp.point_blend_settle_s;
         spec.point_roll_avoid = bp.point_roll_avoid;
         spec.est_reset_t_s = bp.est_reset_t_s;
