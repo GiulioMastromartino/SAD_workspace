@@ -64,10 +64,15 @@ on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
 [`../docs/QRAUKF_PERF_PLAN.md`](../docs/QRAUKF_PERF_PLAN.md).
 
-`pointing_3d` renders the ground pointing map in 3D with Plotly: x east [km],
-y north [km], z pointing error [arcsec, log], pass 1/2 as separate traces and
-the target at the origin.  `--seed 700454` is the best 1000-run MC seed.
-Writes a self-contained `results_opt/fig_pointing_map_ground_3d.html`.
+`pointing_3d` renders the pointing map in 3D with Plotly.  `--mode sky`
+(default) is the consistent map: x along-track, y cross-track, z total angle
+[arcsec], radius = angle by construction.  `--mode ground` keeps x east [km],
+y north [km], z angle [arcsec, log]; the hover carries target incidence/slant,
+because near the limb the boresight hit is angle x slant / cos(incidence) and
+the ground radius is not proportional to the angle.  It sets `PM.NST = 2`
+(the 12-state design point, matching `pointing_map --filter-heads 2`), pass
+1/2 as separate traces, and `--seed 700454` for the best 1000-run MC seed.
+Writes a self-contained `results_opt/fig_pointing_map_<mode>_3d.html`.
 
 `qraukf_breakdown` runs the mission with the timing registry on and prints the
 `qraukf_step` components (sigma build, measurement model/covariance/solve,
