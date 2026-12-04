@@ -64,8 +64,10 @@ on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
 [`../docs/QRAUKF_PERF_PLAN.md`](../docs/QRAUKF_PERF_PLAN.md).
 
-`pointing_3d` renders the pointing map in 3D with Plotly.  `--mode sky`
-(default) is the consistent map: x along-track, y cross-track, z total angle
+`pointing_3d` renders the pointing map in 3D with Plotly.  `--mode time` is
+the time-stacked ground-log map (`z` = time since pass start, x/y =
+log10(radius/1 m), colour = error; `--roll` for the 90 deg roll case).
+`--mode sky` (default) is the consistent map: x along-track, y cross-track, z total angle
 [arcsec], radius = angle by construction.  `--mode ground` keeps x east [km],
 y north [km], z angle [arcsec, log]; the hover carries target incidence/slant,
 because near the limb the boresight hit is angle x slant / cos(incidence) and
