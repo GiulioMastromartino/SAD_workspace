@@ -38,6 +38,7 @@ FIGS = os.path.join(ROOT, 'Report', 'Figures')
 REPORT = os.path.join(ROOT, 'Report')
 STATE = os.path.join(RESULTS, 'report_figures_state.json')
 LOGS = os.path.join(RESULTS, 'logs')
+VECTOR = os.path.join(RESULTS, 'bank_result_bank4_twohead_v2.json')
 
 OFF = 'SAD_Project.optimization.'
 
@@ -49,6 +50,7 @@ FIGURES = [
          desc='mission dashboard, flight + fused design point (60 runs)'),
     dict(key='dashboard_roll90', module=OFF + 'mission_dashboard',
          args=['--runs', '60', '--roll-avoid', '--roll-max', '90',
+               '--roll-rate', '2',
                '--out', os.path.join(RESULTS, 'fig_mission_dashboard_roll90.png')],
          out=[('fig_mission_dashboard_roll90.png',
                'fig_mission_dashboard_roll90.png')],
@@ -65,7 +67,7 @@ FIGURES = [
                'fig_pointing_map_ground_p90.png')],
          desc='sky-plane and ground pointing maps (5 views)'),
     dict(key='steady_floor', module=OFF + 'steady_floor_study',
-         args=[],
+         args=['--result', VECTOR],
          out=[('fig_steady_floor.png', 'fig_steady_floor.png')],
          desc='steady-state floor study'),
     dict(key='est_budget', module=OFF + 'plot_error_budget_fusion',
@@ -73,7 +75,7 @@ FIGURES = [
          out=[('fig_error_budget_fusion.png', 'fig_est_budget_twohead.png')],
          desc='two-head error budget (gap 422 -> 22 s)'),
     dict(key='rate_variants', module=OFF + 'variant_comparison',
-         args=[],
+         args=['--result', VECTOR],
          out=[('fig_variants.png', 'fig_rate_variants.png')],
          desc='rate-source variant comparison'),
     dict(key='pointing_cone', module=OFF + 'plot_pointing_error',
@@ -82,11 +84,11 @@ FIGURES = [
          desc='pointing error to the commanded target, one vs two heads'),
     dict(key='guidance', module=OFF + 'guidance_audit',
          args=['--figure', os.path.join(RESULTS, 'fig_guidance_handover.png'),
-               '--runs', '5'],
+               '--runs', '5', '--vector', VECTOR],
          out=[('fig_guidance_handover.png', 'fig_guidance_handover.png')],
          desc='guidance hand-over into a pass'),
     dict(key='roll_avoid', module=OFF + 'roll_avoid_study',
-         args=[],
+         args=['--result', VECTOR],
          out=[('fig_roll_avoid.png', 'fig_roll_avoid.png')],
          desc='roll-avoid study'),
     dict(key='thruster', module=OFF + 'thruster_preset_study',
@@ -126,10 +128,23 @@ def save_state(st):
     json.dump(st, open(STATE, 'w'), indent=1)
 
 
+def _cmd(entry):
+    return ' '.join([sys.executable, '-m', entry['module']] + list(entry['args']))
+
+
 def done(entry, st):
     rec = st.get(entry['key'])
     if not rec or not rec.get('ok'):
         return False
+    # A changed command (new args/vector) or a newer producer invalidates the
+    # figure: the old state only compared output mtimes, so a vector/config
+    # change was silently skipped.
+    if rec.get('cmd') != _cmd(entry):
+        return False
+    if entry['module'] is not None:
+        mod = os.path.join(PY_ROOT, *entry['module'].split('.')) + '.py'
+        if os.path.exists(mod) and os.path.getmtime(mod) > rec.get('finished_at', 0.0) + 1.0:
+            return False
     for _, report_name in entry['out']:
         p = os.path.join(FIGS, report_name)
         if not os.path.exists(p):

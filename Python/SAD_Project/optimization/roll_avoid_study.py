@@ -58,8 +58,13 @@ def clearance(t, q, r, cant, azim):
 
 
 def main():
+    import argparse
     here = os.path.dirname(__file__)
-    path = os.path.join(here, '..', 'results_opt', 'bank_current.json')
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--result', default=os.path.join(
+        here, '..', 'results_opt', 'bank_result_bank4_twohead_v2.json'))
+    a = ap.parse_args()
+    path = a.result
     th = theta(path)
     seed = 830000
 

@@ -67,7 +67,10 @@ def run(th, variant, closed, fused, seeds, name):
             bp.st2_mount_cant_deg = 100.0
             bp.st2_mount_azim_deg = 180.0
         r = sad_py.run_mission_batch(1, int(sd), bp)
-        g = lambda k: float(np.nanmean(np.asarray(r.get(k, [np.nan]), float)))
+        def g(k):
+            a = np.asarray(r.get(k, []), float)
+            a = a[np.isfinite(a)]
+            return float(np.mean(a)) if a.size else float('nan')
         rows.append(dict(est=g('est_att_rms'), est_max=g('est_att_max'), bias=g('est_bias_rms'),
                          nis=g('est_nis_mean'), nees_cov=g('est_nees_att_cover95'),
                          p_rms=g('point_ang_rms'), p_max=g('point_ang_max'),
