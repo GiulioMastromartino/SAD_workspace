@@ -91,11 +91,11 @@ ST_MOUNT_AZIM_DEG = 145.0
 # sequential updates -> the effective measurement noise, and therefore the
 # filter floor, drops by ~sqrt(2)).
 ST_SECONDARY_MODE = 0
-# The two-head design point from the roll-aware placement CMA
-# (results_opt/st_pair_result_roll.json): primary 59.9/99.2 (set in
-# bank_optimizer's two_head block) plus this second head.
-ST2_MOUNT_CANT_DEG = 97.3300
-ST2_MOUNT_AZIM_DEG = 193.1053
+# The two-head design point from the roll-aware placement CMA scored on the
+# report KPIs (results_opt/st_pair_result_track.json): primary 76.3/103.7
+# (bank_optimizer two_head block) plus this second head.
+ST2_MOUNT_CANT_DEG = 63.5800
+ST2_MOUNT_AZIM_DEG = 207.9008
 
 # Selectable IMU model: 'basilisk' (default) or 'safran' (Safran STIM277H).
 IMU_MODEL = 'basilisk'
