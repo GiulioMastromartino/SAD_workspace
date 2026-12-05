@@ -120,14 +120,14 @@ position: the bias is zero and the photon-limited scatter is far below the
 geometric width.  That is exactly the assumption the parametric layer makes
 when it adds a symmetric `sigma_c` to the frame noise.
 
-## 3. Part A vs B (74/74 checks pass)
+## 3. Part A vs B (94/94 checks pass)
 
 `results_diagnostics/st_streak_model_validation.json`.  Both run on the *same*
 catalogue (`sad_py.catalogue_generate(1500, 2027)`), the same attitude
 (boresight body +z, so a body rate about x/y is exactly a focal-plane streak),
 and the same rates.  A's per-run bias is disabled (`bias_max = 0`) and the hard
 rate gate is opened (`w_max = 1e9`) so the table isolates the streak layer and
-the star-loss path.  A is stepped for 200 frames per rate; B is rendered with
+the star-loss path.  A is stepped for 200 frames per rate (streak on, and streak off as the band-only baseline); B is rendered with
 the same catalogue and 200 frames.
 
 | rate [deg/s] | L A | L B | L model | sigma A ["] | sigma B ["] | centroid bias [px] | n_st A | n_st model | valid frac | A frame ["] | B chain ["] | B photon ["] |
@@ -160,6 +160,43 @@ stars; "B photon" is B's detector-only noise (2e5 e-/star).
 | B-chain / A frame error | 0.6–1.6 | **0.93–1.05** |
 | star loss `n_st` vs `floor(n0 max/L)` | 1.5 star | exact (integer floor) |
 | frame validity | — | `n_st < 3` at **3 deg/s** |
+| streak-off reported sigma vs band table | 1e-9 relative | exact |
+
+### Against the catalogue + rate-band noise only (streak off)
+
+The existing sensor's error in this sweep is the datasheet band table alone
+(1.7 / 5 / 18 arcsec, 3-sigma), with no geometric streak and no star loss.
+Running that same sensor with `streak = False` next to the streak-on layer
+isolates what the streak adds:
+
+| rate [deg/s] | band sigma ["] | band frame ["] | streak frame ["] | streak / band | n_st band / streak |
+|---:|---:|---:|---:|---:|---:|
+| 0.00 | 0.57 | 0.49 | 18.12 | **37.2x** | 8 / 8 |
+| 0.25 | 0.57 | 0.49 | 18.67 | **38.3x** | 8 / 8 |
+| 0.50 | 0.57 | 0.49 | 20.20 | **41.5x** | 8 / 8 |
+| 0.75 | 1.67 | 1.43 | 22.57 | **15.8x** | 8 / 8 |
+| 1.00 | 1.67 | 1.43 | 31.43 | **22.0x** | 8 / 7 |
+| 1.50 | 1.67 | 1.43 | 43.72 | **30.5x** | 8 / 5 |
+| 2.00 | 6.00 | 5.15 | 75.83 | **14.7x** | 8 / 3 |
+| 2.50 | 6.00 | 5.15 | 91.00 | **17.7x** | 8 / 3 |
+| 3.00 | 6.00 | 5.15 | invalid | — | 8 / 2 |
+
+"band frame" is the measured frame error of the same catalogue sensor with the
+streak layer off (only the rate-band noise); "streak frame" is with the layer
+on.  The ratio is 15–42x across the sweep.  Two effects drive it:
+
+* **PSF floor** — `sigma_c` contains `psf * IFOV` at the *frame* level, about
+  21 arcsec at the defaults, so even a stationary frame jumps from 0.49" to
+  18".  This is the conservative part of the requested formula.
+* **Star loss** — once `L > 2 px`, `n_st` falls (8 -> 3 at 2 deg/s) and the
+  frame error grows faster than the clean-sigma ratio; at 3 deg/s `n_st = 2`
+  drops the frame below `n_min = 3` and it becomes invalid.
+
+For reference, B's detector-only renderer gives 0.16–1.0 arcsec over the same
+sweep, i.e. the physical photon-limited centroid is far better than the
+band+streak budget.  The band-only sensor (0.5–5") is the correct scale for
+the temporal term; A's `sigma_eff` is deliberately larger because it also
+carries the conservative PSF/smear budget.
 
 ## 4. Where the model matches, and where it is conservative
 
@@ -183,11 +220,14 @@ stars; "B photon" is B's detector-only noise (2e5 e-/star).
 
 * A's `sigma_eff` is a **frame-level budget term**.  It adds the optical PSF
   width `psf * IFOV` (about 21 arcsec at the defaults) at the frame level, so
-  even a stationary frame reports ~21 arcsec.  That is the formula requested
-  and it is safe, but it is not the photon-limited centroid error: B's
-  detector-only frame error is 0.16–1.0 arcsec.  Interpreting `band_sigma` as
-  the datasheet *frame* budget and `sigma_c` as a conservative smear term is
-  the intended use; do not read `sigma_eff` as a photon-noise prediction.
+  even a stationary frame reports ~21 arcsec.  Measured against the same
+  catalogue sensor with the streak off (band noise only), the streak layer
+  raises the frame error by **15–42x** across the sweep (0.49" -> 18" at rest,
+  5.15" -> 91" at 2.5 deg/s).  That is the formula requested and it is safe,
+  but it is not the photon-limited centroid error: B's detector-only frame
+  error is 0.16–1.0 arcsec.  Interpreting `band_sigma` as the datasheet
+  *frame* budget and `sigma_c` as a conservative smear term is the intended
+  use; do not read `sigma_eff` as a photon-noise prediction.
 * A treats the streak as an isotropic per-star position sigma, while B shows it
   is anisotropic (wide along the streak, PSF-wide across it).  A therefore
   over-estimates the cross-streak error; the `sigma_c` magnitude is right.
@@ -207,7 +247,7 @@ export PYTHONPATH=$PWD/SAD_Project/python:$PWD
 # B: analytic validation (70 checks)
 env/bin/python -m SAD_Project.diagnostics.st_streak_render --validate
 
-# A vs B (74 checks)
+# A vs B (94 checks)
 env/bin/python -m SAD_Project.diagnostics.validate_st_streak_model
 
 # tests

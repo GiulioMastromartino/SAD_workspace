@@ -136,6 +136,13 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
                                             else float(limit)),
                                      passed=bool(passed), detail=detail))
 
+    def _band(rate_deg_s):
+        if rate_deg_s <= 0.5:
+            return 8.241839770070359e-06 / 3.0
+        if rate_deg_s <= 1.5:
+            return 2.424164976923453e-05 / 3.0
+        return 8.726578269733577e-05 / 3.0
+
     for rate_deg_s in RATES:
         w = math.radians(rate_deg_s)
         omega = np.array([w, 0.0])
@@ -149,6 +156,18 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
         a_sg = _mean([r["sig_geom"] for r in a])
         a_sig_star = _mean([r["sig_star_rad"] for r in a if r["n_st"] > 0])
         a_valid_frac = np.mean([r["valid"] for r in a])
+
+        # ---- A baseline: catalogue + rate-band noise only (streak off) ----
+        # This is the existing sensor: the band table (1.7/5/18" 3-sigma) is
+        # the whole measurement noise, no geometric streak and no star loss.
+        params_n = _a_params()
+        params_n.streak = False
+        an = _a_run(params_n, q, [w, 0.0, 0.0], n_frames)
+        an_err = [r["err_deg"] for r in an if r["valid"] and r["n_st"] >= N_MIN]
+        an_sigma = _mean([r["sigma"] for r in an if r["valid"]])
+        an_nst = _mean([r["n_st"] for r in an])
+        an_valid_frac = np.mean([r["valid"] for r in an])
+        a_noise_err = _rms(an_err) if an_err else float("nan")
 
         # ---- B: noiseless geometry + photon noise ------------------------
         fr0 = B.render_frame(q, omega, t_exp=T_EXP, ifov=IFOV,
@@ -206,6 +225,10 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
         a_n0 = _a_run(params, q, [0.0, 0.0, 0.0], 1)[0]["n_st"]
         loss_model = (a_n0 * (STREAK_MAX_PX / L_model)
                       if L_model > STREAK_MAX_PX else float(a_n0))
+        a_err_rms = _rms(a_err)
+        gain = (a_err_rms / a_noise_err
+                if np.isfinite(a_err_rms) and np.isfinite(a_noise_err)
+                and a_noise_err > 0 else float("nan"))
 
         row = dict(
             rate_deg_s=rate_deg_s,
@@ -216,13 +239,19 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
             sigma_geom_B_rad=g["sigma_along_px"] * IFOV,
             sigma_geom_model_rad=sig_model,
             sigma_eff_A_rad=a_sigma,
+            # catalogue + band noise only (streak off)
+            sigma_band_A_rad=an_sigma,
+            n_st_band_A=an_nst,
+            valid_frac_band_A=float(an_valid_frac),
+            band_frame_err_rms_deg=a_noise_err,
+            streak_over_band_frame=gain,
             centroid_bias_B_px=g["bias_norm_px"],
             n_st_A=a_nst,
             n_st_B_all=float(g["n"]),
             n_st_loss_model=float(loss_model),
             n_st_loss_frac=float(B.star_loss_fraction(L_model, STREAK_MAX_PX)),
             valid_frac_A=float(a_valid_frac),
-            a_frame_err_rms_deg=_rms(a_err),
+            a_frame_err_rms_deg=a_err_rms,
             b_photon_frame_err_rms_deg=_rms(b_att),
             b_photon_centroid_scatter_px=float(np.std(b_cent_scatter))
             if b_cent_scatter.size else float("nan"),
@@ -270,13 +299,26 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
             check(f"star_loss_{rate_deg_s:+.1f}",
                   abs(row["n_st_A"] - loss_model), 1.5,
                   abs(row["n_st_A"] - loss_model) <= 1.5)
+        band = _band(rate_deg_s)
+        if np.isfinite(an_sigma):
+            check(f"band_sigma_{rate_deg_s:+.1f}",
+                  abs(an_sigma - band) / band, 1e-9,
+                  abs(an_sigma - band) / band <= 1e-9,
+                  "streak-off sigma == band table")
+        if np.isfinite(row["streak_over_band_frame"]):
+            check(f"streak_ge_band_{rate_deg_s:+.1f}",
+                  row["streak_over_band_frame"], 1.0,
+                  row["streak_over_band_frame"] >= 0.99,
+                  "streak frame error / band-only frame error")
 
         if verbose:
             print(f"  {rate_deg_s:+5.2f} deg/s  L A/B/model "
                   f"{a_L:6.3f}/{g['dL_from_sigma_px']:6.3f}/{L_model:6.3f}  "
                   f"sig {a_sg*206264.8:7.2f}/{g['sigma_along_px']*IFOV*206264.8:7.2f}\"  "
+                  f"band {an_sigma*206264.8 if np.isfinite(an_sigma) else float('nan'):5.2f}\"  "
                   f"n_st A {a_nst:4.1f}/{a_n0}  "
-                  f"frame A {row['a_frame_err_rms_deg']*3600:6.2f}\" "
+                  f"frame band {a_noise_err*3600:6.2f}\" A {row['a_frame_err_rms_deg']*3600:6.2f}\" "
+                  f"(x{gain:5.1f})  "
                   f"Bchain {row['b_chain_frame_err_rms_deg']*3600:6.2f}\" "
                   f"Bph {row['b_photon_frame_err_rms_deg']*3600:5.2f}\"")
 
