@@ -66,29 +66,42 @@ or `STAR_TRACKER_MODEL = 'catalogue_streak'` in `core/config.py`, or
 `bp.st_streak = True` on model 2/3.  All fields default off; the off path
 reports the band sigma unchanged and zero streak terms.
 
-## 2. Part B — pixel-level renderer
+## 2. Part B — pixel-level renderer (C++ module)
 
-`diagnostics/st_streak_render.py` follows the recipe directly:
+The renderer is a compiled C++ module,
+[`cpp/sensors/sad_streak_render.{h,cpp}`](../cpp/sensors/sad_streak_render.h),
+exposed to Python as `sad_py.streak_render_frame` /
+`sad_py.streak_solve_attitude`.  `diagnostics/st_streak_render.py` is only a
+thin driver (CLI, report, plotting).  The compiled module follows the recipe:
 
 1. project the catalogue (1500 stars, 20 deg FOV, `n_max = 20`, seed 2027)
    through the lens;
 2. integrate the exposure in `N` sub-steps with `N >= 64` and a step
    `< 0.5 px`, summing the pixel-integrated Gaussian PSF with flux `F/N`;
-3. global shutter (no row offsets);
+3. global shutter (no row offsets; `rolling_shutter` raises
+   `NotImplementedError`);
 4. add photon, dark, read, fixed-pattern and background noise **after** the
    streak is built;
-5. extract the centroids and solve the attitude with the same Davenport /
-   Wahba `K` matrix as the catalogue sensor (`sad::wahba_quat`, reproduced to
-   machine precision);
-6. measure the streak length and width from the image's second moment
+5. optionally inject the catalogue temporal band noise
+   (`catalogue_noise`, `catalogue_streak_noise`);
+6. extract the centroids and solve the attitude with the same Davenport /
+   Wahba `K` matrix as the catalogue sensor (`sad::wahba_quat`);
+7. measure the streak length and width from the image's second moment
    (`sigma_along`), after removing the detector's pixel-integration box
    variance `1/12 px^2`.
 
-It is diagnostic-only and stays out of the 1000-run loop.  Run:
+The parametric layer (Part A) is a second compiled module,
+[`cpp/sensors/sad_streak_model.{h,cpp}`](../cpp/sensors/sad_streak_model.h)
+(`sad_py.streak_model_eval`, `streak_length_px`, `streak_sigma_geom_rad`,
+`streak_band_sigma`, `streak_catalogue_per_star_sigma`).  The catalogue sensor
+calls it for the streak terms, so A and B share one implementation.
+
+Both are diagnostic-only and stay out of the 1000-run loop.  Run:
 
 ```bash
 PYTHONPATH=$PWD/SAD_Project/python:$PWD \
-  env/bin/python -m SAD_Project.diagnostics.st_streak_render --validate
+  env/bin/python -m SAD_Project.diagnostics.st_streak_render \
+      --validate --catalogue-noise
 ```
 
 ### B validation (70/70 checks pass)
@@ -98,10 +111,10 @@ Static, +/-x and +/-y constant rates, and a rate sweep across the bands:
 
 | metric | result |
 |---|---|
-| `L` from the image vs `omega t_exp / IFOV` | max relative error **2.2e-4** |
-| image width vs `sqrt((L/sqrt12)^2+psf^2) IFOV` | max relative error **8.6e-4** |
-| centroid vs mid-exposure truth | max **2.6e-4 px** |
-| noiseless attitude error | **9.7e-6 deg** |
+| `L` from the image vs `omega t_exp / IFOV` | max relative error **1.5e-4** |
+| image width vs `sqrt((L/sqrt12)^2+psf^2) IFOV` | max relative error **7.5e-4** |
+| centroid vs mid-exposure truth | max **2.3e-4 px** |
+| noiseless attitude error | **2.7e-6 deg** |
 
 The renderer has two noise modes.  `noise=True` adds the detector noise
 (photon/dark/read/fixed-pattern/background); `catalogue_noise=True` injects the
@@ -112,12 +125,12 @@ psf 0.6 px, t_exp 20 ms):
 
 | rate [deg/s] | L [px] | sigma_geom [arcsec] | centroid scatter [px] | frame error [arcsec] |
 |---:|---:|---:|---:|---:|
-| 0.0 | 0.000 | 21.09 | 0.0048 | 0.545 |
-| 0.5 | 1.024 | 23.51 | 0.0048 | 0.543 |
-| 1.0 | 2.048 | 29.61 | 0.0141 | 1.593 |
-| 1.5 | 3.072 | 37.64 | 0.0141 | 1.593 |
-| 2.0 | 4.096 | 46.61 | 0.0507 | 5.731 |
-| 3.0 | 6.144 | 65.83 | 0.0507 | 5.731 |
+| 0.0 | 0.000 | 21.09 | 0.0048 | 0.518 |
+| 0.5 | 1.024 | 23.51 | 0.0048 | 0.518 |
+| 1.0 | 2.048 | 29.61 | 0.0143 | 1.524 |
+| 1.5 | 3.072 | 37.64 | 0.0143 | 1.524 |
+| 2.0 | 4.096 | 46.61 | 0.0513 | 5.487 |
+| 3.0 | 6.144 | 65.83 | 0.0513 | 5.487 |
 
 The centroid of a symmetric streak is still the **mid-exposure** position
 (bias < 3e-4 px).  In the catalogue-noise mode the per-star scatter is the
@@ -158,15 +171,15 @@ Frame error (B now carries the catalogue noise):
 
 | rate [deg/s] | A band ["] | B cat ["] | B cat / A band | A streak ["] | B cat+streak ["] | B+streak / A | B photon ["] |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 0.00 | 0.49 | 0.50 | 1.02 | 18.12 | 17.80 | 0.98 | 0.16 |
-| 0.25 | 0.49 | 0.50 | 1.02 | 18.67 | 18.33 | 0.98 | 0.18 |
-| 0.50 | 0.49 | 0.50 | 1.02 | 20.20 | 19.84 | 0.98 | 0.21 |
-| 0.75 | 1.43 | 1.46 | 1.02 | 22.57 | 22.16 | 0.98 | 0.22 |
-| 1.00 | 1.43 | 1.46 | 1.02 | 31.43 | 27.86 | 0.89 | 0.23 |
-| 1.50 | 1.43 | 1.46 | 1.02 | 43.72 | 42.92 | 0.98 | 0.24 |
-| 2.00 | 5.15 | 5.26 | 1.02 | 75.83 | 77.56 | 1.02 | 0.33 |
-| 2.50 | 5.15 | 5.26 | 1.02 | 91.00 | 93.07 | 1.02 | 0.38 |
-| 3.00 | 5.15 | 5.26 | 1.02 | invalid | invalid | — | 0.41 |
+| 0.00 | 0.49 | 0.49 | 1.00 | 18.12 | 18.45 | 1.02 | 0.19 |
+| 0.25 | 0.49 | 0.49 | 1.00 | 18.67 | 19.00 | 1.02 | 0.18 |
+| 0.50 | 0.49 | 0.49 | 1.00 | 20.20 | 20.56 | 1.02 | 0.20 |
+| 0.75 | 1.43 | 1.43 | 1.00 | 22.57 | 22.98 | 1.02 | 0.20 |
+| 1.00 | 1.43 | 1.43 | 1.00 | 31.43 | 29.31 | 0.93 | 0.20 |
+| 1.50 | 1.43 | 1.43 | 1.00 | 43.72 | 43.55 | 1.00 | 0.25 |
+| 2.00 | 5.15 | 5.14 | 1.00 | 75.83 | 70.00 | 0.92 | 0.31 |
+| 2.50 | 5.15 | 5.14 | 1.00 | 91.00 | 84.00 | 0.92 | 0.35 |
+| 3.00 | 5.15 | 5.14 | 1.00 | invalid | invalid | — | 0.40 |
 
 "A band" is the catalogue with `streak = False` (band noise only); "B cat" is
 the renderer with `catalogue_noise=True`; "A streak" is model 4; "B
@@ -181,8 +194,8 @@ same `n_st` catalogue-order stars; "B photon" is B's detector-only noise
 | `L` A/B vs model | 1e-3 relative + 0.1 px (B's deconvolution floor) | max **4.1e-3 px** |
 | `sigma_geom` A/B vs model | 2 % | max **7.5e-4** relative |
 | centroid bias | 0.02 px | max **2.3e-4 px** |
-| B cat / A band frame error | 0.75–1.35 | **1.020–1.021** |
-| B cat+streak / A streak frame error | 0.75–1.35 | **0.886–1.023** |
+| B cat / A band frame error | 0.75–1.35 | **0.997–0.998** |
+| B cat+streak / A streak frame error | 0.75–1.35 | **0.923–1.018** |
 | star loss `n_st` vs `floor(n0 max/L)` | 1.5 star | exact (integer floor) |
 | frame validity | — | `n_st < 3` at **3 deg/s** |
 | streak-off reported sigma vs band table | 1e-9 relative | exact |
@@ -217,7 +230,7 @@ on.  The ratio is 15–42x across the sweep.  Two effects drive it:
   frame error grows faster than the clean-sigma ratio; at 3 deg/s `n_st = 2`
   drops the frame below `n_min = 3` and it becomes invalid.
 
-For reference, B's detector-only renderer gives 0.16–1.0 arcsec over the same
+For reference, B's detector-only renderer gives 0.18–1.0 arcsec over the same
 sweep, i.e. the physical photon-limited centroid is far better than the
 band+streak budget.  B's `catalogue_noise=True` mode reproduces the band-only
 catalogue (0.49–5.15 arcsec) instead, which is the requested apples-to-apples
@@ -236,9 +249,9 @@ PSF/smear budget.
 * The centroid is the mid-exposure position (bias < 3e-4 px), which is the
   assumption behind adding a symmetric `sigma_c` to the frame.
 * The measurement chain is consistent: B with `catalogue_noise=True`
-  reproduces the catalogue's band-only frame error to **1.02x** over the whole
+  reproduces the catalogue's band-only frame error to **1.00x** over the whole
   sweep, and with `catalogue_streak_noise=True` it reproduces the streak-on
-  frame error to **0.89–1.02x**.  So the Wahba solve and the
+  frame error to **0.92–1.02x**.  So the Wahba solve and the
   `sigma -> sig_star` scaling are validated, not just the geometry.
 * Star loss is the mechanism that makes high-rate availability inherent: with
   `streak_max_px = 2`, `n_st` falls from 8 to 2 between 1 and 3 deg/s and the
@@ -254,7 +267,7 @@ PSF/smear budget.
   5.15" -> 91" at 2.5 deg/s).  That is the formula requested and it is safe,
   but it is not the photon-limited centroid error: B's detector-only frame
   error is 0.16–1.0 arcsec, while B's `catalogue_noise` mode matches the
-  band-only catalogue (1.02x).  Interpreting `band_sigma` as the datasheet
+  band-only catalogue (1.00x).  Interpreting `band_sigma` as the datasheet
   *frame* budget and `sigma_c` as a conservative smear term is the intended
   use; do not read `sigma_eff` as a photon-noise prediction.
 * A treats the streak as an isotropic per-star position sigma, while B shows it

@@ -8,11 +8,30 @@ import math
 import numpy as np
 import pytest
 
+import sad_py
+
 from SAD_Project.diagnostics import st_streak_render as R
 
 
 def _field():
     return R.sidereal_attitude(20.0, 10.0, 0.0)
+
+
+def test_renderer_and_model_are_the_cpp_modules():
+    """Part B and the Part A math must be the compiled modules."""
+    assert hasattr(sad_py, "streak_render_frame")
+    assert hasattr(sad_py, "streak_solve_attitude")
+    assert hasattr(sad_py, "streak_model_eval")
+    assert hasattr(sad_py, "streak_length_px")
+    q = _field()
+    fr = R.render_frame(q, np.array([0.0, 0.0]))
+    # the driver simply wraps sad_py.streak_render_frame
+    assert set(("L_px", "centroid_uv", "truth_uv", "cat_idx")).issubset(fr)
+    p = sad_py.StreakModelParams()
+    p.enabled = True
+    o = sad_py.streak_model_eval(p, math.radians(1.0), 8)
+    assert o.length_px == pytest.approx(
+        sad_py.streak_length_px(math.radians(1.0), p.t_exp, p.ifov))
 
 
 def test_catalogue_is_unit_and_deterministic():

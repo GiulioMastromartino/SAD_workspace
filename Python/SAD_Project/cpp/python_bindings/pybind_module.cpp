@@ -15,6 +15,8 @@
 #include "sad_sensor_imu.h"
 #include "sad_sensor_safran_imu.h"
 #include "sad_sensor_catalogue_startracker.h"
+#include "sad_streak_model.h"
+#include "sad_streak_render.h"
 #include "sad_env_sun.h"
 #include "sad_controller_quat_pd.h"
 #include "sad_mission_sequencer.h"
@@ -292,6 +294,142 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("wahba_quat", &wahba_quat);
     m.def("catalogue_ASB_from_angles", &catalogue_ASB_from_angles);
     m.def("catalogue_generate", &catalogue_generate);
+
+    // ---- exposure-streak model (Part A) and renderer (Part B) -----------
+    py::class_<StreakModelParams>(m, "StreakModelParams").def(py::init<>())
+        .def_readwrite("enabled", &StreakModelParams::enabled)
+        .def_readwrite("t_exp", &StreakModelParams::t_exp)
+        .def_readwrite("ifov", &StreakModelParams::ifov)
+        .def_readwrite("psf_sigma_px", &StreakModelParams::psf_sigma_px)
+        .def_readwrite("streak_max_px", &StreakModelParams::streak_max_px)
+        .def_readwrite("sigma_static", &StreakModelParams::sigma_static)
+        .def_readwrite("rate_lo", &StreakModelParams::rate_lo)
+        .def_readwrite("rate_mid", &StreakModelParams::rate_mid)
+        .def_readwrite("sig3_low", &StreakModelParams::sig3_low)
+        .def_readwrite("sig3_mid", &StreakModelParams::sig3_mid)
+        .def_readwrite("sig3_high", &StreakModelParams::sig3_high);
+    py::class_<StreakModelOutput>(m, "StreakModelOutput").def(py::init<>())
+        .def_readwrite("length_px", &StreakModelOutput::length_px)
+        .def_readwrite("sigma_geom_rad", &StreakModelOutput::sigma_geom_rad)
+        .def_readwrite("band_sigma_rad", &StreakModelOutput::band_sigma_rad)
+        .def_readwrite("sigma_eff_rad", &StreakModelOutput::sigma_eff_rad)
+        .def_readwrite("loss_fraction", &StreakModelOutput::loss_fraction)
+        .def_readwrite("n_st", &StreakModelOutput::n_st);
+    m.def("streak_band_sigma", &streak_band_sigma,
+          py::arg("w"),
+          py::arg("rate_lo") = 0.008726646259971648,
+          py::arg("rate_mid") = 0.026179938779914945,
+          py::arg("sig3_low") = 8.241839770070359e-06,
+          py::arg("sig3_mid") = 2.424164976923453e-05,
+          py::arg("sig3_high") = 8.726578269733577e-05,
+          py::arg("sigma_static") = 0.0);
+    m.def("streak_length_px", &streak_length_px);
+    m.def("streak_sigma_geom_rad", &streak_sigma_geom_rad);
+    m.def("streak_stars_kept_fraction", &streak_stars_kept_fraction);
+    m.def("streak_stars_kept", &streak_stars_kept);
+    m.def("streak_model_eval", &streak_model_eval);
+    m.def("streak_catalogue_per_star_sigma",
+          &streak_catalogue_per_star_sigma);
+
+    py::class_<StreakRenderParams>(m, "StreakRenderParams").def(py::init<>())
+        .def_readwrite("n_cat", &StreakRenderParams::n_cat)
+        .def_readwrite("n_max", &StreakRenderParams::n_max)
+        .def_readwrite("fov_half", &StreakRenderParams::fov_half)
+        .def_readwrite("n_pix", &StreakRenderParams::n_pix)
+        .def_readwrite("psf_sigma_px", &StreakRenderParams::psf_sigma_px)
+        .def_readwrite("t_exp", &StreakRenderParams::t_exp)
+        .def_readwrite("ifov", &StreakRenderParams::ifov)
+        .def_readwrite("cat_seed", &StreakRenderParams::cat_seed)
+        .def_readwrite("n_sub_min", &StreakRenderParams::n_sub_min)
+        .def_readwrite("noise", &StreakRenderParams::noise)
+        .def_readwrite("flux_e", &StreakRenderParams::flux_e)
+        .def_readwrite("dark_e", &StreakRenderParams::dark_e)
+        .def_readwrite("read_e", &StreakRenderParams::read_e)
+        .def_readwrite("fixed_pattern_e", &StreakRenderParams::fixed_pattern_e)
+        .def_readwrite("background_e", &StreakRenderParams::background_e)
+        .def_readwrite("catalogue_noise", &StreakRenderParams::catalogue_noise)
+        .def_readwrite("catalogue_streak_noise",
+                       &StreakRenderParams::catalogue_streak_noise)
+        .def_readwrite("catalogue_sigma_static",
+                       &StreakRenderParams::catalogue_sigma_static)
+        .def_readwrite("extra_centroid_sigma_px",
+                       &StreakRenderParams::extra_centroid_sigma_px)
+        .def_readwrite("full_image", &StreakRenderParams::full_image)
+        .def_readwrite("noise_seed", &StreakRenderParams::noise_seed);
+    m.def("streak_render_catalogue", &catalogue_generate);
+    m.def("streak_render_frame",
+          [](const StreakRenderParams& p, const Vec4& q_true,
+             double omega_x, double omega_y, double cant_deg, double azim_deg) {
+        const StreakRenderResult r = streak_render_frame(
+            p, q_true, omega_x, omega_y, cant_deg, azim_deg);
+        const int n = r.n_st;
+        py::dict d;
+        d["L_px"] = r.L_px;
+        d["n_st"] = n;
+        d["q_est"] = r.q_est;
+        d["n_used"] = r.n_used;
+        d["err_deg"] = r.err_deg;
+        py::array_t<double> truth({static_cast<py::ssize_t>(n), static_cast<py::ssize_t>(2)});
+        py::array_t<double> cent({static_cast<py::ssize_t>(n), static_cast<py::ssize_t>(2)});
+        py::array_t<double> dirs({static_cast<py::ssize_t>(n), static_cast<py::ssize_t>(3)});
+        py::array_t<double> sa(n), sc(n), pk(n);
+        auto T = truth.mutable_unchecked<2>();
+        auto C = cent.mutable_unchecked<2>();
+        auto D = dirs.mutable_unchecked<2>();
+        auto SA = sa.mutable_unchecked<1>();
+        auto SC = sc.mutable_unchecked<1>();
+        auto PK = pk.mutable_unchecked<1>();
+        std::vector<int> cat_idx(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const StreakStarOut& s = r.stars[static_cast<std::size_t>(i)];
+            T(i, 0) = s.truth_u;
+            T(i, 1) = s.truth_v;
+            C(i, 0) = s.valid ? s.cent_u : std::nan("");
+            C(i, 1) = s.valid ? s.cent_v : std::nan("");
+            const Vec3& v = r.star_dir_s[static_cast<std::size_t>(i)];
+            D(i, 0) = v[0]; D(i, 1) = v[1]; D(i, 2) = v[2];
+            SA(i) = s.sigma_along_px;
+            SC(i) = s.sigma_cross_px;
+            PK(i) = s.peak;
+            cat_idx[static_cast<std::size_t>(i)] =
+                r.cat_idx[static_cast<std::size_t>(i)];
+        }
+        d["truth_uv"] = truth;
+        d["centroid_uv"] = cent;
+        d["star_dir_s"] = dirs;
+        d["sigma_along_px"] = sa;
+        d["sigma_cross_px"] = sc;
+        d["peak"] = pk;
+        d["cat_idx"] = cat_idx;
+        if (r.has_image) {
+            py::array_t<double> img({static_cast<py::ssize_t>(r.image_h),
+                                     static_cast<py::ssize_t>(r.image_w)});
+            std::memcpy(img.mutable_data(), r.image.data(),
+                        sizeof(double) * r.image.size());
+            d["image"] = img;
+        } else {
+            d["image"] = py::none();
+        }
+        return d;
+    },
+          py::arg("p"), py::arg("q_true"),
+          py::arg("omega_x"), py::arg("omega_y"),
+          py::arg("cant_deg") = 0.0, py::arg("azim_deg") = 0.0);
+    m.def("streak_solve_attitude",
+          [](const std::vector<double>& cent_u,
+             const std::vector<double>& cent_v,
+             const std::vector<int>& cat_idx,
+             const std::vector<Vec3>& cat,
+             double ifov, int n_pix,
+             const std::vector<int>& mask) {
+        int n_used = 0;
+        const Vec4 q = streak_solve_attitude(
+            cent_u, cent_v, cat_idx, cat, ifov, n_pix, mask, &n_used);
+        return py::make_tuple(q, n_used);
+    },
+          py::arg("cent_u"), py::arg("cent_v"), py::arg("cat_idx"),
+          py::arg("cat"), py::arg("ifov"), py::arg("n_pix"),
+          py::arg("mask") = std::vector<int>{});
 
     // Sun
     py::class_<SunParams>(m, "SunParams").def(py::init<>())

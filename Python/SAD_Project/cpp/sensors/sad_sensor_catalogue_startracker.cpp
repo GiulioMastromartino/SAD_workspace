@@ -1,4 +1,5 @@
 #include "sad_sensor_catalogue_startracker.h"
+#include "sad_streak_model.h"
 #include "sad_timing.h"
 
 #include <Eigen/Dense>
@@ -16,11 +17,12 @@ inline double clampd(double x, double lo, double hi) {
 }
 
 // 1-sigma attitude noise of one frame, from the lab's 1-D Lookup Table
-// (flat interpolation over |w|, table sig_t3/3).
+// (flat interpolation over |w|, table sig_t3/3).  The band table itself now
+// lives in sad_streak_model so the C++ catalogue sensor and the renderer share
+// one implementation.
 inline double band_sigma(const CatalogueStarTrackerParams& p, double w) {
-    if (w <= p.rate_lo)  return p.sig3_low  / 3.0;
-    if (w <= p.rate_mid) return p.sig3_mid  / 3.0;
-    return p.sig3_high / 3.0;
+    return streak_band_sigma(w, p.rate_lo, p.rate_mid,
+                             p.sig3_low, p.sig3_mid, p.sig3_high, 0.0);
 }
 
 // A_eps = A_SB' (I - [theta x]) A_SB : the sensor-frame bias expressed in the
@@ -294,26 +296,28 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         // ---- 2. the geometry that decides whether the sensor can work ----
         const double w = u.omega_body.norm();
 
-        // ---- exposure streak (opt-in) ------------------------------------
+        // ---- exposure streak (opt-in, sad_streak_model) -------------------
         // L = |omega| t_exp / IFOV; sigma_c = sqrt((L/sqrt12)^2+psf^2) IFOV.
         // L > streak_max_px loses stars (peak falls as 1/L), so n_st can fall
         // below n_min at high rate independently of the hard w_max gate.
-        double streak_px = 0.0;
-        double sig_geom  = 0.0;
-        if (p.streak && p.streak_t_exp > 0.0 && p.streak_ifov > 0.0) {
-            streak_px = w * p.streak_t_exp / p.streak_ifov;
-            sig_geom = std::sqrt(streak_px * streak_px / 12.0 +
-                                 p.streak_psf_sigma_px * p.streak_psf_sigma_px) *
-                       p.streak_ifov;
-            if (p.streak_max_px > 0.0 && streak_px > p.streak_max_px) {
-                const double frac = p.streak_max_px / streak_px;
-                const int kept = static_cast<int>(
-                    std::floor(static_cast<double>(n_st) * frac));
-                n_st = std::max(0, kept);
-                if (!p.performance && static_cast<int>(sel.size()) > n_st)
-                    sel.resize(static_cast<std::size_t>(n_st));
-            }
-        }
+        StreakModelParams smp;
+        smp.enabled = p.streak;
+        smp.t_exp = p.streak_t_exp;
+        smp.ifov = p.streak_ifov;
+        smp.psf_sigma_px = p.streak_psf_sigma_px;
+        smp.streak_max_px = p.streak_max_px;
+        smp.sigma_static = p.sigma_static;
+        smp.rate_lo = p.rate_lo;
+        smp.rate_mid = p.rate_mid;
+        smp.sig3_low = p.sig3_low;
+        smp.sig3_mid = p.sig3_mid;
+        smp.sig3_high = p.sig3_high;
+        const StreakModelOutput sm = streak_model_eval(smp, w, n_st);
+        const double streak_px = sm.length_px;
+        const double sig_geom  = sm.sigma_geom_rad;
+        n_st = sm.n_st;
+        if (!p.performance && static_cast<int>(sel.size()) > n_st)
+            sel.resize(static_cast<std::size_t>(n_st));
 
         double ang_sun = kPi;
         if (p.sun_excl_deg > 0.0 && u.sun_dir_i.norm() > 1e-9) {
@@ -438,10 +442,7 @@ static void frame_step(const CatalogueStarTrackerInput& u,
                             sig_geom * sig_geom)
                 : p.perf_sigma_report;
         } else {
-        double sig_att = std::max(band_sigma(p, w), p.sigma_static);
-        if (p.streak && sig_geom > 0.0) {
-            sig_att = std::sqrt(sig_att * sig_att + sig_geom * sig_geom);
-        }
+        double sig_att = sm.sigma_eff_rad;   // band (and sigma_static) when off
         const double n_avg = static_cast<double>(p.n_cat) *
                              (1.0 - std::cos(p.fov_half)) / 2.0;
         const double k_n = std::sqrt(std::max(1.0, n_avg));   // the lab's k_N
