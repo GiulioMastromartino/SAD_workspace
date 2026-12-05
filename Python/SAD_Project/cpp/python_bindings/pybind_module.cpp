@@ -862,6 +862,8 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_roll_rate_deg_s", &BatchParams::point_roll_rate_deg_s)
   .def_readwrite("point_roll_margin_deg", &BatchParams::point_roll_margin_deg)
   .def_readwrite("point_roll_release_deg_s", &BatchParams::point_roll_release_deg_s)
+  .def_readwrite("point_roll_n", &BatchParams::point_roll_n)
+  .def_readwrite("point_roll_dwell_s", &BatchParams::point_roll_dwell_s)
         .def_readwrite("record_history", &BatchParams::record_history)
         .def_readwrite("record_filter_diag", &BatchParams::record_filter_diag)
         .def_readwrite("external_environment", &BatchParams::external_environment)

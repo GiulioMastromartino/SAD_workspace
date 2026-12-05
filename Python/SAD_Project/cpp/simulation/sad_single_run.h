@@ -222,6 +222,11 @@ struct ScenarioSpec {
     // costs a ~1 s estimator lag at 2 deg/s -- 2 deg of error, which is larger
     // than the fused pair's entire floor.  <= 0 means "same as the engage rate".
     double point_roll_release_deg_s = 0.0;
+    // Manoeuvre budget: how many bias engagements the roll law may make, and
+    // the dwell between them.  0 = unlimited / no dwell (the old continuous
+    // greedy law).  The optimiser trades the gap these buy against propellant.
+    int    point_roll_n = 0;
+    double point_roll_dwell_s = 0.0;
     bool   point_raw_kpi = true;      // also report the error to the raw target
     // star-tracker + IMU attitude estimator (scaled UKF, Basilisk-style
     // parameterisation).  Disabled by default: it is a sensor chain, not part
@@ -1059,6 +1064,9 @@ private:
     long long est_st_bias2_n_ = 0;
     long long est_st_bias_diff_n_ = 0;
     double point_roll_bias_ = 0.0;              // current roll bias about +X [rad]
+    int    point_roll_count_ = 0;               // bias engagements used
+    double point_roll_last_t_ = -1.0e9;         // last engagement time [s]
+    double point_roll_target_ = 0.0;            // commanded bias target [rad]
     double last_point_ang_deg_ = std::nan("1"); // last pointing error to target (deg)
     bool   est_reset_done_ = false;
     Vec3   last_st_err_vec_ = Vec3(std::nan("1"), std::nan("1"), std::nan("1"));

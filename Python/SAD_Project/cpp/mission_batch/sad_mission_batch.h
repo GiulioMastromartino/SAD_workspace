@@ -342,6 +342,9 @@ struct BatchParams {
     double point_roll_rate_deg_s = 0.5;
     double point_roll_margin_deg = 5.0;
     double point_roll_release_deg_s = 0.0;  // <=0: same as the engage rate
+    // Manoeuvre budget: maximum bias engagements, dwell between them.
+    int    point_roll_n = 0;
+    double point_roll_dwell_s = 0.0;
     bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;

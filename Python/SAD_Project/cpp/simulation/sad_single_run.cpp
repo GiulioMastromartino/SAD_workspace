@@ -313,6 +313,8 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.point_blend_settle_s >= 0.0))            bad("point_blend_settle_s must be >= 0");
     if (!(s.point_roll_max_deg >= 0.0))              bad("point_roll_max_deg must be >= 0");
     if (!(s.point_roll_rate_deg_s >= 0.0))           bad("point_roll_rate_deg_s must be >= 0");
+    if (!(s.point_roll_n >= 0))                      bad("point_roll_n must be >= 0");
+    if (!(s.point_roll_dwell_s >= 0.0))              bad("point_roll_dwell_s must be >= 0");
     if (s.maneuver_t0_s > 0.0 || s.maneuver_t2_s > 0.0) {
         if (!(s.maneuver_t0_s >= 0.0))       bad("maneuver_t0_s must be >= 0");
         if (!(s.maneuver_t2_s >= 0.0))       bad("maneuver_t2_s must be >= 0");
@@ -600,6 +602,8 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.point_roll_avoid);
     hash_value(h, spec_.point_roll_max_deg);
     hash_value(h, spec_.point_roll_rate_deg_s);
+    hash_value(h, spec_.point_roll_n);
+    hash_value(h, spec_.point_roll_dwell_s);
     hash_value(h, spec_.point_roll_margin_deg);
     hash_value(h, spec_.thruster_preset);
     hash_value(h, spec_.ctrl_predict_truth);
@@ -641,6 +645,10 @@ void SingleRun::init(const ScenarioSpec& s) {
     q_ref_lim_ = Vec4(0, 0, 0, 1);
     point_blend_init_ = false;
     point_blend_dir_ = Vec3(1, 0, 0);
+    point_roll_bias_ = 0.0;
+    point_roll_count_ = 0;
+    point_roll_last_t_ = -1.0e9;
+    point_roll_target_ = 0.0;
     est_pub_member_ = 0;
     est_att_sq_ = 0.0; est_att_max_ = 0.0; est_bias_sq_ = 0.0;
     est_st_bias_sq_ = 0.0; est_st_bias2_sq_ = 0.0;
@@ -1575,15 +1583,34 @@ void SingleRun::step() {
                     const bool need_move =
                         clearance(point_roll_bias_) < goal &&
                         clearance(0.0) < goal;
+                    const bool dwell_ok =
+                        spec_.point_roll_dwell_s <= 0.0 ||
+                        t_ - point_roll_last_t_ >= spec_.point_roll_dwell_s;
+                    const bool budget_ok =
+                        spec_.point_roll_n <= 0 ||
+                        point_roll_count_ < spec_.point_roll_n;
                     if (need_move) {
-                        double best_c = -1e9, best_phi = chosen;
-                        for (int k = 0; k <= nmax; ++k) {
-                            const double phi = lo + (hi - lo) *
-                                (nmax > 0 ? static_cast<double>(k) / nmax : 0.0);
-                            const double c = clearance(phi);
-                            if (c > best_c) { best_c = c; best_phi = phi; }
+                        if (dwell_ok && budget_ok) {
+                            double best_c = -1e9, best_phi = point_roll_target_;
+                            for (int k = 0; k <= nmax; ++k) {
+                                const double phi = lo + (hi - lo) *
+                                    (nmax > 0 ? static_cast<double>(k) / nmax : 0.0);
+                                const double c = clearance(phi);
+                                if (c > best_c) { best_c = c; best_phi = phi; }
+                            }
+                            // Count an *engagement* only when the commanded
+                            // target moves, not every rate-limited step towards
+                            // it; the dwell is measured from that engagement.
+                            if (std::fabs(best_phi - point_roll_target_) > 1e-6) {
+                                point_roll_target_ = best_phi;
+                                ++point_roll_count_;
+                                point_roll_last_t_ = t_;
+                            }
                         }
-                        chosen = best_phi;
+                        chosen = point_roll_target_;   // hold when dwelling/spent
+                    } else {
+                        point_roll_target_ = 0.0;      // release, not counted
+                        chosen = 0.0;
                     }
                     // asymmetric slew limit: fast towards the target, gentle
                     // when unwinding towards zero

@@ -399,4 +399,9 @@ POINT_ROLL_MARGIN_DEG = 5.0
 # estimator lag, i.e. 2 deg of error, which is larger than the whole fused
 # floor.  Engaging is fast (the keep-out is arriving), releasing has the coast.
 POINT_ROLL_RELEASE_DEG_S = 0.25
+# Manoeuvre budget for the roll-avoid law: how many bias engagements it may
+# make and the dwell between them.  0 / 0 keeps the old continuous greedy law
+# (unlimited, no dwell).  The placement optimiser scores these against fuel.
+POINT_ROLL_N = 0
+POINT_ROLL_DWELL_S = 0.0
 T_END = TS + 2.0 * T_ORBIT  # total mission: detumble+slew+2 orbits track
