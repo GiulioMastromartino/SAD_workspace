@@ -166,3 +166,27 @@ def test_model4_mission_plumbing():
     r2 = sad_py.run_mission_batch(1, 42, bp2)
     assert r2["st_streak_px"][0] == 0.0
     assert r2["st_sig_geom"][0] == 0.0
+
+
+def test_flight_config_keeps_the_streak_models_off():
+    """The streak layer / renderer must never be enabled by flight config.
+
+    They are opt-in diagnostics only: the flight selector stays 'basilisk',
+    the flag stays False, and every C++ default is off.  A future change that
+    flips any of these fails here.
+    """
+    from SAD_Project.core import config as C
+
+    assert getattr(C, "STAR_TRACKER_MODEL", "basilisk") != "catalogue_streak"
+    assert getattr(C, "ST_STREAK", False) is False
+
+    bp = sad_py.BatchParams()
+    assert bp.st_streak is False
+    assert bp.star_tracker_model != 4
+
+    csp = sad_py.CatalogueStarTrackerParams()
+    assert csp.streak is False
+
+    rp = sad_py.StreakRenderParams()
+    assert rp.catalogue_noise is False
+    assert rp.catalogue_streak_noise is False
