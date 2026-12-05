@@ -59,6 +59,16 @@ against the catalogue (v2) on the two-head / IMU-v2 design point, in-sample and
 on fresh seeds, then A/Bs the kernel timing registry.  It reproduces the
 tables in [`../docs/ST_PERFORMANCE_REPLICA.md`](../docs/ST_PERFORMANCE_REPLICA.md).
 
+`st_streak_render` is the pixel-level exposure-streak renderer (Part B of the
+streak work).  It projects the catalogue through the 20 deg lens, integrates
+the exposure in sub-steps finer than 0.5 px, renders the pixel-integrated
+Gaussian PSF, adds photon/dark/read/fixed-pattern/background noise *after* the
+streak, extracts the centroids and solves Wahba.  It is the ground truth for
+the parametric streak layer (`star_tracker_model = 4`).  Run it with
+`--validate`; it writes `results_diagnostics/st_streak_render.json` and
+asserts `L = |omega| t_exp / IFOV`, the mid-exposure centroid and the analytic
+geometric width.  See [`../docs/ST_STREAK_MODEL.md`](../docs/ST_STREAK_MODEL.md).
+
 `bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
 on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
