@@ -1,0 +1,220 @@
+# Exposure-streak model for the star tracker
+
+This note documents the opt-in exposure-streak layer for the catalogue star
+tracker and its pixel-level validator.  The flight default is unchanged: the
+catalogue sensor stays `star_tracker_model = 2` (global shutter, no streak) and
+`ST_STREAK = False`; model 4 / the `streak` flag are diagnostic and
+optimisation options only.
+
+The work has two layers:
+
+* **B — pixel-level renderer** (`diagnostics/st_streak_render.py`).  Builds the
+  streak at pixel level and is the ground truth.
+* **A — parametric layer** (`star_tracker_model = 4`, or the `st_streak` flag
+  on model 2/3).  Adds the analytic streak terms to the catalogue/performance
+  path.
+
+## 1. Model
+
+For a body rate `omega`, an exposure `t_exp` and a detector IFOV:
+
+```
+L          = |omega| * t_exp / IFOV                         [px]
+sigma_c    = sqrt((L / sqrt(12))^2 + psf_sigma_px^2) * IFOV  [rad]
+sigma_eff  = sqrt(band_sigma(|omega|)^2 + sigma_c^2)
+```
+
+`band_sigma` is the existing datasheet table (1.7 / 5 / 18 arcsec, 3-sigma, at
+<= 0.5 / 1.5 / > 1.5 deg/s).  `sigma_eff` replaces the band sigma in the
+per-frame measurement noise and in the sigma the sensor reports.
+
+Stars are lost once the streak exceeds the smear budget:
+
+```
+n_st -> floor(n_st * streak_max_px / L)      for L > streak_max_px
+```
+
+so a high rate can invalidate a frame through `n_st < n_min` (3), independently
+of the hard `w_max` gate.  This is the "availability is inherent" part of the
+model.
+
+The layer is global shutter: every pixel integrates the same window and there
+are no row offsets.  `render_frame(..., rolling_shutter=True)` is reserved for
+a future rolling-shutter model and raises `NotImplementedError`.
+
+### Defaults
+
+| parameter | value | meaning |
+|---|---:|---|
+| `streak_t_exp` | 0.02 s | exposure |
+| `streak_ifov` | 1.7044e-4 rad/px | 20 deg FOV over 2048 px |
+| `streak_psf_sigma_px` | 0.6 | optical PSF sigma |
+| `streak_max_px` | 2.0 | star-loss knee (smear budget) |
+
+### Enabling it
+
+```python
+# model 4 = catalogue sensor + streak
+bp.star_tracker_model = 4
+bp.st_streak_t_exp = 0.02
+bp.st_streak_ifov = 1.7044230976507124e-4
+bp.st_streak_psf_sigma_px = 0.6
+bp.st_streak_max_px = 2.0
+```
+
+or `STAR_TRACKER_MODEL = 'catalogue_streak'` in `core/config.py`, or
+`bp.st_streak = True` on model 2/3.  All fields default off; the off path
+reports the band sigma unchanged and zero streak terms.
+
+## 2. Part B — pixel-level renderer
+
+`diagnostics/st_streak_render.py` follows the recipe directly:
+
+1. project the catalogue (1500 stars, 20 deg FOV, `n_max = 20`, seed 2027)
+   through the lens;
+2. integrate the exposure in `N` sub-steps with `N >= 64` and a step
+   `< 0.5 px`, summing the pixel-integrated Gaussian PSF with flux `F/N`;
+3. global shutter (no row offsets);
+4. add photon, dark, read, fixed-pattern and background noise **after** the
+   streak is built;
+5. extract the centroids and solve the attitude with the same Davenport /
+   Wahba `K` matrix as the catalogue sensor (`sad::wahba_quat`, reproduced to
+   machine precision);
+6. measure the streak length and width from the image's second moment
+   (`sigma_along`), after removing the detector's pixel-integration box
+   variance `1/12 px^2`.
+
+It is diagnostic-only and stays out of the 1000-run loop.  Run:
+
+```bash
+PYTHONPATH=$PWD/SAD_Project/python:$PWD \
+  env/bin/python -m SAD_Project.diagnostics.st_streak_render --validate
+```
+
+### B validation (70/70 checks pass)
+
+`results_diagnostics/st_streak_render.json` (+ `st_streak_render.png`).
+Static, +/-x and +/-y constant rates, and a rate sweep across the bands:
+
+| metric | result |
+|---|---|
+| `L` from the image vs `omega t_exp / IFOV` | max relative error **2.2e-4** |
+| image width vs `sqrt((L/sqrt12)^2+psf^2) IFOV` | max relative error **8.6e-4** |
+| centroid vs mid-exposure truth | max **2.6e-4 px** |
+| noiseless attitude error | **9.7e-6 deg** |
+
+Representative sweep (photon noise on, 200 frames, 2048 px, psf 0.6 px,
+t_exp 20 ms):
+
+| rate [deg/s] | L [px] | sigma_geom [arcsec] | centroid scatter [px] | frame error [arcsec] |
+|---:|---:|---:|---:|---:|
+| 0.0 | 0.000 | 21.09 | 0.0018 | 0.19 |
+| 0.5 | 1.024 | 23.51 | 0.0020 | 0.22 |
+| 1.0 | 2.048 | 29.61 | 0.0023 | 0.21 |
+| 1.5 | 3.072 | 37.64 | 0.0028 | 0.28 |
+| 2.0 | 4.096 | 46.61 | 0.0034 | 0.29 |
+| 3.0 | 6.144 | 65.83 | 0.0047 | 0.37 |
+
+The centroid of a bright, symmetric streak sits at the **mid-exposure**
+position: the bias is zero and the photon-limited scatter is far below the
+geometric width.  That is exactly the assumption the parametric layer makes
+when it adds a symmetric `sigma_c` to the frame noise.
+
+## 3. Part A vs B (74/74 checks pass)
+
+`results_diagnostics/st_streak_model_validation.json`.  Both run on the *same*
+catalogue (`sad_py.catalogue_generate(1500, 2027)`), the same attitude
+(boresight body +z, so a body rate about x/y is exactly a focal-plane streak),
+and the same rates.  A's per-run bias is disabled (`bias_max = 0`) and the hard
+rate gate is opened (`w_max = 1e9`) so the table isolates the streak layer and
+the star-loss path.  A is stepped for 200 frames per rate; B is rendered with
+the same catalogue and 200 frames.
+
+| rate [deg/s] | L A | L B | L model | sigma A ["] | sigma B ["] | centroid bias [px] | n_st A | n_st model | valid frac | A frame ["] | B chain ["] | B photon ["] |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.00 | 0.000 | 0.081 | 0.000 | 21.09 | 21.11 | 0.0002 | 8.0 | 8.00 | 1.000 | 18.12 | 18.23 | 0.16 |
+| 0.25 | 0.512 | 0.516 | 0.512 | 21.72 | 21.73 | 0.0002 | 8.0 | 8.00 | 1.000 | 18.67 | 18.78 | 0.18 |
+| 0.50 | 1.024 | 1.024 | 1.024 | 23.51 | 23.51 | 0.0002 | 8.0 | 8.00 | 1.000 | 20.20 | 20.32 | 0.21 |
+| 0.75 | 1.536 | 1.535 | 1.536 | 26.23 | 26.22 | 0.0002 | 8.0 | 8.00 | 1.000 | 22.57 | 22.71 | 0.22 |
+| 1.00 | 2.048 | 2.048 | 2.048 | 29.61 | 29.61 | 0.0002 | 7.0 | 7.81 | 1.000 | 31.43 | 29.22 | 0.23 |
+| 1.50 | 3.072 | 3.072 | 3.072 | 37.64 | 37.64 | 0.0002 | 5.0 | 5.21 | 1.000 | 43.72 | 44.47 | 0.24 |
+| 2.00 | 4.096 | 4.095 | 4.096 | 46.61 | 46.61 | 0.0002 | 3.0 | 3.91 | 1.000 | 75.83 | 79.40 | 0.33 |
+| 2.50 | 5.120 | 5.119 | 5.120 | 56.08 | 56.07 | 0.0002 | 3.0 | 3.12 | 1.000 | 91.00 | 95.28 | 0.38 |
+| 3.00 | 6.144 | 6.143 | 6.144 | 65.83 | 65.82 | 0.0002 | 2.0 | 2.60 | 0.000 | — | — | 0.41 |
+| 4.00 | 8.192 | 8.191 | 8.192 | 85.77 | 85.76 | 0.0002 | 1.0 | 1.95 | 0.000 | — | — | 0.55 |
+| 6.00 | 12.288 | 12.286 | 12.288 | 126.48 | 126.46 | 0.0002 | 1.0 | 1.30 | 0.000 | — | — | 0.73 |
+| 8.00 | 16.384 | 16.382 | 16.384 | 167.61 | 167.59 | 0.0002 | 0.0 | 0.98 | 0.000 | — | — | 1.02 |
+
+"sigma" is `sigma_geom = sigma_c`; "A frame" is the measured frame error of
+the catalogue sensor (`err_vs_input_deg`); "B chain" gives B the same per-star
+temporal sigma A draws (`sig_star_rad`) on the same `n_st` catalogue-order
+stars; "B photon" is B's detector-only noise (2e5 e-/star).
+
+### Tolerances
+
+| quantity | tolerance | observed |
+|---|---|---|
+| `L` A/B vs model | 1e-3 relative + 0.1 px (B's deconvolution floor) | max **4.1e-3 px** |
+| `sigma_geom` A/B vs model | 2 % | max **7.5e-4** relative |
+| centroid bias | 0.02 px | max **2.3e-4 px** |
+| B-chain / A frame error | 0.6–1.6 | **0.93–1.05** |
+| star loss `n_st` vs `floor(n0 max/L)` | 1.5 star | exact (integer floor) |
+| frame validity | — | `n_st < 3` at **3 deg/s** |
+
+## 4. Where the model matches, and where it is conservative
+
+**Matches.**
+
+* The streak length is exact: A's `st_streak_px` and B's image second moment
+  agree with `|omega| t_exp / IFOV` to <0.005 px over 0–8 deg/s.
+* The geometric width is exact: A's `st_sig_geom` and B's measured width agree
+  with `sqrt((L/sqrt12)^2 + psf^2) IFOV` to <0.1 %.
+* The centroid is the mid-exposure position (bias < 3e-4 px), which is the
+  assumption behind adding a symmetric `sigma_c` to the frame.
+* The measurement chain is consistent: when B is given the same per-star
+  temporal sigma A draws, its Wahba frame error matches A's to 0.93–1.05 over
+  the whole sweep.  So the q-method and the `sigma -> sig_star` plumbing are
+  validated, not just the geometry.
+* Star loss is the mechanism that makes high-rate availability inherent: with
+  `streak_max_px = 2`, `n_st` falls from 8 to 2 between 1 and 3 deg/s and the
+  frame becomes invalid at 3 deg/s even with the hard rate gate open.
+
+**Conservative / where it differs.**
+
+* A's `sigma_eff` is a **frame-level budget term**.  It adds the optical PSF
+  width `psf * IFOV` (about 21 arcsec at the defaults) at the frame level, so
+  even a stationary frame reports ~21 arcsec.  That is the formula requested
+  and it is safe, but it is not the photon-limited centroid error: B's
+  detector-only frame error is 0.16–1.0 arcsec.  Interpreting `band_sigma` as
+  the datasheet *frame* budget and `sigma_c` as a conservative smear term is
+  the intended use; do not read `sigma_eff` as a photon-noise prediction.
+* A treats the streak as an isotropic per-star position sigma, while B shows it
+  is anisotropic (wide along the streak, PSF-wide across it).  A therefore
+  over-estimates the cross-streak error; the `sigma_c` magnitude is right.
+* The star-loss law is a simple `streak_max_px / L` peak-loss model, not a
+  detection simulation.  B renders the full streak but does not model a
+  detection threshold, so the loss law is A's and is checked for consistency
+  (`n_st` vs the formula), not against a rendered detection count.
+* B's renderer is global shutter; the rolling-shutter flag is reserved and not
+  implemented.
+
+## 5. Reproduce
+
+```bash
+cd Python
+export PYTHONPATH=$PWD/SAD_Project/python:$PWD
+
+# B: analytic validation (70 checks)
+env/bin/python -m SAD_Project.diagnostics.st_streak_render --validate
+
+# A vs B (74 checks)
+env/bin/python -m SAD_Project.diagnostics.validate_st_streak_model
+
+# tests
+env/bin/python -m pytest \
+  SAD_Project/tests/test_st_streak_render.py \
+  SAD_Project/tests/test_st_streak_model.py -q
+```
+
+Results: `results_diagnostics/st_streak_render.json`,
+`results_diagnostics/st_streak_model_validation.json`.

@@ -487,6 +487,7 @@ def render_frame(q_true, omega_fp, t_exp=T_EXP, ifov=IFOV,
         omega=omega,
         L_px=L,
         n_st=n_st,
+        cat=cat,
         cat_idx=idx,
         star_dir_s=v_s,
         truth_uv=truth,
@@ -508,13 +509,16 @@ def solve_attitude(frame, ifov=IFOV, n_pix=N_PIX, mask=None):
     """Wahba/q-method on the rendered centroids.  Returns (q_est, n_used)."""
     cent = frame["centroid_uv"]
     idx = frame["cat_idx"]
+    cat = frame.get("cat")
+    if cat is None:
+        cat = catalogue()
     ok = np.isfinite(cent[:, 0])
     if mask is not None:
         ok &= mask
     if ok.sum() < 3:
         return np.array([0.0, 0.0, 0.0, 1.0]), int(ok.sum())
     s = uv_to_dir(cent[ok], ifov, n_pix)
-    v = catalogue()[idx[ok]]
+    v = cat[idx[ok]]
     return wahba_quat(s, v), int(ok.sum())
 
 

@@ -69,6 +69,11 @@ the parametric streak layer (`star_tracker_model = 4`).  Run it with
 asserts `L = |omega| t_exp / IFOV`, the mid-exposure centroid and the analytic
 geometric width.  See [`../docs/ST_STREAK_MODEL.md`](../docs/ST_STREAK_MODEL.md).
 
+`validate_st_streak_model` runs the parametric layer (A) and the renderer (B)
+on the same catalogue, attitude and rate sweep, and writes
+`results_diagnostics/st_streak_model_validation.json`; it reproduces the
+A-vs-B table in [`../docs/ST_STREAK_MODEL.md`](../docs/ST_STREAK_MODEL.md).
+
 `bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
 on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
