@@ -518,6 +518,12 @@ struct RunSummary {
     // (rate limit, Sun cone, Earth limb, minimum star count) allows a
     // measurement.  NaN when the run does not use the catalogue model.
     double st_geom_frac    = std::nan("1");
+    // Exposure-streak diagnostics (model 4 / the streak flag): mean streak
+    // length [px], mean geometric sigma_c [rad] and mean (post-loss) stars
+    // per frame.  NaN when the run does not use the catalogue model.
+    double st_streak_px    = std::nan("1");
+    double st_sig_geom     = std::nan("1");
+    double st_n_st         = std::nan("1");
     // filter bank: per member (0 = the primary) the RMS/worst attitude error
     // and the fraction of steps it was the published estimate
     int    bank_n = 1;

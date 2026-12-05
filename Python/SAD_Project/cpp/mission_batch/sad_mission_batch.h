@@ -310,6 +310,15 @@ struct BatchParams {
     // DIAGNOSTIC: scale the sigma REPORTED to the filter, noise unchanged
     // (a fixed-noise R sweep).
     double st_sigma_report_scale = 1.0;
+    // ---- exposure streak (opt-in: star_tracker_model = 4, or the flag) ---
+    // L = |omega| t_exp / IFOV; sigma_c = sqrt((L/sqrt12)^2+psf^2) IFOV;
+    // sigma_eff = sqrt(band^2 + sigma_c^2).  Stars are lost for L >
+    // st_streak_max_px.  Default off: the flight path is unchanged.
+    bool   st_streak = false;
+    double st_streak_t_exp = 0.02;         // exposure [s]
+    double st_streak_ifov = 1.7044230976507124e-4; // 20 deg / 2048 px [rad/px]
+    double st_streak_psf_sigma_px = 0.6;   // optical PSF sigma [px]
+    double st_streak_max_px = 2.0;         // star-loss knee [px]
     // DIAGNOSTIC: white attitude noise (per axis, deg) on the control input
     double ctrl_noise_sigma_deg = 0.0;
     int ctrl_lead_ref_steps = 0;
@@ -481,6 +490,10 @@ struct BatchResult {
     std::vector<double> est_nis_diff_per_dof;      // R-mode NIS / 3
     std::vector<double> est_nis_common_per_dof;    // P-mode NIS / 3
     std::vector<double> st_geom_frac;   // catalogue tracker geometric duty
+    // exposure-streak diagnostics, one value per run (NaN when unavailable)
+    std::vector<double> st_streak_px;   // mean L over frames [px]
+    std::vector<double> st_sig_geom;    // mean sigma_c over frames [rad]
+    std::vector<double> st_n_st;        // mean stars per frame
     // filter bank, N x 4 row-major: per-member RMS/worst error [deg] and the
     // fraction of steps each member was the published estimate
     std::vector<double> bank_rms, bank_max, bank_pub;

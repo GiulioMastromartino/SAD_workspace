@@ -137,16 +137,7 @@ void build_ASB(CatalogueStarTrackerState& s) {
 
 void build_catalogue(CatalogueStarTrackerState& s) {
     const CatalogueStarTrackerParams& p = s.params;
-    const int n = std::max(1, p.n_cat);
-    s.cat.resize(static_cast<std::size_t>(n));
-    s.cat_rng.seed(p.cat_seed);
-    std::normal_distribution<double> nd(0.0, 1.0);
-    for (int i = 0; i < n; ++i) {
-        Vec3 v(nd(s.cat_rng), nd(s.cat_rng), nd(s.cat_rng));
-        const double nv = v.norm();
-        s.cat[static_cast<std::size_t>(i)] = (nv > 1e-12) ? Vec3(v / nv) : Vec3(0, 0, 1);
-    }
-
+    s.cat = catalogue_generate(p.n_cat, p.cat_seed);
 }
 
 int frames_per_step(const CatalogueStarTrackerParams& p, double dt) {
@@ -156,6 +147,20 @@ int frames_per_step(const CatalogueStarTrackerParams& p, double dt) {
 }
 
 } // namespace
+
+std::vector<Vec3> catalogue_generate(int n_cat, unsigned seed) {
+    const int n = std::max(1, n_cat);
+    std::vector<Vec3> out(static_cast<std::size_t>(n));
+    std::mt19937 rng(seed);
+    std::normal_distribution<double> nd(0.0, 1.0);
+    for (int i = 0; i < n; ++i) {
+        Vec3 v(nd(rng), nd(rng), nd(rng));
+        const double nv = v.norm();
+        out[static_cast<std::size_t>(i)] =
+            (nv > 1e-12) ? Vec3(v / nv) : Vec3(0, 0, 1);
+    }
+    return out;
+}
 
 Mat3 catalogue_ASB_from_angles(double cant_deg, double azim_deg) {
     const double c = cant_deg * kPi / 180.0;
@@ -218,6 +223,9 @@ void catalogue_startracker_init(CatalogueStarTrackerState& s,
     s.t_recover = 0.0;
     s.n_frames = 0;
     s.n_geom_ok = 0;
+    s.sum_streak_px = 0.0;
+    s.sum_sig_geom = 0.0;
+    s.sum_n_st = 0;
 }
 
 void catalogue_startracker_reset(CatalogueStarTrackerState& s) {
@@ -240,6 +248,9 @@ void catalogue_startracker_reset(CatalogueStarTrackerState& s) {
     s.t_recover = 0.0;
     s.n_frames = 0;
     s.n_geom_ok = 0;
+    s.sum_streak_px = 0.0;
+    s.sum_sig_geom = 0.0;
+    s.sum_n_st = 0;
 }
 
 // One sensor frame.  The caller decides how many frames fit in its step: the
@@ -282,6 +293,28 @@ static void frame_step(const CatalogueStarTrackerInput& u,
 
         // ---- 2. the geometry that decides whether the sensor can work ----
         const double w = u.omega_body.norm();
+
+        // ---- exposure streak (opt-in) ------------------------------------
+        // L = |omega| t_exp / IFOV; sigma_c = sqrt((L/sqrt12)^2+psf^2) IFOV.
+        // L > streak_max_px loses stars (peak falls as 1/L), so n_st can fall
+        // below n_min at high rate independently of the hard w_max gate.
+        double streak_px = 0.0;
+        double sig_geom  = 0.0;
+        if (p.streak && p.streak_t_exp > 0.0 && p.streak_ifov > 0.0) {
+            streak_px = w * p.streak_t_exp / p.streak_ifov;
+            sig_geom = std::sqrt(streak_px * streak_px / 12.0 +
+                                 p.streak_psf_sigma_px * p.streak_psf_sigma_px) *
+                       p.streak_ifov;
+            if (p.streak_max_px > 0.0 && streak_px > p.streak_max_px) {
+                const double frac = p.streak_max_px / streak_px;
+                const int kept = static_cast<int>(
+                    std::floor(static_cast<double>(n_st) * frac));
+                n_st = std::max(0, kept);
+                if (!p.performance && static_cast<int>(sel.size()) > n_st)
+                    sel.resize(static_cast<std::size_t>(n_st));
+            }
+        }
+
         double ang_sun = kPi;
         if (p.sun_excl_deg > 0.0 && u.sun_dir_i.norm() > 1e-9) {
             ang_sun = std::acos(clampd(b_N.dot(u.sun_dir_i.normalized()), -1.0, 1.0));
@@ -383,7 +416,14 @@ static void frame_step(const CatalogueStarTrackerInput& u,
                     : keyed_normal(p.seed,
                                    static_cast<std::uint64_t>(s.n_frames),
                                    p.perf_sigma);
-                const Vec3 err = -(s.perf_bias_body + noise);
+                Vec3 err = -(s.perf_bias_body + noise);
+                if (p.streak && sig_geom > 0.0) {
+                    // the geometric streak term is a per-frame isotropic draw
+                    err += keyed_normal(p.seed,
+                                        static_cast<std::uint64_t>(s.n_frames) ^
+                                            0x5DEECE66DULL,
+                                        Vec3::Constant(sig_geom));
+                }
                 s.q_meas = quat_mul(quat_normalize(u.q_true),
                                     quat_from_rotvec(err));
                 y.err_vs_input_deg = err.norm() * 180.0 / M_PI;
@@ -393,9 +433,15 @@ static void frame_step(const CatalogueStarTrackerInput& u,
             }
             s.valid = valid;
             s.n_st = n_st;
-            s.sigma = p.perf_sigma_report;
+            s.sigma = (p.streak && sig_geom > 0.0)
+                ? std::sqrt(p.perf_sigma_report * p.perf_sigma_report +
+                            sig_geom * sig_geom)
+                : p.perf_sigma_report;
         } else {
-        const double sig_att = std::max(band_sigma(p, w), p.sigma_static);
+        double sig_att = std::max(band_sigma(p, w), p.sigma_static);
+        if (p.streak && sig_geom > 0.0) {
+            sig_att = std::sqrt(sig_att * sig_att + sig_geom * sig_geom);
+        }
         const double n_avg = static_cast<double>(p.n_cat) *
                              (1.0 - std::cos(p.fov_half)) / 2.0;
         const double k_n = std::sqrt(std::max(1.0, n_avg));   // the lab's k_N
@@ -434,6 +480,12 @@ static void frame_step(const CatalogueStarTrackerInput& u,
         s.n_st = n_st;
         s.sigma = sig_att * p.sigma_report_scale;
         }
+
+        s.sum_streak_px += streak_px;
+        s.sum_sig_geom += sig_geom;
+        s.sum_n_st += n_st;
+        y.streak_px = streak_px;
+        y.sig_geom = sig_geom;
     }
 
     y.valid = s.valid;

@@ -254,6 +254,13 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("reacq_time", &CatalogueStarTrackerParams::reacq_time)
         .def_readwrite("reacq_time_sigma", &CatalogueStarTrackerParams::reacq_time_sigma)
         .def_readwrite("sigma_static", &CatalogueStarTrackerParams::sigma_static)
+        .def_readwrite("performance", &CatalogueStarTrackerParams::performance)
+        .def_readwrite("streak", &CatalogueStarTrackerParams::streak)
+        .def_readwrite("streak_t_exp", &CatalogueStarTrackerParams::streak_t_exp)
+        .def_readwrite("streak_ifov", &CatalogueStarTrackerParams::streak_ifov)
+        .def_readwrite("streak_psf_sigma_px",
+                       &CatalogueStarTrackerParams::streak_psf_sigma_px)
+        .def_readwrite("streak_max_px", &CatalogueStarTrackerParams::streak_max_px)
         .def_readwrite("seed", &CatalogueStarTrackerParams::seed);
     py::class_<CatalogueStarTrackerState>(m, "CatalogueStarTrackerState").def(py::init<>())
         .def_readwrite("params", &CatalogueStarTrackerState::params)
@@ -272,12 +279,19 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("valid", &CatalogueStarTrackerOutput::valid)
         .def_readwrite("q_meas", &CatalogueStarTrackerOutput::q_meas)
         .def_readwrite("sigma", &CatalogueStarTrackerOutput::sigma)
-        .def_readwrite("n_st", &CatalogueStarTrackerOutput::n_st);
+        .def_readwrite("n_st", &CatalogueStarTrackerOutput::n_st)
+        .def_readwrite("streak_px", &CatalogueStarTrackerOutput::streak_px)
+        .def_readwrite("sig_geom", &CatalogueStarTrackerOutput::sig_geom)
+        .def_readwrite("err_vs_input_deg",
+                       &CatalogueStarTrackerOutput::err_vs_input_deg)
+        .def_readwrite("sig_star_rad", &CatalogueStarTrackerOutput::sig_star_rad)
+        .def_readwrite("fresh", &CatalogueStarTrackerOutput::fresh);
     m.def("catalogue_startracker_init", &catalogue_startracker_init);
     m.def("catalogue_startracker_step", &catalogue_startracker_step);
     m.def("catalogue_startracker_reset", &catalogue_startracker_reset);
     m.def("wahba_quat", &wahba_quat);
     m.def("catalogue_ASB_from_angles", &catalogue_ASB_from_angles);
+    m.def("catalogue_generate", &catalogue_generate);
 
     // Sun
     py::class_<SunParams>(m, "SunParams").def(py::init<>())
@@ -837,6 +851,12 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("st_perf_white2_deg", &BatchParams::st_perf_white2_deg)
   .def_readwrite("st_perf_white_run_len", &BatchParams::st_perf_white_run_len)
   .def_readwrite("st_sigma_report_scale", &BatchParams::st_sigma_report_scale)
+  .def_readwrite("st_streak", &BatchParams::st_streak)
+  .def_readwrite("st_streak_t_exp", &BatchParams::st_streak_t_exp)
+  .def_readwrite("st_streak_ifov", &BatchParams::st_streak_ifov)
+  .def_readwrite("st_streak_psf_sigma_px",
+                 &BatchParams::st_streak_psf_sigma_px)
+  .def_readwrite("st_streak_max_px", &BatchParams::st_streak_max_px)
   .def_readwrite("ctrl_noise_sigma_deg", &BatchParams::ctrl_noise_sigma_deg)
   .def_readwrite("ctrl_rate_noise_sigma_deg_s", &BatchParams::ctrl_rate_noise_sigma_deg_s)
   .def_readwrite("ctrl_rate_delay_steps", &BatchParams::ctrl_rate_delay_steps)
@@ -1204,6 +1224,9 @@ PYBIND11_MODULE(sad_py, m) {
         d["est_nis_diff_per_dof"] = out.est_nis_diff_per_dof;
         d["est_nis_common_per_dof"] = out.est_nis_common_per_dof;
         d["st_geom_frac"] = out.st_geom_frac;
+        d["st_streak_px"] = out.st_streak_px;
+        d["st_sig_geom"] = out.st_sig_geom;
+        d["st_n_st"] = out.st_n_st;
         d["bank_rms"] = out.bank_rms;
         d["bank_max"] = out.bank_max;
         d["bank_pub"] = out.bank_pub;

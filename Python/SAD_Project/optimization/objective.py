@@ -71,7 +71,15 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.raan_deg = float(C.ORBIT_RAAN_DEG)
     bp.disperse = disperse
     model = getattr(C, 'STAR_TRACKER_MODEL', 'basilisk')
-    bp.star_tracker_model = {'basilisk': 0, 'terma': 1, 'catalogue': 2}.get(model, 0)
+    bp.star_tracker_model = {'basilisk': 0, 'terma': 1, 'catalogue': 2,
+                             'catalogue_streak': 4}.get(model, 0)
+    # exposure-streak layer (opt-in; model 4 or the explicit flag)
+    bp.st_streak = bool(getattr(C, 'ST_STREAK', False))
+    bp.st_streak_t_exp = float(getattr(C, 'ST_STREAK_T_EXP', 0.02))
+    bp.st_streak_ifov = float(getattr(C, 'ST_STREAK_IFOV', 1.7044230976507124e-4))
+    bp.st_streak_psf_sigma_px = float(
+        getattr(C, 'ST_STREAK_PSF_SIGMA_PX', 0.6))
+    bp.st_streak_max_px = float(getattr(C, 'ST_STREAK_MAX_PX', 2.0))
     # the catalogue sensor's mounting; the estimator optimiser may overwrite
     # these through optimization/st_mounting.py when it tunes them
     bp.st_mount_cant_deg = float(getattr(C, 'ST_MOUNT_CANT_DEG', 45.0))

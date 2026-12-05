@@ -314,10 +314,14 @@ def extract(runs, source):
 # ---------------------------------------------------------------------------
 # io
 # ---------------------------------------------------------------------------
-def apply(bp, perf):
+def apply(bp, perf, streak=False, streak_t_exp=0.02,
+          streak_ifov=1.7044230976507124e-4, streak_psf_sigma_px=0.6,
+          streak_max_px=2.0):
     """Set the ``BatchParams`` fields for ``star_tracker_model = 3``.
 
-    ``perf`` is the document returned by :func:`load` (or a path).
+    ``perf`` is the document returned by :func:`load` (or a path).  The
+    exposure-streak layer is opt-in (``streak=True``) and defaults off, so the
+    replica's calibrated behaviour is unchanged.
     """
     if isinstance(perf, str):
         perf = load(perf)
@@ -344,6 +348,11 @@ def apply(bp, perf):
                 for x in ax]
 
     bp.star_tracker_model = 3
+    bp.st_streak = bool(streak)
+    bp.st_streak_t_exp = float(streak_t_exp)
+    bp.st_streak_ifov = float(streak_ifov)
+    bp.st_streak_psf_sigma_px = float(streak_psf_sigma_px)
+    bp.st_streak_max_px = float(streak_max_px)
     bp.st_perf_bias_deg = flat(m["bias_samples_deg"].get("primary", []))
     bp.st_perf_bias2_deg = flat(m["bias_samples_deg"].get("secondary", []))
     bp.st_perf_sigma_deg = sig3("primary") + sig3("secondary")

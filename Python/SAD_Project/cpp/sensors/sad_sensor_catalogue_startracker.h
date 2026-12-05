@@ -116,6 +116,22 @@ struct CatalogueStarTrackerParams {
     Vec3 perf_sigma2 = Vec3::Constant(1e-4);
     double perf_bad_stars = 0.0;     // probability of a too-few-stars frame
     double perf_sigma_report = 1e-4; // reported 1-sigma [rad] (the filter's R)
+
+    // ---- exposure streak (opt-in: star_tracker_model = 4, or the flag) ---
+    // A star moving at |omega| during t_exp is a streak of
+    //     L = |omega| * t_exp / IFOV                         [px]
+    // on the detector.  The parametric model replaces the band noise with
+    //     sigma_c   = sqrt((L/sqrt(12))^2 + psf^2) * IFOV      [rad]
+    //     sigma_eff = sqrt(band_sigma^2 + sigma_c^2)
+    // and reports sigma_eff.  Stars are lost once L exceeds the smear budget
+    // `streak_max_px`: n_st falls as streak_max_px / L, so a high rate can
+    // invalidate a frame through n_st < n_min, not only through w_max.
+    // The flight default is off, and every code path is unchanged when off.
+    bool   streak = false;
+    double streak_t_exp = 0.0;        // exposure [s] (<=0 disables the term)
+    double streak_ifov = 0.0;         // instantaneous FOV per pixel [rad/px]
+    double streak_psf_sigma_px = 1.0; // optical PSF sigma [px]
+    double streak_max_px = 2.0;       // star-loss knee (smear budget) [px]
 };
 
 struct CatalogueStarTrackerState {
@@ -160,6 +176,10 @@ struct CatalogueStarTrackerState {
     double t_next_acq = 0.0;               // absolute, on t [s]
     bool   failed = false;
     double t_recover = 0.0;
+    // exposure-streak diagnostics, accumulated per produced frame
+    double sum_streak_px = 0.0;            // sum of L over frames [px]
+    double sum_sig_geom = 0.0;             // sum of sigma_c over frames [rad]
+    long long sum_n_st = 0;                // sum of the (post-loss) n_st
 };
 
 struct CatalogueStarTrackerInput {
@@ -179,6 +199,9 @@ struct CatalogueStarTrackerOutput {
     // a small value with a large KPI error means the KPI compares instants.
     double err_vs_input_deg = std::nan("1");
     double sig_star_rad = 0.0;
+    // exposure-streak diagnostics for this produced frame
+    double streak_px = 0.0;                // L = |omega| t_exp / IFOV [px]
+    double sig_geom = 0.0;                 // sigma_c [rad]
     // True when this call produced a new frame; false when the previous one is
     // held.  Only new frames are fused by the filter.
     bool   fresh = true;
@@ -199,4 +222,8 @@ Mat3 catalogue_ASB_from_angles(double cant_deg, double azim_deg);
 // quaternion that maps the reference vectors v_i onto the measured s_i, as the
 // eigenvector of Davenport's K for the largest eigenvalue (scalar last, q4>=0).
 Vec4 wahba_quat(const std::vector<Vec3>& s, const std::vector<Vec3>& v);
+
+// The fixed random sky the catalogue sensor uses (unit vectors).  Exposed so
+// the pixel-level renderer can validate the streak layer on the *same* stars.
+std::vector<Vec3> catalogue_generate(int n_cat, unsigned seed);
 } // namespace sad

@@ -511,6 +511,15 @@ void SingleRun::init(const ScenarioSpec& s) {
         hash_value(h, c.sigma_static);
         hash_value(h, c.mount_cant_deg);
         hash_value(h, c.mount_azim_deg);
+        if (c.streak) {
+            // only mixed in when on, so the default (off) config hash is
+            // unchanged and the goldens stay valid
+            hash_value(h, 1);
+            hash_value(h, c.streak_t_exp);
+            hash_value(h, c.streak_ifov);
+            hash_value(h, c.streak_psf_sigma_px);
+            hash_value(h, c.streak_max_px);
+        }
     }
     hash_value(h, spec_.imu.gyro_arw[0]);
     hash_value(h, spec_.imu.gyro_bias_walk[0]);
@@ -745,6 +754,10 @@ void SingleRun::init(const ScenarioSpec& s) {
         // catalogue/geometry, the spec for everything the ABI also exposes.
         CatalogueStarTrackerParams csp = spec_.catalogue_star;
         csp.performance = (spec_.star_tracker_model == 3);
+        // model 4 is the catalogue sensor with the exposure-streak layer; the
+        // flag also turns it on for model 2/3 without changing the model number.
+        csp.streak = spec_.catalogue_star.streak ||
+                     (spec_.star_tracker_model == 4);
         csp.perf_seed = spec_.seed;
         // Only fall back to the legacy tracker's sigma when the catalogue's own
         // floor is unset: the catalogue carries a datasheet band table
@@ -2582,6 +2595,18 @@ void SingleRun::finish_summary() {
         ? static_cast<double>(catalogue_star_.n_geom_ok) /
           static_cast<double>(catalogue_star_.n_frames)
         : std::nan("1");
+    {
+        const bool has_geom =
+            spec_.star_tracker_model >= 2 && catalogue_star_.n_frames > 0;
+        const double nf = static_cast<double>(catalogue_star_.n_frames);
+        sum_.st_streak_px = has_geom ? catalogue_star_.sum_streak_px / nf
+                                     : std::nan("1");
+        sum_.st_sig_geom = has_geom ? catalogue_star_.sum_sig_geom / nf
+                                    : std::nan("1");
+        sum_.st_n_st = has_geom
+            ? static_cast<double>(catalogue_star_.sum_n_st) / nf
+            : std::nan("1");
+    }
     sum_.est_att_rms_track_deg = (est_n_track_ > 0) ? std::sqrt(est_att_sq_track_ / (double)est_n_track_) : 0.0;
     sum_.est_att_max_track_deg = est_att_max_track_;
     sum_.est_att_rms_settle_deg = (est_n_settle_ > 0) ? std::sqrt(est_att_sq_settle_ / (double)est_n_settle_) : 0.0;

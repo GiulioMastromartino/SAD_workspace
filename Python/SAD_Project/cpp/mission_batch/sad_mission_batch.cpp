@@ -173,6 +173,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.est_nis_diff_per_dof.assign(N, std::nan("1"));
     out.est_nis_common_per_dof.assign(N, std::nan("1"));
     out.st_geom_frac.assign(N, std::nan("1"));
+    out.st_streak_px.assign(N, std::nan("1"));
+    out.st_sig_geom.assign(N, std::nan("1"));
+    out.st_n_st.assign(N, std::nan("1"));
     out.bank_rms.assign(static_cast<std::size_t>(N) * 4, 0.0);
     out.bank_max.assign(static_cast<std::size_t>(N) * 4, 0.0);
     out.bank_pub.assign(static_cast<std::size_t>(N) * 4, 0.0);
@@ -584,6 +587,12 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.catalogue_star.mount_cant_deg = bp.st_mount_cant_deg;
         spec.catalogue_star.mount_azim_deg = bp.st_mount_azim_deg;
         spec.catalogue_star.performance = (bp.star_tracker_model == 3);
+        spec.catalogue_star.streak = bp.st_streak ||
+                                      (bp.star_tracker_model == 4);
+        spec.catalogue_star.streak_t_exp = bp.st_streak_t_exp;
+        spec.catalogue_star.streak_ifov = bp.st_streak_ifov;
+        spec.catalogue_star.streak_psf_sigma_px = bp.st_streak_psf_sigma_px;
+        spec.catalogue_star.streak_max_px = bp.st_streak_max_px;
         if (bp.star_tracker_model == 3) {
             const double d2r = 3.14159265358979323846 / 180.0;
             auto fill_vec = [&](const std::vector<double>& flat,
@@ -926,6 +935,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         out.est_nis_diff_per_dof[run] = rs.est_nis_diff_per_dof;
         out.est_nis_common_per_dof[run] = rs.est_nis_common_per_dof;
         out.st_geom_frac[run] = rs.st_geom_frac;
+        out.st_streak_px[run] = rs.st_streak_px;
+        out.st_sig_geom[run] = rs.st_sig_geom;
+        out.st_n_st[run] = rs.st_n_st;
         for (int k = 0; k < 4; ++k) {
             out.bank_rms[static_cast<std::size_t>(run) * 4 + k] = rs.bank_rms_deg[k];
             out.bank_max[static_cast<std::size_t>(run) * 4 + k] = rs.bank_max_deg[k];

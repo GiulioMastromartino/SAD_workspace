@@ -76,6 +76,16 @@ STAR_DROPOUT = 0.05
 # Selectable star tracker model: 'basilisk' (default) or 'terma' (Terma T1).
 # 'basilisk' (0), 'terma' (1) or 'catalogue' (2, the pseudo-realistic sensor)
 STAR_TRACKER_MODEL = 'basilisk'
+# Exposure-streak layer (opt-in; default OFF: the flight path is unchanged).
+# 'catalogue_streak' (model 4) selects the catalogue sensor with the layer on;
+# the flags below also enable it on 'catalogue' (2) / the performance replica
+# (3).  L = |omega| t_exp / IFOV; sigma_c = sqrt((L/sqrt12)^2 + psf^2) IFOV;
+# sigma_eff = sqrt(band^2 + sigma_c^2).  Stars are lost for L > ST_STREAK_MAX_PX.
+ST_STREAK = False
+ST_STREAK_T_EXP = 0.02                 # exposure [s]
+ST_STREAK_IFOV = 1.7044230976507124e-4 # 20 deg / 2048 px [rad/px]
+ST_STREAK_PSF_SIGMA_PX = 0.6           # optical PSF sigma [px]
+ST_STREAK_MAX_PX = 2.0                 # star-loss knee (smear budget) [px]
 # Catalogue sensor mounting, the knobs the estimator optimiser tunes
 # (optimization/st_mounting.py): boresight cant from body +Z and azimuth about
 # +Z, degrees.  (45, 0) is the lab mounting z_S = [1 0 1]/sqrt(2).
