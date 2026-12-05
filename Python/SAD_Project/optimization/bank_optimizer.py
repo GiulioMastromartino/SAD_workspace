@@ -52,13 +52,22 @@ def _bp(theta, n_total, catalogue, two_head=False, st_performance=None):
         bp.st_mount_cant_deg = MOUNT_CANT
         bp.st_mount_azim_deg = MOUNT_AZIM
     if two_head:
-        # The fused design point: two heads, the per-head (12-state) filter and
-        # the 0.2 s measurement cadence.  This is what the "two head version"
-        # of the optimiser scores; the flight mode above stays single-head.
+        # The fused design point from the roll-aware placement CMA
+        # (results_opt/st_pair_result_roll.json): primary 59.9/99.2,
+        # secondary 97.3/193.1, and the near-zero roll budget the fuel term
+        # chose (n 2, 63 deg, 0.04 deg/s, dwell 44 s).  The flight mode above
+        # stays the single-head 53.5/145.
         bp.st_secondary = 2
-        bp.st2_mount_cant_deg = 100.0
-        bp.st2_mount_azim_deg = 180.0
+        bp.st_mount_cant_deg = 59.8798
+        bp.st_mount_azim_deg = 99.2498
+        bp.st2_mount_cant_deg = 97.3300
+        bp.st2_mount_azim_deg = 193.1053
         bp.qraukf_n_st_heads = 2
+        bp.point_roll_avoid = True
+        bp.point_roll_max_deg = 63.4421
+        bp.point_roll_rate_deg_s = 0.043164
+        bp.point_roll_n = 2
+        bp.point_roll_dwell_s = 44.4112
         if not os.environ.get('SAD_TRACK_DT'):
             bp.track_dt = 0.2
     if st_performance:

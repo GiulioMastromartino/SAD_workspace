@@ -47,15 +47,15 @@ def make_bp(sensor='v3', skip=True):
     names, _, _ = BP.space(4)
     th = np.array([J['params'][x] for x in names], float)
     if sensor == 'v3':
-        bp = B._bp(th, 4, True, st_performance=SP.load())
+        bp = B._bp(th, 4, True, two_head=True, st_performance=SP.load())
     else:
-        bp = B._bp(th, 4, True)
+        bp = B._bp(th, 4, True, two_head=True)
     bp.track_dt = 0.2
     bp.imu_model = 2
     bp.st_secondary = 2
-    bp.st2_mount_cant_deg = 100.0
-    bp.st2_mount_azim_deg = 180.0
     bp.qraukf_n_st_heads = 2
+    # the primary/secondary placement and the roll budget come from _bp's
+    # two_head block (the roll-aware CMA, results_opt/st_pair_result_roll.json)
     bp.ctrl_use_est = True
     bp.qraukf_skip_zero_predict = bool(skip)
     bp.est_bank_n = 2
