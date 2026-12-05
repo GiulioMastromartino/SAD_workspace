@@ -102,3 +102,38 @@ def test_star_loss_fraction():
     assert R.star_loss_fraction(2.0, 2.0) == 1.0
     assert R.star_loss_fraction(4.0, 2.0) == pytest.approx(0.5)
     assert R.star_loss_fraction(100.0, 2.0) < 0.03
+
+
+def test_catalogue_noise_reproduces_the_band_sigma():
+    """catalogue_noise injects the datasheet band sigma / sqrt(N_avg)."""
+    n_avg = R.N_CAT * (1.0 - math.cos(math.radians(R.FOV_HALF_DEG))) / 2.0
+    k_n = math.sqrt(n_avg)
+    assert R.catalogue_per_star_sigma(0.0) == pytest.approx(
+        (R.BAND_SIG3_LOW / 3.0) / k_n, rel=1e-12)
+    assert R.catalogue_per_star_sigma(math.radians(1.0)) == pytest.approx(
+        (R.BAND_SIG3_MID / 3.0) / k_n, rel=1e-12)
+    assert R.catalogue_per_star_sigma(math.radians(2.0)) == pytest.approx(
+        (R.BAND_SIG3_HIGH / 3.0) / k_n, rel=1e-12)
+
+    # the injected per-star scatter must match the model
+    q = _field()
+    w = math.radians(1.0)
+    sig_px = R.catalogue_per_star_sigma(w) / R.IFOV
+    rng = np.random.default_rng(5)
+    cents = []
+    for _ in range(200):
+        fr = R.render_frame(q, np.array([w, 0.0]), noise=False,
+                            catalogue_noise=True, rng=rng)
+        m = np.isfinite(fr["centroid_uv"][:, 0])
+        cents.append(fr["centroid_uv"][m] - fr["truth_uv"][m])
+    c = np.concatenate(cents)
+    assert abs(np.std(c) - sig_px) < 0.25 * sig_px
+
+    # the streak term adds sigma_c in quadrature
+    L = R.streak_length_px(np.array([w, 0.0]))
+    sig_streak = R.catalogue_per_star_sigma(
+        w, streak_geom_rad=R.streak_sigma_rad(L)) / R.IFOV
+    assert sig_streak > sig_px
+    assert sig_streak == pytest.approx(
+        math.sqrt(((R.BAND_SIG3_MID / 3.0) ** 2
+                   + R.streak_sigma_rad(L) ** 2)) / k_n / R.IFOV, rel=1e-12)

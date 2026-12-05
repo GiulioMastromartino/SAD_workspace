@@ -64,9 +64,12 @@ streak work).  It projects the catalogue through the 20 deg lens, integrates
 the exposure in sub-steps finer than 0.5 px, renders the pixel-integrated
 Gaussian PSF, adds photon/dark/read/fixed-pattern/background noise *after* the
 streak, extracts the centroids and solves Wahba.  It is the ground truth for
-the parametric streak layer (`star_tracker_model = 4`).  Run it with
-`--validate`; it writes `results_diagnostics/st_streak_render.json` and
-asserts `L = |omega| t_exp / IFOV`, the mid-exposure centroid and the analytic
+the parametric streak layer (`star_tracker_model = 4`).  `--catalogue-noise`
+switches the temporal noise from the detector model to the catalogue's
+datasheet band table (band sigma / sqrt(N_avg) per star), so B reproduces
+"catalogue + noise".  Run it with `--validate --catalogue-noise`; it writes
+`results_diagnostics/st_streak_render.json` and asserts
+`L = |omega| t_exp / IFOV`, the mid-exposure centroid and the analytic
 geometric width.  See [`../docs/ST_STREAK_MODEL.md`](../docs/ST_STREAK_MODEL.md).
 
 `validate_st_streak_model` runs the parametric layer (A) and the renderer (B)

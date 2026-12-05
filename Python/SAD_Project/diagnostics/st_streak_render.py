@@ -287,6 +287,50 @@ def streak_sigma_rad(L, psf_sigma_px=PSF_SIGMA_PX, ifov=IFOV):
 
 
 # ---------------------------------------------------------------------------
+# Catalogue temporal noise (the datasheet rate-band table).
+#
+# The catalogue sensor does not model detector noise: its measurement noise is
+# the empirical 1.7 / 5 / 18 arcsec (3-sigma) table, applied per star as
+# sigma_att / sqrt(N_avg).  To make the renderer reproduce the catalogue +
+# noise result, it can inject exactly that per-star angular sigma after the
+# streak is built (``catalogue_noise=True``).  With
+# ``catalogue_streak_noise=True`` it adds the geometric sigma_c in quadrature,
+# i.e. the same sigma_eff the parametric streak layer uses.
+# ---------------------------------------------------------------------------
+BAND_SIG3_LOW = 8.241839770070359e-06    # 1.7 arcsec (3 sigma) [rad]
+BAND_SIG3_MID = 2.424164976923453e-05    # 5   arcsec (3 sigma) [rad]
+BAND_SIG3_HIGH = 8.726578269733577e-05   # 18  arcsec (3 sigma) [rad]
+RATE_LO = 0.008726646259971648           # 0.5 deg/s [rad/s]
+RATE_MID = 0.026179938779914945          # 1.5 deg/s [rad/s]
+
+
+def catalogue_band_sigma(w, sigma_static=0.0):
+    """Catalogue 1-sigma frame noise at |w| (the datasheet band table)."""
+    if w <= RATE_LO:
+        s = BAND_SIG3_LOW / 3.0
+    elif w <= RATE_MID:
+        s = BAND_SIG3_MID / 3.0
+    else:
+        s = BAND_SIG3_HIGH / 3.0
+    return max(s, sigma_static)
+
+
+def catalogue_per_star_sigma(w, n_cat=N_CAT, fov_half_deg=FOV_HALF_DEG,
+                             sigma_static=0.0, streak_geom_rad=0.0):
+    """Per-star 1-sigma the catalogue sensor draws, in rad.
+
+    ``sigma_att = max(band_sigma, sigma_static)``; with the streak layer,
+    ``sigma_att = sqrt(sigma_att^2 + sigma_c^2)``.  The per-star value is
+    ``sigma_att / sqrt(N_avg)`` (the lab's k_N).
+    """
+    sig_att = catalogue_band_sigma(w, sigma_static)
+    if streak_geom_rad > 0.0:
+        sig_att = sqrt(sig_att * sig_att + streak_geom_rad * streak_geom_rad)
+    n_avg = float(n_cat) * (1.0 - math.cos(math.radians(fov_half_deg))) / 2.0
+    return sig_att / sqrt(max(1.0, n_avg))
+
+
+# ---------------------------------------------------------------------------
 # Pixel renderer
 # ---------------------------------------------------------------------------
 
@@ -388,7 +432,9 @@ def render_frame(q_true, omega_fp, t_exp=T_EXP, ifov=IFOV,
                  cat=None, cant_deg=0.0, azim_deg=0.0,
                  noise=False, noise_params=None, rng=None,
                  rolling_shutter=False, full_image=False,
-                 extra_centroid_sigma_px=0.0):
+                 extra_centroid_sigma_px=0.0,
+                 catalogue_noise=False, catalogue_streak_noise=False,
+                 catalogue_sigma_static=0.0):
     """Render one exposure.
 
     ``omega_fp`` is the *focal-plane angular rate* [rad/s] as a 2-vector
@@ -396,10 +442,16 @@ def render_frame(q_true, omega_fp, t_exp=T_EXP, ifov=IFOV,
     The streak is a linear translation in pixel space, which is the model the
     analytic layer uses; the gnomonic projection is used only to place stars.
 
-    ``extra_centroid_sigma_px`` injects an independent Gaussian position
-    error on every centroid *after* the image is built.  It is the hook used
-    by the A-vs-B comparison to give B the same per-star temporal noise the
-    catalogue sensor draws; the physical renderer noise is left untouched.
+    ``catalogue_noise=True`` injects the catalogue sensor's temporal noise:
+    an independent 2-D position error on every centroid with the datasheet
+    band sigma divided by ``sqrt(N_avg)`` (the per-star sigma the catalogue
+    model draws).  ``catalogue_streak_noise=True`` adds the geometric
+    ``sigma_c`` in quadrature, matching the streak-on catalogue sensor.  This
+    is what makes the renderer reproduce "catalogue + noise" rather than the
+    detector-only, photon-limited frame error.
+
+    ``extra_centroid_sigma_px`` injects an explicit additional position error
+    (kept for A/B diagnostics); it is independent of the catalogue model.
 
     Returns a dict with the image (if ``full_image``), the per-star patch,
     centroid, truth and second-moment arrays.
@@ -428,6 +480,16 @@ def render_frame(q_true, omega_fp, t_exp=T_EXP, ifov=IFOV,
         sdir = omega / wmag
     else:
         sdir = np.array([1.0, 0.0])
+
+    # catalogue temporal noise on the centroids (see the function docstring)
+    sig_geom_cat = (streak_sigma_rad(L, psf_sigma_px, ifov)
+                    if catalogue_streak_noise else 0.0)
+    cat_sigma_px = 0.0
+    if catalogue_noise:
+        cat_sigma_px = catalogue_per_star_sigma(
+            wmag, n_cat=len(cat), fov_half_deg=fov_half_deg,
+            sigma_static=catalogue_sigma_static,
+            streak_geom_rad=sig_geom_cat) / ifov
 
     idx, v_s, uv = project(cat, q_true, cant_deg, azim_deg, fov_half_deg,
                            n_max, n_pix)
@@ -481,6 +543,8 @@ def render_frame(q_true, omega_fp, t_exp=T_EXP, ifov=IFOV,
             peak[k] = float(patch.max())
             if extra_centroid_sigma_px > 0.0:
                 cent[k] += rng.normal(0.0, extra_centroid_sigma_px, 2)
+            if cat_sigma_px > 0.0:
+                cent[k] += rng.normal(0.0, cat_sigma_px, 2)
 
     out = dict(
         q_true=np.asarray(q_true, float),
@@ -570,7 +634,8 @@ def validate(rate_sweep_deg_s=(-3.0, -2.0, -1.5, -1.0, -0.5, 0.0,
              n_frames=200, seed=2027, fov_half_deg=FOV_HALF_DEG,
              n_pix=N_PIX, psf_sigma_px=PSF_SIGMA_PX, t_exp=T_EXP,
              streak_max_px=STREAK_MAX_PX, cant_deg=0.0, azim_deg=0.0,
-             ra_deg=20.0, dec_deg=10.0, verbose=True):
+             ra_deg=20.0, dec_deg=10.0, verbose=True,
+             catalogue_noise=False):
     """Run the analytic validation and return a JSON-serialisable report.
 
     The boresight is body +z (``cant=0``) so a body rate about x or y is
@@ -589,6 +654,7 @@ def validate(rate_sweep_deg_s=(-3.0, -2.0, -1.5, -1.0, -0.5, 0.0,
             azim_deg=azim_deg, ra_deg=ra_deg, dec_deg=dec_deg,
             n_cat=N_CAT, n_max=N_MAX, cat_seed=CAT_SEED,
             n_frames=n_frames, seed=seed,
+            catalogue_noise=bool(catalogue_noise),
         ),
         checks=[],
         sweep=[],
@@ -667,7 +733,9 @@ def validate(rate_sweep_deg_s=(-3.0, -2.0, -1.5, -1.0, -0.5, 0.0,
                                psf_sigma_px=psf_sigma_px, n_pix=n_pix,
                                fov_half_deg=fov_half_deg, cat=cat,
                                cant_deg=cant_deg, azim_deg=azim_deg,
-                               noise=True, rng=rng)
+                               noise=not catalogue_noise, rng=rng,
+                               catalogue_noise=catalogue_noise,
+                               catalogue_streak_noise=False)
             m = np.isfinite(frn["centroid_uv"][:, 0])
             if m.sum() < 3:
                 continue
@@ -749,6 +817,10 @@ def main(argv=None):
                     help="output JSON (default results_diagnostics/st_streak_render.json)")
     ap.add_argument("--image", default=None,
                     help="optional PNG of a sample streak frame")
+    ap.add_argument("--catalogue-noise", action="store_true",
+                    help="inject the catalogue band-table temporal noise "
+                         "(reproduces catalogue + noise instead of the "
+                         "detector-only frame error)")
     args = ap.parse_args(argv)
 
     out = args.out or os.path.join(_default_results_dir(), "st_streak_render.json")
@@ -760,7 +832,8 @@ def main(argv=None):
             -3.0, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 3.0)
         print("st_streak_render: analytic validation")
         report = validate(rate_sweep_deg_s=sweep, n_frames=args.frames,
-                          seed=args.seed)
+                          seed=args.seed,
+                          catalogue_noise=args.catalogue_noise)
         with open(out, "w") as f:
             json.dump(report, f, indent=2)
         print(f"  -> {out}")

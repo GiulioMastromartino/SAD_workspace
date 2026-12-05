@@ -124,7 +124,8 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
         rows=[],
         checks=[],
         tolerances=dict(L_rel=1e-3, sigma_geom_rel=0.02,
-                        centroid_bias_px=0.02, frame_ratio=(0.6, 1.6)),
+                        centroid_bias_px=0.02,
+                        catalogue_ratio=(0.75, 1.35)),
     )
     ok_all = True
 
@@ -200,27 +201,43 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
         b_cent_scatter = (np.concatenate(b_cent_scatter)
                           if b_cent_scatter else np.array([]))
 
-        # ---- B: chain-matched, the same per-star noise as A --------------
-        # A draws sig_star (rad) per star and solves on the first n_st
-        # catalogue-order stars.  Give B the same per-star centroid sigma and
-        # the same star subset, then compare the frame error.
-        b_chain_att = []
-        n_chain = int(round(a_nst)) if np.isfinite(a_nst) else 0
-        extra_px = (a_sig_star / IFOV) if np.isfinite(a_sig_star) else 0.0
-        rng2 = np.random.default_rng(seed + 2)
+        # ---- B with the catalogue's own temporal noise -------------------
+        # B injects the datasheet band sigma / sqrt(N_avg) per star, so it
+        # reproduces "catalogue + noise" (streak off).  With the streak term
+        # it reproduces the streak-on catalogue.  This is the fix that makes
+        # the renderer report the catalogue's frame error, not only the
+        # detector-limited one.  Detector noise stays off here: the band
+        # table is an empirical frame budget, not detector noise.
+        b_cat_att = []
+        rng2 = np.random.default_rng(seed + 3)
         for _ in range(n_frames):
             fr = B.render_frame(q, omega, t_exp=T_EXP, ifov=IFOV,
                                 psf_sigma_px=PSF, n_pix=N_PIX,
                                 fov_half_deg=FOV_HALF, cat=cat,
                                 cant_deg=0.0, azim_deg=0.0, noise=False,
-                                rng=rng2, extra_centroid_sigma_px=extra_px)
-            if n_chain <= 0 or n_chain < 3:
+                                rng=rng2, catalogue_noise=True,
+                                catalogue_streak_noise=False)
+            qe, n_used = B.solve_attitude(fr, IFOV, N_PIX)
+            if n_used >= 3:
+                b_cat_att.append(B.quat_angle_deg(qe, q))
+
+        b_cat_streak_att = []
+        n_chain = int(round(a_nst)) if np.isfinite(a_nst) else 0
+        rng3 = np.random.default_rng(seed + 4)
+        for _ in range(n_frames):
+            if n_chain < 3:
                 break
+            fr = B.render_frame(q, omega, t_exp=T_EXP, ifov=IFOV,
+                                psf_sigma_px=PSF, n_pix=N_PIX,
+                                fov_half_deg=FOV_HALF, cat=cat,
+                                cant_deg=0.0, azim_deg=0.0, noise=False,
+                                rng=rng3, catalogue_noise=True,
+                                catalogue_streak_noise=True)
             mask = np.zeros(len(fr["cat_idx"]), bool)
             mask[:min(n_chain, len(mask))] = True
             qe, n_used = B.solve_attitude(fr, IFOV, N_PIX, mask=mask)
             if n_used >= 3:
-                b_chain_att.append(B.quat_angle_deg(qe, q))
+                b_cat_streak_att.append(B.quat_angle_deg(qe, q))
 
         a_n0 = _a_run(params, q, [0.0, 0.0, 0.0], 1)[0]["n_st"]
         loss_model = (a_n0 * (STREAK_MAX_PX / L_model)
@@ -255,7 +272,9 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
             b_photon_frame_err_rms_deg=_rms(b_att),
             b_photon_centroid_scatter_px=float(np.std(b_cent_scatter))
             if b_cent_scatter.size else float("nan"),
-            b_chain_frame_err_rms_deg=_rms(b_chain_att),
+            # B with the catalogue temporal noise (the requested match)
+            b_cat_frame_err_rms_deg=_rms(b_cat_att),
+            b_cat_streak_frame_err_rms_deg=_rms(b_cat_streak_att),
             a_per_star_sigma_px=float(a_sig_star / IFOV)
             if np.isfinite(a_sig_star) else float("nan"),
         )
@@ -286,15 +305,22 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
               report["tolerances"]["centroid_bias_px"],
               row["centroid_bias_B_px"]
               <= report["tolerances"]["centroid_bias_px"])
-        if np.isfinite(row["b_chain_frame_err_rms_deg"]) and \
+        if np.isfinite(row["b_cat_frame_err_rms_deg"]) and \
+                np.isfinite(a_noise_err) and a_noise_err > 0:
+            ratio = row["b_cat_frame_err_rms_deg"] / a_noise_err
+            lo, hi = report["tolerances"]["catalogue_ratio"]
+            check(f"cat_noise_ratio_{rate_deg_s:+.1f}", ratio, (lo, hi),
+                  lo <= ratio <= hi,
+                  "B(catalogue noise) / A(band only)")
+        if np.isfinite(row["b_cat_streak_frame_err_rms_deg"]) and \
                 np.isfinite(row["a_frame_err_rms_deg"]) and \
                 row["a_frame_err_rms_deg"] > 0:
-            ratio = (row["b_chain_frame_err_rms_deg"]
+            ratio = (row["b_cat_streak_frame_err_rms_deg"]
                      / row["a_frame_err_rms_deg"])
-            lo, hi = report["tolerances"]["frame_ratio"]
-            check(f"frame_ratio_{rate_deg_s:+.1f}", ratio, (lo, hi),
+            lo, hi = report["tolerances"]["catalogue_ratio"]
+            check(f"cat_streak_ratio_{rate_deg_s:+.1f}", ratio, (lo, hi),
                   lo <= ratio <= hi,
-                  "B chain / A frame error")
+                  "B(catalogue noise + streak) / A(streak on)")
         if a_n0 > 0 and L_model > STREAK_MAX_PX:
             check(f"star_loss_{rate_deg_s:+.1f}",
                   abs(row["n_st_A"] - loss_model), 1.5,
@@ -319,7 +345,8 @@ def validate(n_frames=200, seed=CAT_SEED, verbose=True):
                   f"n_st A {a_nst:4.1f}/{a_n0}  "
                   f"frame band {a_noise_err*3600:6.2f}\" A {row['a_frame_err_rms_deg']*3600:6.2f}\" "
                   f"(x{gain:5.1f})  "
-                  f"Bchain {row['b_chain_frame_err_rms_deg']*3600:6.2f}\" "
+                  f"Bcat {row['b_cat_frame_err_rms_deg']*3600:6.2f}\" "
+                  f"Bcat+st {row['b_cat_streak_frame_err_rms_deg']*3600:6.2f}\" "
                   f"Bph {row['b_photon_frame_err_rms_deg']*3600:5.2f}\"")
 
     report["passed"] = bool(ok_all)
