@@ -57,14 +57,30 @@ def test_default_budget_is_gravity_gradient_only():
 def test_prefire_preset_enables_all_sources():
     p = sad_py.prefire_disturbance_params()
     assert p.gravity_gradient.enabled
-    assert p.drag.enabled
     assert p.magnetic.enabled
+    assert p.drag.enabled
     assert p.third_body.enabled
     assert p.solar_radiation.enabled
     assert p.drag.area == 0.05
     assert p.drag.cd == 2.2
     assert p.solar_radiation.cr == 1.6
-    assert np.allclose(p.magnetic.dipole_b, [-0.459, -0.024, 0.069])
+    expected = np.array([-0.459, -0.024, 0.069])
+    expected *= 0.028 / np.linalg.norm(expected)
+    assert np.allclose(p.magnetic.dipole_b, expected)
+
+
+def test_residual_dipole_magnitude_is_0028():
+    """The residual dipole is 0.028 A m^2 along the reference direction."""
+    ref = np.array([-0.459, -0.024, 0.069])
+    ref /= np.linalg.norm(ref)
+    m = np.array(sad_py.DisturbanceParams().magnetic.dipole_b)
+    assert abs(np.linalg.norm(m) - 0.028) < 1e-12
+    assert np.allclose(m / np.linalg.norm(m), ref)
+
+    # the all-five preset carries the same vector with magnetic enabled
+    b = sad_py.complete_batch_params()
+    assert b.disturbance.magnetic.enabled
+    assert np.allclose(b.disturbance.magnetic.dipole_b, m)
 
 
 def test_solar_activity_selects_drag_density():
@@ -141,7 +157,8 @@ def test_magnetic_tilted_dipole():
 
     assert np.allclose(tau, expected, rtol=1e-12, atol=1e-15)
     assert 2.0e-6 < np.linalg.norm(b) < 5.0e-5
-    assert 1.0e-6 < np.linalg.norm(tau) < 3.0e-5
+    # |m| = 0.028 A m^2 -> peak torque is sub-micro-Newton-metre
+    assert 1.0e-8 < np.linalg.norm(tau) < 2.0e-6
 
 
 def test_third_body_is_force_only():

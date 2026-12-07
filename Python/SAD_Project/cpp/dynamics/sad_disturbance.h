@@ -77,7 +77,11 @@ struct DragDisturbanceParams {
 
 struct MagneticDisturbanceParams {
     bool enabled  = false;
-    Vec3 dipole_b = Vec3(0.03, -0.01, 0.02);  // residual dipole [A m^2]
+    // Residual dipole: |m| = 0.028 A m^2 along the reference direction
+    // (-0.459, -0.024, 0.069) A m^2 (scaled by 0.028 / |v|).
+    Vec3 dipole_b = Vec3(-0.02765194895138375,
+                         -0.001445853539941634,
+                          0.004156828927332198);
     // Tilted-dipole fallback, used when DisturbanceInput::b_field_i is zero.
     double b0             = 2.94e-5;       // equatorial surface field [T]
     double pole_lat_deg   = 80.6;          // north magnetic pole

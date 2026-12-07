@@ -93,6 +93,11 @@ BatchParams complete_batch_params() {
     // IGRF-13 representative equatorial surface field.
     bp.disturbance.magnetic.b0 = 3.12e-5;
 
+    // Residual dipole: |m| = 0.028 A m^2 along the reference direction.
+    bp.disturbance.magnetic.dipole_b = Vec3(prefire::DIPOLE_B_X,
+                                            prefire::DIPOLE_B_Y,
+                                            prefire::DIPOLE_B_Z);
+
     return bp;
 }
 

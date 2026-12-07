@@ -89,13 +89,15 @@ constexpr double POLE_LAT_DEG      = 80.6;
 constexpr double POLE_LON_DEG      = -72.8;
 constexpr double OMEGA_EARTH_RAD_S = 7.2921150e-5;
 
-// InnoCube 3U measured residual dipole [A m^2].  The 3U->6U central scaling
-// is 1.4; the measured vector is kept unscaled so the reference peak torque
-// (2.1e-5 N m at |m| = 0.46 A m^2) is reproduced.
-constexpr double DIPOLE_B_X = -0.459;
-constexpr double DIPOLE_B_Y = -0.024;
-constexpr double DIPOLE_B_Z = 0.069;
-constexpr double DIPOLE_3U_TO_6U = 1.4;         // available, not applied
+// Residual dipole: target |m| = 0.028 A m^2, keeping the direction of the
+// InnoCube 3U measured vector (-0.459, -0.024, 0.069) A m^2.
+// The vector is scaled by 0.028 / |v| = 0.0602439; the 3U->6U 1.4 factor is
+// kept for reference but is not applied.
+constexpr double DIPOLE_TARGET_AM2 = 0.028;
+constexpr double DIPOLE_B_X = -0.02765194895138375;
+constexpr double DIPOLE_B_Y = -0.001445853539941634;
+constexpr double DIPOLE_B_Z =  0.004156828927332198;
+constexpr double DIPOLE_3U_TO_6U = 1.4;         // reference only, not applied
 
 // ---------------------------------------------------------------------------
 // Third body
@@ -165,10 +167,33 @@ inline DisturbanceParams disturbance_params(
 
     p.gravity_gradient.enabled = true;
 
-    p.drag.enabled       = false;
-    p.magnetic.enabled   = false;
-    p.third_body.enabled = false;
-    p.solar_radiation.enabled = false;
+    p.drag.enabled       = true;
+    p.drag.area          = DRAG_AREA_M2;
+    p.drag.cd            = DRAG_CD;
+    p.drag.cp_offset_b   = Vec3(DRAG_CP_OFFSET_M, 0.0, 0.0);
+    p.drag.rho_ref       = density_for(activity);
+    p.drag.h_ref         = ALTITUDE_M;
+    p.drag.scale_height  = ATMOS_SCALE_HEIGHT_M;
+
+    p.magnetic.enabled       = true;
+    p.magnetic.dipole_b      = Vec3(DIPOLE_B_X, DIPOLE_B_Y, DIPOLE_B_Z);
+    p.magnetic.b0            = B0_T;
+    p.magnetic.pole_lat_deg  = POLE_LAT_DEG;
+    p.magnetic.pole_lon_deg  = POLE_LON_DEG;
+    p.magnetic.gmst0         = 0.0;
+
+    p.third_body.enabled = true;
+    p.third_body.sun     = true;
+    p.third_body.moon    = true;
+
+    p.solar_radiation.enabled      = true;
+    p.solar_radiation.area         = SRP_AREA_M2;
+    p.solar_radiation.cr           = SRP_CR;
+    p.solar_radiation.cp_offset_b  = Vec3(SRP_CP_OFFSET_M, 0.0, 0.0);
+    p.solar_radiation.solar_flux   = SOLAR_FLUX_W_M2;
+    p.solar_radiation.c_light      = C_LIGHT_M_S;
+    p.solar_radiation.shadow_earth = true;
+    p.solar_radiation.shadow_moon  = true;
 
     return p;
 }
