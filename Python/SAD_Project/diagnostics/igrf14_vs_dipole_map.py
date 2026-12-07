@@ -34,6 +34,7 @@ import os
 import numpy as np
 
 import sad_py
+from SAD_Project.core import config as C
 
 # Must match cpp/dynamics/sad_disturbance_config.h.
 B0_T = 2.94e-5
@@ -81,6 +82,56 @@ def _igrf_field(points, year):
     for i, p in enumerate(flat):
         out[i] = sad_py.igrf14_field_ecef(year, p)
     return out.reshape(points.shape)
+
+
+def ground_track(n_orbits=2.0, step_s=30.0, gmst0=0.0):
+    """Sub-satellite lat/lon for the mission orbit from core/config.py.
+
+    Two-body, Kepler-solved eccentric orbit (e ~ 4e-4), then ECI -> ECEF by
+    GMST = gmst0 + omega_E t.  The phase is arbitrary (gmst0=0 starts at the
+    ascending node); only the shape of the track matters for the map.
+    """
+    a = float(C.R_ORBIT)
+    e = float(C.ORBIT_ECCENTRICITY)
+    inc = math.radians(float(C.ORBIT_INCLINATION_DEG))
+    raan = math.radians(float(C.ORBIT_RAAN_DEG))
+    mu = float(C.MU_EARTH)
+    omega_e = 7.2921150e-5
+
+    n = math.sqrt(mu / a ** 3)
+    period = 2.0 * math.pi / n
+    t = np.arange(0.0, n_orbits * period, step_s)
+    M = n * t
+    E = M.copy()
+    for _ in range(8):
+        E -= (E - e * np.sin(E) - M) / (1.0 - e * np.cos(E))
+    nu = np.arctan2(math.sqrt(1.0 - e * e) * np.sin(E), np.cos(E) - e)
+    r = a * (1.0 - e * np.cos(E))
+    u = nu                                    # argument of perigee = 0
+
+    cu, su = np.cos(u), np.sin(u)
+    co, so = math.cos(raan), math.sin(raan)
+    ci, si = math.cos(inc), math.sin(inc)
+    x = r * (co * cu - so * su * ci)
+    y = r * (so * cu + co * su * ci)
+    z = r * (su * si)
+
+    g = gmst0 + omega_e * t
+    cg, sg = np.cos(g), np.sin(g)
+    xe = cg * x + sg * y
+    ye = -sg * x + cg * y
+    ze = z
+
+    rn = np.sqrt(xe * xe + ye * ye + ze * ze)
+    lat = np.degrees(np.arcsin(np.clip(ze / rn, -1.0, 1.0)))
+    lon = np.degrees(np.arctan2(ye, xe))
+    # split at the +/-180 wrap so the line does not run across the map
+    lon = lon.copy()
+    jump = np.abs(np.diff(lon)) > 180.0
+    lon[1:][jump] = np.nan
+    return dict(lat=lat, lon=lon, t=t, period_s=period, a_m=a, e=e,
+                inc_deg=math.degrees(inc), raan_deg=math.degrees(raan),
+                n_orbits=n_orbits, gmst0=math.degrees(gmst0))
 
 
 def evaluate(alt_km, step_deg=2.0, year=YEAR):
@@ -141,10 +192,11 @@ def evaluate(alt_km, step_deg=2.0, year=YEAR):
     return arrays, stats
 
 
-def _plot(arrays, stats, out_png):
+def _plot(arrays, stats, out_png, gt=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    import matplotlib.patheffects as pe
 
     lat = arrays["lat"]
     lon = arrays["lon"]
@@ -190,15 +242,32 @@ def _plot(arrays, stats, out_png):
         # mark the model's geomagnetic pole
         a.plot([POLE_LON_DEG], [POLE_LAT_DEG], marker="o", ms=4,
                mfc="none", mec="white", mew=1.0)
+        if gt is not None:
+            a.plot(gt["lon"], gt["lat"], color="white", lw=1.1,
+                   solid_capstyle="round", zorder=5,
+                   path_effects=[pe.Stroke(linewidth=2.6,
+                                           foreground="black"),
+                                 pe.Normal()])
+            if i == 0 and j == 0:
+                a.plot(gt["lon"][0], gt["lat"][0], marker="o", ms=6,
+                       mfc="lime", mec="black", mew=0.8, zorder=6,
+                       label="start")
+                a.legend(loc="lower left", fontsize=7, framealpha=0.6)
         fig.colorbar(im, ax=a, shrink=0.82)
 
+    orbit_txt = ""
+    if gt is not None:
+        orbit_txt = (f";  ground track: {gt['n_orbits']:.0f} orbit(s), "
+                     f"i={gt['inc_deg']:.1f}°, a={gt['a_m']/1e3:.0f} km, "
+                     f"T={gt['period_s']/60:.1f} min")
     fig.suptitle(
         f"tilted dipole vs IGRF-14 @ {stats['alt_km']:.0f} km, "
         f"{stats['year']:.1f}:  mean |ΔB| = "
         f"{stats['abs_diff_nT']['mean']:.0f} nT, "
         f"mean angle = {stats['field_angle_deg']['mean']:.1f}°, "
-        f"max |Δτ| = {stats['max_torque']['diff_max_nNm']:.2f} nN·m",
-        fontsize=11)
+        f"max |Δτ| = {stats['max_torque']['diff_max_nNm']:.2f} nN·m"
+        f"{orbit_txt}",
+        fontsize=10.5)
     fig.savefig(out_png, dpi=150)
     plt.close(fig)
 
@@ -211,6 +280,12 @@ def main(argv=None):
                     help="grid step [deg]")
     ap.add_argument("--year", type=float, default=YEAR)
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--orbits", type=float, default=2.0,
+                    help="number of ground-track revolutions to overlay")
+    ap.add_argument("--step-s", type=float, default=30.0,
+                    help="ground-track time step [s]")
+    ap.add_argument("--gmst0-deg", type=float, default=0.0,
+                    help="GMST at t=0, degrees (phase of the track)")
     args = ap.parse_args(argv)
 
     if not hasattr(sad_py, "igrf14_field_ecef"):
@@ -228,11 +303,15 @@ def main(argv=None):
         earth_radius_m=R_EARTH_M, dipole_m_am2=DIPOLE_M_AM2,
         igrf="IGRF-14 (IAGA/BGS Fortran, cpp/environment/IGRF14.f)"),
         maps=[])
+    gt = ground_track(n_orbits=args.orbits, step_s=args.step_s,
+                      gmst0=math.radians(args.gmst0_deg))
+    report["orbit"] = {k: v for k, v in gt.items()
+                       if k not in ("lat", "lon", "t")}
     for alt in args.alt:
         arrays, stats = evaluate(alt, args.step, args.year)
         tag = f"{alt:.0f}km"
         png = os.path.join(out_dir, f"igrf14_vs_dipole_{tag}.png")
-        _plot(arrays, stats, png)
+        _plot(arrays, stats, png, gt=gt)
         stats["png"] = png
         report["maps"].append(stats)
         print(f"alt {alt:6.0f} km: mean |ΔB| {stats['abs_diff_nT']['mean']:7.0f} nT, "

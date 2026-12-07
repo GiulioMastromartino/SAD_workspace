@@ -88,5 +88,14 @@
       },
       "png": "/Users/giuliomastromartino/.t3/worktrees/Project/t3-829bd192-7011b413f88f6e0e/Python/SAD_Project/results_diagnostics/igrf14_vs_dipole_0km.png"
     }
-  ]
+  ],
+  "orbit": {
+    "period_s": 5711.678641542538,
+    "a_m": 6906137.0,
+    "e": 0.0004343962478589695,
+    "inc_deg": 97.5,
+    "raan_deg": 83.9,
+    "n_orbits": 2.0,
+    "gmst0": 0.0
+  }
 }
