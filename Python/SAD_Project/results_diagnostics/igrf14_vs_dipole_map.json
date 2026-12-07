@@ -1,0 +1,92 @@
+{
+  "model": {
+    "b0_T": 2.94e-05,
+    "pole_lat_deg": 80.6,
+    "pole_lon_deg": -72.8,
+    "earth_radius_m": 6378137.0,
+    "dipole_m_am2": 0.028,
+    "igrf": "IGRF-14 (IAGA/BGS Fortran, cpp/environment/IGRF14.f)"
+  },
+  "maps": [
+    {
+      "alt_km": 520.0,
+      "year": 2026.0,
+      "step_deg": 2.0,
+      "grid": {
+        "n_lat": 90,
+        "n_lon": 180
+      },
+      "dipole_magnitude_am2": 0.028,
+      "field_uT": {
+        "dipole_mean": 35.702004912287876,
+        "igrf_mean": 35.93825856341899,
+        "dipole_min": 23.239855739565577,
+        "dipole_max": 46.47885513865776,
+        "igrf_min": 18.131784388771646,
+        "igrf_max": 51.33168963198668
+      },
+      "rel_error_pct": {
+        "mean": 1.680246885913343,
+        "rms": 19.78828199640566,
+        "max_abs": 71.09082099482838,
+        "p95_abs": 46.54814293370039
+      },
+      "field_angle_deg": {
+        "mean": 8.64370256638758,
+        "max": 35.201249557645426,
+        "p95": 20.16587388870791
+      },
+      "abs_diff_nT": {
+        "mean": 4387.981964092124,
+        "max": 15686.093351588566
+      },
+      "max_torque": {
+        "dipole_mean_nNm": 999.6561375440605,
+        "igrf_mean_nNm": 1006.2712397757318,
+        "diff_mean_nNm": 122.86349499457947,
+        "diff_max_nNm": 439.2106138444799
+      },
+      "png": "/Users/giuliomastromartino/.t3/worktrees/Project/t3-829bd192-7011b413f88f6e0e/Python/SAD_Project/results_diagnostics/igrf14_vs_dipole_520km.png"
+    },
+    {
+      "alt_km": 0.0,
+      "year": 2026.0,
+      "step_deg": 2.0,
+      "grid": {
+        "n_lat": 90,
+        "n_lon": 180
+      },
+      "dipole_magnitude_am2": 0.028,
+      "field_uT": {
+        "dipole_mean": 45.16546866698899,
+        "igrf_mean": 45.531900482130894,
+        "dipole_min": 29.40000089097043,
+        "dipole_max": 58.79891845289767,
+        "igrf_min": 22.01240249973859,
+        "igrf_max": 66.38891869186881
+      },
+      "rel_error_pct": {
+        "mean": 2.2100634288622363,
+        "rms": 22.883139978362728,
+        "max_abs": 90.44684524267844,
+        "p95_abs": 55.24982215805346
+      },
+      "field_angle_deg": {
+        "mean": 9.670816851878474,
+        "max": 39.83428214282532,
+        "p95": 23.1449960663026
+      },
+      "abs_diff_nT": {
+        "mean": 6142.541641624997,
+        "max": 22604.766132136978
+      },
+      "max_torque": {
+        "dipole_mean_nNm": 1264.633122675692,
+        "igrf_mean_nNm": 1274.8932134996649,
+        "diff_mean_nNm": 171.99116596549993,
+        "diff_max_nNm": 632.9334516998354
+      },
+      "png": "/Users/giuliomastromartino/.t3/worktrees/Project/t3-829bd192-7011b413f88f6e0e/Python/SAD_Project/results_diagnostics/igrf14_vs_dipole_0km.png"
+    }
+  ]
+}

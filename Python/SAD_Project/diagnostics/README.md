@@ -77,6 +77,15 @@ on the same catalogue, attitude and rate sweep, and writes
 `results_diagnostics/st_streak_model_validation.json`; it reproduces the
 A-vs-B table in [`../docs/ST_STREAK_MODEL.md`](../docs/ST_STREAK_MODEL.md).
 
+`igrf14_vs_dipole_map` compares the disturbance module's tilted-dipole field
+with the validated IGRF-14 Fortran synthesis (`cpp/environment/IGRF14.f`,
+exposed as `sad_py.igrf14_syn` / `sad_py.igrf14_field_ecef`).  It writes
+lat/lon maps of `|B|`, the dipole-minus-IGRF difference, relative and angular
+error, and the maximum magnetic torque `|m||B|` for the 0.028 A m² residual
+dipole, at the spacecraft altitude (520 km) and the surface.  Results:
+`results_diagnostics/igrf14_vs_dipole_{520km,0km}.png` and
+`igrf14_vs_dipole_map.json`.
+
 `bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
 on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see

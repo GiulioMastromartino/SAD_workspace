@@ -18,6 +18,7 @@
 #include "sad_streak_model.h"
 #include "sad_streak_render.h"
 #include "sad_env_sun.h"
+#include "igrf14.h"
 #include "sad_controller_quat_pd.h"
 #include "sad_mission_sequencer.h"
 #include "sad_mission_batch.h"
@@ -879,6 +880,30 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("igrf13_field_i", &igrf13_field_i,
           py::arg("year"), py::arg("gmst"), py::arg("r_i"),
           "IGRF-13 field in inertial axes [T]");
+
+#ifdef SAD_WITH_IGRF14
+    // IGRF-14 reference (Fortran).  igrf14_syn returns NED + total [nT].
+    py::class_<Igrf14Ned>(m, "Igrf14Ned").def(py::init<>())
+        .def_readwrite("north_nt", &Igrf14Ned::north_nt)
+        .def_readwrite("east_nt", &Igrf14Ned::east_nt)
+        .def_readwrite("down_nt", &Igrf14Ned::down_nt)
+        .def_readwrite("total_nt", &Igrf14Ned::total_nt);
+    m.def("igrf14_syn",
+          [](int isv, double year, int itype, double alt, double colat,
+             double elong) {
+              const Igrf14Ned o = igrf14_syn(isv, year, itype, alt, colat,
+                                             elong);
+              return py::make_tuple(o.north_nt, o.east_nt, o.down_nt,
+                                    o.total_nt);
+          },
+          py::arg("isv") = 0, py::arg("year") = 2026.0,
+          py::arg("itype") = 1, py::arg("alt") = 0.0,
+          py::arg("colat") = 90.0, py::arg("elong") = 0.0,
+          "IGRF-14 synthesis: NED components + total [nT]");
+    m.def("igrf14_field_ecef", &igrf14_field_ecef,
+          py::arg("year"), py::arg("r_ecef"),
+          "IGRF-14 field in Earth-fixed axes [T]");
+#endif
     m.def("external_environment_sample",
           [](const ExternalEnvironmentParams& p, double t, const Vec3& r_i) {
               DisturbanceInput u;

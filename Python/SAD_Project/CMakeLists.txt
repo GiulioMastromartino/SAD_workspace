@@ -1,6 +1,21 @@
 cmake_minimum_required(VERSION 3.16)
 project(SAD_Project LANGUAGES C CXX)
 
+# Optional Fortran: the IGRF14 reference implementation
+# (cpp/environment/IGRF14.f).  When a Fortran compiler is present it is
+# compiled into sad_environment and exposed as sad_py.igrf14_*; otherwise the
+# build is unchanged and the binding is omitted.
+include(CheckLanguage)
+check_language(Fortran)
+if(CMAKE_Fortran_COMPILER)
+    enable_language(Fortran)
+    set(SAD_WITH_IGRF14 ON CACHE BOOL "Build the IGRF14 Fortran reference")
+    message(STATUS "SAD_Project: IGRF14 Fortran reference enabled")
+else()
+    set(SAD_WITH_IGRF14 OFF CACHE BOOL "Build the IGRF14 Fortran reference")
+    message(WARNING "SAD_Project: no Fortran compiler; IGRF14 reference disabled")
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
