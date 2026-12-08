@@ -100,6 +100,14 @@ def _flight_bp():
     bp.ctrl_predict = False
     bp.att_ukf = False               # QRAUKF only
     bp.point_cone_deg = 1.0          # report requirement (EARTH_POINT_CONE_DEG)
+    # Roll-avoid 90 deg clamp (the report's roll study; off in core/config.py).
+    bp.point_roll_avoid = True
+    bp.point_roll_max_deg = 90.0
+    bp.point_roll_rate_deg_s = 1.0
+    bp.point_roll_margin_deg = 5.0
+    bp.point_roll_release_deg_s = 0.25
+    bp.point_roll_n = 0
+    bp.point_roll_dwell_s = 0.0
     bp.record_history = False
     bp.record_filter_diag = False
     return bp
@@ -271,6 +279,13 @@ def run(n_runs=1000, seed=42, verbose=True, workers=4):
             qraukf_adapt=bool(bp.qraukf_adapt),
             ctrl_use_est=bool(bp.ctrl_use_est),
             ctrl_predict=bool(bp.ctrl_predict),
+            point_mode=int(bp.point_mode),
+            point_cone_deg=float(bp.point_cone_deg),
+            point_roll_avoid=bool(bp.point_roll_avoid),
+            point_roll_max_deg=float(bp.point_roll_max_deg),
+            point_roll_rate_deg_s=float(bp.point_roll_rate_deg_s),
+            point_roll_margin_deg=float(bp.point_roll_margin_deg),
+            point_roll_release_deg_s=float(bp.point_roll_release_deg_s),
             star_tracker="catalogue 53.5/145 deg",
             imu=str(C.IMU_MODEL),
             qraukf_vector=os.path.relpath(QRAUKF_VECTOR, ROOT),
