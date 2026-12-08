@@ -8,9 +8,9 @@ initial-condition dispersion, common random numbers):
   online   the QRAUKF-002 on-line tuning loop started from those same
            parameters (``OnlineCMAES`` inside ``run_mission_batch``)
 
-The default mission disturbance (gravity gradient only) is used, which is the
-scenario the parameters were optimised on.  Pass ``--full-dist`` for the
-five-source disturbance budget.
+The default mission disturbance (gravity gradient + magnetic dipole) is used,
+which is the scenario the parameters were optimised on.  Pass ``--full-dist``
+for the five-source disturbance budget.
 
 The batch is chunked across processes when ``--workers`` > 1: one seed per
 chunk (``seed + i``) and ``N / workers`` runs per chunk.  Off-line and

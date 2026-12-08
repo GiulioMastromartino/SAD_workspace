@@ -45,9 +45,9 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     optimizer turns it off: the estimator is a telemetry observer (it does not
     feed the controller), and it costs 2.5x the plant runtime.
 
-    ``full_dist=True`` swaps the default disturbance budget (gravity gradient
-    only) for the PREFIRE-like five-source preset.  Off by default so every
-    existing caller keeps the historical scenario.
+    ``full_dist=True`` swaps the default flight disturbance budget (gravity
+    gradient + magnetic dipole) for the PREFIRE-like five-source preset.  Off by
+    default so the extra sources stay a diagnostic option.
     """
     from SAD_Project.optimization.params import theta_to_params
     p = theta_to_params(theta)
@@ -174,6 +174,13 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.qraukf_r_rate = float(getattr(C, 'QRAUKF_R_RATE', 1e-6))
     if full_dist:
         bp.disturbance = sad_py.prefire_disturbance_params()
+    # Flight budget: gravity gradient + magnetic dipole torque.  This is set
+    # explicitly so the flight configuration follows core/config.py even if the
+    # C++ generic defaults change; full_dist keeps the extra sources.
+    bp.disturbance.gravity_gradient.enabled = bool(
+        getattr(C, 'DISTURBANCE_GRAVITY_GRADIENT', True))
+    bp.disturbance.magnetic.enabled = bool(
+        getattr(C, 'DISTURBANCE_MAGNETIC', True))
     bp.att_error_form = int(att_error_form)
     bp.pd_integral_limit = float(getattr(C, 'PD_INTEGRAL_LIMIT', 0.5))
     bp.use_rw = bool(getattr(C, 'USE_RW', False))

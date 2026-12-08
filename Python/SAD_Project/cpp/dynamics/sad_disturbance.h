@@ -15,9 +15,9 @@
 //   * third body        -- tidal force only (PREFIRE: torque is none)
 //   * solar radiation   -- cannonball, conical Earth/Moon shadow
 //
-// All five are implemented.  The generic defaults leave only gravity gradient
-// enabled; sad_disturbance_config.h supplies the PREFIRE-like preset with all
-// five sources enabled.
+// All five are implemented.  The generic defaults enable gravity gradient and
+// the magnetic dipole; sad_disturbance_config.h supplies the PREFIRE-like
+// preset with all five sources enabled.
 //
 // Scope: the closed-loop plant driven by SingleRun.  The optional embedded
 // Heyoka track propagator is a separate algorithm (it carries its own
@@ -54,8 +54,9 @@ const char* disturbance_name(DisturbanceKind kind);
 
 // ---------------------------------------------------------------------------
 // Per-source parameters.  `enabled` is the only switch the plant needs; the
-// rest are the physical constants of the model.  The generic defaults are
-// deliberately conservative; the PREFIRE-like reference case is built in
+// rest are the physical constants of the model.  The generic defaults enable
+// gravity gradient and the magnetic dipole (the flight budget); the
+// PREFIRE-like reference case with all five sources is built in
 // sad_disturbance_config.h.
 // ---------------------------------------------------------------------------
 struct GravityGradientDisturbanceParams {
@@ -76,7 +77,8 @@ struct DragDisturbanceParams {
 };
 
 struct MagneticDisturbanceParams {
-    bool enabled  = false;
+    // Flight budget: the magnetic dipole torque is on by default.
+    bool enabled  = true;
     // Residual dipole: |m| = 0.028 A m^2 along the reference direction
     // (-0.459, -0.024, 0.069) A m^2 (scaled by 0.028 / |v|).
     Vec3 dipole_b = Vec3(-0.02765194895138375,

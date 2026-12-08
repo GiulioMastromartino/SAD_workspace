@@ -2078,8 +2078,8 @@ void SingleRun::step() {
     // ---- environmental disturbances ---------------------------------------
     // dist_in_ was populated once for this control interval by
     // fill_environment_(), including any live NRLMSISE-00/JB2008 density or
-    // IGRF-13 field the provider injected.  With only gravity gradient
-    // enabled this reproduces the term the plant used to integrate itself.
+    // IGRF-13 field the provider injected.  The flight budget now includes
+    // gravity gradient and the magnetic dipole torque.
     disturbance_step(dist_in_, dist_, dist_out_, dt);
     ui_.force_b  += dist_out_.force_b;
     ui_.torque_b += dist_out_.torque_b;

@@ -23,6 +23,14 @@ IZ = MASS/12.0*(LX**2+LY**2)
 INERTIA = np.diag([IX,IY,IZ])
 INV_INERTIA = np.linalg.inv(INERTIA)
 
+# ---- flight disturbance budget -------------------------------------------
+# From 2026-12 the flight configuration carries both gravity gradient and the
+# magnetic dipole torque (residual dipole |m| = 0.028 A m^2, see
+# cpp/dynamics/sad_disturbance_config.h).  Drag, third body and SRP remain off
+# unless a full-disturbance preset is requested.
+DISTURBANCE_GRAVITY_GRADIENT = True
+DISTURBANCE_MAGNETIC = True
+
 # Standard 12-thruster 6-DOF set (ported from cubesat_12u_sim):
 # 4 on the +/-X faces, 4 on the +/-Z faces, 4 on the +/-Y faces, mounted at the
 # face edges so every thruster pair produces a moment arm.  Rank 6, full +/-

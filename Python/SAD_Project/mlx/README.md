@@ -119,4 +119,4 @@ Key differences from astrograd/mlx:
 - SAD includes Q-PD controller, mission sequencer, QRAUKF estimator
 - SAD uses km units (astrograd uses m)
 - SAD thrusters: 12-jet monoprop (astrograd: MTQ + reaction wheels)
-- SAD disturbances: gravity gradient only (astrograd: full drag/SRP/albedo/third-body)
+- SAD disturbances: gravity gradient + magnetic dipole (astrograd: full drag/SRP/albedo/third-body)

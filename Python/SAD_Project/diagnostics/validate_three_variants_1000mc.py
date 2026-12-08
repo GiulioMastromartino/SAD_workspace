@@ -2,7 +2,7 @@
 
 Runs both:
   1) All 5 disturbances active (full disturbance budget)
-  2) Default disturbance (gravity gradient only)
+  2) Flight disturbance (gravity gradient + magnetic dipole)
 with seed=42 on N=1000.
 """
 import sys, os, json, time
@@ -31,9 +31,8 @@ def run_mc_validation(variant, config_file, full_disturbance=True, N=1000, seed=
     apply_theta(bp, theta, variant, ctrl_use_est=False)
 
     if full_disturbance:
-        # prefire_disturbance_params() returns the pre-fire configuration,
-        # which is gravity gradient only -- using it for "full disturbance"
-        # made the two columns identical.  Enable the other four explicitly.
+        # prefire_disturbance_params() returns the five-source preset; the explicit
+        # enables below are defensive.
         d = sad_py.prefire_disturbance_params()
         d.drag.enabled = True
         d.magnetic.enabled = True
@@ -42,7 +41,7 @@ def run_mc_validation(variant, config_file, full_disturbance=True, N=1000, seed=
         bp.disturbance = d
         dist_label = 'all_five'
     else:
-        dist_label = 'gravity_gradient_only'
+        dist_label = "gg_plus_magnetic"
 
     print(f"\n=======================================================")
     print(f"Running N={N}, seed={seed} for {variant.upper()} ({dist_label})")
@@ -182,7 +181,7 @@ def main():
             continue
         # Run with all 5 disturbances active
         res_full = run_mc_validation(var, cfg_path, full_disturbance=True, N=1000, seed=42)
-        # Run with default disturbances (gravity gradient only)
+        # Run with the flight disturbances (gravity gradient + magnetic)
         res_gg = run_mc_validation(var, cfg_path, full_disturbance=False, N=1000, seed=42)
         results[f"{var}_fulldist"] = res_full
         results[f"{var}_gg"] = res_gg

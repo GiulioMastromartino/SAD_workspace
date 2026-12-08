@@ -45,13 +45,33 @@ def _run(p, u):
     return out
 
 
-def test_default_budget_is_gravity_gradient_only():
+def test_default_budget_is_gravity_gradient_and_magnetic():
     p = sad_py.DisturbanceParams()
     assert p.gravity_gradient.enabled
+    assert p.magnetic.enabled
     assert not p.drag.enabled
-    assert not p.magnetic.enabled
     assert not p.third_body.enabled
     assert not p.solar_radiation.enabled
+
+
+def test_flight_config_build_enables_gg_and_magnetic():
+    from SAD_Project.core import config as C
+    from SAD_Project.optimization.objective import build_batch_params
+    from SAD_Project.optimization.params import DEFAULTS
+
+    assert C.DISTURBANCE_GRAVITY_GRADIENT
+    assert C.DISTURBANCE_MAGNETIC
+    bp, _ = build_batch_params(DEFAULTS)
+    assert bp.disturbance.gravity_gradient.enabled
+    assert bp.disturbance.magnetic.enabled
+    assert not bp.disturbance.drag.enabled
+    assert not bp.disturbance.third_body.enabled
+    assert not bp.disturbance.solar_radiation.enabled
+
+    # the default BatchParams carries the same flight budget
+    b = sad_py.BatchParams()
+    assert b.disturbance.gravity_gradient.enabled
+    assert b.disturbance.magnetic.enabled
 
 
 def test_prefire_preset_enables_all_sources():
