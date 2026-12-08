@@ -91,7 +91,8 @@ disturbance preset with identical tuning and seed (common random numbers), so
 the only difference is the unmodelled non-stochastic sources.  It chunks the
 runs across processes (4 by default) using `BatchParams::run_offset`, which
 preserves the exact per-run dispersion stream.  Writes
-`results_diagnostics/full_disturbance_mc1000.{json,png}`.
+`results_diagnostics/full_disturbance_mc1000.{json,png}`; `--variant twohead`
+selects the two-head design point and writes the `_twohead` files.
 
 `bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
 on/off) on a steady synthetic stream.  It is the baseline/acceptance harness

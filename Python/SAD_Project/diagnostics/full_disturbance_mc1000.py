@@ -41,6 +41,8 @@ import sad_py
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 QRAUKF_VECTOR = os.path.join(ROOT, "results_opt", "qraukf_result_imu.json")
+TWOHEAD_VECTOR = os.path.join(ROOT, "results_opt",
+                              "bank_result_bank4_twohead_v2.json")
 
 # Per-run batch outputs.  Angle-like fields are converted to arcsec below.
 METRICS = (
@@ -111,6 +113,31 @@ def _flight_bp():
     bp.record_history = False
     bp.record_filter_diag = False
     return bp
+
+
+def _twohead_bp():
+    """The report's two-head design point: 12-state pair at 0.2 s."""
+    import SAD_Project.optimization.bank_optimizer as B
+    import SAD_Project.optimization.bank_params as BP
+    import SAD_Project.optimization.st_performance as SP
+
+    with open(TWOHEAD_VECTOR) as f:
+        theta_json = json.load(f)["params"]
+    names, _, _ = BP.space(4)
+    th = np.array([float(theta_json[x]) for x in names], float)
+    bp = B._bp(th, 4, True, two_head=True, st_performance=SP.load())
+    # The design point is scored in the estimate loop; the roll-aware
+    # placement and the roll budget come from _bp's two_head block.
+    bp.ctrl_use_est = True
+    bp.qraukf_skip_zero_predict = True
+    bp.point_cone_deg = 1.0
+    bp.record_history = False
+    bp.record_filter_diag = False
+    return bp
+
+
+def _make_bp(variant):
+    return _twohead_bp() if variant == "twohead" else _flight_bp()
 
 
 def _summarise(arrays):
@@ -218,12 +245,12 @@ def _run_chunk(task):
     dispersion, so starting the chunk at ``seed + start`` reproduces exactly
     the same per-run seeds as one long sequential call (CRN preserved).
     """
-    arm, start, n, seed = task
-    bp = _flight_bp()
+    variant, arm, start, n, seed = task
+    bp = _make_bp(variant)
     bp.run_offset = int(start)
     if arm == "full":
         bp.disturbance = sad_py.prefire_disturbance_params()
-    return arm, start, sad_py.run_mission_batch(n, seed, bp)
+    return variant, arm, start, sad_py.run_mission_batch(n, seed, bp)
 
 
 def _concat_chunks(chunks):
@@ -242,8 +269,8 @@ def _concat_chunks(chunks):
     return out
 
 
-def run(n_runs=1000, seed=42, verbose=True, workers=4):
-    bp = _flight_bp()
+def run(n_runs=1000, seed=42, verbose=True, workers=4, variant="onehead"):
+    bp = _make_bp(variant)
     d_flight = bp.disturbance
     d_full = sad_py.prefire_disturbance_params()
 
@@ -253,29 +280,34 @@ def run(n_runs=1000, seed=42, verbose=True, workers=4):
         tasks = []
         for name in ("flight", "full"):
             for start in range(0, n_runs, chunk):
-                tasks.append((name, start, min(chunk, n_runs - start), seed))
+                tasks.append((variant, name, start, min(chunk, n_runs - start),
+                              seed))
         if verbose:
-            print(f"  running {len(tasks)} chunks on {workers} workers "
-                  f"(chunk={chunk}, N total={n_runs}) ...")
+            print(f"  {variant}: running {len(tasks)} chunks on {workers} "
+                  f"workers (chunk={chunk}, N total={n_runs}) ...")
         grouped = {"flight": [], "full": []}
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            for arm, start, res in ex.map(_run_chunk, tasks):
+            for _v, arm, start, res in ex.map(_run_chunk, tasks):
                 grouped[arm].append((start, res))
         arms = {name: _concat_chunks(grouped[name]) for name in grouped}
     else:
         for name, dist in (("flight", d_flight), ("full", d_full)):
             bp.disturbance = dist
             if verbose:
-                print(f"  running {name}: N={n_runs}, seed={seed} ...")
+                print(f"  {variant} {name}: N={n_runs}, seed={seed} ...")
             arms[name] = sad_py.run_mission_batch(n_runs, seed, bp)
 
+    model_name = {0: "basilisk", 1: "terma", 2: "catalogue",
+                  3: "performance", 4: "catalogue_streak"}.get(
+                      int(bp.star_tracker_model), str(bp.star_tracker_model))
     report = dict(
         config=dict(
+            variant=str(variant),
             runs=int(n_runs), seed=int(seed),
             track_dt_s=float(bp.track_dt),
             est_bank_n=int(bp.est_bank_n),
             qraukf_n_st_heads=int(bp.qraukf_n_st_heads),
-            qraukf_variant="imu",
+            qraukf_variant=("twohead-bank" if variant == "twohead" else "imu"),
             qraukf_adapt=bool(bp.qraukf_adapt),
             ctrl_use_est=bool(bp.ctrl_use_est),
             ctrl_predict=bool(bp.ctrl_predict),
@@ -286,9 +318,19 @@ def run(n_runs=1000, seed=42, verbose=True, workers=4):
             point_roll_rate_deg_s=float(bp.point_roll_rate_deg_s),
             point_roll_margin_deg=float(bp.point_roll_margin_deg),
             point_roll_release_deg_s=float(bp.point_roll_release_deg_s),
-            star_tracker="catalogue 53.5/145 deg",
+            point_roll_n=int(bp.point_roll_n),
+            point_roll_dwell_s=float(bp.point_roll_dwell_s),
+            star_tracker=(
+                f"{model_name} "
+                f"{bp.st_mount_cant_deg:.1f}/{bp.st_mount_azim_deg:.1f}"
+                + (f" + secondary {bp.st2_mount_cant_deg:.1f}/"
+                   f"{bp.st2_mount_azim_deg:.1f}"
+                   if bp.st_secondary else "")),
+            star_tracker_model=int(bp.star_tracker_model),
             imu=str(C.IMU_MODEL),
-            qraukf_vector=os.path.relpath(QRAUKF_VECTOR, ROOT),
+            qraukf_vector=os.path.relpath(
+                TWOHEAD_VECTOR if variant == "twohead" else QRAUKF_VECTOR,
+                ROOT),
             flight_disturbance=dict(
                 gravity_gradient=bool(d_flight.gravity_gradient.enabled),
                 magnetic=bool(d_flight.magnetic.enabled),
@@ -316,16 +358,22 @@ def main(argv=None):
     ap.add_argument("--png", default=None)
     ap.add_argument("--workers", type=int, default=4,
                     help="parallel processes for the chunked MC (default 4)")
+    ap.add_argument("--variant", choices=("onehead", "twohead"),
+                    default="onehead",
+                    help="flight design point to validate")
     args = ap.parse_args(argv)
 
+    suffix = "" if args.variant == "onehead" else "_twohead"
     out = args.out or os.path.join(ROOT, "results_diagnostics",
-                                   "full_disturbance_mc1000.json")
+                                   f"full_disturbance_mc1000{suffix}.json")
     png = args.png or os.path.join(ROOT, "results_diagnostics",
-                                   "full_disturbance_mc1000.png")
+                                   f"full_disturbance_mc1000{suffix}.png")
     os.makedirs(os.path.dirname(out), exist_ok=True)
 
-    print("full_disturbance_mc1000: flight budget vs all five disturbances")
-    report, arms = run(args.runs, args.seed, workers=args.workers)
+    print(f"full_disturbance_mc1000: {args.variant} flight vs all five "
+          f"disturbances")
+    report, arms = run(args.runs, args.seed, workers=args.workers,
+                       variant=args.variant)
     report["png"] = png
     plot_summary(arms, report, png)
     with open(out, "w") as f:
