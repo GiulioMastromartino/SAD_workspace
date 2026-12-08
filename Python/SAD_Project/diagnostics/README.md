@@ -86,6 +86,13 @@ dipole, at the spacecraft altitude (520 km) and the surface.  Results:
 `results_diagnostics/igrf14_vs_dipole_{520km,0km}.png` and
 `igrf14_vs_dipole_map.json`.
 
+`full_disturbance_mc1000` runs the flight configuration against the five-source
+disturbance preset with identical tuning and seed (common random numbers), so
+the only difference is the unmodelled non-stochastic sources.  It chunks the
+runs across processes (4 by default) using `BatchParams::run_offset`, which
+preserves the exact per-run dispersion stream.  Writes
+`results_diagnostics/full_disturbance_mc1000.{json,png}`.
+
 `bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
 on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see

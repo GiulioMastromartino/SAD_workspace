@@ -302,6 +302,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     const double nom_q[4] = {0.0, 0.0, 0.0, 1.0};
 
     for (int run = 0; run < N; ++run) {
+        const int run_global = bp.run_offset + run;
         double _run_t0 = timing ? sad_now_ns() : 0.0;
 
         // ---------------- dispersion ----------------
@@ -328,7 +329,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             dp.seed       = seed;
             dp.flat       = bp.disp_flat;
             sad::DispersionDraw d;
-            sad::dispersion_draw(dp, run, nom_r, nom_v, nom_q, nom_w, 12, d);
+            sad::dispersion_draw(dp, run_global, nom_r, nom_v, nom_q, nom_w, 12, d);
             mass = mass0 * d.mass;
             for (int i=0;i<3;++i) inertia(i,i) *= d.inertia[i];
             w0 = Vec3(nom_w[0], nom_w[1], nom_w[2]) + Vec3(d.tip[0], d.tip[1], d.tip[2]);
@@ -376,11 +377,11 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         // star tracker
         StarTrackerParams stp;
         if (bp.star_tracker_model == 1) {
-            stp.sigma = 3.5e-6; stp.rate_cap = 0.0523599; stp.dropout_prob = 0.0; stp.seed = seed + run;
+            stp.sigma = 3.5e-6; stp.rate_cap = 0.0523599; stp.dropout_prob = 0.0; stp.seed = seed + run_global;
             if (bp.disperse) stp.sigma = 3.5e-6 * st_sigma_mult;
         } else {
             stp.sigma = 1e-4; stp.rate_cap = 0.1; stp.dropout_prob = bp.st_dropout_prob;
-            stp.seed = seed + run;
+            stp.seed = seed + run_global;
             if (bp.disperse) stp.sigma = 1e-4 * st_sigma_mult;
         }
 
@@ -518,7 +519,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                 spec.qraukf.rate_source = sad::QraUkfParams::RateSource::Imu;
                 break;
         }
-        spec.imu.seed           = seed + run;
+        spec.imu.seed           = seed + run_global;
         spec.imu_model          = bp.imu_model;
         if (bp.imu_model == 2) {
             // DMU41-02: 0.02 deg/sqrt(h) ARW (1.2 as/sqrt(s)), 7 deg/h
@@ -644,7 +645,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_roll_release_deg_s = bp.point_roll_release_deg_s;
         spec.point_roll_n = bp.point_roll_n;
         spec.point_roll_dwell_s = bp.point_roll_dwell_s;
-        spec.seed = seed + run;
+        spec.seed = seed + run_global;
 
         spec.sun.distance = 1.496e11;
         spec.sun.year     = 365.25 * 86400.0;
