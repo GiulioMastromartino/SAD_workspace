@@ -622,6 +622,100 @@ not quoted as a design point.  The $R$ adaptation stays off
 (\texttt{QRAUKF\_ADAPT=False}); it is the safeguard against a mis-reported
 $\sigma$.
 
+\section{Monte Carlo: flight budget against all five disturbances}
+\label{sec:mc-disturbance}
+
+The flight budget is gravity gradient + magnetic dipole
+(Table~\ref{tab:disturbances}).  The drag, third-body and solar-radiation
+terms are non-stochastic and are not in the controller's or the filter's model;
+this run asks how much the design degrades when they are switched on.  Both
+arms use exactly the same tuning vector and the same $1\,000$
+initial-condition draws (common random numbers, seed $42$); only
+\texttt{bp.disturbance} differs.  The flight point is the one-head QRAUKF at
+the $1$\,s flight cadence (\texttt{qraukf\_result\_imu.json}), catalogue
+tracker at $53.5^\circ/145^\circ$, IMU rate source, $R$ adaptation off, true
+body rate in the controller.  The full arm is
+\texttt{prefire\_disturbance\_params()}: gravity gradient, magnetic dipole,
+drag, third body and solar radiation.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Paired $1\,000$-run Monte Carlo, identical tuning and seed.  $\Delta$
+is the mean paired difference (all five minus flight); the flight and full
+columns are medians (p90 in parentheses) unless stated.}
+\label{tab:mc-disturbance}
+\begin{tabular}{l r r r}
+\toprule
+Quantity & Flight (GG+mag) & All five & $\Delta$ \\
+\midrule
+Pointing RMS, commanded target ($''$), median (p90)
+  & 977.6 (993.1) & 977.9 (993.4) & $+0.6$ \\
+Pointing RMS, raw target ($''$), median (p90)
+  & 2729.1 (2856.4) & 2729.3 (2856.4) & $+3.9$ \\
+Track-phase attitude error ($''$), median
+  & 520.3 & 520.1 & $-0.18$ \\
+Estimate track RMS ($''$), median (p90)
+  & 855.3 (899.7) & 856.0 (899.0) & $+0.11$ \\
+Estimate quiet RMS ($''$), median
+  & 588.1 & 588.7 & $+0.10$ \\
+Estimate coast RMS ($''$), median
+  & 1963 & 1965 & $-0.07$ \\
+NIS / NEES$_{\rm att}$ (median)
+  & 0.209 / 0.677 & 0.209 / 0.677 & --- \\
+Fuel used (g), mean
+  & 1.3693 & 1.3697 & $+0.0016$ \\
+Final rate (rad/s), median
+  & 0.001101 & 0.001101 & $0$ \\
+Orbit error (km), mean
+  & 1.9135 & 1.9130 & $-0.0006$ \\
+$5$\,km box max (km), p90
+  & 3.257 & 3.258 & $-0.0005$ \\
+\midrule
+Failures / reached
+  & 0 / 1000 & 0 / 1000 & --- \\
+$1^\circ$ cone fraction
+  & 1.000 & 1.000 & $0$ \\
+Tracker geometric duty (\%)
+  & 96.23 & 96.23 & $0$ \\
+Longest tracker gap (s)
+  & 422 & 422 & $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{Figures/fig_mc_disturbance.png}
+\caption{Paired $1\,000$-run distributions for the flight budget (gravity
+gradient + magnetic dipole) and all five disturbances, identical tuning and
+seed.  Boxes are the interquartile range, whiskers the non-outlier range; the
+title of each panel gives the paired mean difference (all five minus flight).}
+\label{fig:mc-disturbance}
+\end{figure}
+
+\paragraph{Result.}  The unmodelled sources are not a design driver.  The
+commanded pointing changes by $+0.6''$ (paired mean, SEM $0.05''$; $0.07\,\%$
+of $977.6''$), the raw target by $+3.9''$ ($0.14\,\%$ of $2729''$), and the
+track-phase attitude error actually improves by $0.18''$.  The estimator
+differences are inside the paired noise: track $+0.11''$ (SEM $0.16''$),
+quiet $+0.10''$ (SEM $0.20''$), coast $-0.07''$ (SEM $0.94''$).  NIS and NEES
+are unchanged ($0.209$ and $0.677$; $95\,\%$ coverage $0.997$ and $0.999$).
+Fuel changes by $1.6$\,mg, the orbit error by $0.6$\,m and the box maximum by
+$0.5$\,m.  Both arms reach track in $1000/1000$ runs and meet the $1^\circ$
+cone; the tracker duty ($96.23\,\%$) and longest gap ($422$\,s) are identical
+because the added sources do not change the star-tracker geometry.
+
+\paragraph{Interpretation.}  The absolute quiet-band ($588''$) and track
+($855''$) values are the one-head $1$\,s flight configuration; they are set by
+the estimator/rate path, not by the environment.  Adding drag, third body and
+solar radiation on top of gravity gradient + magnetic dipole moves the design
+by less than an arcsecond in commanded pointing and a few arcseconds in the
+raw target.  The design is therefore validated against the unmodelled
+non-stochastic disturbance sources; the remaining large term is the flight-
+credible rate, as in the rest of the report.
+
 \section{Conclusions}
 \label{sec:conclusion}
 
