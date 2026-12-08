@@ -1051,6 +1051,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("record_filter_diag", &BatchParams::record_filter_diag)
         .def_readwrite("external_environment", &BatchParams::external_environment)
         .def_readwrite("history_run", &BatchParams::history_run)
+        .def_readwrite("run_offset", &BatchParams::run_offset)
         .def_readwrite("thruster_mode", &BatchParams::thruster_mode)
         .def_readwrite("orbit_hold", &BatchParams::orbit_hold)
         .def_readwrite("orbit_hold_deadband_m", &BatchParams::orbit_hold_deadband_m)

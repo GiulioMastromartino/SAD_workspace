@@ -366,6 +366,11 @@ struct BatchParams {
     ExternalEnvironmentParams external_environment;
     // which run's history to record when record_history is set (0 = first run)
     int history_run = 0;
+    // Global run-index offset.  A chunked Monte Carlo calls run_mission_batch
+    // with N runs and run_offset = the first global run index, so the
+    // dispersion stream splitmix64(seed*K + run_global) is exactly the one a
+    // single long N_total call would use (common random numbers across chunks).
+    int run_offset = 0;
 };
 
 // Fine-grained timing payload returned alongside the KPIs.
