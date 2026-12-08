@@ -128,15 +128,16 @@ before integration:
 
 \begin{table}[H]
 \centering
-\caption{Five disturbance sources (PREFIRE-like preset enables all five).}
+\caption{Five disturbance sources.  The flight budget (from 2026-12) is
+gravity gradient + magnetic dipole; the PREFIRE-like preset enables all five.}
 \label{tab:disturbances}
 \begin{tabular}{llll}
 \toprule
-Source & Kind & Output & Default \\
+Source & Kind & Output & Flight default \\
 \midrule
 Gravity gradient & attitude torque & $\boldsymbol{\tau}_b$ [N\,m] & Yes \\
 Aerodynamic drag & force + torque & $\mathbf{F}_b$ [N], $\boldsymbol{\tau}_b$ [N\,m] & No* \\
-Magnetic dipole & attitude torque & $\boldsymbol{\tau}_b$ [N\,m] & No* \\
+Magnetic dipole & attitude torque & $\boldsymbol{\tau}_b$ [N\,m] & Yes ($|m|=0.028$\,A\,m$^2$) \\
 Third body (Sun/Moon) & force only & $\mathbf{F}_b$ [N], torque $=$ 0 & No* \\
 Solar radiation pressure & force + torque & $\mathbf{F}_b$ [N], $\boldsymbol{\tau}_b$ [N\,m] & No* \\
 \bottomrule
@@ -144,9 +145,37 @@ Solar radiation pressure & force + torque & $\mathbf{F}_b$ [N], $\boldsymbol{\ta
 \end{tabular}
 \end{table}
 
-The torque authority is $0.1$\,N\,m from twelve 0.5\,N thrusters.  The combined
-disturbance torques exceed it, so the controller cannot null them; it rejects
-the low-frequency part and the pointing budget carries the rest.  The control
+The flight budget carries gravity gradient and the magnetic dipole torque;
+drag, third body and solar radiation remain off unless the full-disturbance
+preset is selected.  The residual dipole is
+$|m| = 0.028$\,A\,m$^2$, obtained by scaling the InnoCube 3U measured
+direction $(-0.459,-0.024,0.069)$\,A\,m$^2$ ($|v|=0.4648$) by $0.06024$.
+This lowers the reference peak magnetic torque from $2.1\times10^{-5}$ to
+$\approx1.3\times10^{-6}$\,N\,m.  The field is the tilted dipole
+($B_0=2.94\times10^{-5}$\,T, pole $80.6^\circ$\,N, $-72.8^\circ$\,E).
+Against the IGRF-14 reference (IAGA/BGS Fortran) at $520$\,km and $2026.0$,
+the dipole reproduces the mean field to $1.7\,\%$ and the field direction to
+$8.6^\circ$ on average; the largest local error is in the South Atlantic
+Anomaly (up to $71\,\%$ in $|B|$ and $35^\circ$ in direction), where the
+non-dipole harmonics dominate.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_igrf14_vs_dipole_520km.png}
+\caption{Tilted-dipole field versus IGRF-14 at $520$\,km, epoch $2026.0$, on a
+$2^\circ$ latitude/longitude grid.  Top: dipole $|B|$, IGRF-14 $|B|$ and their
+difference.  Bottom: relative error, field-direction error and the
+attitude-independent maximum magnetic torque $|m||B|$ for the
+$0.028$\,A\,m$^2$ residual dipole.  The white line is the two-revolution
+ground track of the $97.5^\circ$ mission orbit.}
+\label{fig:igrf14_dipole}
+\end{figure}
+
+The torque authority is $0.1$\,N\,m from twelve 0.5\,N thrusters.  The
+disturbance torques are orders of magnitude smaller (the magnetic dipole is
+$\approx1.3\times10^{-6}$\,N\,m at the new $0.028$\,A\,m$^2$), so the
+thrusters cannot trim them continuously; the controller rejects the
+low-frequency part and the pointing budget carries the rest.  The control
 law is \texttt{att\_error\_form=2} (continuous long-path) with
 \texttt{feedforward\_mag}, tuned by CMA-ES on the five-source budget.  The
 detumble settles in $2$\,s, the slew in $5$\,s, and the final rate is zero to
