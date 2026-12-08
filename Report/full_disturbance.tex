@@ -727,6 +727,89 @@ arcseconds in the raw target.  The design is therefore validated against the
 unmodelled non-stochastic disturbance sources; the remaining large term is the
 flight-credible rate, as in the rest of the report.
 
+\subsection{Two-head design point}
+\label{sec:mc-disturbance-twohead}
+
+The same paired run on the report's two-head design point: 12-state two-head
+filters at $0.2$\,s, the four-member bank vector
+(\texttt{bank\_result\_bank4\_twohead\_v2.json}), performance tracker at
+$76.3^\circ/103.7^\circ$ with the second head at $63.6^\circ/207.9^\circ$, the
+design-point roll budget ($77.9^\circ$, seven engagements, $36$\,s dwell),
+estimate loop.  Same seed and common random numbers; only
+\texttt{bp.disturbance} differs.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Paired $1\,000$-run Monte Carlo on the two-head design point,
+identical tuning and seed.  $\Delta$ is the mean paired difference (all five
+minus flight).}
+\label{tab:mc-disturbance-twohead}
+\begin{tabular}{l r r r}
+\toprule
+Quantity & Flight (GG+mag) & All five & $\Delta$ \\
+\midrule
+Pointing RMS, commanded target ($''$), median (p90)
+  & 304.2 (305.9) & 304.2 (305.9) & $+0.02$ \\
+Pointing RMS, raw target ($''$), median (p90)
+  & 4601.7 (4603.8) & 4601.7 (4603.8) & $+0.03$ \\
+Track-phase attitude error ($''$), median
+  & 432.03 & 432.01 & $-0.02$ \\
+Estimate track/quiet RMS ($''$), median
+  & 110.16 & 110.15 & $-0.001$ \\
+Estimate coast RMS ($''$), median
+  & 166.10 & 166.10 & $-0.005$ \\
+NIS / NEES$_{\rm att}$ (median)
+  & 0.724 / 0.713 & 0.724 / 0.713 & --- \\
+Fuel used (g), mean
+  & 3.3381 & 3.3381 & $+0.0003$ \\
+Final rate (rad/s), median
+  & 0.001101 & 0.001101 & $0$ \\
+Orbit error (km), mean
+  & 1.9134 & 1.9128 & $-0.0006$ \\
+$5$\,km box max (km), p90
+  & 3.257 & 3.258 & $-0.0005$ \\
+\midrule
+Failures / reached
+  & 0 / 1000 & 0 / 1000 & --- \\
+$1^\circ$ cone fraction
+  & 1.000 & 1.000 & $0$ \\
+Tracker geometric duty (\%)
+  & 77.84 & 77.84 & $0$ \\
+Fused longest gap (s)
+  & 21.3 & 21.3 & $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{Figures/fig_mc_disturbance_twohead.png}
+\caption{Paired $1\,000$-run distributions on the two-head design point,
+flight budget against all five disturbances, identical tuning and seed.}
+\label{fig:mc-disturbance-twohead}
+\end{figure}
+
+\paragraph{Result.}  The two-head design point is even less sensitive to the
+unmodelled sources than the one-head point: the commanded pointing changes by
+$+0.02''$ (SEM $0.002''$), the raw target by $+0.03''$ (SEM $0.05''$), the
+track-phase error by $-0.02''$, and the estimate values by $\le 0.005''$
+(track/quiet $-0.001''$, SEM $0.001''$; coast $-0.005''$, SEM $0.003''$).
+NIS and NEES are unchanged ($0.724$ and $0.713$; $95\,\%$ coverage $0.9997$
+and $0.9999$).  Fuel changes by $0.3$\,mg, the orbit by $0.6$\,m and the box
+maximum by $0.5$\,m; both arms reach track in $1000/1000$ runs, meet the
+$1^\circ$ cone and have the same fused $21.3$\,s tracker gap.  The four-member
+two-head bank absorbs the added drag, third-body and solar-radiation terms
+even more completely than the single one-head filter.
+
+\paragraph{Interpretation.}  The absolute values are the two-head design
+point ($0.2$\,s, performance tracker, estimate loop); the large raw-target RMS
+is the hand-over, not the in-pass pointing.  The paired difference is the
+validation: the unmodelled non-stochastic sources are not a design driver for
+the two-head point either, so the design is robust to the environmental budget
+in both flight configurations.
+
 \section{Conclusions}
 \label{sec:conclusion}
 
