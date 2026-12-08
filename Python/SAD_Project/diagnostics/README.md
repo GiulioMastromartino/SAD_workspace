@@ -94,6 +94,12 @@ preserves the exact per-run dispersion stream.  Writes
 `results_diagnostics/full_disturbance_mc1000.{json,png}`; `--variant twohead`
 selects the two-head design point and writes the `_twohead` files.
 
+`qraukf_adapt_mc1000` is the paired R-adaptation A/B on the all-five budget:
+same tuning/seed/CRN, only `qraukf.adapt` changes.  It reports the paired
+NIS/NEES/estimate changes for `--variant onehead|twohead`; the conclusion is
+that adaptation is a misreport safeguard, not a nominal-performance gain.
+Writes `results_diagnostics/qraukf_adapt_mc1000_{variant}.{json,png}`.
+
 `bench_qraukf` measures `qraukf_step` in isolation (9- and 12-state, adaptation
 on/off) on a steady synthetic stream.  It is the baseline/acceptance harness
 for the `perf/qraukf-fast` work; see
