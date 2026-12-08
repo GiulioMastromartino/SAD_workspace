@@ -810,6 +810,23 @@ validation: the unmodelled non-stochastic sources are not a design driver for
 the two-head point either, so the design is robust to the environmental budget
 in both flight configurations.
 
+\paragraph{R adaptation under all five disturbances.}  A paired
+$1\,000$-run A/B on the all-five budget, with only \texttt{qraukf.adapt}
+changed (same tuning, seed and common random numbers), shows that adaptation
+is not a nominal-performance feature.  On the one-head flight point it is
+worse on every estimate term: track $+8.3''$, quiet $+5.5''$, coast
+$+117.8''$, NIS $0.361\to0.408$ and NEES$_{\rm att}$ $0.678\to2.519$
+(NEES $95\,\%$ coverage $0.999\to0.942$).  On the two-head point it buys
+$0.45''$ on estimate track/quiet and $0.74''$ on coast ($0.4\,\%$ of the
+$110''$/$166''$ levels), but NIS moves $0.724\to2.153$, NEES$_{\rm att}$
+$0.713\to1.905$, NEES $95\,\%$ coverage falls $0.9999\to0.9805$ and fuel
+rises $0.10$\,g.  The paired SEM is at most $0.02$ on the NIS/NEES changes,
+so these are not sampling noise.  The consistency statistics move by one to
+two units for a sub-arcsecond error gain, and the one-head point is worse
+outright; the flight configuration therefore keeps adaptation off.  It
+remains the safeguard against a mis-reported $\sigma$, not a nominal
+improvement.
+
 \section{Conclusions}
 \label{sec:conclusion}
 
