@@ -634,7 +634,9 @@ initial-condition draws (common random numbers, seed $42$); only
 \texttt{bp.disturbance} differs.  The flight point is the one-head QRAUKF at
 the $1$\,s flight cadence (\texttt{qraukf\_result\_imu.json}), catalogue
 tracker at $53.5^\circ/145^\circ$, IMU rate source, $R$ adaptation off, true
-body rate in the controller.  The full arm is
+body rate in the controller, with the $90^\circ$ roll-avoid clamp
+(\texttt{POINT\_ROLL\_AVOID}, rate $1^\circ$/s, margin $5^\circ$, release
+$0.25^\circ$/s).  The full arm is
 \texttt{prefire\_disturbance\_params()}: gravity gradient, magnetic dipole,
 drag, third body and solar radiation.
 
@@ -651,21 +653,21 @@ columns are medians (p90 in parentheses) unless stated.}
 Quantity & Flight (GG+mag) & All five & $\Delta$ \\
 \midrule
 Pointing RMS, commanded target ($''$), median (p90)
-  & 977.6 (993.1) & 977.9 (993.4) & $+0.6$ \\
+  & 977.2 (992.8) & 977.6 (992.9) & $+0.6$ \\
 Pointing RMS, raw target ($''$), median (p90)
-  & 2729.1 (2856.4) & 2729.3 (2856.4) & $+3.9$ \\
+  & 2729.1 (2856.3) & 2729.3 (2856.4) & $+3.9$ \\
 Track-phase attitude error ($''$), median
-  & 520.3 & 520.1 & $-0.18$ \\
+  & 520.4 & 520.2 & $-0.18$ \\
 Estimate track RMS ($''$), median (p90)
-  & 855.3 (899.7) & 856.0 (899.0) & $+0.11$ \\
+  & 765.5 (770.2) & 765.6 (770.0) & $-0.03$ \\
 Estimate quiet RMS ($''$), median
-  & 588.1 & 588.7 & $+0.10$ \\
+  & 377.7 & 377.7 & $-0.01$ \\
 Estimate coast RMS ($''$), median
-  & 1963 & 1965 & $-0.07$ \\
+  & 1126 & 1126 & $-1.3$ \\
 NIS / NEES$_{\rm att}$ (median)
-  & 0.209 / 0.677 & 0.209 / 0.677 & --- \\
+  & 0.361 / 0.679 & 0.361 / 0.679 & --- \\
 Fuel used (g), mean
-  & 1.3693 & 1.3697 & $+0.0016$ \\
+  & 1.7983 & 1.7991 & $+0.0016$ \\
 Final rate (rad/s), median
   & 0.001101 & 0.001101 & $0$ \\
 Orbit error (km), mean
@@ -678,9 +680,9 @@ Failures / reached
 $1^\circ$ cone fraction
   & 1.000 & 1.000 & $0$ \\
 Tracker geometric duty (\%)
-  & 96.23 & 96.23 & $0$ \\
+  & 99.42 & 99.42 & $0$ \\
 Longest tracker gap (s)
-  & 422 & 422 & $0$ \\
+  & 56 & 56 & $0$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -696,25 +698,34 @@ title of each panel gives the paired mean difference (all five minus flight).}
 \end{figure}
 
 \paragraph{Result.}  The unmodelled sources are not a design driver.  The
-commanded pointing changes by $+0.6''$ (paired mean, SEM $0.05''$; $0.07\,\%$
-of $977.6''$), the raw target by $+3.9''$ ($0.14\,\%$ of $2729''$), and the
+commanded pointing changes by $+0.6''$ (paired mean, SEM $0.05''$; $0.06\,\%$
+of $977.2''$), the raw target by $+3.9''$ ($0.14\,\%$ of $2729''$), and the
 track-phase attitude error actually improves by $0.18''$.  The estimator
-differences are inside the paired noise: track $+0.11''$ (SEM $0.16''$),
-quiet $+0.10''$ (SEM $0.20''$), coast $-0.07''$ (SEM $0.94''$).  NIS and NEES
-are unchanged ($0.209$ and $0.677$; $95\,\%$ coverage $0.997$ and $0.999$).
+differences are inside the paired noise: track $-0.03''$ (SEM $0.06''$),
+quiet $-0.01''$ (SEM $0.03''$), coast $-1.3''$ (SEM $1.1''$).  NIS and NEES
+are unchanged ($0.361$ and $0.679$; $95\,\%$ coverage $0.990$ and $0.999$).
 Fuel changes by $1.6$\,mg, the orbit error by $0.6$\,m and the box maximum by
 $0.5$\,m.  Both arms reach track in $1000/1000$ runs and meet the $1^\circ$
-cone; the tracker duty ($96.23\,\%$) and longest gap ($422$\,s) are identical
+cone; the tracker duty ($99.42\,\%$) and longest gap ($56$\,s) are identical
 because the added sources do not change the star-tracker geometry.
 
-\paragraph{Interpretation.}  The absolute quiet-band ($588''$) and track
-($855''$) values are the one-head $1$\,s flight configuration; they are set by
-the estimator/rate path, not by the environment.  Adding drag, third body and
-solar radiation on top of gravity gradient + magnetic dipole moves the design
-by less than an arcsecond in commanded pointing and a few arcseconds in the
-raw target.  The design is therefore validated against the unmodelled
-non-stochastic disturbance sources; the remaining large term is the flight-
-credible rate, as in the rest of the report.
+\paragraph{The roll.}  The flight arm includes the $90^\circ$ roll-avoid
+clamp, so the star tracker no longer stares through the Earth limb at the
+pass-2 boundary.  Relative to the same one-head configuration without the
+roll, the duty rises from $96.23$ to $99.42\,\%$, the longest gap falls from
+$422$ to $56$\,s, and the quiet/track estimates fall from $588''/855''$ to
+$378''/765''$.  The manoeuvre costs about $0.43$\,g of propellant
+($1.37\to1.80$\,g).  The disturbance comparison itself is unchanged: the roll
+and the unmodelled sources act on different error terms.
+
+\paragraph{Interpretation.}  The absolute quiet-band ($378''$) and track
+($765''$) values are the one-head $1$\,s flight configuration with the roll;
+they are set by the estimator/rate path, not by the environment.  Adding drag,
+third body and solar radiation on top of gravity gradient + magnetic dipole
+moves the design by less than an arcsecond in commanded pointing and a few
+arcseconds in the raw target.  The design is therefore validated against the
+unmodelled non-stochastic disturbance sources; the remaining large term is the
+flight-credible rate, as in the rest of the report.
 
 \section{Conclusions}
 \label{sec:conclusion}
