@@ -577,7 +577,10 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                 }
             } else if constexpr (NST == 1) {
                 // Single-head windowed form.  A fused-pair filter with only
-                // one frame this step must not fall back to it.
+                // one frame this step must not fall back to it: the
+                // differential R estimator needs both heads to cancel the
+                // common attitude error, and the 12-state S0 is not the
+                // 3-state quantity this single-head form subtracts.
                 s.r_dz[s.r_win_i] = innov.template head<3>();
                 s.r_pzz[s.r_win_i] =
                     Eigen::Vector3d(S0(0, 0), S0(1, 1), S0(2, 2));
