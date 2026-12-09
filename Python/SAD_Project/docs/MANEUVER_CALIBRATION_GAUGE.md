@@ -164,8 +164,16 @@ angle p50, chooses **1.75**:
 At 24 seeds the p50 difference is only 4.51" vs 4.51" (pass 1) and 5.62" vs
 5.66" (pass 2), so the scalar gain is within run-to-run scatter; the panel
 KPI remains 3"/5".  Scale 1.75 is the selected first attempt, but it is not a
-robust visible improvement.  A second feedforward degree of freedom (a
-torque-command lead/time offset) is the next lever.
+robust visible improvement.
+
+A first-order torque-command lead was then added and tested:
+`qraukf_torque_lead` extrapolates
+tau(t + lead*dt) = tau(t) + lead*(tau(t) - tau(t-dt)) inside the midpoint
+term.  At scale 1.75 and 24 seeds, the pointing p50 is 5.064" (lead 0),
+5.060" (lead 0.5), and 5.061" (lead 1.0); the per-pass values are also within
+0.01".  The lead does **not** improve pointing at this point, so the v2
+vector keeps `torque_lead=0.0`.  The remaining p50 is not feedforward timing;
+it is set by the control/reference and the ground-projection geometry.
 
 Held-out track validation at scale 1.0 (2 x 50 runs, seeds 100000-100001)
 gives mean **0.003835 deg** versus **0.019722 deg** at scale 0; the

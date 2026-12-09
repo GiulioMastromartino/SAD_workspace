@@ -95,6 +95,7 @@ struct BatchParams {
     int thruster_preset = 0;   // 0 = 0.5 N, 1 = 50 mN, 2 = 20 mN (same geometry)
     int qraukf_torque_midpoint   = 0;   // mean-rate predict with the commanded torque
     double qraukf_torque_scale   = 1.0; // v2 feedforward scale on that term
+    double qraukf_torque_lead    = 0.0; // torque-command lead [fraction of dt]
     int qraukf_reset_consistent  = 3;   // agreeing rejects before a divergence reset
     int settle_ctrl_decim = 10;   // plant sub-steps between control updates
     // step-aware (backward-Euler equivalent) PD gains; false = legacy explicit PD

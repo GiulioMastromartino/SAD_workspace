@@ -173,5 +173,7 @@
     "coast_exit": 0.12485864592498323
   },
   "selected_by": "pointing p50 scan at the roll/two-head/catalogue/maneuver point",
-  "pointing_scan": "results_opt/hybrid_ff_v2_pointing_scan.json"
+  "pointing_scan": "results_opt/hybrid_ff_v2_pointing_scan.json",
+  "torque_lead": 0.0,
+  "lead_scan": "results_opt/hybrid_ff_v2_lead_scan.json"
 }

@@ -124,6 +124,10 @@ struct QraUkfParams {
     // hybrid-feedforward behaviour; the v2 first attempt tunes this scalar on
     // top of the current IMU vector instead of re-tuning the process noise.
     double torque_scale = 1.0;
+    // First-order lead on the commanded torque, in fractions of a time step:
+    // tau(t + lead*dt) ~= tau(t) + lead * (tau(t) - tau(t-dt)).  0 is the
+    // plain midpoint command; 1 is a one-step extrapolation.
+    double torque_lead = 0.0;
     // Re-initialise after this many consecutive hard rejects whose innovations
     // agree with one another (the prediction is wrong, not the sensor).
     // <= 0 disables; the fixed state.reset_after still applies.
@@ -215,6 +219,8 @@ struct QraUkfState {
     bool   initialized = false;
     Vec3   omega_prev = Vec3::Zero();
     bool   have_prev = false;
+    Vec3   tau_prev = Vec3::Zero();
+    bool   have_tau_prev = false;
     Vec3   omega_nom = Vec3::Zero();
 
     // adaptation state

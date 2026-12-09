@@ -436,6 +436,8 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             s.omega_nom.setZero();
             s.omega_prev.setZero();
             s.have_prev = false;
+            s.tau_prev.setZero();
+            s.have_tau_prev = false;
             s.reject_streak = 0;
             s.consistent_rejects = 0;
             s.prev_reject_innov.setZero();
@@ -707,8 +709,11 @@ static void time_update_tangent(QraUkfState& s, const QraUkfParams& p,
                 w += 0.5 * alpha * dt;
             }
             if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
+                Vec3 tau_ff = u.torque_cmd;
+                if (p.torque_lead != 0.0 && s.have_tau_prev)
+                    tau_ff += p.torque_lead * (u.torque_cmd - s.tau_prev);
                 w += 0.5 * p.torque_scale *
-                     p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+                     p.inertia.cwiseInverse().cwiseProduct(tau_ff) * dt;
             }
             if (inv_I_wrong.squaredNorm() > 0.0) {
                 w += inv_I_wrong.cwiseProduct(tau_dist) * dt * 0.5;
@@ -1050,8 +1055,11 @@ typename D::Vec xpred[D::kSP];
                     // zero on the very step where a retarget starts (both
                     // samples are pre-ramp), but the command is already known.
                     if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
+                        Vec3 tau_ff = u.torque_cmd;
+                        if (p.torque_lead != 0.0 && s.have_tau_prev)
+                            tau_ff += p.torque_lead * (u.torque_cmd - s.tau_prev);
                         w += 0.5 * p.torque_scale *
-                             p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+                             p.inertia.cwiseInverse().cwiseProduct(tau_ff) * dt;
                     }
                     // Onboard disturbance angular acceleration: alpha = I^-1
                     // * tau, applied as the average over [t, t+dt].
@@ -1181,6 +1189,8 @@ typename D::Vec xpred[D::kSP];
 
     s.omega_prev = u.omega_meas;
     s.have_prev = true;
+    s.tau_prev = u.torque_cmd;
+    s.have_tau_prev = true;
 
     y.q_hat = s.q;
     y.bias_hat = s.bias;
@@ -1219,6 +1229,8 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.initialized = false;
     s.omega_prev.setZero();
     s.have_prev = false;
+    s.tau_prev.setZero();
+    s.have_tau_prev = false;
     s.omega_nom.setZero();
     s.r_diag = Vec3::Constant(p.q_obs);
     s.r_win_n = 0;

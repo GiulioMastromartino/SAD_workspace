@@ -1,0 +1,28 @@
+{
+  "scan": {
+    "0.0": {
+      "p50_pass1_as": 4.50787129667798,
+      "p50_pass2_as": 5.621050259785449,
+      "mean_as": 5.064460778231714
+    },
+    "0.5": {
+      "p50_pass1_as": 4.498699780242916,
+      "p50_pass2_as": 5.62222994073345,
+      "mean_as": 5.0604648604881834
+    },
+    "1.0": {
+      "p50_pass1_as": 4.500203074362156,
+      "p50_pass2_as": 5.622166089697039,
+      "mean_as": 5.061184582029598
+    }
+  },
+  "best_lead": 0.5,
+  "scale": 1.75,
+  "config": {
+    "seed": 990000,
+    "runs": 24,
+    "maneuver_t0_s": 600.0,
+    "maneuver_t2_s": 6840.0,
+    "vector": "/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/diagnostics/../results_opt/qraukf_result_hybrid_ff_v2.json"
+  }
+}

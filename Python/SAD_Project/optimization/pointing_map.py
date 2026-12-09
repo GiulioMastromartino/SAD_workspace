@@ -119,7 +119,7 @@ def _hybrid_ff_theta():
 
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         maneuver_t2=None, gauge=None, roll=False, variant='imu',
-        torque_scale=None):
+        torque_scale=None, torque_lead=None):
     if variant == 'hybrid_ff':
         # Hybrid-FF v2: the current IMU member-0 q-vector plus the scalar
         # commanded-torque midpoint scale.  Build it at the current roll /
@@ -137,6 +137,8 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         bp.lqg_ordering = False
         bp.qraukf_torque_scale = (float(scale_ff) if torque_scale is None
                                    else float(torque_scale))
+        bp.qraukf_torque_lead = (0.0 if torque_lead is None
+                                 else float(torque_lead))
         bp.star_tracker_model = 2
         bp.st_mount_cant_deg = 53.5
         bp.st_mount_azim_deg = 145.0
