@@ -654,6 +654,18 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("r_orbit_i", &QraUkfInput::r_orbit_i)
         .def_readwrite("disturbance_enabled", &QraUkfInput::disturbance_enabled);
     py::class_<QraUkfOutput>(m, "QraUkfOutput").def(py::init<>())
+        .def_readwrite("q_post", &QraUkfOutput::q_post)
+        .def_readwrite("bias_post", &QraUkfOutput::bias_post)
+        .def_property_readonly("st_bias_post",
+        [](const QraUkfOutput& o) { return o.st_bias_post[0]; })
+        .def_property_readonly("st_bias_post_all",
+        [](const QraUkfOutput& o) {
+            Eigen::Matrix<double, kMaxStHeads, 3> M;
+            for (int j = 0; j < kMaxStHeads; ++j)
+                M.row(j) = o.st_bias_post[j].transpose();
+            return M;
+        })
+        .def_readwrite("post_valid", &QraUkfOutput::post_valid)
         .def_readwrite("q_hat", &QraUkfOutput::q_hat)
         .def_readwrite("bias_hat", &QraUkfOutput::bias_hat)
         .def_property_readonly("st_bias_hat",

@@ -371,6 +371,14 @@ struct QraUkfInput {
 };
 
 struct QraUkfOutput {
+    // Posterior at the measurement epoch: after the star-tracker update, the
+    // gauge projection and the optional hybrid rate update, before the predict
+    // step.  q_hat below is the propagated state at t+dt; q_post is the honest
+    // posterior at t and is what a truth comparison should use.
+    Vec4 q_post = Vec4(0, 0, 0, 1);
+    Vec3 bias_post = Vec3::Zero();
+    Vec3 st_bias_post[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
+    bool post_valid = false;
     Vec4 q_hat = Vec4(0, 0, 0, 1);
     Vec3 bias_hat = Vec3::Zero();
     // Estimated star-tracker bias (rotation vector, body frame [rad]).  This

@@ -944,6 +944,17 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         }
     }
 
+    // Posterior at the measurement epoch, after the update, the gauge and the
+    // optional hybrid rate update.  q_hat is written after the predict below
+    // and is the propagated state; this is the snapshot a truth comparison
+    // should use.
+    if (y.updated) {
+        y.q_post = s.q;
+        y.bias_post = s.bias;
+        for (int j = 0; j < NST; ++j) y.st_bias_post[j] = s.st_bias[j];
+        y.post_valid = true;
+    }
+
     // ---------------- time update (predict forward by dt) -----------------
     const bool _z = (dt == 0.0) && g_timing.enabled;
     double _tz = _z ? sad_now_ns() : 0.0;
