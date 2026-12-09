@@ -515,6 +515,14 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             case 3:
                 spec.qraukf.rate_source = sad::QraUkfParams::RateSource::ImuAndActuator;
                 break;
+            case 4:
+                // Experimental hybrid-feedforward variant: the IMU is the
+                // rate source and the actuator enters only through the
+                // commanded-torque midpoint feedforward.  This is the
+                // "actuator as a control torque feedforward, not as a rate
+                // model" test; the torque_midpoint flag is forced below.
+                spec.qraukf.rate_source = sad::QraUkfParams::RateSource::Imu;
+                break;
             default:
                 spec.qraukf.rate_source = sad::QraUkfParams::RateSource::Imu;
                 break;
@@ -669,6 +677,12 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.st2_mount_cant_deg = bp.st2_mount_cant_deg;
         spec.st2_mount_azim_deg = bp.st2_mount_azim_deg;
         spec.qraukf.torque_midpoint = (bp.qraukf_torque_midpoint != 0);
+        if (bp.est_variant == 4) {
+            // Hybrid-feedforward: force the commanded-torque midpoint term on
+            // every predict step; there is no actuator rate state or rate
+            // measurement in this variant.
+            spec.qraukf.torque_midpoint = true;
+        }
         spec.qraukf.reset_consistent_after = bp.qraukf_reset_consistent;
         spec.settle_ctrl_decim = bp.settle_ctrl_decim;
         spec.dt_track        = bp.track_dt;

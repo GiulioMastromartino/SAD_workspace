@@ -179,6 +179,9 @@ struct BatchParams {
     //      them is a model error it has to absorb.
     //   3  both: the torque model gives the nominal rate and the IMU
     //      measures the rate error against it.
+    //   4  hybrid-feedforward: the IMU is the rate source and the actuator
+    //      enters only as the commanded-torque midpoint feedforward (no
+    //      actuator rate state, no rate measurement).  Experimental.
     int  est_variant = 1;
     // Select the QRAUKF (QRAUKF-001) instead of the scaled-UKF AttUkf.  The
     // two share the input/output contract and the est_* KPIs; only the filter
