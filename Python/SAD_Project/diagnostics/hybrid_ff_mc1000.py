@@ -6,6 +6,10 @@ results_opt/qraukf_result_hybrid_ff_ctrl1_2h.json.
 
     PYTHONPATH=.:SAD_Project/python env/bin/python \
         -m SAD_Project.diagnostics.hybrid_ff_mc1000 --runs 1000 --workers 4
+
+Environment overrides: ``HYBRID_FF_VECTOR`` (result JSON), ``HYBRID_FF_NO_FEEDFORWARD=1``
+(same stage-1 tuning, actuator removed), ``HYBRID_FF_IMU_TUNE=1`` (apply the
+published IMU vector to the same two-head/0.2 s point).
 """
 from __future__ import annotations
 
@@ -54,18 +58,42 @@ def _theta():
     return names, np.array([float(d[n]) for n in names], float)
 
 
+def _two_head_config(bp):
+    """The two-head v3/IMU-v2, 0.2 s, no-roll test point."""
+    from SAD_Project.optimization import st_performance as _SP
+    bp.track_dt = 0.2
+    bp.qraukf_n_st_heads = 2
+    bp.st_secondary = 2
+    bp.st2_mount_cant_deg = 100.0
+    bp.st2_mount_azim_deg = 180.0
+    bp.imu_model = 2
+    bp.est_bank_n = 1
+    bp.point_roll_avoid = False
+    bp.point_roll_n = 0
+    bp.point_roll_dwell_s = 0.0
+    _SP.apply(bp, _SP.load())
+    return bp
+
+
 def _make_bp():
     bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
                                disperse=True, timing=False, estimator=True)
     names, theta = _theta()
-    # apply_theta expects the hybrid_ff space; it is the same 7 knobs here
-    # because the mounting knobs are inactive for the v3 sensor.
-    apply_theta(bp, theta, "hybrid_ff", ctrl_use_est=True)
-    if os.environ.get("HYBRID_FF_NO_FEEDFORWARD", "") in ("1", "true", "True"):
-        # Same stage-1 tuning, but the actuator is removed entirely: plain IMU
-        # rate source and no commanded-torque midpoint.
+    imu_tune = os.environ.get("HYBRID_FF_IMU_TUNE", "") in ("1", "true", "True")
+    if imu_tune:
+        # The published IMU-tuned vector, applied to the same two-head/v3/
+        # IMU-v2/no-roll/0.2 s point, as the no-feedforward comparison.
+        apply_theta(bp, theta, "imu", ctrl_use_est=True)
+        _two_head_config(bp)
         bp.est_variant = 1
         bp.qraukf_torque_midpoint = 0
+    else:
+        apply_theta(bp, theta, "hybrid_ff", ctrl_use_est=True)
+        if os.environ.get("HYBRID_FF_NO_FEEDFORWARD", "") in ("1", "true", "True"):
+            # Same stage-1 tuning, but the actuator is removed entirely:
+            # plain IMU rate source and no commanded-torque midpoint.
+            bp.est_variant = 1
+            bp.qraukf_torque_midpoint = 0
     bp.record_history = False
     bp.record_filter_diag = False
     return bp
@@ -101,10 +129,13 @@ def main():
     a = ap.parse_args()
 
     bp = _make_bp()
+    no_ff = os.environ.get("HYBRID_FF_NO_FEEDFORWARD", "") in ("1", "true", "True")
+    imu_tune = os.environ.get("HYBRID_FF_IMU_TUNE", "") in ("1", "true", "True")
+    feedforward = not (no_ff or imu_tune)
     print(f"two-head v3/IMU-v2 no-roll, dt={bp.track_dt} s, "
           f"ctrl_use_est={bp.ctrl_use_est}, bank={bp.est_bank_n}, "
-          f"heads={bp.qraukf_n_st_heads}, "
-          f"feedforward={os.environ.get('HYBRID_FF_NO_FEEDFORWARD', '') not in ('1','true','True')}")
+          f"heads={bp.qraukf_n_st_heads}, feedforward={feedforward}, "
+          f"imu_tune={imu_tune}")
     print(f"N={a.runs}, workers={a.workers}, seed={a.seed}")
 
     chunk = max(1, a.runs // max(1, a.workers))
@@ -126,7 +157,8 @@ def main():
                          "two_heads": True, "roll_avoid": False,
                          "bank_n": bp.est_bank_n,
                          "est_variant": int(bp.est_variant),
-                         "feedforward": os.environ.get('HYBRID_FF_NO_FEEDFORWARD', '') not in ('1','true','True'),
+                         "feedforward": feedforward,
+                         "imu_tune": imu_tune,
                          "vector": VECTOR},
               "wall_s": wall, "runs_per_s": a.runs / wall,
               "summary": {m: _stats(data[m]) for m in METRICS}}
