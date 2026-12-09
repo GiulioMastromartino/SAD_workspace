@@ -120,6 +120,10 @@ struct QraUkfParams {
     // commanded torque mostly *cancels* the disturbance, so adding its full
     // effect double counts it (measured: quiet error 0.09 -> 0.27 deg).
     bool torque_midpoint = false;
+    // Scale on the commanded-torque midpoint term.  1.0 is the original
+    // hybrid-feedforward behaviour; the v2 first attempt tunes this scalar on
+    // top of the current IMU vector instead of re-tuning the process noise.
+    double torque_scale = 1.0;
     // Re-initialise after this many consecutive hard rejects whose innovations
     // agree with one another (the prediction is wrong, not the sensor).
     // <= 0 disables; the fixed state.reset_after still applies.

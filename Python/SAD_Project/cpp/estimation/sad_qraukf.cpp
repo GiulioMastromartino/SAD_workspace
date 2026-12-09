@@ -707,7 +707,8 @@ static void time_update_tangent(QraUkfState& s, const QraUkfParams& p,
                 w += 0.5 * alpha * dt;
             }
             if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
-                w += 0.5 * p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+                w += 0.5 * p.torque_scale *
+                     p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
             }
             if (inv_I_wrong.squaredNorm() > 0.0) {
                 w += inv_I_wrong.cwiseProduct(tau_dist) * dt * 0.5;
@@ -1049,7 +1050,8 @@ typename D::Vec xpred[D::kSP];
                     // zero on the very step where a retarget starts (both
                     // samples are pre-ramp), but the command is already known.
                     if ((p.torque_midpoint || u.torque_midpoint) && dt > 0.0) {
-                        w += 0.5 * p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
+                        w += 0.5 * p.torque_scale *
+                             p.inertia.cwiseInverse().cwiseProduct(u.torque_cmd) * dt;
                     }
                     // Onboard disturbance angular acceleration: alpha = I^-1
                     // * tau, applied as the average over [t, t+dt].

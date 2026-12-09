@@ -677,6 +677,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.st2_mount_cant_deg = bp.st2_mount_cant_deg;
         spec.st2_mount_azim_deg = bp.st2_mount_azim_deg;
         spec.qraukf.torque_midpoint = (bp.qraukf_torque_midpoint != 0);
+        spec.qraukf.torque_scale = bp.qraukf_torque_scale;
         if (bp.est_variant == 4) {
             // Hybrid-feedforward: force the commanded-torque midpoint term on
             // every predict step; there is no actuator rate state or rate

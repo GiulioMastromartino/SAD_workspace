@@ -119,38 +119,35 @@ calibration.  The figure is the production single-head calibration contrast;
 the truth-seeded oracle is the one-head column of the existing
 `fig_pointing_map_ground_log_roll_calibration.png`, not a truth-free result.
 
-### 3.2 IMU vs maneuver-retuned hybrid-feedforward sibling
+### 3.2 IMU vs hybrid-FF v2 sibling
 
 `pointing_map.py --maneuver-imu-hybrid` writes
 `results_opt/fig_pointing_map_ground_log_maneuver_imu_hybrid.png`
 (copied to `Report/Figures/`): the same 6 runs (seeds 990000-990005),
 two heads, `imu_model=2`, `ctrl_predict=False`, blocks at 600 s and 6840 s,
-no truth seed.  Each arm is at its own tuned roll setting:
+no truth seed, **roll 90 @ 2 deg/s, catalogue, 53.5/145 + 100/180** on both
+rows.  Row 1 is the accepted two-head IMU bank; row 2 is hybrid-FF v2: the
+current IMU member-0 q-vector plus the scalar commanded-torque feedforward
+scale (`est_variant=4`, single filter).
 
-* row 1: the accepted two-head IMU bank, **roll 90 @ 2 deg/s**, catalogue
-  tracker, primary 53.5/145 + secondary 100/180;
-* row 2: the **maneuver-retuned** hybrid-feedforward vector (single filter,
-  `est_variant=4`), **no roll**, v3 replica, primary 53.5/145 + secondary
-  100/180.
+The v2 first attempt is deliberately narrow.  C++ exposes
+`qraukf_torque_scale` on the midpoint feedforward term; the base q-vector is
+the current IMU CMA optimum, so the only new degree of freedom is the scalar.
+A finite-difference/Adam step was run **after** that CMA optimum (6 steps,
+`N=10`, 4 workers), starting at scale 1.0.  It returned **0.9592**.
+Held-out validation (2 x 50 runs, seeds 100000-100001) gives mean track RMS
+**0.013033 deg** (46.9") for v2 versus **0.013228 deg** (47.6") for scale 1.0
+and **0.039805 deg** (143.3") for scale 0 (no feedforward): the feedforward is
+essential, but the gradient gain is only 1.5 %.
 
-The hybrid vector was retuned with the 600/6840 s maneuver included:
-20 CMA-ES generations, popsize 16, `N=20`, seed 31, initialised from the
-stage-1 vector, closed-loop (`ctrl_use_est=True`), objective the mean track
-RMS.  Held-out validation (200 runs, seeds 100023-100026) gives **0.013607
-deg** (48.98") against **0.013876 deg** (49.95") for the un-retuned stage-1
-vector, a 1.9 % improvement.  The legacy fuel/rate/max control cost is flat
-(202.366 deg throughout), so it was not used for this retune.
+The figure is the first v2 attempt; it does **not** close the pointing gap:
+IMU p50 is 3"/5", hybrid-FF v2 is 143"/129" (the earlier no-roll/v3 stage-1
+map was 143"/128").  The residual is therefore not the q-vector or the
+feedforward scale; it is the pointing/control architecture and operating
+point.  The v2 result is a first attempt, not an adopted replacement.
 
-At the figure's truth-free-manoeuvre point the IMU bank is at p50 3" and 5",
-while the maneuver-retuned hybrid-feedforward is at p50 144" and 128" (the
-un-retuned stage-1 figure was 143"/128").  The q retune does **not** close the
-gap: the residual difference is the architecture and operating point (four
-IMU-bank filters at roll-90/catalogue versus one no-roll/v3 hybrid filter),
-not the process-noise vector.  The 23.80 arcsec design-point figure is the
-no-manoeuvre result and is not comparable to this maneuver map.
-
-Retune data: `results_opt/qraukf_result_hybrid_ff_maneuver_track.json`
-(track-cost) and `qraukf_result_hybrid_ff_maneuver.json` (legacy-cost, flat).
+Data: `results_opt/qraukf_result_hybrid_ff_v2.json`; gradient objective
+history and validation are in the JSON.
 
 ## 4. Regression
 

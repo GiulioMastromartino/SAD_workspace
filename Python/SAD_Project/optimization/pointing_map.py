@@ -41,8 +41,8 @@ from SAD_Project.optimization.qraukf_params import space as qraukf_space
 
 HYBRID_FF_VECTOR = os.path.join(os.path.dirname(__file__), '..',
                                'results_opt',
-                               'qraukf_result_hybrid_ff_maneuver_track.json')
-_HYBRID_FF_THETA = None
+                               'qraukf_result_hybrid_ff_v2.json')
+_HYBRID_FF_META = None
 
 A_E = 6378137.0
 F_E = 1.0 / 298.257223563
@@ -101,27 +101,40 @@ IMU_MODEL = 0
 IMU_LABEL = ''
 
 
-def _hybrid_ff_theta():
-    """The maneuver-retuned hybrid-feedforward vector in parameter order."""
-    global _HYBRID_FF_THETA
-    if _HYBRID_FF_THETA is None:
-        d = json.load(open(HYBRID_FF_VECTOR))['params']
+def _hybrid_ff_meta():
+    """(theta, torque_scale) of the hybrid-FF v2 result."""
+    global _HYBRID_FF_META
+    if _HYBRID_FF_META is None:
+        d = json.load(open(HYBRID_FF_VECTOR))
         names, _, _ = qraukf_space('hybrid_ff')
-        _HYBRID_FF_THETA = np.array([float(d[n]) for n in names], float)
-    return _HYBRID_FF_THETA
+        theta = np.array([float(d['params'][n]) for n in names], float)
+        scale = float(d.get('torque_scale', 1.0))
+        _HYBRID_FF_META = (theta, scale)
+    return _HYBRID_FF_META
+
+
+def _hybrid_ff_theta():
+    return _hybrid_ff_meta()[0]
 
 
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         maneuver_t2=None, gauge=None, roll=False, variant='imu'):
     if variant == 'hybrid_ff':
-        # The stage-1 vector carries its own tuned design point: v3 replica,
-        # primary 53.5/145, secondary 100/180, no roll.  Do not overwrite the
-        # sensor or the roll flag here; the figure passes roll=False for this
-        # arm so it is run exactly as tuned.
+        # Hybrid-FF v2: the current IMU member-0 q-vector plus the scalar
+        # commanded-torque midpoint scale.  Build it at the current roll /
+        # two-head / catalogue point, so the only difference from the IMU arm
+        # is the feedforward term.
         bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
                                    disperse=True, timing=False, estimator=True)
-        apply_theta(bp, _hybrid_ff_theta(), 'hybrid_ff',
-                    ctrl_use_est=ctrl_est)
+        theta_ff, scale_ff = _hybrid_ff_meta()
+        apply_theta(bp, theta_ff, 'hybrid_ff', ctrl_use_est=ctrl_est)
+        bp.qraukf_torque_scale = float(scale_ff)
+        bp.star_tracker_model = 2
+        bp.st_mount_cant_deg = 53.5
+        bp.st_mount_azim_deg = 145.0
+        bp.st_secondary = 2
+        bp.st2_mount_cant_deg = 100.0
+        bp.st2_mount_azim_deg = 180.0
     else:
         bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
@@ -623,21 +636,19 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
 
     Same truth-free calibration schedule, roll-avoid and catalogue/DMU41-02
     sensor point as :func:`maneuver_gauge_figure`; only the estimator differs.
-    The IMU arm is the accepted two-head bank; the hybrid arm is the
-    maneuver-retuned single-filter hybrid-feedforward vector.
+    The IMU arm is the accepted two-head bank; the hybrid arm is v2: the
+    current IMU member-0 q-vector plus the gradient-tuned scalar
+    commanded-torque feedforward.
     """
-    # Each arm is at its own tuned point: the accepted IMU bank uses the
-    # production roll-avoid 90 deg / 2 deg/s and catalogue tracker, while the
-    # hybrid-feedforward stage-1 vector was tuned with no roll on the v3
-    # replica.  The maneuver schedule, heads and cadence are identical.
-    imu_common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
-                      maneuver_t0=t0, maneuver_t2=t2, roll=True)
-    hybrid_common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
-                         maneuver_t0=t0, maneuver_t2=t2, roll=False)
+    # Both arms use the current production point -- roll 90 @ 2 deg/s,
+    # two-head catalogue, 0.2 s -- so the only difference is IMU-only vs
+    # IMU + the gradient-tuned commanded-torque feedforward.
+    common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
+                  maneuver_t0=t0, maneuver_t2=t2, roll=True)
     rows = [('IMU bank (roll 90, catalogue)',
-             dict(imu_common, variant='imu')),
-            ('hybrid feedforward (maneuver-retuned, no roll)',
-             dict(hybrid_common, variant='hybrid_ff'))]
+             dict(common, variant='imu')),
+            ('hybrid FF v2 (roll 90, gradient scale)',
+             dict(common, variant='hybrid_ff'))]
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
                            'fig_pointing_map_ground_log_maneuver_imu_hybrid.png')
@@ -645,11 +656,11 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
     _ground_log_rows(
         th, runs, seed, rows,
         'Ground offset from the target, LOG radial axis\n'
-        '%d runs, truth-free calibration at %s — IMU (roll) vs hybrid-feedforward (no roll)'
+        '%d runs, truth-free calibration at %s — IMU vs hybrid FF v2 (gradient scale)'
         % (runs, starts),
         'maneuver t0=%.0f s%s  imu_model=2  ctrl_predict=%s  two heads, 0.2 s  '
-        'row1 IMU bank: roll 90 deg @ 2 deg/s, catalogue, accepted two-head  '
-        'row2 hybrid feedforward: no roll, v3 replica, maneuver-retuned'
+        'roll 90 deg @ 2 deg/s, catalogue, 53.5/145 + 100/180  '
+        'row1 IMU bank  row2 hybrid FF v2: current IMU q-vector + gradient scale'
         % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 
@@ -731,7 +742,7 @@ def ground_meters_figure(th, runs, seed):
 
 
 def main():
-    global HYBRID_FF_VECTOR, _HYBRID_FF_THETA
+    global HYBRID_FF_VECTOR, _HYBRID_FF_META
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
     ap.add_argument('--vector', default=os.path.join(here, '..', 'results_opt',
@@ -783,7 +794,7 @@ def main():
     global IMU_MODEL, IMU_LABEL, MANEUVER_T0, MANEUVER_T2, MANEUVER_LABEL
     global GAUGE_DISABLE, GAUGE_LABEL
     HYBRID_FF_VECTOR = os.path.abspath(a.hybrid_vector)
-    _HYBRID_FF_THETA = None
+    _HYBRID_FF_META = None
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
     SUFFIX = str(a.suffix)

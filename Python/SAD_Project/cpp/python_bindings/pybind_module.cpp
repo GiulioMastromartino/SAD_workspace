@@ -994,6 +994,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("st2_mount_azim_deg", &BatchParams::st2_mount_azim_deg)
         .def_readwrite("thruster_preset", &BatchParams::thruster_preset)
         .def_readwrite("qraukf_torque_midpoint", &BatchParams::qraukf_torque_midpoint)
+        .def_readwrite("qraukf_torque_scale", &BatchParams::qraukf_torque_scale)
         .def_readwrite("qraukf_reset_consistent", &BatchParams::qraukf_reset_consistent)
         .def_readwrite("settle_ctrl_decim", &BatchParams::settle_ctrl_decim)
         .def_readwrite("implicit_pd", &BatchParams::implicit_pd)
