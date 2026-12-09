@@ -61,6 +61,11 @@ def _make_bp():
     # apply_theta expects the hybrid_ff space; it is the same 7 knobs here
     # because the mounting knobs are inactive for the v3 sensor.
     apply_theta(bp, theta, "hybrid_ff", ctrl_use_est=True)
+    if os.environ.get("HYBRID_FF_NO_FEEDFORWARD", "") in ("1", "true", "True"):
+        # Same stage-1 tuning, but the actuator is removed entirely: plain IMU
+        # rate source and no commanded-torque midpoint.
+        bp.est_variant = 1
+        bp.qraukf_torque_midpoint = 0
     bp.record_history = False
     bp.record_filter_diag = False
     return bp
@@ -98,7 +103,8 @@ def main():
     bp = _make_bp()
     print(f"two-head v3/IMU-v2 no-roll, dt={bp.track_dt} s, "
           f"ctrl_use_est={bp.ctrl_use_est}, bank={bp.est_bank_n}, "
-          f"heads={bp.qraukf_n_st_heads}")
+          f"heads={bp.qraukf_n_st_heads}, "
+          f"feedforward={os.environ.get('HYBRID_FF_NO_FEEDFORWARD', '') not in ('1','true','True')}")
     print(f"N={a.runs}, workers={a.workers}, seed={a.seed}")
 
     chunk = max(1, a.runs // max(1, a.workers))
@@ -119,6 +125,8 @@ def main():
                          "ctrl_use_est": bool(bp.ctrl_use_est),
                          "two_heads": True, "roll_avoid": False,
                          "bank_n": bp.est_bank_n,
+                         "est_variant": int(bp.est_variant),
+                         "feedforward": os.environ.get('HYBRID_FF_NO_FEEDFORWARD', '') not in ('1','true','True'),
                          "vector": VECTOR},
               "wall_s": wall, "runs_per_s": a.runs / wall,
               "summary": {m: _stats(data[m]) for m in METRICS}}

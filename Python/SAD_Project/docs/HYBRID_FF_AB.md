@@ -159,6 +159,37 @@ stable.
 
 ![1000-run MC comparison](../..//Report/Figures/fig_hybrid_ff_mc1000.png)
 
+### 1000-run ablation: stage-1 tuning with the feedforward removed
+
+Same stage-1 parameters, same two-head v3/IMU-v2 0.2 s no-roll point,
+`ctrl_use_est=True`, bank 1; only `est_variant` changes from 4 (IMU + torque
+feedforward) to 1 (plain IMU, no torque feedforward).
+
+| metric | stage 1, FF on | stage 1, FF off | change |
+|---|---:|---:|---:|
+| track RMS mean [arcsec] | **23.80** | 76.93 | +223 % |
+| track RMS p50 [arcsec] | **23.16** | 76.80 | |
+| track RMS p90 [arcsec] | **32.01** | 86.30 | |
+| track RMS worst [arcsec] | **70.05** | 154.51 | |
+| quiet RMS mean [arcsec] | **19.45** | 57.58 | |
+| coast RMS mean [arcsec] | **47.59** | 160.48 | |
+| NIS mean | **0.580** | 0.682 | |
+| NEES att mean | **0.343** | 0.434 | |
+| bias RMS [rad/s] | **1.408e−6** | 1.0225e−5 | |
+| fuel [kg] | 1.968e−3 | 1.970e−3 | |
+| failures | 0 | 0 | |
+| reached track | 1000/1000 | 1000/1000 | |
+| wall [s] | 90.3 | 92.9 | |
+
+![Feedforward ablation, 1000-run MC](../../../Report/Figures/fig_hybrid_ff_noff_mc1000.png)
+
+**This is an ablation, not a separately tuned no-feedforward optimum.**  The
+stage-1 parameters were tuned with the feedforward on; removing it makes the
+filter much worse (track 77 vs 24 arcsec, coast 160 vs 48 arcsec), while fuel is
+unchanged.  A fair "tuned no-feedforward vs tuned feedforward" contest needs a
+separate no-feedforward tune; this run shows that the stage-1 point relies on
+the feedforward and that the feedforward is not a fuel trade.
+
 ### Reading of the result
 
 - Stage 0 is the open-loop / telemetry estimator optimum; it is the requested
