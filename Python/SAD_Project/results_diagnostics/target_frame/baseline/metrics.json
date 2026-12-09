@@ -1,0 +1,70 @@
+{
+  "branch": "feat/target-frame-pointing",
+  "seed": 990000,
+  "runs": 6,
+  "config": {
+    "two_heads": true,
+    "dt_s": 0.2,
+    "imu_model": 2,
+    "star_tracker_model": 2,
+    "ctrl_use_est": false,
+    "roll_avoid": true,
+    "maneuver_t0_s": 600.0,
+    "maneuver_t2_s": 6840.0,
+    "point_ground_cone_deg": 1.0
+  },
+  "cases": {
+    "pid_angle": {
+      "pass1": {
+        "n": 16130,
+        "ground_p50_m": 55.013422320504226,
+        "ground_p68_m": 75.5043284854373,
+        "ground_p95_m": 479.2619590115125,
+        "ground_rms_m": 15068.227548994939,
+        "angle_p50_as": 1.1063241471555099,
+        "elevation_min_deg": -0.16262998436110795,
+        "elevation_p5_deg": 1.1980674044752226,
+        "elevation_p50_deg": 7.543469922155325,
+        "elevation_p95_deg": 11.213448589490726
+      },
+      "pass2": {
+        "n": 20564,
+        "ground_p50_m": 71.12447236313943,
+        "ground_p68_m": 96.00221757001934,
+        "ground_p95_m": 323.115938442874,
+        "ground_rms_m": 1716.4081841027419,
+        "angle_p50_as": 2.643821923318421,
+        "elevation_min_deg": -0.1700384938575854,
+        "elevation_p5_deg": 1.1021065949240645,
+        "elevation_p50_deg": 14.42535557723303,
+        "elevation_p95_deg": 37.09366684731204
+      }
+    },
+    "pid_distance": {
+      "pass1": {
+        "n": 16168,
+        "ground_p50_m": 59.64140333665149,
+        "ground_p68_m": 62.289442314009726,
+        "ground_p95_m": 77.36950092928703,
+        "ground_rms_m": 14603.536208217909,
+        "angle_p50_as": 0.5621720792397206,
+        "elevation_min_deg": -0.16262998436110795,
+        "elevation_p5_deg": 1.1980674044752226,
+        "elevation_p50_deg": 7.543469922155325,
+        "elevation_p95_deg": 11.213448589490726
+      },
+      "pass2": {
+        "n": 20588,
+        "ground_p50_m": 109.75027398536787,
+        "ground_p68_m": 126.79037119250034,
+        "ground_p95_m": 208.42225230927852,
+        "ground_rms_m": 1564.2712845856413,
+        "angle_p50_as": 5.845883716865146,
+        "elevation_min_deg": -0.1700384938575854,
+        "elevation_p5_deg": 1.1021065949240645,
+        "elevation_p50_deg": 14.42535557723303,
+        "elevation_p95_deg": 37.09366684731204
+      }
+    }
+  }
+}
