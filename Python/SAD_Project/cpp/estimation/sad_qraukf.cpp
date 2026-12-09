@@ -852,6 +852,12 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
     // The residual is q_meas (x) exp(+b_j) (x) q^-1, so the shift
     // (q -> q exp(d), b_j -> b_j + d) leaves every residual unchanged; taking
     // d = -c puts the bias mean at zero and the attitude takes the difference.
+    //
+    // The projection is a pure mean shift along an unobservable direction.
+    // The tangent covariance is invariant under that shift to first order:
+    // the gauge direction carries no likelihood curvature, so P is
+    // intentionally not transformed here.  The NEES excludes the tracker-bias
+    // blocks; a consumer must not add a truth prior on the common bias mode.
     if (NST > 1 && !p.disable_gauge) {
         SAD_TIME(TQraGauge);
         Vec3 c = Vec3::Zero();
