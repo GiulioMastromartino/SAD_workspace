@@ -59,3 +59,36 @@ to flatter a table.
 4. Roll null-space dynamic-programming reference (only if Phase 2 gates).
 5. Covariance-aware precision window.
 6. Four-way ablation A/B/C/D.
+## Phase 1 result (committed)
+
+Implemented `sad::ground_pointing_eci` / `pointing_map.ground_pointing`:
+WGS84 intercept, target tangent axes, 2x3 inertial Jacobian, and per-axis
+ground components.  `J` singular values match `R` and `R/|sin(el)|`; roll
+about the boresight is null; finite differences agree at 1e-7 rad.
+
+`point_axis_kpi` (default off) and `point_axis_floor_deg` (default 1 deg) add
+per-axis p50/p95 and histories.  C++/Python parity is exact to the printed
+precision (max p50/p95 difference 0.0 m; J parity 3e-7 m/rad).
+
+Re-scored baseline, 6 seeds, truth PID:
+
+| pass | cross p50/p95 | in-plane p50/p95 | elev p5/p50 |
+|---|---:|---:|---:|
+| 1 | 10.24 / 11.73 m | 33.38 / 506.66 m | 1.35° / 7.61° |
+| 2 | 13.44 / 33.79 m | 53.06 / 409.85 m | 1.10° / 14.43° |
+
+Minimum elevation for the p95 of samples above the threshold to meet a
+ground requirement (cross / in-plane):
+
+| pass | 50 m | 100 m | 200 m |
+|---|---:|---:|---:|
+| 1 | 0.08° / 5.51° | 0.08° / 2.78° | 0.08° / 1.28° |
+| 2 | 0.004° / — | 0.004° / 3.70° | 0.004° / 1.03° |
+
+The cross axis meets 50 m at essentially any elevation; the in-plane axis
+drives the window.  A pass-2 50 m p95 is not met even at the highest
+elevation because the control tail, not the median, dominates.
+
+The C++ combined ground KPI now gates on the raw target (matching the Python
+map) rather than the blended command; this removes hand-over samples where
+the command is in-cone while the physical target is far away.

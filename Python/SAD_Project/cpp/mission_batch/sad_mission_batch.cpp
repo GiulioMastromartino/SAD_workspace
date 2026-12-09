@@ -120,6 +120,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.point_ground_p50_m.assign(N, std::nan("1"));
     out.point_ground_p68_m.assign(N, std::nan("1"));
     out.point_ground_p95_m.assign(N, std::nan("1"));
+    out.point_axis_cross_p50_m.assign(N, std::nan("1"));
+    out.point_axis_cross_p95_m.assign(N, std::nan("1"));
+    out.point_axis_inplane_p50_m.assign(N, std::nan("1"));
+    out.point_axis_inplane_p95_m.assign(N, std::nan("1"));
     out.point_raw_max_deg.assign(N, std::nan("1"));
 
     out.point_ang_mean.assign(N, std::nan("1"));
@@ -649,6 +653,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_cone_deg = bp.point_cone_deg;
         spec.point_ground_cone_deg = bp.point_ground_cone_deg;
         spec.point_error_mode = bp.point_error_mode;
+        spec.point_axis_kpi = bp.point_axis_kpi;
+        spec.point_axis_floor_deg = bp.point_axis_floor_deg;
         spec.point_hold_nadir = bp.point_hold_nadir;
         spec.point_lead_s = bp.point_lead_s;
         spec.point_lead2_s = bp.point_lead2_s;
@@ -899,6 +905,10 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         out.point_ground_p50_m[run] = rs.point_ground_p50_m;
         out.point_ground_p68_m[run] = rs.point_ground_p68_m;
         out.point_ground_p95_m[run] = rs.point_ground_p95_m;
+        out.point_axis_cross_p50_m[run] = rs.point_axis_cross_p50_m;
+        out.point_axis_cross_p95_m[run] = rs.point_axis_cross_p95_m;
+        out.point_axis_inplane_p50_m[run] = rs.point_axis_inplane_p50_m;
+        out.point_axis_inplane_p95_m[run] = rs.point_axis_inplane_p95_m;
 
         out.point_ang_mean[run] = rs.point_ang_mean_deg;
         out.point_ang_max[run] = rs.point_ang_max_deg;
@@ -1033,6 +1043,8 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_point_vis(), out.hist_point_vis);
             append(sim.hist_point_raw_ang_deg(), out.hist_point_raw_ang_deg);
             append(sim.hist_point_ground_m(), out.hist_point_ground_m);
+            append(sim.hist_point_axis_cross_m(), out.hist_point_axis_cross_m);
+            append(sim.hist_point_axis_inplane_m(), out.hist_point_axis_inplane_m);
             append(sim.hist_point_alt_ang_deg(), out.hist_point_alt_ang_deg);
             append(sim.hist_point_raw_dir(), out.hist_point_raw_dir);
             append(sim.hist_kpi_q(), out.hist_kpi_q);

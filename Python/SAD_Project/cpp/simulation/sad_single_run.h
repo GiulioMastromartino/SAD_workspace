@@ -41,6 +41,30 @@
 
 namespace sad {
 
+// Ground-pointing Jacobian and per-axis error in the target's local tangent
+// frame.  Axes: e_cross = normal x in-plane, e_inplane = projection of the
+// target line of sight on the local tangent plane.
+struct GroundPointing {
+    bool valid = false;
+    Vec3 hit_ecef = Vec3::Zero();
+    Vec3 normal_ecef = Vec3::Zero();
+    Vec3 cross_axis_eci = Vec3::Zero();
+    Vec3 inplane_axis_eci = Vec3::Zero();
+    double range_m = 0.0;
+    double angle_rad = 0.0;
+    double ground_cross_m = 0.0;
+    double ground_inplane_m = 0.0;
+    double ground_distance_m = 0.0;
+    // d(ground cross/in-plane)/d(theta inertial), 2x3.
+    double J[2][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+};
+
+// Evaluate the WGS84 intercept, per-axis ground error and Jacobian.  floor_deg
+// clips the 1/sin(elevation) denominator; 0 disables the clip.
+GroundPointing ground_pointing_eci(double t, const Vec3& r_eci,
+                                   const Vec3& dir_eci, double lon_deg,
+                                   double lat_deg, double floor_deg);
+
 // ---------------------------------------------------------------------------
 // Pluggable plant integrator.  The default RK4 path is what Simulink uses;
 // the offline batch may substitute Heyoka without changing the loop.
@@ -190,6 +214,9 @@ struct ScenarioSpec {
     // 0 = PID on the boresight angle (legacy), 1 = PID on the ground-distance
     // Jacobian: the attitude error is scaled by J/J0, J = ground_m/angle_rad.
     int point_error_mode = 0;
+    // Per-axis LOS KPI (Phase 1), default off so the baseline is unchanged.
+    bool point_axis_kpi = false;
+    double point_axis_floor_deg = 1.0;  // clip 1/sin(el) denominator
     bool   point_hold_nadir = true;
     // When the ground target is occluded, keep the *last valid line of sight*
     // instead of falling back to nadir.  The command then does not step at the
@@ -493,6 +520,10 @@ struct RunSummary {
     double point_ground_p50_m   = std::nan("1");
     double point_ground_p68_m   = std::nan("1");
     double point_ground_p95_m   = std::nan("1");
+    double point_axis_cross_p50_m = std::nan("1");
+    double point_axis_cross_p95_m = std::nan("1");
+    double point_axis_inplane_p50_m = std::nan("1");
+    double point_axis_inplane_p95_m = std::nan("1");
     double point_cone_rms_deg  = std::nan("1");
     double point_cone_max_deg  = std::nan("1");
     double point_cone_frac     = std::nan("1");  // inside cone / visible
@@ -784,6 +815,8 @@ public:
     const std::vector<double>& hist_point_vis() const { return hist_point_vis_; }
     const std::vector<double>& hist_point_raw_ang_deg() const { return hist_point_raw_ang_deg_; }
     const std::vector<double>& hist_point_ground_m() const { return hist_point_ground_m_; }
+    const std::vector<double>& hist_point_axis_cross_m() const { return hist_point_axis_cross_m_; }
+    const std::vector<double>& hist_point_axis_inplane_m() const { return hist_point_axis_inplane_m_; }
     const std::vector<double>& hist_point_roll_deg() const { return hist_point_roll_deg_; }
     const std::vector<double>& hist_point_alt_ang_deg() const { return hist_point_alt_ang_deg_; }
     const std::vector<double>& hist_point_raw_dir() const { return hist_point_raw_dir_; }
@@ -1042,6 +1075,8 @@ private:
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)
     std::vector<double> hist_point_ground_m_;    // 1 per step: ground distance [m]
+    std::vector<double> hist_point_axis_cross_m_;
+    std::vector<double> hist_point_axis_inplane_m_;
     std::vector<double> hist_point_alt_ang_deg_; // 1 per step: same error, transposed DCM
     // INSTRUMENT: the inputs the angle is computed from, captured at the same
     // instant, so a discrepancy can be attributed without reconstruction.
@@ -1097,6 +1132,8 @@ private:
     double last_st_n_st_ = std::nan("1");            // DIAGNOSTIC: stars in the frame
     double last_point_raw_ang_deg_ = std::nan("1"); // last error to the raw target (deg)
     double last_point_ground_m_ = std::nan("1");    // last ground distance [m]
+    double last_point_axis_cross_m_ = std::nan("1");
+    double last_point_axis_inplane_m_ = std::nan("1");
     double last_point_alt_ang_deg_ = std::nan("1"); // same with the DCM transposed
 
     // consistency accumulators
@@ -1147,6 +1184,8 @@ private:
     double point_ground_sq_ = 0.0;
     double point_ground_max_ = 0.0;
     std::vector<double> point_ground_samples_;
+    std::vector<double> point_axis_cross_samples_;
+    std::vector<double> point_axis_inplane_samples_;
     long long point_cone_n_ = 0;
     double point_cone_sq_ = 0.0;
     double point_cone_max_ = 0.0;

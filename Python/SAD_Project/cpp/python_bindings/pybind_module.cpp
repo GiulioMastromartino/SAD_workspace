@@ -73,6 +73,43 @@ PYBIND11_MODULE(sad_py, m) {
     m.def("dynamics_step", &dynamics_step);
     m.def("dynamics_reset", &dynamics_reset);
 
+    m.def("ground_pointing_eci",
+          [](double t, py::array_t<double, py::array::c_style |
+                                            py::array::forcecast> r,
+             py::array_t<double, py::array::c_style |
+                                 py::array::forcecast> d,
+             double lon_deg, double lat_deg, double floor_deg) {
+              auto rb = r.unchecked<1>();
+              auto db = d.unchecked<1>();
+              const sad::GroundPointing gp = sad::ground_pointing_eci(
+                  t, sad::Vec3(rb(0), rb(1), rb(2)),
+                  sad::Vec3(db(0), db(1), db(2)), lon_deg, lat_deg,
+                  floor_deg);
+              py::dict out;
+              out["valid"] = gp.valid;
+              out["hit_ecef"] = py::make_tuple(gp.hit_ecef[0],
+                                               gp.hit_ecef[1],
+                                               gp.hit_ecef[2]);
+              out["cross_axis_eci"] = py::make_tuple(gp.cross_axis_eci[0],
+                                                     gp.cross_axis_eci[1],
+                                                     gp.cross_axis_eci[2]);
+              out["inplane_axis_eci"] = py::make_tuple(
+                  gp.inplane_axis_eci[0], gp.inplane_axis_eci[1],
+                  gp.inplane_axis_eci[2]);
+              out["range_m"] = gp.range_m;
+              out["angle_rad"] = gp.angle_rad;
+              out["ground_cross_m"] = gp.ground_cross_m;
+              out["ground_inplane_m"] = gp.ground_inplane_m;
+              out["ground_distance_m"] = gp.ground_distance_m;
+              out["J"] = py::make_tuple(
+                  py::make_tuple(gp.J[0][0], gp.J[0][1], gp.J[0][2]),
+                  py::make_tuple(gp.J[1][0], gp.J[1][1], gp.J[1][2]));
+              return out;
+          },
+          py::arg("t"), py::arg("r_eci"), py::arg("dir_eci"),
+          py::arg("lon_deg"), py::arg("lat_deg"),
+          py::arg("floor_deg") = 1.0);
+
     // Thruster
     py::class_<ThrusterTruthParams>(m, "ThrusterTruthParams")
         .def(py::init<>())
@@ -1063,6 +1100,8 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_cone_deg", &BatchParams::point_cone_deg)
   .def_readwrite("point_ground_cone_deg", &BatchParams::point_ground_cone_deg)
   .def_readwrite("point_error_mode", &BatchParams::point_error_mode)
+  .def_readwrite("point_axis_kpi", &BatchParams::point_axis_kpi)
+  .def_readwrite("point_axis_floor_deg", &BatchParams::point_axis_floor_deg)
   .def_readwrite("point_hold_nadir", &BatchParams::point_hold_nadir)
   .def_readwrite("point_lead_s", &BatchParams::point_lead_s)
   .def_readwrite("point_lead2_s", &BatchParams::point_lead2_s)
@@ -1356,6 +1395,10 @@ PYBIND11_MODULE(sad_py, m) {
         d["point_ground_p50_m"] = out.point_ground_p50_m;
         d["point_ground_p68_m"] = out.point_ground_p68_m;
         d["point_ground_p95_m"] = out.point_ground_p95_m;
+        d["point_axis_cross_p50_m"] = out.point_axis_cross_p50_m;
+        d["point_axis_cross_p95_m"] = out.point_axis_cross_p95_m;
+        d["point_axis_inplane_p50_m"] = out.point_axis_inplane_p50_m;
+        d["point_axis_inplane_p95_m"] = out.point_axis_inplane_p95_m;
 
         d["point_ang_mean"] = out.point_ang_mean;
         d["point_ang_max"] = out.point_ang_max;
@@ -1486,6 +1529,8 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_point_vis"] = out.hist_point_vis;
             d["hist_point_raw_ang_deg"] = out.hist_point_raw_ang_deg;
             d["hist_point_ground_m"] = out.hist_point_ground_m;
+            d["hist_point_axis_cross_m"] = out.hist_point_axis_cross_m;
+            d["hist_point_axis_inplane_m"] = out.hist_point_axis_inplane_m;
             d["hist_point_alt_ang_deg"] = out.hist_point_alt_ang_deg;
             d["hist_point_raw_dir"] = out.hist_point_raw_dir;
             d["hist_kpi_q"] = out.hist_kpi_q;

@@ -265,6 +265,85 @@ def ellipsoid_hit(r, d):
     return None if t <= 0.0 else r + t * d
 
 
+def _normal_ecef(p):
+    n = np.array([p[0] / A_E ** 2, p[1] / A_E ** 2, p[2] / B_E ** 2])
+    return n / np.linalg.norm(n)
+
+
+def ground_pointing(t, r_eci, dir_eci, lon_deg=None, lat_deg=None,
+                    floor_deg=1.0):
+    """WGS84 intercept, per-axis ground error and 2x3 LOS Jacobian.
+
+    Matches the C++ ``sad::ground_pointing_eci``.  ``J`` maps an inertial
+    small rotation delta-theta to (cross-LOS, in-plane) ground displacement
+    [m/rad].  The 1/sin(elevation) denominator is clipped at ``floor_deg``.
+    """
+    if lon_deg is None:
+        lon_deg = float(C.EARTH_TARGET_LON_DEG)
+    if lat_deg is None:
+        lat_deg = float(C.EARTH_TARGET_LAT_DEG)
+    r = np.asarray(r_eci, float)
+    d = np.asarray(dir_eci, float)
+    u = d / np.linalg.norm(d)
+    th = OMEGA_E * float(t)
+    ct, st = np.cos(th), np.sin(th)
+    R = np.array([[ct, -st, 0.0], [st, ct, 0.0], [0.0, 0.0, 1.0]])
+    Rt = R.T
+    lon = np.radians(lon_deg); lat = np.radians(lat_deg)
+    target_p = target_ecef()
+    target_eci = R @ target_p
+    los = target_eci - r
+    slant = np.linalg.norm(los)
+    if slant <= 1e-9:
+        return {'valid': False}
+    u_los = los / slant
+    hit_ecef = ellipsoid_hit(Rt @ r, Rt @ u)
+    if hit_ecef is None:
+        return {'valid': False}
+    hit_eci = R @ hit_ecef
+    n_hit = R @ _normal_ecef(hit_ecef)
+    n_tgt = R @ _normal_ecef(target_p)
+    e_in = u_los - n_tgt * np.dot(n_tgt, u_los)
+    if np.linalg.norm(e_in) < 1e-9:
+        seed = np.array([0.0, 0.0, 1.0])
+        if abs(np.dot(n_tgt, seed)) > 0.9:
+            seed = np.array([1.0, 0.0, 0.0])
+        e_in = seed - n_tgt * np.dot(n_tgt, seed)
+    e_in = e_in / np.linalg.norm(e_in)
+    e_cross = np.cross(n_tgt, e_in)
+    e_cross = e_cross / np.linalg.norm(e_cross)
+    dvec = hit_eci - target_eci
+    rng = np.linalg.norm(hit_eci - r)
+    angle = np.arccos(np.clip(np.dot(u, u_los), -1.0, 1.0))
+    den = np.dot(n_hit, u)
+    if floor_deg > 0.0:
+        fl = np.sin(np.radians(floor_deg))
+        if abs(den) < fl:
+            den = fl if den >= 0.0 else -fl
+    J = np.zeros((2, 3))
+    if abs(den) > 1e-12:
+        for j in range(3):
+            ej = np.zeros(3); ej[j] = 1.0
+            du = np.cross(ej, u)
+            dp = rng * (du - u * (np.dot(n_hit, du) / den))
+            J[0, j] = np.dot(dp, e_cross)
+            J[1, j] = np.dot(dp, e_in)
+    gcross = float(np.dot(dvec, e_cross))
+    gin = float(np.dot(dvec, e_in))
+    return {
+        'valid': True,
+        'hit_ecef': hit_ecef,
+        'cross_axis_eci': e_cross,
+        'inplane_axis_eci': e_in,
+        'range_m': float(rng),
+        'angle_rad': float(angle),
+        'ground_cross_m': gcross,
+        'ground_inplane_m': gin,
+        'ground_distance_m': float(np.hypot(gcross, gin)),
+        'J': J,
+    }
+
+
 def geodetic(p):
     x, y, z = p
     lon = np.arctan2(y, x)

@@ -78,6 +78,13 @@ inline void geodetic_ecef(const Vec3& p, double& lat_rad, double& lon_rad) {
                          pxy - e2 * kWgsA * std::pow(std::cos(th), 3));
 }
 
+inline Vec3 ellipsoid_normal_ecef(const Vec3& p) {
+    Vec3 n(p[0] / (kWgsA * kWgsA), p[1] / (kWgsA * kWgsA),
+           p[2] / (kWgsB * kWgsB));
+    const double nn = n.norm();
+    return nn > 1e-15 ? n / nn : Vec3(0.0, 0.0, 1.0);
+}
+
 inline double enu_distance_m(double lat0, double lon0,
                              double lat, double lon) {
     const double e2 = kWgsF * (2.0 - kWgsF);
@@ -125,6 +132,75 @@ inline GroundOffset ground_offset(double t, const Vec3& r_eci,
     out.hit_ecef = hit;
     return out;
 }
+
+} // namespace
+
+GroundPointing ground_pointing_eci(double t, const Vec3& r_eci,
+                                   const Vec3& dir_eci, double lon_deg,
+                                   double lat_deg, double floor_deg) {
+    GroundPointing gp;
+    const double lon = lon_deg * M_PI / 180.0;
+    const double lat = lat_deg * M_PI / 180.0;
+    const double th = 7.2921159e-5 * t;
+    const Mat3 R = earth_rot(th);
+    const Mat3 Rt = R.transpose();
+    const Vec3 target_ecef = wgs84_target_ecef(lon, lat);
+    const Vec3 target_eci = R * target_ecef;
+    const Vec3 u = dir_eci.normalized();
+    const Vec3 los = target_eci - r_eci;
+    const double slant = los.norm();
+    if (slant <= 1e-9) return gp;
+    const Vec3 u_los = los / slant;
+    Vec3 hit;
+    if (!ray_ellipsoid_ecef(Rt * r_eci, Rt * u, hit)) return gp;
+    const Vec3 n_hit_ecef = ellipsoid_normal_ecef(hit);
+    const Vec3 n_hit = R * n_hit_ecef;
+    const Vec3 n_tgt = R * ellipsoid_normal_ecef(target_ecef);
+
+    // Target tangent frame: in-plane is the LOS projection on the tangent
+    // plane; cross is normal x in-plane.
+    Vec3 e_in = u_los - n_tgt * n_tgt.dot(u_los);
+    if (e_in.norm() < 1e-9) {
+        Vec3 seed(0.0, 0.0, 1.0);
+        if (std::fabs(n_tgt.dot(seed)) > 0.9) seed = Vec3(1.0, 0.0, 0.0);
+        e_in = seed - n_tgt * n_tgt.dot(seed);
+    }
+    e_in.normalize();
+    Vec3 e_cross = n_tgt.cross(e_in);
+    if (e_cross.norm() < 1e-9) return gp;
+    e_cross.normalize();
+
+    const Vec3 dvec = R * hit - target_eci;
+    gp.hit_ecef = hit;
+    gp.normal_ecef = n_hit_ecef;
+    gp.cross_axis_eci = e_cross;
+    gp.inplane_axis_eci = e_in;
+    gp.range_m = (R * hit - r_eci).norm();
+    gp.angle_rad = std::acos(std::min(std::max(u.dot(u_los), -1.0), 1.0));
+    gp.ground_cross_m = dvec.dot(e_cross);
+    gp.ground_inplane_m = dvec.dot(e_in);
+    gp.ground_distance_m = std::hypot(gp.ground_cross_m, gp.ground_inplane_m);
+
+    double den = n_hit.dot(u);
+    if (floor_deg > 0.0) {
+        const double fl = std::sin(floor_deg * M_PI / 180.0);
+        if (std::fabs(den) < fl) den = (den >= 0.0 ? fl : -fl);
+    }
+    if (std::fabs(den) < 1e-12) return gp;
+    for (int j = 0; j < 3; ++j) {
+        Vec3 e_j = Vec3::Zero();
+        e_j[j] = 1.0;
+        const Vec3 du = e_j.cross(u);
+        const Vec3 dp = gp.range_m *
+            (du - u * (n_hit.dot(du) / den));
+        gp.J[0][j] = dp.dot(e_cross);
+        gp.J[1][j] = dp.dot(e_in);
+    }
+    gp.valid = true;
+    return gp;
+}
+
+namespace {
 
 // ---------------------------------------------------------------------------
 // Configuration identity.  Not a security hash: it exists so that a SimState
@@ -2455,8 +2531,16 @@ void SingleRun::step() {
         // This is the same geometry the Python pointing maps draw, evaluated
         // online instead of from a history replay.
         last_point_ground_m_ = std::nan("1");
+        last_point_axis_cross_m_ = std::nan("1");
+        last_point_axis_inplane_m_ = std::nan("1");
+        // Gate the ground KPI on the *raw* target, matching the Python map.
+        // The commanded target is blended through a hand-over, so it can be
+        // inside the cone while the physical boresight is tens of degrees away.
+        const Vec3 rb_raw = Rbi * point_raw_i_;
+        const double raw_ang = deg(std::acos(
+            std::min(std::max(rb_raw[0], -1.0), 1.0)));
         if (spec_.point_mode == 1 && point_vis_ &&
-            pang <= spec_.point_ground_cone_deg &&
+            raw_ang <= spec_.point_ground_cone_deg &&
             (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
             const Vec3 b_i = Rbi.transpose() * Vec3(1.0, 0.0, 0.0);
             const GroundOffset go = ground_offset(
@@ -2470,6 +2554,17 @@ void SingleRun::step() {
                 if (go.distance_m > point_ground_max_)
                     point_ground_max_ = go.distance_m;
                 point_ground_samples_.push_back(go.distance_m);
+            }
+            if (spec_.point_axis_kpi) {
+                const GroundPointing gp = ground_pointing_eci(
+                    t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
+                    spec_.earth_target_lat_deg, spec_.point_axis_floor_deg);
+                if (gp.valid) {
+                    last_point_axis_cross_m_ = std::fabs(gp.ground_cross_m);
+                    last_point_axis_inplane_m_ = std::fabs(gp.ground_inplane_m);
+                    point_axis_cross_samples_.push_back(last_point_axis_cross_m_);
+                    point_axis_inplane_samples_.push_back(last_point_axis_inplane_m_);
+                }
             }
         }
         // Error to the raw target (before the guidance blend).  Recorded every
@@ -2627,6 +2722,8 @@ void SingleRun::step() {
         hist_point_roll_deg_.push_back(point_roll_bias_ * 180.0 / M_PI);
         hist_point_raw_ang_deg_.push_back(last_point_raw_ang_deg_);
         hist_point_ground_m_.push_back(last_point_ground_m_);
+        hist_point_axis_cross_m_.push_back(last_point_axis_cross_m_);
+        hist_point_axis_inplane_m_.push_back(last_point_axis_inplane_m_);
         hist_point_alt_ang_deg_.push_back(last_point_alt_ang_deg_);
         hist_point_raw_dir_.push_back(point_raw_i_[0]);
         hist_point_raw_dir_.push_back(point_raw_i_[1]);
@@ -2892,6 +2989,20 @@ void SingleRun::finish_summary() {
             sum_.point_ground_p50_m = pct(0.50);
             sum_.point_ground_p68_m = pct(0.683);
             sum_.point_ground_p95_m = pct(0.955);
+        }
+        if (!point_axis_cross_samples_.empty()) {
+            auto pctv = [](std::vector<double> v, double q) {
+                std::sort(v.begin(), v.end());
+                const double x = q * static_cast<double>(v.size() - 1);
+                const size_t i = static_cast<size_t>(std::floor(x));
+                const size_t j = std::min(i + 1, v.size() - 1);
+                const double f = x - static_cast<double>(i);
+                return v[i] * (1.0 - f) + v[j] * f;
+            };
+            sum_.point_axis_cross_p50_m = pctv(point_axis_cross_samples_, 0.50);
+            sum_.point_axis_cross_p95_m = pctv(point_axis_cross_samples_, 0.955);
+            sum_.point_axis_inplane_p50_m = pctv(point_axis_inplane_samples_, 0.50);
+            sum_.point_axis_inplane_p95_m = pctv(point_axis_inplane_samples_, 0.955);
         }
     }
     if (point_raw_n_ > 0) {
