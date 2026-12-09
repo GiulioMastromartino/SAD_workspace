@@ -330,6 +330,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
 
     bool hard_reject = false;
     bool bias_gated = false;
+    bool reset_applied = false;
     {
     SAD_TIME(TQraMeasSolve);
     const bool _tm = g_timing.enabled;
@@ -418,6 +419,13 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             s.reject_streak = 0;
             s.consistent_rejects = 0;
             s.prev_reject_innov.setZero();
+            // The reset frame is the new seed: let the normal update below
+            // fuse it against the rebuilt P0 instead of leaving the filter at
+            // a re-seed that never used the measurement.  The innovation is
+            // now ~0, so the gate/Huber path is well behaved.
+            hard_reject = false;
+            reset_applied = true;
+            y.rejected = false;
         }
     }
     if (_tm) g_timing.add(TQraSolveGate, sad_now_ns() - _t);
@@ -448,6 +456,13 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         else ldlt_eff = Seff.ldlt();
         const double nis = innov.dot(ldlt_eff.solve(innov));
         y.jae_beta = nis;
+        if (reset_applied) {
+            // The output NIS and the state's last_nis described the frame
+            // that triggered the reset.  After the reset the same frame is
+            // fused against the rebuilt prior, so report its new NIS.
+            y.nis = nis;
+            s.last_nis = nis;
+        }
         y.jae_fault = false;
         if (p.jae_fault_detect && nis > p.jae_chi2_threshold) {
             y.jae_fault = true;
