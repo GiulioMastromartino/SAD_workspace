@@ -674,6 +674,36 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
         % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 
+def maneuver_pid_truth_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
+    """Ground-log sibling: quaternion PID acting on truth vs on the estimate.
+
+    Row 1 sets ``ctrl_use_est=False``, so the production quaternion PD/PID
+    reads the plant's truth attitude and rate.  Row 2 keeps the same plant,
+    sensor and manoeuvre but drives the controller from the accepted two-head
+    IMU estimate.  The difference is the estimator contribution to pointing.
+    """
+    common = dict(dt=0.2, two=True, imu=2, maneuver_t0=t0, maneuver_t2=t2,
+                  roll=True)
+    rows = [('PID on truth (ctrl_use_est=False)',
+             dict(common, variant='imu', ctrl_est=False)),
+            ('PID on estimate (ctrl_use_est=True)',
+             dict(common, variant='imu', ctrl_est=True))]
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground_log_maneuver_pid_truth.png')
+    starts = '%.0f s' % t0 if t2 <= 0.0 else '%.0f + %.0f s' % (t0, t2)
+    _ground_log_rows(
+        th, runs, seed, rows,
+        'Ground offset from the target, LOG radial axis\n'
+        '%d runs, truth-free calibration at %s — PID truth vs estimate'
+        % (runs, starts),
+        'maneuver t0=%.0f s%s  imu_model=2  two heads, 0.2 s  '
+        'roll 90 deg @ 2 deg/s, catalogue, 53.5/145 + 100/180  '
+        'row1 PID on truth (ctrl_use_est=False)  '
+        'row2 PID on estimate (accepted IMU bank, ctrl_use_est=True)'
+        % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2), out)
+
+
 def ground_meters_figure(th, runs, seed):
     """The fused pair's footprint near the target, in metres.
 
@@ -796,6 +826,8 @@ def main():
                          'figure (both with roll)')
     ap.add_argument('--maneuver-imu-hybrid', action='store_true',
                     help='write the IMU vs hybrid-feedforward maneuver figure')
+    ap.add_argument('--maneuver-pid-truth', action='store_true',
+                    help='write the PID-on-truth vs PID-on-estimate figure')
     ap.add_argument('--hybrid-vector', default=HYBRID_FF_VECTOR,
                     help='hybrid-feedforward result JSON for the sibling')
     a = ap.parse_args()
@@ -835,13 +867,17 @@ def main():
         print('  --maneuver-1head: both rows one head (9-state)')
     if a.maneuver_imu_hybrid:
         print('  --maneuver-imu-hybrid: IMU bank vs hybrid feedforward')
+    if a.maneuver_pid_truth:
+        print('  --maneuver-pid-truth: PID on truth vs PID on estimate')
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
-    if a.maneuver_only or a.maneuver_1head or a.maneuver_imu_hybrid:
+    if (a.maneuver_only or a.maneuver_1head or a.maneuver_imu_hybrid
+            or a.maneuver_pid_truth):
         if MANEUVER_T0 <= 0.0:
             ap.error('--maneuver-only/--maneuver-1head/'
-                     '--maneuver-imu-hybrid require --maneuver-t0 > 0')
+                     '--maneuver-imu-hybrid/--maneuver-pid-truth require '
+                     '--maneuver-t0 > 0')
         if a.maneuver_1head:
             maneuver_1head_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
                                   t2=MANEUVER_T2)
@@ -851,6 +887,9 @@ def main():
         if a.maneuver_imu_hybrid:
             maneuver_imu_hybrid_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
                                        t2=MANEUVER_T2)
+        if a.maneuver_pid_truth:
+            maneuver_pid_truth_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
+                                      t2=MANEUVER_T2)
         return
 
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.6))

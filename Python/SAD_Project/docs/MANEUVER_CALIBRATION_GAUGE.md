@@ -182,6 +182,26 @@ feedforward is essential even though the scalar is shallow.
 Data: `results_opt/qraukf_result_hybrid_ff_v2.json` and
 `results_opt/hybrid_ff_v2_pointing_scan.json`.
 
+### 3.3 PID on truth vs PID on estimate
+
+`pointing_map.py --maneuver-pid-truth` writes
+`results_opt/fig_pointing_map_ground_log_maneuver_pid_truth.png`
+(copied to `Report/Figures/`): the same 6 runs (seeds 990000-990005),
+two heads, `imu_model=2`, blocks at 600 s and 6840 s, no truth seed, roll
+90 @ 2 deg/s, catalogue, 53.5/145 + 100/180.  Row 1 is the production
+quaternion PD/PID reading the **truth** attitude and rate
+(`ctrl_use_est=False`); row 2 is the same controller reading the accepted
+two-head IMU estimate (`ctrl_use_est=True`).
+
+| row | p50 pass 1 | p50 pass 2 | r68 pass 1 | r68 pass 2 |
+|---|---:|---:|---:|---:|
+| PID on truth | **1"** | **3"** | **76 m** | **96 m** |
+| PID on estimate | 3" | 5" | 319 m | 157 m |
+
+The truth-controlled floor is ~1"/3" and 76/96 m; the estimator adds ~2" of
+p50 and roughly 2-4x the ground scatter.  This is the control/reference floor
+against which the estimator-driven runs should be read.
+
 ## 4. Regression
 
 The production path is unchanged:
