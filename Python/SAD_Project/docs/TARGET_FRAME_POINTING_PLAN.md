@@ -92,3 +92,31 @@ elevation because the control tail, not the median, dominates.
 The C++ combined ground KPI now gates on the raw target (matching the Python
 map) rather than the blended command; this removes hand-over samples where
 the command is in-cone while the physical target is far away.
+
+## Phase 2 result (gate)
+
+`diagnostics/target_frame_phase2_roll.py` evaluates the two-head catalogue
+covariance in the body frame (cross sigma 0.567", about-boresight ratio
+configurable, isotropic gyro-bias term 1.4"), rotates it about body +X over
+72 roll angles, and computes f(phi) = tr(J Sigma(phi) J^T) on the frozen
+passes.
+
+With the current model (`roll_ratio = 1.0`, per-axis `st_perf_sigma` empty)
+the covariance is isotropic and both passes give:
+
+| pass | f ratio p50 | f ratio p95 | in-plane ratio p50 |
+|---|---:|---:|---:|
+| 1 | 1.000 | 1.000 | 1.000 |
+| 2 | 1.000 | 1.000 | 1.000 |
+
+Gate: **skip the roll arm**.  The catalogue tracker model has no
+cross/about-boresight anisotropy and the two heads are fused with the same
+isotropic covariance, so roll about the boresight cannot change the
+attitude-to-ground variance.  Phases 4 and the roll arms of Phase 6 are not
+implemented for this model.  If an anisotropic target sensor or per-axis
+`st_perf_sigma_deg` is added, rerun with `--roll-ratio > 1`; the gate is
+`in-plane ratio median >= 1.3`.
+
+This is a model result, not a claim that a real star tracker has no
+about-boresight error; it says the current simulated sensor does not expose
+one.
