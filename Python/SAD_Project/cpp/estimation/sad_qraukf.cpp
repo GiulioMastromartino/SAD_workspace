@@ -1009,7 +1009,14 @@ typename D::Vec xpred[D::kSP];
     if (_z) g_timing.add(TQraZeroPredict, sad_now_ns() - _tz);
 
     // ---------------- dropout coast ----------------------------------------
-    if (!q_valid_eff && s.initialized) {
+    // A valid frame from EITHER head means the epoch is not a dropout.  The
+    // old test used q_valid_eff only, so a lone head-2 frame was fused and
+    // then immediately treated as a coast (and the coast counter was not
+    // reset).  Keep the frame-availability test separate from the update
+    // result: a rejected frame still counts as data for the coast schedule,
+    // matching the primary-head behaviour.
+    const bool frame_available = q_valid_eff || u.q_valid2;
+    if (!frame_available && s.initialized) {
         SAD_TIME(TQraCoast);
         // Inflate for at most `coast_cap` steps: the covariance growth has to
         // stop, otherwise a long dropout multiplies P by coast_inflate every
@@ -1027,7 +1034,7 @@ typename D::Vec xpred[D::kSP];
             }
         }
         y.coasting = true;
-    } else if (q_valid_eff) {
+    } else if (frame_available) {
         s.coast_steps = 0;
     }
 
