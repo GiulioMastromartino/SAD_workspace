@@ -1,0 +1,37 @@
+{
+  "branch": "feat/target-frame-pointing",
+  "phase": 6,
+  "seed": 990000,
+  "runs": 6,
+  "ctrl_use_est": true,
+  "cases": {
+    "scalar_angle_est": {
+      "pass1": {
+        "n": 16105,
+        "ground_p50_m": 159.79725162762134,
+        "ground_p95_m": 2265.238306259749,
+        "elevation_p50_deg": 7.620476041149213
+      },
+      "pass2": {
+        "n": 20196,
+        "ground_p50_m": 75.34164470686383,
+        "ground_p95_m": 1621.1128062705193,
+        "elevation_p50_deg": 15.012367119951724
+      }
+    },
+    "scalar_distance_est": {
+      "pass1": {
+        "n": 16048,
+        "ground_p50_m": 154.5926386256305,
+        "ground_p95_m": 2282.3084736814703,
+        "elevation_p50_deg": 7.642483133251051
+      },
+      "pass2": {
+        "n": 20199,
+        "ground_p50_m": 158.66079084477036,
+        "ground_p95_m": 2294.8115761497365,
+        "elevation_p50_deg": 15.008174241140647
+      }
+    }
+  }
+}

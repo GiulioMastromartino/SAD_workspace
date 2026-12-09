@@ -146,3 +146,57 @@ default-off flag for further work, not used for the ablation.
 Because Phase 2 gated out roll, Phases 4 and 6's roll arms are skipped.
 Phase 5 and the full ablation were not run on this controller; that would
 require the feedforward fix first.
+
+## Phase 5 A/C result
+
+Best scalar per pass by measured ground p95 is the scalar-distance arm.
+Covariance-aware window (isotropic two-head knowledge, p95→1σ factor 1.96)
+gives:
+
+| pass | requirement | coverage | A p95 | C p95 |
+|---|---:|---:|---:|---:|
+| 1 | 50 m | 0 % | 102.6 m | — |
+| 1 | 100 m | 0 % | 102.6 m | — |
+| 1 | 200 m | 47 % | 102.6 m | **90.9 m** |
+| 2 | 50 m | 36 % | 213.6 m | 215.7 m |
+| 2 | 100 m | 54 % | 213.6 m | 214.4 m |
+| 2 | 200 m | 69 % | 213.6 m | 212.9 m |
+
+Only pass 1 at 200 m improves; all other cases are unchanged or worse, and
+C's p50 is often worse because the window is selected by a star-tracker
+knowledge floor that is much smaller than the actual control error.  The
+window is not accepted as a contribution.
+
+## Phase 3 v2 (LOS gain matrix)
+
+New default-off `point_controller_v2=1` applies a per-axis gain matrix in the
+target cross/in-plane frame to the **existing quaternion attitude error**,
+leaving the reference quaternion, rate feedforward and old PID intact.
+Equal gains (1,1) are bit-identical on `hist_t`, `hist_q`, and `hist_tau_cmd`
+(tests).  Anisotropic gains do not improve ground p95 and are not accepted.
+The old scalar baseline stays the default.
+
+## Phase 6 estimator in the loop
+
+Final scalar configs with `ctrl_use_est=True` (accepted two-head bank):
+
+| arm | pass | ground p50 | ground p95 |
+|---|---:|---:|---:|
+| scalar angle | 1 | 159.8 m | 2265.2 m |
+| scalar angle | 2 | 75.3 m | 1621.1 m |
+| scalar distance | 1 | 154.6 m | 2282.3 m |
+| scalar distance | 2 | 158.7 m | 2294.8 m |
+
+Against the truth-controlled best scalar p95 of 102.6/213.6 m, this is a
+large estimator-in-the-loop regression.  It is reported as-is; no gain
+tuning was used to hide it.  This is evidence that the current filter loop,
+not the scalar/task gain choice, dominates the ground p95 at this point.
+
+## Bottom line
+
+- Per-axis Jacobian/KPI: accepted, parity-tested.
+- Roll optimization: skipped by the isotropic-tracker gate.
+- LOS-gain task controller: equal gains exactly baseline; no anisotropic
+  gain was accepted because p95 regressed/was not better.
+- Covariance window: only one of six requirement/pass combinations improved.
+- Estimator in the loop: severe regression (2.3 km p95 pass 1).
