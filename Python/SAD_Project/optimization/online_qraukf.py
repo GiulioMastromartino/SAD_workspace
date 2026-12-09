@@ -406,6 +406,11 @@ class NumpyQraUkf:
                 out['updated'] = True
         elif q_valid:
             # ---- measurement update ------------------------------------
+            # The C++ kernel refreshes r_diag from the per-frame sigma when
+            # adaptation is off (the audit's r_diag fix); mirror that here so
+            # the numpy port stays a faithful cross-check.
+            if not p['adapt']:
+                self.r_diag = np.full(3, r_base)
             xs, qs = self._build_sigma(self.q, self.bias, self.st_bias, self.P, c)
             zs = np.empty((self._ksp, 3))
             for i in range(self._ksp):
