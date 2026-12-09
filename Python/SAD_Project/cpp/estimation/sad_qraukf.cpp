@@ -366,6 +366,11 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     // The gate threshold is a per-dof sigma: scale it with the dimension.
     const double gate2 = p.gate_sigma * p.gate_sigma *
                          (static_cast<double>(NZ) / 3.0);
+    // A hard reject is a measurement decision, not a filter stop.  The
+    // update below is skipped, but the state is still propagated on the IMU
+    // (and the gauge/rate/hybrid path still runs) so the filter keeps a
+    // current prior for the next frame.  Only the non-finite covariance path
+    // returns before the time update.
     if (p.gate_sigma > 0.0 && nis_raw > gate2) {
         hard_reject = true;
         s.measurements_rejected++;
