@@ -77,6 +77,13 @@ struct QuatPDInput {
     // Multiplicative scale on the attitude error (distance-conditioned PID).
     // 1.0 leaves the legacy law bit-identical.
     double error_scale = 1.0;
+    // Optional LOS-frame per-axis gain on the attitude error.  Equal gains
+    // and use_los_gain=false leave the legacy law bit-identical.
+    bool use_los_gain = false;
+    Vec3 los_axis_cross = Vec3(0, 0, 1);
+    Vec3 los_axis_inplane = Vec3(0, 1, 0);
+    double los_gain_cross = 1.0;
+    double los_gain_inplane = 1.0;
     CtrlMode mode = CtrlMode::Detumble;
 };
 struct QuatPDOutput {

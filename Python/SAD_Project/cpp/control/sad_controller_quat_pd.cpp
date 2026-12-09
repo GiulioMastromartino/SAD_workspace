@@ -48,6 +48,12 @@ void quatpd_step(const QuatPDInput& u, QuatPDState& s, QuatPDOutput& y, double d
         e = quat_error_vec(u.q_desired, u.q_current);
     }
     if (u.error_scale != 1.0) e *= u.error_scale;
+    if (u.use_los_gain) {
+        const double ec = e.dot(u.los_axis_cross);
+        const double ei = e.dot(u.los_axis_inplane);
+        e += (u.los_gain_cross - 1.0) * ec * u.los_axis_cross;
+        e += (u.los_gain_inplane - 1.0) * ei * u.los_axis_inplane;
+    }
     // integral with anti-windup clamp
     s.integral += e * dt;
     for (int i = 0; i < 3; ++i) {

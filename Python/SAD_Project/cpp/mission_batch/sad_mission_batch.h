@@ -356,6 +356,9 @@ struct BatchParams {
     double point_task_kd_inplane = 2.0;
     double point_task_ki_cross = 0.0;
     double point_task_ki_inplane = 0.0;
+    int point_controller_v2 = 0;
+    double point_los_gain_cross = 1.0;
+    double point_los_gain_inplane = 1.0;
     bool point_hold_nadir = true;
     double point_lead_s = 0.0;      // predictive hand-over lead [s]
     double point_lead2_s = -1.0;    // second-pass lead [s]; -1 = point_lead_s

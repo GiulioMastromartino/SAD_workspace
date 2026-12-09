@@ -2160,6 +2160,25 @@ void SingleRun::step() {
     }
     qi_.omega_ref = omega_ref_b;
 
+    qi_.use_los_gain = false;
+    if (spec_.point_controller_v2 == 1 && spec_.point_mode == 1 &&
+        ms_.phase == MissionPhase::Track && point_vis_ &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+        const Mat3 Rbi = quat_to_dcm(qi_.q_current);
+        const Vec3 b_i = Rbi.transpose() * Vec3(1.0, 0.0, 0.0);
+        const GroundPointing gp = ground_pointing_eci(
+            t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
+            spec_.earth_target_lat_deg, spec_.point_task_floor_deg);
+        if (gp.valid) {
+            qi_.los_axis_cross = Rbi * gp.cross_axis_eci;
+            qi_.los_axis_inplane = Rbi * gp.inplane_axis_eci;
+            qi_.los_gain_cross = spec_.point_los_gain_cross;
+            qi_.los_gain_inplane = spec_.point_los_gain_inplane;
+            qi_.use_los_gain = (spec_.point_los_gain_cross != 1.0 ||
+                                spec_.point_los_gain_inplane != 1.0);
+        }
+    }
+
     if (spec_.ctrl_lead_ref_steps != 0) {
         const double n = static_cast<double>(spec_.ctrl_lead_ref_steps);
         const double dt_lead = settle_phase ? spec_.dt_settle : spec_.dt_track;
