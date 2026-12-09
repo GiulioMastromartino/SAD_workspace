@@ -641,6 +641,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("torque_cmd", &QraUkfInput::torque_cmd)
         .def_readwrite("dt", &QraUkfInput::dt)
         .def_readwrite("st_rate", &QraUkfInput::st_rate)
+        .def_readwrite("st_rate2", &QraUkfInput::st_rate2)
         .def_readwrite("sun_dir_b", &QraUkfInput::sun_dir_b)
         .def_readwrite("sun_exclusion_deg", &QraUkfInput::sun_exclusion_deg)
         .def_readwrite("sun_dir_b2", &QraUkfInput::sun_dir_b2)

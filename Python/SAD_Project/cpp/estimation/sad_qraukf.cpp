@@ -208,7 +208,7 @@ inline typename Dim<NST>::Vec mean_tangent(
 template <int NST, int NZ>
 static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                                const QraUkfParams& p, const QraUkfInput& u,
-                               bool q_valid_eff, int h, double r_base,
+                               bool q_valid_eff, int h, double r_base, double r_base2,
                                double c, const double* wM, const double* wC) {
     using D = Dim<NST>;
     using VecN = Eigen::Matrix<double, NZ, 1>;
@@ -233,7 +233,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         sig[0] = (u.meas_sigma > 0.0) ? u.meas_sigma
                                       : std::sqrt(std::max(r_base, 1e-20));
         sig[1] = (u.meas_sigma2 > 0.0) ? u.meas_sigma2
-                                       : std::sqrt(std::max(r_base, 1e-20));
+                                       : std::sqrt(std::max(r_base2, 1e-20));
     } else {
         hm[0] = q_valid_eff ? h : h2;
         qmm[0] = q_valid_eff ? u.q_meas : u.q_meas2;
@@ -241,7 +241,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                      ? ((u.meas_sigma > 0.0) ? u.meas_sigma
                                              : std::sqrt(std::max(r_base, 1e-20)))
                      : ((u.meas_sigma2 > 0.0) ? u.meas_sigma2
-                                              : std::sqrt(std::max(r_base, 1e-20)));
+                                              : std::sqrt(std::max(r_base2, 1e-20)));
     }
 
     Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
@@ -779,6 +779,20 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         if (_sig < 3.5e-6) _sig = 3.5e-6;
         r_base = _sig * _sig;
     }
+    // Second head: its own sigma if provided, else its own rate band, else
+    // the primary r_base.  This keeps the historical fallback when st_rate2
+    // is not supplied, while allowing a per-head rate band.
+    double r_base2 = r_base;
+    if (u.meas_sigma2 > 0.0) {
+        r_base2 = u.meas_sigma2 * u.meas_sigma2;
+    } else if (u.st_rate2 > 0.0) {
+        double _sig2;
+        if (u.st_rate2 <= 0.00872665) _sig2 = 2.8e-6;
+        else if (u.st_rate2 <= 0.0261799) _sig2 = 8.1e-6;
+        else _sig2 = 2.9e-5;
+        if (_sig2 < 3.5e-6) _sig2 = 3.5e-6;
+        r_base2 = _sig2 * _sig2;
+    }
     y.jae_fault = false;
     y.jae_beta = 0.0;
     if (!p.enabled) return;
@@ -820,9 +834,9 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         const bool two = (q_valid_eff && q_valid2_eff);
         const bool ok = two
             ? measurement_update<NST, 6>(s, y, p, u, q_valid_eff, h,
-                                         r_base, c, wM, wC)
+                                         r_base, r_base2, c, wM, wC)
             : measurement_update<NST, 3>(s, y, p, u, q_valid_eff, h,
-                                         r_base, c, wM, wC);
+                                         r_base, r_base2, c, wM, wC);
         if (!ok) return;
     }
 

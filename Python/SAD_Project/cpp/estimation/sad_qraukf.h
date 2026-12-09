@@ -326,6 +326,10 @@ struct QraUkfInput {
     // Body rate magnitude [rad/s] used to select the rate-dependent
     // measurement covariance band (0 => fall back to q_obs).
     double st_rate = 0.0;
+    // Per-head rate magnitude for the second tracker.  When > 0 it selects
+    // the same Terma bands as st_rate; when 0 the second head falls back to
+    // the primary r_base (the historical behaviour).
+    double st_rate2 = 0.0;
     // Sun direction in body frame; if it falls inside the tracker's
     // sun-exclusion cone the measurement is treated as invalid.
     Vec3 sun_dir_b = Vec3::Zero();
