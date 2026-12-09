@@ -12,7 +12,7 @@
     "rho": 0.014658667111642688,
     "delta": 1.639638479084718
   },
-  "torque_scale": 1.0,
+  "torque_scale": 1.75,
   "objective": "mean est_att_rms_track [deg]",
   "search": {
     "runs": 10,
@@ -171,5 +171,7 @@
     "w_hi": 11.685642631987132,
     "coast_enter": 10.000000000000002,
     "coast_exit": 0.12485864592498323
-  }
+  },
+  "selected_by": "pointing p50 scan at the roll/two-head/catalogue/maneuver point",
+  "pointing_scan": "results_opt/hybrid_ff_v2_pointing_scan.json"
 }

@@ -148,24 +148,31 @@ The filter is essentially unchanged; the pointing error is a controller
 hand-off artefact.  Matching the IMU arm (`lqg_ordering=False`,
 `ctrl_predict=False`) is the correct comparison.
 
-#### v2 first attempt
+#### v2 first attempt and feedforward scale
 
 C++ exposes `qraukf_torque_scale` on the midpoint feedforward.  The v2 vector
 keeps the current IMU member-0 q-vector and tunes only this scalar after the
-CMA optimum (6 finite-difference/Adam steps, `N=10`, 4 workers, seed 990000).
-The gradient returns **scale 1.0**: the current feedforward is already the
-best scalar.  Held-out validation (2 x 50 runs, seeds 100000-100001) gives
-mean track RMS **0.003835 deg** at scale 1.0 versus **0.019722 deg** at
-scale 0 (no feedforward); the feedforward is essential, but the scalar
-gradient has no further gain.
+CMA optimum.  With the hand-off fixed, the track-RMS gradient returns
+**scale 1.0**; a separate 1-D scan at the figure point, using the pointing
+angle p50, chooses **1.75**:
 
-With the hand-off fixed, the figure is IMU p50 **3"/5"** and hybrid-FF v2
-p50 **3"/5"**; pass-2 r68 is 157 m (IMU) versus 165 m (v2), within run-to-run
-scatter.  The v2 first attempt is therefore a like-for-like IMU + feedforward
-estimator, not a pointing regression.
+| scale | p50 pass 1 | p50 pass 2 | r68 pass 1 | r68 pass 2 |
+|---:|---:|---:|---:|---:|
+| 1.00 | 3.13" | 4.80" | 319 m | 157 m |
+| 1.75 | **3.04"** | 4.75" | **303 m** | 161 m |
 
-Data: `results_opt/qraukf_result_hybrid_ff_v2.json`; gradient objective
-history and validation are in the JSON.
+At 24 seeds the p50 difference is only 4.51" vs 4.51" (pass 1) and 5.62" vs
+5.66" (pass 2), so the scalar gain is within run-to-run scatter; the panel
+KPI remains 3"/5".  Scale 1.75 is the selected first attempt, but it is not a
+robust visible improvement.  A second feedforward degree of freedom (a
+torque-command lead/time offset) is the next lever.
+
+Held-out track validation at scale 1.0 (2 x 50 runs, seeds 100000-100001)
+gives mean **0.003835 deg** versus **0.019722 deg** at scale 0; the
+feedforward is essential even though the scalar is shallow.
+
+Data: `results_opt/qraukf_result_hybrid_ff_v2.json` and
+`results_opt/hybrid_ff_v2_pointing_scan.json`.
 
 ## 4. Regression
 

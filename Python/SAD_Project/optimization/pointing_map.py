@@ -118,7 +118,8 @@ def _hybrid_ff_theta():
 
 
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
-        maneuver_t2=None, gauge=None, roll=False, variant='imu'):
+        maneuver_t2=None, gauge=None, roll=False, variant='imu',
+        torque_scale=None):
     if variant == 'hybrid_ff':
         # Hybrid-FF v2: the current IMU member-0 q-vector plus the scalar
         # commanded-torque midpoint scale.  Build it at the current roll /
@@ -134,7 +135,8 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         # error itself is unchanged).  The production IMU figure does not use
         # it, so neither can the estimator comparison.
         bp.lqg_ordering = False
-        bp.qraukf_torque_scale = float(scale_ff)
+        bp.qraukf_torque_scale = (float(scale_ff) if torque_scale is None
+                                   else float(torque_scale))
         bp.star_tracker_model = 2
         bp.st_mount_cant_deg = 53.5
         bp.st_mount_azim_deg = 145.0
@@ -653,7 +655,7 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
                   maneuver_t0=t0, maneuver_t2=t2, roll=True)
     rows = [('IMU bank (roll 90, catalogue)',
              dict(common, variant='imu')),
-            ('hybrid FF v2 (roll 90, gradient scale)',
+            ('hybrid FF v2 (roll 90, pointing-tuned scale)',
              dict(common, variant='hybrid_ff'))]
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
@@ -662,11 +664,11 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
     _ground_log_rows(
         th, runs, seed, rows,
         'Ground offset from the target, LOG radial axis\n'
-        '%d runs, truth-free calibration at %s — IMU vs hybrid FF v2 (gradient scale)'
+        '%d runs, truth-free calibration at %s — IMU vs hybrid FF v2 (pointing-tuned scale)'
         % (runs, starts),
         'maneuver t0=%.0f s%s  imu_model=2  ctrl_predict=%s  two heads, 0.2 s  '
         'roll 90 deg @ 2 deg/s, catalogue, 53.5/145 + 100/180  '
-        'row1 IMU bank  row2 hybrid FF v2: current IMU q-vector + gradient scale'
+        'row1 IMU bank  row2 hybrid FF v2: current IMU q-vector + pointing-tuned scale'
         % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 

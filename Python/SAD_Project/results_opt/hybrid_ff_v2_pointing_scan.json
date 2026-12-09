@@ -1,0 +1,22 @@
+{
+  "scan": {
+    "1.0": {
+      "p50_pass1_as": 4.507518165972305,
+      "p50_pass2_as": 5.661433673672849,
+      "mean_as": 5.084475919822577
+    },
+    "1.75": {
+      "p50_pass1_as": 4.50787129667798,
+      "p50_pass2_as": 5.621050259785449,
+      "mean_as": 5.064460778231714
+    }
+  },
+  "best_scale": 1.75,
+  "config": {
+    "seed": 990000,
+    "runs": 24,
+    "maneuver_t0_s": 600.0,
+    "maneuver_t2_s": 6840.0,
+    "vector": "/Users/giuliomastromartino/Documents/Polimi/MAGISTRALE/SAD/Project/Python/SAD_Project/diagnostics/../results_opt/qraukf_result_hybrid_ff_v2.json"
+  }
+}
