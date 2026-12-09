@@ -30,9 +30,11 @@ from SAD_Project.optimization.optimizer import WhiteGaussianNoise
 # Same fitness gate as EST-001: a filter that cannot hold the attitude is not
 # a filter, and must be rejected by the score.
 EST_MAX_ERR_DEG = 1.0
+_ST_PERF = None
 
 
 def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
+    global _ST_PERF
     """Write a QRAUKF parameter vector into a BatchParams object."""
     names, _, _ = space(variant)
     p = dict(zip(names, [float(x) for x in theta]))
@@ -54,9 +56,29 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
     # model-rate actuator/hybrid variants).
     bp.ctrl_predict = False
     bp.lqg_ordering = ctrl_use_est  # Proper LQG ordering
-    if variant == 'imu':
+    if variant in ('imu', 'hybrid_ff'):
         bp.qraukf_q_gyro = p['q_gyro']
         bp.qraukf_q_bias = p['q_bias']
+        if variant == 'hybrid_ff':
+            # Two-head v3/IMU-v2 design point, no roll: IMU rate source and
+            # the actuator only as the commanded-torque midpoint feedforward.
+            # 0.2 s cadence, primary 53.5/145, secondary 100/180.
+            bp.est_variant = 4
+            bp.qraukf_torque_midpoint = 1
+            bp.track_dt = 0.2
+            bp.qraukf_n_st_heads = 2
+            bp.st_secondary = 2
+            bp.st2_mount_cant_deg = 100.0
+            bp.st2_mount_azim_deg = 180.0
+            bp.imu_model = 2
+            bp.est_bank_n = 1
+            bp.point_roll_avoid = False
+            bp.point_roll_n = 0
+            bp.point_roll_dwell_s = 0.0
+            from SAD_Project.optimization import st_performance as _SP
+            if _ST_PERF is None:
+                _ST_PERF = _SP.load()
+            _SP.apply(bp, _ST_PERF)
     elif variant == 'actuator':
         bp.qraukf_q_rate = p['q_rate']
         bp.qraukf_q_att = p['q_att']
@@ -152,13 +174,14 @@ def sad_py_run(N, seed, bp):
 
 def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
          sigma_e=0.0, val_reps=8, val_N=50, crn_seed=None, variant='imu',
-         score='both', tag=''):
+         score='both', tag='', ctrl_use_est=False, init_theta=None):
     t0 = time.perf_counter()
     names, bounds, defaults = space(variant)
     lb = np.array([b[0] for b in bounds])
     ub = np.array([b[1] for b in bounds])
     lb_log, ub_log = np.log(lb), np.log(ub)
-    theta0_log = np.log(np.clip(np.array(defaults, float), lb, ub))
+    theta_init = np.array(defaults, float) if init_theta is None else np.array(init_theta, float)
+    theta0_log = np.log(np.clip(theta_init, lb, ub))
 
     crn = int(seed if crn_seed is None else crn_seed)
     noise = WhiteGaussianNoise(seed, sigma_e)
@@ -167,7 +190,7 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
         t = time.perf_counter()
         cost, err, bias = evaluate_qraukf(theta, N=N, seed=crn,
                                           variant=variant, score=score,
-                                          ctrl_use_est=args.ctrl_use_est)
+                                          ctrl_use_est=ctrl_use_est)
         return cost, err, bias, time.perf_counter() - t
 
     best_cost, best_theta = 1e18, theta0_log.copy()
@@ -218,7 +241,7 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
                                                seed=100000 + seed + k,
                                                variant=variant, score=score,
                                                return_runs=True,
-                                               ctrl_use_est=args.ctrl_use_est)
+                                               ctrl_use_est=ctrl_use_est)
         val_tracks.append(tr)
         val_settles.append(se)
         val_biases.append(bias)
@@ -229,7 +252,7 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
     for k in range(val_reps):
         _, err, bias = evaluate_qraukf(np.array(defaults, float), N=val_N,
                                        seed=100000 + seed + k, variant=variant,
-                                       score=score, ctrl_use_est=args.ctrl_use_est)
+                                       score=score, ctrl_use_est=ctrl_use_est)
         base.append((err, bias))
     berrs = np.array([v[0] for v in base])
 
@@ -275,7 +298,8 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
                    'popsize': popsize, 'sigma0': sigma0, 'seed': seed,
                    'crn_seed': crn, 'N': N, 'workers': workers,
                    'sigma_e': float(sigma_e), 'val_reps': val_reps,
-                   'val_N': val_N, 'max_err_deg': EST_MAX_ERR_DEG},
+                   'val_N': val_N, 'max_err_deg': EST_MAX_ERR_DEG,
+                   'ctrl_use_est': bool(ctrl_use_est)},
         'time_s': time.perf_counter() - t0,
     }
     path = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
@@ -300,14 +324,24 @@ if __name__ == '__main__':
     ap.add_argument('--sigma-e', type=float, default=0.0)
     ap.add_argument('--val-reps', type=int, default=8)
     ap.add_argument('--val-N', type=int, default=50)
-    ap.add_argument('--variant', choices=('imu', 'actuator', 'hybrid'),
+    ap.add_argument('--variant',
+                    choices=('imu', 'actuator', 'hybrid', 'hybrid_ff'),
                     default='imu')
     ap.add_argument('--score', choices=('track', 'both'), default='both')
     ap.add_argument('--ctrl-use-est', action='store_true',
                     help='Tune for estimator-driven control (closed loop)')
+    ap.add_argument('--init-json', default=None,
+                    help='QRAUKF result JSON whose params seed the CMA-ES mean')
     ap.add_argument('--tag', default='')
     args = ap.parse_args()
+    init_theta = None
+    if args.init_json:
+        d = json.load(open(args.init_json))['params']
+        names, _, defaults = space(args.variant)
+        init_theta = np.array([float(d.get(n, defaults[i]))
+                               for i, n in enumerate(names)], float)
     main(generations=args.generations, popsize=args.popsize,
          sigma0=args.sigma0, seed=args.seed, N=args.N, workers=args.workers,
          sigma_e=args.sigma_e, val_reps=args.val_reps, val_N=args.val_N,
-         variant=args.variant, score=args.score, tag=args.tag)
+         variant=args.variant, score=args.score, tag=args.tag,
+         ctrl_use_est=args.ctrl_use_est, init_theta=init_theta)

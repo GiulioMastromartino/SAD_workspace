@@ -25,7 +25,11 @@ All three see the same mission, dispersion and seeds.  The `hybrid` and
 published IMU vector.  The flight-point run uses the one-head catalogue / Safran
 / 1 s configuration with `qraukf_adapt = False`.
 
-## Flight point, N = 100, seed 910000
+## One-head flight point, N = 100, seed 910000
+
+This first A/B was the **one-head** flight point with the 90 deg roll-avoid;
+it is not the two-head/no-roll tune.  The requested two-head tune is the
+"Two-stage heavy tune" section below.
 
 | metric | IMU | hybrid-feedforward | paired ff − imu | win |
 |---|---:|---:|---:|---:|
@@ -74,6 +78,70 @@ PYTHONPATH=.:SAD_Project/python env/bin/python \
 
 Data: `results_diagnostics/hybrid_ff_ab_flight.json` (flight point) and
 `hybrid_ff_ab.json` (default mission).
+
+## Two-stage heavy tune: 0.2 s, two heads, no roll
+
+Configuration used for the tune (the two-head v3 / IMU-v2 point, no roll):
+
+- `track_dt = 0.2 s`
+- `qraukf_n_st_heads = 2`, joint 6-D update
+- primary 53.5/145, secondary 100/180
+- `star_tracker_model = 3` (v3 performance replica), `imu_model = 2`
+- `est_bank_n = 1`
+- `point_roll_avoid = False`
+
+### Stage 0 — `ctrl_use_est = False`
+
+24 generations, popsize 16, N = 20, 4 workers, seed 17.
+
+- result: `results_opt/qraukf_result_hybrid_ff_ctrl0_2h.json`
+- held-out validation: **0.002412 ± 0.000002 deg** (4 × 50 runs)
+- start-point baseline: 0.002004 deg (the tuned point is 0.000408 deg
+  worse on the held-out set; the search best was 0.001188 deg, so this
+  stage did not generalise its in-sample gain)
+- parameters: `gamma=2.583`, `alpha=0.005828`, `q_obs=1.080e-11`,
+  `q_gyro=2.591e-11`, `q_bias=5.348e-14`, `rho=0.01134`, `delta=2.868`
+
+### Stage 1 — `ctrl_use_est = True`, initialised from stage 0
+
+Same budget, initial mean = stage-0 result.
+
+- result: `results_opt/qraukf_result_hybrid_ff_ctrl1_2h.json`
+- held-out validation: **0.006814 ± 0.000044 deg** (4 × 50 runs)
+- parameters: `gamma=26.73`, `alpha=0.008075`, `q_obs=2.388e-11`,
+  `q_gyro=1.140e-10`, `q_bias=3.046e-14`, `rho=0.01531`, `delta=1.001`
+
+**Caveat on the stage-1 search cost.**  The CMA search seed 17 is a
+closed-loop outlier: the evaluated cost stayed at ~115 deg for every candidate,
+while the held-out validation on fresh seeds is 0.006814 deg.  The stage-1
+validation and the independent A/B below are the meaningful gate; do not use the
+search cost of that run as a performance number.
+
+### Fresh paired A/B, N = 200, seed 971000
+
+| `ctrl_use_est` | stage-0 track RMS [deg] | stage-1 track RMS [deg] | change |
+|---|---:|---:|---:|
+| **True** | 0.008635 | **0.006523** | **−24.5 %** |
+| False | **0.002451** | 0.002676 | +9.2 % |
+
+At `ctrl_use_est=True`, stage 1 also improves the p90 track from 0.01049 to
+0.00866 deg; max is essentially unchanged (0.1105 vs 0.1101 deg), 0 failures,
+200/200 reached.  At `ctrl_use_est=False` stage 0 is the better point, as
+expected: stage 1 is the closed-loop optimum and pays ~9 % open-loop.
+
+### Reading of the result
+
+- Stage 0 is the open-loop / telemetry estimator optimum; it is the requested
+  first guess, but its held-out validation does not beat its own start point.
+- Stage 1 is the useful closed-loop result: **0.00652 deg** track RMS at the
+  two-head 0.2 s point, 24.5 % better than stage 0, with the same failure and
+  max behaviour.
+- The two-stage seed works as a strategy: the open-loop optimum is a much
+  better starting point for the closed-loop tune than the raw IMU defaults
+  (stage-1 start-point baseline was 115.97 deg on the search seeds).
+- The stage-1 search-seed outlier means the search budget should be repeated
+  with a multi-seed cost before adopting the point in production.  The test
+  branch keeps the result as an experimental optimum, not a flight preset.
 
 ## Code
 

@@ -109,7 +109,7 @@ HYBRID_BOUNDS = [
 ]
 HYBRID_DEFAULTS = [30.0, 0.5, 1e-7, 1e-4, 1e-8, 1e-6, 0.1, 3.0]
 
-VARIANT_CODE = {'imu': 1, 'actuator': 2, 'hybrid': 3}
+VARIANT_CODE = {'imu': 1, 'actuator': 2, 'hybrid': 3, 'hybrid_ff': 4}
 
 # The mission-wide CMA-ES optima (results_opt/qraukf_result_*.json).  DEFAULTS
 # above are the start points of the search (QRAUKF_PROPOSAL section 6); these
@@ -152,6 +152,10 @@ TUNED = {
 }
 
 
+# Hybrid-feedforward: same IMU-source parameter space as 'imu'; the actuator
+# enters only through the fixed commanded-torque midpoint feedforward.
+TUNED['hybrid_ff'] = dict(TUNED['imu'])
+
 def tuned_theta(variant='imu'):
     """The tuned point of a variant as a vector in its own parameter order."""
     names, _, _ = space(variant)
@@ -170,6 +174,7 @@ ONLINE_TUNED = {
     'imu': dict(TUNED['imu']),
     'actuator': dict(TUNED['actuator']),
     'hybrid': dict(TUNED['hybrid']),
+    'hybrid_ff': dict(TUNED['hybrid_ff']),
 }
 
 
@@ -190,6 +195,9 @@ def space(variant):
         base = (ACTUATOR_PARAM_NAMES, ACTUATOR_BOUNDS, ACTUATOR_DEFAULTS)
     elif variant in ('hybrid', 'imu+actuator'):
         base = (HYBRID_PARAM_NAMES, HYBRID_BOUNDS, HYBRID_DEFAULTS)
+    elif variant == 'hybrid_ff':
+        # IMU rate source + fixed commanded-torque midpoint feedforward.
+        base = (PARAM_NAMES, BOUNDS, DEFAULTS)
     else:
         base = (PARAM_NAMES, BOUNDS, DEFAULTS)
     return st_mounting.extend(*base)
