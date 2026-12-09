@@ -147,7 +147,11 @@ struct QraUkfParams {
     // bound on R (sigma = 0.1 deg) without pretending the sensor is better
     // than it is; the tuning and the adaptation pick the value in between.
     double r_max = 1e-5;
-    double q_factor_min = 0.1;     // clamp on the adapted process-noise factor (unused: Q fixed from spec)
+    // Clamps for the process-noise scale used by the batched MLX/embedded
+    // port.  The C++ kernel intentionally keeps Q fixed from the specification
+    // (q_factor stays 1.0); these fields are reserved for ports that implement
+    // the on-line q_factor law and must not be read as C++ adaptation limits.
+    double q_factor_min = 0.1;
     double q_factor_max = 10.0;
 
     // ---- dropout coast ----
