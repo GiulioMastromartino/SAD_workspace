@@ -229,15 +229,16 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
                           Vec4* primary_q, Vec3* primary_bias,
                           QraUkfState* primary_qra, AttUkfState* primary_att) {
     if (from == to) return;
-    // Source description.  QRAUKF carries a 9x9 covariance and the tracker
-    // bias; AttUkf carries a 6x6 one.  A handover between different kinds
-    // copies the physical estimate (q, bias) and leaves the target's
-    // covariance at its initial value: a 6-state covariance is not a 9-state
-    // covariance and padding it would invent information.
+    // Source description.  QRAUKF carries a 12x12 covariance (the leading 9x9
+    // for one head) and one tracker bias per head; AttUkf carries a 6x6 one.
+    // A handover between different kinds copies the physical estimate (q, bias)
+    // and leaves the target's covariance at its initial value: a 6-state
+    // covariance is not a 9/12-state covariance and padding it would invent
+    // information.
     Vec4 q = Vec4(0, 0, 0, 1);
     Vec3 b = Vec3::Zero();
-    Vec3 st = Vec3::Zero();
-    Eigen::Matrix<double, 9, 9> P = Eigen::Matrix<double, 9, 9>::Zero();
+    Vec3 st[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
+    QraUkfMat P = QraUkfMat::Zero();
     bool init = false;
     bool src_qra = false;
     if (from == 0) {
@@ -246,8 +247,9 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         init = true;
         if (primary_qra) {
             src_qra = true;
-            st = primary_qra->st_bias[0];
-            P = primary_qra->P.topLeftCorner<9, 9>();
+            st[0] = primary_qra->st_bias[0];
+            st[1] = primary_qra->st_bias[1];
+            P = primary_qra->P;
             init = primary_qra->initialized;
         } else if (primary_att) {
             P.topLeftCorner<6, 6>() = primary_att->P;
@@ -259,9 +261,11 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
     } else {
         BankMemberState& m = s.extra[from - 1];
         if (m.kind == BankKind::QraUkf) {
-            q = m.qs.q;  b = m.qs.bias;  st = m.qs.st_bias[0];
+            q = m.qs.q;  b = m.qs.bias;
+            st[0] = m.qs.st_bias[0];
+            st[1] = m.qs.st_bias[1];
             init = m.qs.initialized;  src_qra = true;
-            P = m.qs.P.topLeftCorner<9, 9>();
+            P = m.qs.P;
         } else {
             q = m.as.q;  b = m.as.bias;  init = m.as.initialized;
             P.topLeftCorner<6, 6>() = m.as.P;
@@ -277,9 +281,10 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
             primary_qra->q = q;
             primary_qra->bias = b;
             if (src_qra) {
-                primary_qra->st_bias[0] = st;
-                primary_qra->P.topLeftCorner<9, 9>() = P;
+                primary_qra->st_bias[0] = st[0];
+                primary_qra->st_bias[1] = st[1];
             }
+            primary_qra->P = P;
             primary_qra->initialized = true;
         } else if (primary_att) {
             primary_att->q = q;
@@ -292,9 +297,10 @@ void filter_bank_handover(FilterBankState& s, int from, int to,
         if (m.kind == BankKind::QraUkf) {
             m.qs.q = q;  m.qs.bias = b;  m.qs.initialized = true;
             if (src_qra) {
-                m.qs.st_bias[0] = st;
-                m.qs.P.topLeftCorner<9, 9>() = P;
+                m.qs.st_bias[0] = st[0];
+                m.qs.st_bias[1] = st[1];
             }
+            m.qs.P = P;
         } else {
             m.as.q = q;  m.as.bias = b;  m.as.initialized = true;
             if (!src_qra) m.as.P = P.topLeftCorner<6, 6>();
