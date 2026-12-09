@@ -291,9 +291,12 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         S0 = S;                        // sigma-point spread only
         R0 = MatN::Zero();
         for (int r = 0; r < NM; ++r) {
-            // One adapted diagonal for the sensor model: with two heads the
-            // differential estimator (below) is what updates it.
-            if (r == 0 || p.adapt) {
+            // With adaptation on, both heads share the adapted diagonal (the
+            // differential estimator identifies their common noise).  With
+            // adaptation off, each head uses its own measured sigma; the old
+            // r == 0 branch always used r_diag and silently gave the two heads
+            // different R after r_diag had been adapted.
+            if (p.adapt) {
                 R0.template block<3, 3>(3 * r, 3 * r) = s.r_diag.asDiagonal();
             } else {
                 R0.template block<3, 3>(3 * r, 3 * r) =
