@@ -628,6 +628,10 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("last_heads", &QraUkfState::last_heads)
         .def_readwrite("measurements_used", &QraUkfState::measurements_used)
         .def_readwrite("measurements_rejected", &QraUkfState::measurements_rejected)
+        .def_readwrite("measurements_hard_reject", &QraUkfState::measurements_hard_reject)
+        .def_readwrite("measurements_bias_gated", &QraUkfState::measurements_bias_gated)
+        .def_readwrite("measurements_jae_fault", &QraUkfState::measurements_jae_fault)
+        .def_readwrite("measurements_rate_rejected", &QraUkfState::measurements_rate_rejected)
         .def_readwrite("reset_after", &QraUkfState::reset_after);
     py::class_<QraUkfInput>(m, "QraUkfInput").def(py::init<>())
         .def_readwrite("omega_meas", &QraUkfInput::omega_meas)

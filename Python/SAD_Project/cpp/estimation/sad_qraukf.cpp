@@ -337,6 +337,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     double _t = _tm ? sad_now_ns() : 0.0;
     if (!S.allFinite() || !Pxz.allFinite() || !innov.allFinite()) {
         s.measurements_rejected++;
+        s.measurements_hard_reject++;
         s.reject_streak++;
         y.rejected = true;
         return false;
@@ -368,6 +369,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     if (p.gate_sigma > 0.0 && nis_raw > gate2) {
         hard_reject = true;
         s.measurements_rejected++;
+        s.measurements_hard_reject++;
         s.reject_streak++;
         y.rejected = true;
         // JAE chi-square: a hard-rejected measurement is also a fault.
@@ -467,6 +469,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         if (p.jae_fault_detect && nis > p.jae_chi2_threshold) {
             y.jae_fault = true;
             s.measurements_rejected++;  // count as a detected fault
+            s.measurements_jae_fault++;
         }
         if (_tm) g_timing.add(TQraSolveFactor, sad_now_ns() - _t);
         const MatN I = MatN::Identity();
@@ -481,6 +484,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             dx.template segment<3>(3).setZero();
             bias_gated = true;
             s.measurements_rejected++;
+            s.measurements_bias_gated++;
             y.rejected = true;
         }
         if (_tm) g_timing.add(TQraSolveGain, sad_now_ns() - _t);
@@ -924,6 +928,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             if (p.store_nees) store_nees(s);
         } else {
             s.measurements_rejected++;
+            s.measurements_rate_rejected++;
             y.rejected = true;
         }
     }
@@ -1181,6 +1186,10 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.nees_valid = false;
     s.measurements_used = 0;
     s.measurements_rejected = 0;
+    s.measurements_hard_reject = 0;
+    s.measurements_bias_gated = 0;
+    s.measurements_jae_fault = 0;
+    s.measurements_rate_rejected = 0;
     s.reject_streak = 0;
     s.prev_reject_innov.setZero();
     s.consistent_rejects = 0;
