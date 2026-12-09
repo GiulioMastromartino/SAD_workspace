@@ -400,6 +400,21 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                     p.p0_st * Eigen::Matrix3d::Identity();
             s.r_diag = Vec3::Constant(r_base);
             s.q_factor = 1.0;
+            // A reset is a fresh start: do not let pre-reset samples seed the
+            // next adaptation window, and do not carry a stale coast/nominal
+            // rate state into the recovered filter.
+            s.r_win_n = 0;
+            s.r_win_i = 0;
+            s.r_adapt_updates = 0;
+            for (int i = 0; i < QraUkfState::kRWin; ++i) {
+                s.r_dz[i].setZero();
+                s.r_pzz[i].setZero();
+                s.r_diff[i].setZero();
+            }
+            s.coast_steps = 0;
+            s.omega_nom.setZero();
+            s.omega_prev.setZero();
+            s.have_prev = false;
             s.reject_streak = 0;
             s.consistent_rejects = 0;
             s.prev_reject_innov.setZero();
