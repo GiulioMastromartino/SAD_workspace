@@ -1,0 +1,136 @@
+{
+  "branch": "feat/target-frame-pointing",
+  "phase": 3,
+  "seed": 990000,
+  "runs": 6,
+  "cases": {
+    "baseline_scalar": {
+      "rows": [
+        {
+          "seed": 990000,
+          "ground_p50_m": 64.43161112485254,
+          "ground_p95_m": 364.0849500757896,
+          "track_rms_deg": 0.03351431116255091,
+          "point_ang_rms_deg": 0.07507734102458173,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990001,
+          "ground_p50_m": 64.80707729559184,
+          "ground_p95_m": 366.7866327993435,
+          "track_rms_deg": 0.03338206659986681,
+          "point_ang_rms_deg": 0.07511872967593951,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990002,
+          "ground_p50_m": 65.0023371624682,
+          "ground_p95_m": 367.51969181486254,
+          "track_rms_deg": 0.033439423185193794,
+          "point_ang_rms_deg": 0.07510077681548864,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990003,
+          "ground_p50_m": 64.9828745316008,
+          "ground_p95_m": 365.126779382148,
+          "track_rms_deg": 0.03334328256640772,
+          "point_ang_rms_deg": 0.07521334681755067,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990004,
+          "ground_p50_m": 65.42415088097444,
+          "ground_p95_m": 374.0639896308026,
+          "track_rms_deg": 0.03359317961310104,
+          "point_ang_rms_deg": 0.07513491944837788,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990005,
+          "ground_p50_m": 64.76319569935163,
+          "ground_p95_m": 365.81301814568303,
+          "track_rms_deg": 0.03340537569848744,
+          "point_ang_rms_deg": 0.07520545142369764,
+          "failed": 0,
+          "reached": 1
+        }
+      ],
+      "ground_p50_median_m": 64.89497591359631,
+      "ground_p95_median_m": 366.29982547251325,
+      "track_rms_median_deg": 0.03342239944184062,
+      "point_ang_rms_median_deg": 0.07512682456215869,
+      "failures": 0,
+      "reached": 6
+    },
+    "task_first_attempt": {
+      "rows": [
+        {
+          "seed": 990000,
+          "ground_p50_m": 287943.1957606885,
+          "ground_p95_m": 540922.1084998716,
+          "track_rms_deg": 12.915972726620975,
+          "point_ang_rms_deg": 6.5022487903639385,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990001,
+          "ground_p50_m": 316217.0479310582,
+          "ground_p95_m": 538120.9462734747,
+          "track_rms_deg": 11.173933510892272,
+          "point_ang_rms_deg": 3.6948009274198292,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990002,
+          "ground_p50_m": 269860.40168211615,
+          "ground_p95_m": 534117.1022074592,
+          "track_rms_deg": 11.980773844684819,
+          "point_ang_rms_deg": 5.851849294880018,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990003,
+          "ground_p50_m": 268749.04096857784,
+          "ground_p95_m": 527303.3084285473,
+          "track_rms_deg": 12.51229844913437,
+          "point_ang_rms_deg": 6.789509488376371,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990004,
+          "ground_p50_m": 276512.9519918205,
+          "ground_p95_m": 587880.4111828181,
+          "track_rms_deg": 11.57003078999594,
+          "point_ang_rms_deg": 6.579728423180944,
+          "failed": 0,
+          "reached": 1
+        },
+        {
+          "seed": 990005,
+          "ground_p50_m": 270892.059345721,
+          "ground_p95_m": 519719.5647019147,
+          "track_rms_deg": 9.231365883771764,
+          "point_ang_rms_deg": 6.4141964122833395,
+          "failed": 0,
+          "reached": 1
+        }
+      ],
+      "ground_p50_median_m": 273702.50566877075,
+      "ground_p95_median_m": 536119.024240467,
+      "track_rms_median_deg": 11.77540231734038,
+      "point_ang_rms_median_deg": 6.458222601323639,
+      "failures": 0,
+      "reached": 6
+    }
+  }
+}

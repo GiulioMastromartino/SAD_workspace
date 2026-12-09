@@ -344,6 +344,25 @@ def ground_pointing(t, r_eci, dir_eci, lon_deg=None, lat_deg=None,
     }
 
 
+def task_ground_rotation(J, e_cross_m, e_inplane_m, lambda_rel,
+                         k_cross=1.0, k_inplane=1.0):
+    """C++-equivalent minimum-norm ground-error rotation command.
+
+    delta_theta = J^T (J J^T + lambda I)^-1 K e, inertial axes, radians.
+    """
+    J = np.asarray(J, float)
+    a = float(J[0] @ J[0]); b = float(J[0] @ J[1]); d = float(J[1] @ J[1])
+    reg = max(0.5 * lambda_rel * (a + d), 1e-12)
+    A = a + reg; D = d + reg
+    det = A * D - b * b
+    if abs(det) <= 1e-30:
+        return np.zeros(3)
+    r0 = k_cross * e_cross_m; r1 = k_inplane * e_inplane_m
+    x = (D * r0 - b * r1) / det
+    y = (-b * r0 + A * r1) / det
+    return J[0] * x + J[1] * y
+
+
 def geodetic(p):
     x, y, z = p
     lon = np.arctan2(y, x)

@@ -120,3 +120,29 @@ implemented for this model.  If an anisotropic target sensor or per-axis
 This is a model result, not a claim that a real star tracker has no
 about-boresight error; it says the current simulated sensor does not expose
 one.
+
+## Phase 3 first attempt (regression, not adopted)
+
+Implemented `point_controller = 1` (default 0) with a target-frame task law:
+`delta_theta = J^T (J J^T + lambda I)^-1 e_ground`, then per-axis PD+I in
+the target cross/in-plane axes, D from the body gyro, integral clamped at
+0.5 rad, and zero torque about the boresight.  The helper
+`task_ground_rotation` is C++/Python parity tested at 1e-12; the old scalar
+PID remains selectable and is the default.
+
+Six-run truth comparison (same seeds/config):
+
+| case | ground p50 | ground p95 | track RMS | pointing RMS |
+|---|---:|---:|---:|---:|
+| scalar baseline | **64.9 m** | **366.3 m** | **0.0334 deg** | **0.0751 deg** |
+| task first attempt | 273,702 m | 536,119 m | 11.78 deg | 6.46 deg |
+
+Zero failures and 6/6 reached, but the task controller is a clear regression.
+The likely missing pieces are the target-attitude/rate feedforward and the
+sign/axis consistency of the task torque at the LOS hand-over; the current
+law alone does not stabilize the pointing loop.  It is left behind the
+default-off flag for further work, not used for the ablation.
+
+Because Phase 2 gated out roll, Phases 4 and 6's roll arms are skipped.
+Phase 5 and the full ablation were not run on this controller; that would
+require the feedforward fix first.

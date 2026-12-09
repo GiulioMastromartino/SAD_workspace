@@ -65,6 +65,13 @@ GroundPointing ground_pointing_eci(double t, const Vec3& r_eci,
                                    const Vec3& dir_eci, double lon_deg,
                                    double lat_deg, double floor_deg);
 
+// Task-space rotation command: delta_theta = J^T (J J^T + lambda I)^-1 K e.
+// e is the desired ground correction in the target cross/in-plane axes [m];
+// lambda_rel is the Tikhonov multiplier times half the trace(J J^T).
+Vec3 task_ground_rotation(const double J[2][3], double e_cross_m,
+                          double e_inplane_m, double lambda_rel,
+                          double k_cross, double k_inplane);
+
 // ---------------------------------------------------------------------------
 // Pluggable plant integrator.  The default RK4 path is what Simulink uses;
 // the offline batch may substitute Heyoka without changing the loop.
@@ -217,6 +224,16 @@ struct ScenarioSpec {
     // Per-axis LOS KPI (Phase 1), default off so the baseline is unchanged.
     bool point_axis_kpi = false;
     double point_axis_floor_deg = 1.0;  // clip 1/sin(el) denominator
+    // Phase 3 task-space controller, default off.  0 = legacy scalar PID.
+    int point_controller = 0;
+    double point_task_lambda = 1e-6;   // relative Tikhonov multiplier
+    double point_task_floor_deg = 1.0; // ground Jacobian 1/sin floor
+    double point_task_kp_cross = 0.5;  // torque/rad, target cross axis
+    double point_task_kp_inplane = 0.5;
+    double point_task_kd_cross = 2.0;
+    double point_task_kd_inplane = 2.0;
+    double point_task_ki_cross = 0.0;
+    double point_task_ki_inplane = 0.0;
     bool   point_hold_nadir = true;
     // When the ground target is occluded, keep the *last valid line of sight*
     // instead of falling back to nadir.  The command then does not step at the
@@ -1172,6 +1189,8 @@ private:
     bool   point_vis_ = true;             // ground target above the horizon
     Vec3   point_last_los_ = Vec3(1, 0, 0);// last valid ground LOS (point_hold_los)
     Vec3   point_raw_i_ = Vec3(1, 0, 0);   // raw (unblended) target, inertial
+    double task_integral_cross_ = 0.0;   // target-frame task integral [rad]
+    double task_integral_inplane_ = 0.0;
     double point_raw_sq_ = 0.0, point_raw_max_ = 0.0;
     long long point_raw_n_ = 0;
     bool   point_last_los_valid_ = false;

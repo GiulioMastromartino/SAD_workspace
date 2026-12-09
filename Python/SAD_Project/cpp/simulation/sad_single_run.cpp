@@ -200,6 +200,25 @@ GroundPointing ground_pointing_eci(double t, const Vec3& r_eci,
     return gp;
 }
 
+Vec3 task_ground_rotation(const double J[2][3], double e_cross_m,
+                          double e_inplane_m, double lambda_rel,
+                          double k_cross, double k_inplane) {
+    const double a = J[0][0] * J[0][0] + J[0][1] * J[0][1] + J[0][2] * J[0][2];
+    const double b = J[0][0] * J[1][0] + J[0][1] * J[1][1] + J[0][2] * J[1][2];
+    const double d = J[1][0] * J[1][0] + J[1][1] * J[1][1] + J[1][2] * J[1][2];
+    const double reg = std::max(0.5 * lambda_rel * (a + d), 1e-12);
+    const double A = a + reg, D = d + reg;
+    const double det = A * D - b * b;
+    if (!(std::fabs(det) > 1e-30)) return Vec3::Zero();
+    const double r0 = k_cross * e_cross_m;
+    const double r1 = k_inplane * e_inplane_m;
+    const double x = (D * r0 - b * r1) / det;
+    const double y = (-b * r0 + A * r1) / det;
+    Vec3 out = Vec3::Zero();
+    for (int j = 0; j < 3; ++j) out[j] = J[0][j] * x + J[1][j] * y;
+    return out;
+}
+
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -825,6 +844,8 @@ void SingleRun::init(const ScenarioSpec& s) {
     q_ref_lim_ = Vec4(0, 0, 0, 1);
     point_blend_init_ = false;
     point_blend_dir_ = Vec3(1, 0, 0);
+    task_integral_cross_ = 0.0;
+    task_integral_inplane_ = 0.0;
     point_roll_bias_ = 0.0;
     point_roll_count_ = 0;
     point_roll_last_t_ = -1.0e9;
@@ -2157,7 +2178,44 @@ void SingleRun::step() {
             quat_mul(qi_.q_current, quat_from_rotvec_diag(r)));
     }
 
+    bool task_applied = false;
+    Vec3 task_tau = Vec3::Zero();
+    if (spec_.point_controller == 1 && spec_.point_mode == 1 &&
+        ms_.phase == MissionPhase::Track && point_vis_ &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+        const Mat3 Rbi = quat_to_dcm(qi_.q_current);
+        const Vec3 b_i = Rbi.transpose() * Vec3(1.0, 0.0, 0.0);
+        const GroundPointing gp = ground_pointing_eci(
+            t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
+            spec_.earth_target_lat_deg, spec_.point_task_floor_deg);
+        if (gp.valid) {
+            const Vec3 u_i = task_ground_rotation(
+                gp.J, -gp.ground_cross_m, -gp.ground_inplane_m,
+                spec_.point_task_lambda, 1.0, 1.0);
+            const Vec3 u_b = Rbi * u_i;
+            const Vec3 ec = Rbi * gp.cross_axis_eci;
+            const Vec3 ei = Rbi * gp.inplane_axis_eci;
+            const double uc = u_b.dot(ec);
+            const double ui = u_b.dot(ei);
+            const Vec3 wr = qi_.omega - qi_.omega_ref;
+            const double wc = wr.dot(ec);
+            const double wi = wr.dot(ei);
+            task_integral_cross_ += uc * dt;
+            task_integral_inplane_ += ui * dt;
+            task_integral_cross_ = std::min(std::max(task_integral_cross_, -0.5), 0.5);
+            task_integral_inplane_ = std::min(std::max(task_integral_inplane_, -0.5), 0.5);
+            const double tc = -spec_.point_task_kp_cross * uc
+                              - spec_.point_task_kd_cross * wc
+                              - spec_.point_task_ki_cross * task_integral_cross_;
+            const double ti = -spec_.point_task_kp_inplane * ui
+                              - spec_.point_task_kd_inplane * wi
+                              - spec_.point_task_ki_inplane * task_integral_inplane_;
+            task_tau = ec * tc + ei * ti;
+            task_applied = true;
+        }
+    }
     quatpd_step(qi_, pd_, qo_, dt);
+    if (task_applied) qo_.torque_b = task_tau;
 
     tau = qo_.torque_b;
     for (int i = 0; i < 3; ++i) {

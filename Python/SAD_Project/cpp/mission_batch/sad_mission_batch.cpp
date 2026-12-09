@@ -655,6 +655,15 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_error_mode = bp.point_error_mode;
         spec.point_axis_kpi = bp.point_axis_kpi;
         spec.point_axis_floor_deg = bp.point_axis_floor_deg;
+        spec.point_controller = bp.point_controller;
+        spec.point_task_lambda = bp.point_task_lambda;
+        spec.point_task_floor_deg = bp.point_task_floor_deg;
+        spec.point_task_kp_cross = bp.point_task_kp_cross;
+        spec.point_task_kp_inplane = bp.point_task_kp_inplane;
+        spec.point_task_kd_cross = bp.point_task_kd_cross;
+        spec.point_task_kd_inplane = bp.point_task_kd_inplane;
+        spec.point_task_ki_cross = bp.point_task_ki_cross;
+        spec.point_task_ki_inplane = bp.point_task_ki_inplane;
         spec.point_hold_nadir = bp.point_hold_nadir;
         spec.point_lead_s = bp.point_lead_s;
         spec.point_lead2_s = bp.point_lead2_s;

@@ -110,6 +110,22 @@ PYBIND11_MODULE(sad_py, m) {
           py::arg("lon_deg"), py::arg("lat_deg"),
           py::arg("floor_deg") = 1.0);
 
+    m.def("task_ground_rotation",
+          [](py::array_t<double, py::array::c_style |
+                                            py::array::forcecast> J,
+             double e_cross_m, double e_inplane_m, double lambda_rel,
+             double k_cross, double k_inplane) {
+              auto jb = J.unchecked<2>();
+              double jm[2][3];
+              for (int r = 0; r < 2; ++r)
+                  for (int c = 0; c < 3; ++c) jm[r][c] = jb(r, c);
+              const sad::Vec3 v = sad::task_ground_rotation(
+                  jm, e_cross_m, e_inplane_m, lambda_rel, k_cross, k_inplane);
+              return py::make_tuple(v[0], v[1], v[2]);
+          },
+          py::arg("J"), py::arg("e_cross_m"), py::arg("e_inplane_m"),
+          py::arg("lambda_rel"), py::arg("k_cross"), py::arg("k_inplane"));
+
     // Thruster
     py::class_<ThrusterTruthParams>(m, "ThrusterTruthParams")
         .def(py::init<>())
@@ -1102,6 +1118,15 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_error_mode", &BatchParams::point_error_mode)
   .def_readwrite("point_axis_kpi", &BatchParams::point_axis_kpi)
   .def_readwrite("point_axis_floor_deg", &BatchParams::point_axis_floor_deg)
+  .def_readwrite("point_controller", &BatchParams::point_controller)
+  .def_readwrite("point_task_lambda", &BatchParams::point_task_lambda)
+  .def_readwrite("point_task_floor_deg", &BatchParams::point_task_floor_deg)
+  .def_readwrite("point_task_kp_cross", &BatchParams::point_task_kp_cross)
+  .def_readwrite("point_task_kp_inplane", &BatchParams::point_task_kp_inplane)
+  .def_readwrite("point_task_kd_cross", &BatchParams::point_task_kd_cross)
+  .def_readwrite("point_task_kd_inplane", &BatchParams::point_task_kd_inplane)
+  .def_readwrite("point_task_ki_cross", &BatchParams::point_task_ki_cross)
+  .def_readwrite("point_task_ki_inplane", &BatchParams::point_task_ki_inplane)
   .def_readwrite("point_hold_nadir", &BatchParams::point_hold_nadir)
   .def_readwrite("point_lead_s", &BatchParams::point_lead_s)
   .def_readwrite("point_lead2_s", &BatchParams::point_lead2_s)
