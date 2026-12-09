@@ -244,6 +244,17 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                                               : std::sqrt(std::max(r_base2, 1e-20)));
     }
 
+    // Keep the common r_diag meaningful when adaptation is off: each frame's
+    // effective sigma is the measured one, not a value left over from an
+    // earlier adaptation episode.  The second head's effective diagonal is
+    // tracked separately (r_diag2) because one Vec3 cannot hold both heads.
+    if (!p.adapt) s.r_diag = Vec3::Constant(sig[0] * sig[0]);
+    Vec3 r_diag2_eff = Vec3::Zero();
+    if constexpr (TWO) {
+        r_diag2_eff = p.adapt ? s.r_diag
+                              : Vec3::Constant(sig[1] * sig[1]);
+    }
+
     Vec3 bst_arr[kMaxStHeads] = {Vec3::Zero(), Vec3::Zero()};
     for (int j = 0; j < NST; ++j) bst_arr[j] = s.st_bias[j];
     for (int j = 0; j < kMaxStHeads; ++j)
@@ -350,6 +361,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     if constexpr (TWO) s.last_innov2 = Vec3(innov.template tail<3>());
     else                s.last_innov2 = Vec3::Zero();
     s.last_r_diag = s.r_diag;
+    s.last_r_diag2 = r_diag2_eff;
     s.last_S = S.template topLeftCorner<3, 3>();
     s.last_S_full.setZero();
     s.last_S_full.template topLeftCorner<NZ, NZ>() = S;
@@ -361,6 +373,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     y.innov2_valid = TWO;
     if constexpr (TWO) y.innov2 = innov.template tail<3>();
     y.r_diag = s.r_diag;
+    y.r_diag2 = r_diag2_eff;
     y.S = S.template topLeftCorner<3, 3>();
     y.nis = nis_raw;
     // The gate threshold is a per-dof sigma: scale it with the dimension.

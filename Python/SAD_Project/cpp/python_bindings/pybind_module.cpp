@@ -622,6 +622,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("last_innov", &QraUkfState::last_innov)
         .def_readwrite("last_innov2", &QraUkfState::last_innov2)
         .def_readwrite("last_r_diag", &QraUkfState::last_r_diag)
+        .def_readwrite("last_r_diag2", &QraUkfState::last_r_diag2)
         .def_readwrite("last_S", &QraUkfState::last_S)
         .def_readwrite("last_S_full", &QraUkfState::last_S_full)
         .def_readwrite("last_nz", &QraUkfState::last_nz)
@@ -693,6 +694,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("innov2", &QraUkfOutput::innov2)
         .def_readwrite("innov2_valid", &QraUkfOutput::innov2_valid)
         .def_readwrite("r_diag", &QraUkfOutput::r_diag)
+        .def_readwrite("r_diag2", &QraUkfOutput::r_diag2)
         .def_readwrite("S", &QraUkfOutput::S)
         .def_readwrite("nis", &QraUkfOutput::nis);
     m.attr("kQraUkfN") = kQraUkfN;

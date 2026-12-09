@@ -257,6 +257,10 @@ struct QraUkfState {
     Vec3   last_innov = Vec3::Zero();
     Vec3   last_innov2 = Vec3::Zero();   // head 2 in the same joint update
     Vec3   last_r_diag = Vec3::Zero();
+    // Effective second-head R diagonal for the same measurement (zero when
+    // only one head was fused).  With adaptation off it is sig[1]^2; with
+    // adaptation on it equals last_r_diag (the common adapted noise).
+    Vec3   last_r_diag2 = Vec3::Zero();
     Eigen::Matrix3d last_S = Eigen::Matrix3d::Zero();
     // Full joint innovation covariance of the last fused update (6x6 storage,
     // the leading nz x nz block is filled) and its dimension: 3 for a single
@@ -408,6 +412,7 @@ struct QraUkfOutput {
     bool   innov2_valid = false;
     Vec3   innov2 = Vec3::Zero();
     Vec3   r_diag = Vec3::Zero();    // adapted R diagonal used this step
+    Vec3   r_diag2 = Vec3::Zero();   // second-head R diagonal (zero if not fused)
     Eigen::Matrix3d S = Eigen::Matrix3d::Zero();  // P_zz + R0
     double nis = 0.0;                // z' S^-1 z (pre-Huber)
 };
