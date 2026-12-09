@@ -456,10 +456,14 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         const Vec3 dtheta(dx[0], dx[1], dx[2]);
         s.q = quat_normalize(quat_mul(s.q, quat_from_rotvec(dtheta)));
         s.bias += dx.template segment<3>(3);
-        s.st_bias[h] += dx.template segment<3>(6 + 3 * h);
+        // Apply the tracker-bias correction to the bias block that actually
+        // produced the fused frame.  For the joint path hm = {h, h2}; for the
+        // single path hm[0] is h or h2, whichever frame was selected above.
+        // Using h here would write a lone head-2 correction into block 0.
+        s.st_bias[hm[0]] += dx.template segment<3>(6 + 3 * hm[0]);
         if constexpr (TWO) {
-            if (h2 != h)
-                s.st_bias[h2] += dx.template segment<3>(6 + 3 * h2);
+            if (hm[1] != hm[0])
+                s.st_bias[hm[1]] += dx.template segment<3>(6 + 3 * hm[1]);
         }
         if (std::getenv("SAD_DEBUG_ST_BIAS")) {
             static int dbg = 0;
