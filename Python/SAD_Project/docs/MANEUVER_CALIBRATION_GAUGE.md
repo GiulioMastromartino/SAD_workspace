@@ -119,6 +119,28 @@ calibration.  The figure is the production single-head calibration contrast;
 the truth-seeded oracle is the one-head column of the existing
 `fig_pointing_map_ground_log_roll_calibration.png`, not a truth-free result.
 
+### 3.2 IMU vs tuned hybrid-feedforward sibling
+
+`pointing_map.py --maneuver-imu-hybrid` writes
+`results_opt/fig_pointing_map_ground_log_maneuver_imu_hybrid.png`
+(copied to `Report/Figures/`): the same 6 runs (seeds 990000-990005),
+two heads, `imu_model=2`, `ctrl_predict=False`, blocks at 600 s and 6840 s,
+no truth seed.  Each arm is at its own tuned roll setting:
+
+* row 1: the accepted two-head IMU bank, **roll 90 @ 2 deg/s**, catalogue
+  tracker, primary 53.5/145 + secondary 100/180;
+* row 2: the stage-1 tuned hybrid-feedforward vector (single filter,
+  `est_variant=4`), **no roll**, v3 replica, primary 53.5/145 + secondary
+  100/180 — the setting it was tuned at.
+
+At this truth-free-manoeuvre point the IMU bank is at p50 3" and 5", while
+hybrid-feedforward is at p50 143" and 128".  Removing the roll does **not**
+close the gap: the remaining difference is the 600/6840 s calibration
+manoeuvre, which is outside the stage-1 nominal tuning.  Its 1000-run
+no-manoeuvre design-point track RMS is 23.80 arcsec, so this figure is a
+manoeuvre-transfer test, not the tuned hybrid accuracy.  It is the requested
+IMU-vs-hybrid sibling at the existing gauge-figure conditions.
+
 ## 4. Regression
 
 The production path is unchanged:

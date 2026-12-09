@@ -34,6 +34,15 @@ import SAD_Project.optimization.bank_optimizer as B
 import SAD_Project.optimization.bank_params as BP
 import SAD_Project.core.config as C
 import sad_py
+from SAD_Project.optimization.objective import build_batch_params
+from SAD_Project.optimization.params import DEFAULTS as MISSION_DEFAULTS
+from SAD_Project.optimization.qraukf_optimizer import apply_theta
+from SAD_Project.optimization.qraukf_params import space as qraukf_space
+
+HYBRID_FF_VECTOR = os.path.join(os.path.dirname(__file__), '..',
+                               'results_opt',
+                               'qraukf_result_hybrid_ff_ctrl1_2h.json')
+_HYBRID_FF_THETA = None
 
 A_E = 6378137.0
 F_E = 1.0 / 298.257223563
@@ -92,9 +101,29 @@ IMU_MODEL = 0
 IMU_LABEL = ''
 
 
+def _hybrid_ff_theta():
+    """The stage-1 hybrid-feedforward vector in its parameter order."""
+    global _HYBRID_FF_THETA
+    if _HYBRID_FF_THETA is None:
+        d = json.load(open(HYBRID_FF_VECTOR))['params']
+        names, _, _ = qraukf_space('hybrid_ff')
+        _HYBRID_FF_THETA = np.array([float(d[n]) for n in names], float)
+    return _HYBRID_FF_THETA
+
+
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
-        maneuver_t2=None, gauge=None, roll=False):
-    bp = B._bp(th, 4, True)
+        maneuver_t2=None, gauge=None, roll=False, variant='imu'):
+    if variant == 'hybrid_ff':
+        # The stage-1 vector carries its own tuned design point: v3 replica,
+        # primary 53.5/145, secondary 100/180, no roll.  Do not overwrite the
+        # sensor or the roll flag here; the figure passes roll=False for this
+        # arm so it is run exactly as tuned.
+        bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
+                                   disperse=True, timing=False, estimator=True)
+        apply_theta(bp, _hybrid_ff_theta(), 'hybrid_ff',
+                    ctrl_use_est=ctrl_est)
+    else:
+        bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
     bp.ctrl_use_est = bool(ctrl_est)
     bp.ctrl_predict = bool(CTRL_PREDICT)
@@ -589,6 +618,41 @@ def maneuver_1head_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
         % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 
+def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
+    """Ground-log sibling: IMU bank (top) vs hybrid-feedforward (bottom).
+
+    Same truth-free calibration schedule, roll-avoid and catalogue/DMU41-02
+    sensor point as :func:`maneuver_gauge_figure`; only the estimator differs.
+    The IMU arm is the accepted two-head bank; the hybrid arm is the stage-1
+    single-filter hybrid-feedforward vector.
+    """
+    # Each arm is at its own tuned point: the accepted IMU bank uses the
+    # production roll-avoid 90 deg / 2 deg/s and catalogue tracker, while the
+    # hybrid-feedforward stage-1 vector was tuned with no roll on the v3
+    # replica.  The maneuver schedule, heads and cadence are identical.
+    imu_common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
+                      maneuver_t0=t0, maneuver_t2=t2, roll=True)
+    hybrid_common = dict(dt=0.2, ctrl_est=True, two=True, imu=2,
+                         maneuver_t0=t0, maneuver_t2=t2, roll=False)
+    rows = [('IMU bank (roll 90, catalogue)',
+             dict(imu_common, variant='imu')),
+            ('hybrid feedforward (no roll, v3)',
+             dict(hybrid_common, variant='hybrid_ff'))]
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground_log_maneuver_imu_hybrid.png')
+    starts = '%.0f s' % t0 if t2 <= 0.0 else '%.0f + %.0f s' % (t0, t2)
+    _ground_log_rows(
+        th, runs, seed, rows,
+        'Ground offset from the target, LOG radial axis\n'
+        '%d runs, truth-free calibration at %s — IMU (roll) vs hybrid-feedforward (no roll)'
+        % (runs, starts),
+        'maneuver t0=%.0f s%s  imu_model=2  ctrl_predict=%s  two heads, 0.2 s  '
+        'row1 IMU bank: roll 90 deg @ 2 deg/s, catalogue, accepted two-head  '
+        'row2 hybrid feedforward stage 1: no roll, v3 replica, as tuned'
+        % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
+
+
 def ground_meters_figure(th, runs, seed):
     """The fused pair's footprint near the target, in metres.
 
@@ -708,6 +772,8 @@ def main():
     ap.add_argument('--maneuver-1head', action='store_true',
                     help='write the one-head calibration vs no-calibration '
                          'figure (both with roll)')
+    ap.add_argument('--maneuver-imu-hybrid', action='store_true',
+                    help='write the IMU vs hybrid-feedforward maneuver figure')
     a = ap.parse_args()
 
     global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_T2, CAL_LABEL
@@ -741,19 +807,24 @@ def main():
              MANEUVER_LABEL))
     if a.maneuver_1head:
         print('  --maneuver-1head: both rows one head (9-state)')
+    if a.maneuver_imu_hybrid:
+        print('  --maneuver-imu-hybrid: IMU bank vs hybrid feedforward')
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
-    if a.maneuver_only or a.maneuver_1head:
+    if a.maneuver_only or a.maneuver_1head or a.maneuver_imu_hybrid:
         if MANEUVER_T0 <= 0.0:
-            ap.error('--maneuver-only/--maneuver-1head require '
-                     '--maneuver-t0 > 0')
+            ap.error('--maneuver-only/--maneuver-1head/'
+                     '--maneuver-imu-hybrid require --maneuver-t0 > 0')
         if a.maneuver_1head:
             maneuver_1head_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
                                   t2=MANEUVER_T2)
         if a.maneuver_only:
             maneuver_gauge_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
                                   t2=MANEUVER_T2)
+        if a.maneuver_imu_hybrid:
+            maneuver_imu_hybrid_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
+                                       t2=MANEUVER_T2)
         return
 
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.6))
