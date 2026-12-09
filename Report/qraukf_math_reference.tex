@@ -1,0 +1,1430 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{longtable}
+\usepackage{tocloft}
+
+\setcounter{tocdepth}{2}
+\setlength{\emergencystretch}{2.5em}
+\setlength{\cftbeforesecskip}{1pt}
+\setlength{\cftbeforesubsecskip}{-1pt}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{6pt}
+\renewcommand{\cftsecfont}{\small\bfseries}
+\renewcommand{\cftsubsecfont}{\footnotesize}
+\renewcommand{\cftsecpagefont}{\small\bfseries}
+\renewcommand{\cftsubsecpagefont}{\footnotesize}
+
+\definecolor{lightblue}{RGB}{230,240,255}
+\definecolor{lightorange}{RGB}{255,245,230}
+\definecolor{lightgray}{RGB}{245,245,245}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    pdftitle={The QRAUKF Filter: Mathematics and Interactions},
+    pdfauthor={SAD Project -- Attitude Design},
+    pdfsubject={Line-by-line mathematical reference for sad_qraukf.h/.cpp}
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\us}{\,\ensuremath{\mu}s}
+\newcommand{\Log}{\operatorname{Log}}
+\newcommand{\Exp}{\operatorname{Exp}}
+
+\title{\textbf{The QRAUKF Filter:\\Mathematics and Interactions}\\[2mm]
+\large A line-by-line reference to \code{sad\_qraukf.h/.cpp}\\[1mm]
+\normalsize 9-state and 12-state two-head tangent-space filter}
+\author{SAD Project -- Attitude Design}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\sloppy
+\noindent
+This report is a mathematical reference for the quaternion robust adaptive
+unscented Kalman filter implemented in \code{cpp/estimation/sad\_qraukf.h} and
+\code{cpp/estimation/sad\_qraukf.cpp}.  It derives the state and covariance
+layout, the quaternion exponential/logarithm maps, the sigma-point construction,
+the per-head measurement model, the two-head joint update, the differential and
+common modes, the gauge projection, the predict step, the robustness and
+adaptation layers, the dropout coast, and the interaction with the filter bank.
+It is not a performance report.  Every branch of the filter was read; the final
+sections give a function-by-function code map and an audit log of the 19
+findings and their resolutions, including the lone second-head frame, the
+common-bias gauge, and the covariance/gauge interaction.  This is the
+post-audit revision: the findings were fixed on branch
+\code{filter/audit-fixes} (19 finding commits plus one NumPy parity sync); the
+commit map is in \code{filter\_audit\_fixes\_summary.html}.  The two-head
+design point (12 states, IMU rate source, two star-tracker heads, 0.2\,s) is
+the reference configuration; the 9-state single-head filter is the leading
+block of the same recursion.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Scope, conventions and notation}
+% ---------------------------------------------------------------------------
+
+\subsection{Quaternion algebra}
+
+The filter uses Hamiltonian quaternions with the scalar last,
+\(q=(v,w)=[q_x,q_y,q_z,q_w]\).  The product is
+\begin{equation}
+q_1\otimes q_2 =
+\begin{bmatrix}
+w_1v_2 + w_2v_1 + v_1\times v_2\\
+w_1w_2 - v_1\cdot v_2
+\end{bmatrix},
+\label{eq:qmul}
+\end{equation}
+the conjugate is \(q^*=(-v,w)\), and the unit norm is enforced by
+\code{quat\_normalize}.  The body-from-inertial direction cosine matrix is the
+passive rotation
+\begin{equation}
+R_{bi}(q)=
+\begin{bmatrix}
+1-2(y^2+z^2) & 2(xy+zw) & 2(xz-yw)\\
+2(xy-zw) & 1-2(x^2+z^2) & 2(yz+xw)\\
+2(xz+yw) & 2(yz-xw) & 1-2(x^2+y^2)
+\end{bmatrix},
+\label{eq:dcm}
+\end{equation}
+matching the kinematics
+\begin{equation}
+\dot q = \tfrac12\,q\otimes\begin{bmatrix}\omega\\0\end{bmatrix},
+\label{eq:qdot}
+\end{equation}
+where \(\omega\) is the body rate.  These are the conventions of
+\code{sad\_types.h} lines 22--87 and are used by the star tracker and the plant.
+
+\subsection{Quaternion exponential and logarithm}
+
+For a rotation vector \(r\in\mathbb R^3\),
+\begin{equation}
+\Exp(r)=\left(\frac{\sin(|r|/2)}{|r|}\,r,\ \cos(|r|/2)\right),
+\qquad
+\Log(q)=\frac{2\arctan\!\left(|v|/w\right)}{|v|}\,v,
+\label{eq:explog}
+\end{equation}
+with the shortest-path convention \(w\ge0\) (flip \(v,w\) if \(w<0\)).
+\(\Exp(r)\) is the code's \code{quat\_from\_rotvec(r)}: the group exponential of
+the rotation vector \(r\), i.e.\ the quaternion exponential of \(r/2\).
+\(\Log\) is its inverse on \(|r|<\pi\).  The code uses the small-angle series
+\begin{align}
+\frac{\sin(a/2)}{a} &= \frac12-\frac{a^2}{48}+\frac{a^4}{3840}, &
+\cos(a/2) &= 1-\frac{a^2}{8}+\frac{a^4}{384}, && a^2<2.5\times10^{-3},\\
+\frac{\operatorname{ang}(v)}{|v|} &= 2\left(1+\frac{|v|^2}{3}+\frac{|v|^4}{5}\right), &&& |v|^2<10^{-4},
+\label{eq:series}
+\end{align}
+exact to \(10^{-13}\) for \(|\theta|<0.05\)\,rad and \(10^{-15}\) for
+\(|v|<0.01\)\,rad.  Larger rotations (the settle slew) use
+\code{sin}/\code{cos}/\code{atan2}.  This is the only intentional approximation
+in the filter; it is confined to \code{quat\_from\_rotvec} (lines 42--57) and
+\code{quat\_to\_rotvec\_impl} (lines 59--74).
+
+\subsection{Frames and the star-tracker sign convention}
+
+The state quaternion \(q\) is body-from-inertial, the same convention as
+\code{quat\_to\_dcm}.  The v3 star-tracker replica produces
+\begin{equation}
+q_{\rm meas}=q_{\rm true}\otimes\Exp\!\left(-(b_{st}+n)\right)
+\label{eq:qmeas}
+\end{equation}
+(\code{sad\_sensor\_catalogue\_startracker.cpp}, the \code{perf} branch:
+\code{err = -(perf\_bias\_body + noise)} and
+\code{q\_meas = q\_true (x) quat\_from\_rotvec(err)}).  The filter's
+per-head state \(b_{st,r}\) is the sensor bias \(b_{st}\), and the correction
+inside the measurement model is
+\begin{equation}
+\tilde q_{r}=q_{\rm meas}\otimes\overline{\Exp(-b_{st,r})}
+=q_{\rm true}\otimes\Exp(-b_{st}-n)\otimes\Exp(+b_{st})
+\approx q_{\rm true}\otimes\Exp(-n).
+\label{eq:correction}
+\end{equation}
+The sign is therefore self-consistent: the filter estimates the positive
+sensor bias, and the corrected measurement is the truth plus noise.  In the
+catalogue/Wahba path the same convention is used; the effective body bias is
+\code{bias\_body = -A\_SB' theta} (line 43 of the sensor), and the Wahba output
+is the truth rotated by \(-\code{bias\_body}\).
+
+\subsection{Symbols}
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+Symbol & Meaning \\
+\midrule
+\(q\in S^3\) & body-from-inertial attitude quaternion (scalar last) \\
+\(b_g\in\mathbb R^3\) & gyro bias (IMU source) or rate error (actuator source) \\
+\(b_{st,r}\in\mathbb R^3\) & tracker bias of head \(r\) \\
+\(\delta\theta\in\mathbb R^3\) & attitude tangent deviation at \(q\) \\
+\(P\in\mathbb R^{12\times12}\) & tangent covariance, leading \(9\times9\) for one head \\
+\(n\) & effective dimension: 9 (one head) or 12 (two heads) \\
+\(k_{SP}\) & number of sigma points: \(2n+1\) (19 or 25) \\
+\(\alpha,\beta,\kappa\) & scaled-UKF spread, prior and secondary weights \\
+\(\gamma\) & process-noise scale \\
+\(q_{\rm obs}\) & initial measurement variance \\
+\(R\) & per-head \(3\times3\) measurement covariance \\
+\(S\) & innovation covariance: \(3\times3\) or \(6\times6\) \\
+\(P_{xz}\) & state--innovation cross-covariance: \(n\times3\) or \(n\times6\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\section{State, covariance and what is not a state}
+% ---------------------------------------------------------------------------
+
+\subsection{The state vector}
+
+The state is
+\begin{equation}
+x=\left(q,\ b_g,\ b_{st,1},\ldots,b_{st,N}\right),
+\qquad N=1\text{ or }2,
+\label{eq:state}
+\end{equation}
+with \(N\) the configured number of star-tracker heads
+(\code{QraUkfParams::n\_st\_heads}).  The attitude has three degrees of freedom,
+so the filter stores a \(3\times3\) attitude block in the tangent space at the
+current \(q\), not a fourth quaternion variance.  The slow blocks are additive.
+The effective dimension is
+\begin{equation}
+n=6+3N,\qquad k_{SP}=2n+1,
+\label{eq:dim}
+\end{equation}
+i.e.\ \(n=9,k_{SP}=19\) for the single-head filter and \(n=12,k_{SP}=25\) for
+the two-head filter.  The \emph{storage} is always the 12-vector
+\code{kQraUkfN = 6 + 3*kMaxStHeads = 12} and the \(12\times12\) matrix
+\code{QraUkfMat}; an \(N=1\) run uses the leading \(9\times9\) block and never
+touches the last three rows.  That is what keeps the 9-state recursion
+bit-identical to the old filter.
+
+\subsection{Covariance layout}
+
+The blocks are
+\begin{equation}
+P=\begin{bmatrix}
+P_{\theta\theta} & P_{\theta g} & P_{\theta st,1} & P_{\theta st,2}\\
+P_{g\theta} & P_{gg} & P_{g st,1} & P_{g st,2}\\
+P_{st,1\theta} & P_{st,1 g} & P_{st,1 st,1} & P_{st,1 st,2}\\
+P_{st,2\theta} & P_{st,2 g} & P_{st,2 st,1} & P_{st,2 st,2}
+\end{bmatrix},
+\label{eq:Pblocks}
+\end{equation}
+with the last row/column absent for \(N=1\).  The units are
+\([\mathrm{rad}^2]\) for the attitude block, \([\mathrm{rad}^2/\mathrm{s}^2]\)
+for the gyro-bias block and \([\mathrm{rad}^2]\) for each tracker-bias block;
+the cross-blocks carry the product units.
+
+The initial covariance is diagonal:
+\begin{equation}
+P_{\theta\theta}(0)=p_{0,\rm att}I,\qquad
+P_{gg}(0)=
+\begin{cases}
+p_{0,\rm bias}I & \text{IMU source}\\
+p_{0,\rm rate}I & \text{actuator/hybrid source}
+\end{cases},
+\qquad
+P_{st,r st,r}(0)=p_{0,st}I .
+\label{eq:P0}
+\end{equation}
+The code sets these in \code{qraukf\_init} (lines 1194--1247) and again in the
+first-measurement branch of \code{step\_impl} (lines 871--890).  The
+tracker-bias variance is the sensor specification
+\((10\,\mathrm{arcsec})^2=2.350443\times10^{-9}\,\mathrm{rad}^2\), not a guess.
+
+\subsection{State fields and their roles}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{p{5.2cm}p{9.8cm}}
+\toprule
+Field & Role \\
+\midrule
+\code{q}, \code{bias}, \code{st\_bias[2]} & the mean state; \code{bias} is gyro bias or rate error; one tracker bias per head \\
+\code{P} & \(12\times12\) tangent covariance; leading \(n\times n\) used \\
+\code{initialized} & false until the first valid frame; the first frame sets \(q\) and \(P\) \\
+\code{omega\_prev}, \code{have\_prev} & previous gyro sample for the \code{ca\_model} correction \\
+\code{omega\_nom} & nominal body rate for the actuator/hybrid source, integrated from the commanded torque \\
+\code{r\_diag} & effective primary \(R\) diagonal (variance); refreshed from the frame sigma when adaptation is off \\
+\code{r\_diag2}, \code{last\_r\_diag2} & effective second-head \(R\) diagonal (zero if only one head was fused) \\
+\code{r\_dz[256]}, \code{r\_pzz[256]} & single-head adaptation window (innovation and \(S_{0}\) diagonal) \\
+\code{r\_diff[256]} & two-head differential adaptation window (\(z_1-z_2\)) \\
+\code{r\_win\_n}, \code{r\_win\_i} & window fill and ring index; shared by both estimators \\
+\code{r\_adapt\_updates} & accepted samples fed to the estimator; used by \code{adapt\_freeze\_after} \\
+\code{q\_factor} & process-noise multiplier; fixed at 1.0 in the C++ kernel (Q from spec); the clamps are reserved for the batched ports \\
+\code{coast\_steps} & consecutive no-measurement steps, capped by \code{coast\_cap} \\
+\code{last\_nis}, \code{last\_nis\_valid} & raw NIS of the last fused frame \\
+\code{last\_nis\_diff}, \code{last\_nis\_common} & mode-resolved NIS (two heads only) \\
+\code{last\_innov}, \code{last\_innov2} & mean innovations of head 1 and head 2 \\
+\code{last\_r\_diag}, \code{last\_S}, \code{last\_S\_full} & \(R\) and innovation covariance used (the second head's \(R\) is \code{last\_r\_diag2}) \\
+\code{last\_heads}, \code{last\_nz} & head bitmask and measurement dimension 3/6 \\
+\code{last\_q\_pred}, \code{last\_st\_bias\_prior} & pre-update attitude and biases for the offline search \\
+\code{nees\_q}, \code{nees\_slow}, \code{nees\_omega\_nom}, \code{nees\_P} & posterior at the last fused frame for NEES \\
+\code{measurements\_used}, \code{measurements\_rejected} & totals; the specific counters below split them \\
+\code{measurements\_initialized}, \code{measurements\_st\_used}, \code{measurements\_rate\_used} & successful events by source \\
+\code{measurements\_hard\_reject}, \code{measurements\_bias\_gated}, \code{measurements\_jae\_fault}, \code{measurements\_rate\_rejected} & rejection events by cause \\
+\code{reject\_streak}, \code{consistent\_rejects}, \code{prev\_reject\_innov} & divergence detection and reset \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{What is not a state.}
+The quaternion scalar part is not a state; it is fixed by the unit norm.  The
+nominal rate \code{omega\_nom} is a deterministic model state, not a filter
+state with covariance.  The adapted \(R\) diagonal is a noise-model state, not
+part of \(P\).  The window buffers are statistics, not states.  \code{q\_factor}
+is a process-noise scale that is initialized to one and, in the current code,
+never updated by the C++ kernel; the \code{q\_factor\_min/max} fields are
+reserved for the batched MLX/embedded port, not C++ adaptation limits.
+
+% ---------------------------------------------------------------------------
+\section{The step at a glance}
+% ---------------------------------------------------------------------------
+
+\subsection{Inputs and outputs}
+
+\begin{center}
+\small
+\begin{tabular}{p{4.2cm}p{11.0cm}}
+\toprule
+Input & Meaning \\
+\midrule
+\code{omega\_meas} & gyro measurement [rad/s] (body) \\
+\code{q\_meas}, \code{q\_valid} & primary star-tracker frame and validity \\
+\code{q\_meas2}, \code{q\_valid2}, \code{meas\_sigma2}, \code{st\_head2} & second head, fused jointly when both are valid \\
+\code{st\_head} & head index of the primary frame (0 by default) \\
+\code{torque\_cmd} & commanded body torque [N\,m] for the rate model and midpoint correction \\
+\code{dt} & propagation interval [s]; 0 for the second sequential call \\
+\code{st\_rate}, \code{st\_rate2} & body-rate magnitudes used by the Terma R bands [rad/s]; \code{st\_rate2} is the second head, 0 falls back to the primary \code{r\_base} \\
+\code{meas\_sigma} & per-frame 1-\(\sigma\) override [rad]; takes precedence over \code{st\_rate} and \code{q\_obs} \\
+\code{sun\_dir\_b}, \code{sun\_exclusion\_deg} & optional Terma sun-exclusion check for the primary \\
+\code{sun\_dir\_b2}, \code{sun\_exclusion\_deg2} & optional second-head sun cone; 0 disables and preserves the primary-only behaviour \\
+\code{r\_orbit\_i}, \code{disturbance\_enabled} & onboard disturbance feedforward inputs \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{p{4.2cm}p{11.0cm}}
+\toprule
+Output & Meaning \\
+\midrule
+\code{q\_hat}, \code{bias\_hat}, \code{st\_bias\_hat} & estimate \emph{after} the predict step (state at \(t+\Delta t\)) \\
+\code{q\_post}, \code{bias\_post}, \code{st\_bias\_post}, \code{post\_valid} & posterior at the measurement epoch, after the update/gauge/rate and before the predict \\
+\code{omega\_hat} & \(\omega_{\rm meas}-b_g\) (IMU) or \(\omega_{\rm nom}+b\) (actuator/hybrid) \\
+\code{updated}, \code{rejected}, \code{downweighted}, \code{coasting} & event flags of this step \\
+\code{innov}, \code{innov2}, \code{r\_diag}, \code{r\_diag2}, \code{S}, \code{nis} & innovation diagnostics of the fused frame; \code{r\_diag2} is zero when only one head was fused \\
+\code{jae\_fault}, \code{jae\_beta} & JAE chi-square fault flag and statistic \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Update-then-predict order}
+
+The filter fuses the measurement at the current epoch first, then propagates to
+the next one.  The order is deliberate (EST-001 \S4.1): the plant samples the
+sensors before it advances, so a frame must be fused at the time it was taken;
+a textbook predict-then-update would compare a \(t+\Delta t\) prediction with a
+\(t\) measurement and attribute the whole one-step model error to the bias.
+The public \code{q\_hat} is the state \emph{after} the predict, i.e.\ the prior
+for the next call.  The posterior at the measurement epoch is exposed as
+\code{q\_post}/\code{post\_valid} (and stored in \code{nees\_q} when
+\code{store\_nees} is enabled); the pre-update prior is \code{last\_q\_pred}.
+They are different objects and must not be confused when comparing with truth.
+
+\subsection{Control flow}
+
+\begin{enumerate}
+  \item Read inputs, set outputs to the current state, clear the per-step flags.
+  \item Effective validity: primary \code{q\_valid} plus the optional sun cone;
+  second \code{q\_valid2} plus the optional \code{sun\_dir\_b2} cone.
+  \item Measurement-noise base \code{r\_base} and \code{r\_base2}:
+  \code{meas\_sigma}/\code{meas\_sigma2} if given, else the Terma rate band
+  (\code{st\_rate}/\code{st\_rate2}), else \code{q\_obs}.
+  \item If not initialized: initialize from the first valid frame and return to
+  the predict stage (do not run a measurement update on the first frame).
+  \item Else if a frame is valid: run \code{measurement\_update<NST,NZ>} with
+  \(NZ=6\) when both heads are valid and distinct (different bias blocks) and
+  \(NZ=3\) otherwise.  A divergence reset clears the adaptation/coast/rate
+  state and re-fuses the triggering frame against the rebuilt \(P_0\).
+  \item Apply the declared gauge (two heads only, unless disabled).
+  \item If the rate source is \code{ImuAndActuator}: apply the 3-D rate
+  measurement update.
+  \item Store the posterior (\code{q\_post}, \code{bias\_post},
+  \code{st\_bias\_post}, \code{post\_valid}) and, when enabled, the NEES
+  snapshot.
+  \item Predict: skip at \(dt=0\) if configured, else the tangent predict or the
+  exact sigma-point predict; add process noise and symmetrize.
+  \item Dropout coast: if no effective frame from either head, inflate the
+  attitude and gyro blocks for at most \code{coast\_cap} steps.
+  \item For non-IMU sources, integrate the nominal rate with the commanded
+  torque and the gyroscopic term.
+  \item Store \code{omega\_prev}, recompute \code{omega\_hat}, write the outputs.
+\end{enumerate}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_cycle.pdf}
+\caption{The QRAUKF step at a glance.  The frame is fused at \(t\), the gauge
+and the optional hybrid rate update follow, the posterior is stored, and the
+state is propagated to \(t+\Delta t\).  The coast branch is taken only when
+neither head has a frame; a hard-rejected frame still reaches the predict, while
+the non-finite covariance path returns before it.}
+\label{fig:cycle}
+\end{figure}
+
+\subsection{Parameter-to-block map}
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{7.2cm}>{\raggedright\arraybackslash}p{7.8cm}}
+\toprule
+Parameter group & Blocks affected \\
+\midrule
+\code{alpha}, \code{beta}, \code{kappa} & weights, sigma spread, negative central weight, LLT fallback \\
+\code{gamma}, \code{q\_gyro}, \code{q\_bias}, \code{q\_att}, \code{q\_rate}, \code{q\_st} & predict process noise \(Q\) \\
+\code{q\_obs}, \code{r\_min}, \code{r\_max}, \code{rho} & measurement covariance \(R\) and adaptation \\
+\code{p0\_att}, \code{p0\_bias}, \code{p0\_rate}, \code{p0\_st} & initialization and reset \\
+\code{gate\_sigma}, \code{huber\_delta}, \code{gate\_bias\_sigma} & gate, Huber, bias gate \\
+\code{reset\_after}, \code{reset\_consistent\_after/tol} & divergence reset \\
+\code{coast\_inflate}, \code{coast\_cap} & dropout coast \\
+\code{rate\_source}, \code{inertia}, \code{r\_rate}, \code{gate\_rate\_sigma} & rate model and hybrid rate measurement \\
+\code{torque\_midpoint}, \code{ca\_model}, \code{disturbance\_feedforward}, \code{inertia\_error\_pct} & IMU predict corrections \\
+\code{n\_st\_heads}, \code{disable\_gauge} & state dimension and gauge \\
+\code{skip\_zero\_predict}, \code{tangent\_predict}, \code{store\_nees} & predict variant and diagnostics \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\section{Initialization}
+% ---------------------------------------------------------------------------
+
+\subsection{\code{qraukf\_init}}
+
+\code{qraukf\_init} (lines 1194--1247) copies the parameters, normalizes
+\code{q0}, zeros the biases, builds the diagonal \(P_0\) of
+Equation~\eqref{eq:P0}, sets \code{r\_diag = q\_obs}, resets the adaptation
+window indices, \code{q\_factor=1}, the coast counter, the NEES snapshot and the
+counters.  It does \emph{not} set \code{initialized}; the first measurement does.
+
+\subsection{First valid frame}
+
+The first-measurement branch of \code{step\_impl} (lines 871--890) sets
+\begin{equation}
+q\leftarrow \code{normalize}(q_{\rm meas}),\qquad
+b_g\leftarrow0,\qquad b_{st,r}\leftarrow0,
+\end{equation}
+rebuilds the diagonal \(P_0\), sets \code{r\_diag = r\_base}, clears
+\code{q\_factor}, marks \code{initialized}, counts one measurement and sets
+\code{y.updated}.  If only the second head is valid, the code uses
+\code{q\_meas2}; if both are valid, it uses the primary only.  There is no
+Markley average of the two first frames, and no bias state is initialized from
+the differential; the second head's first update is deferred to the next call.
+The gauge is then applied (both biases are zero, so it is a no-op), the rate
+measurement and predict run in the same call.
+
+\paragraph{Consequence for the gauge.}
+The first frame fixes the attitude gauge.  The common bias mode is not
+identifiable, so the filter sets both biases to zero at initialization and lets
+the difference develop from the data.  This is the honest choice: the common
+mode is absorbed by the attitude, and the per-head states represent deviations
+from the initial mean.
+
+% ---------------------------------------------------------------------------
+\section{Sigma points, weights and the tangent mean}
+% ---------------------------------------------------------------------------
+
+\subsection{Cholesky and the PSD fallback}
+
+Given the \(n\times n\) covariance block \(P\), the filter computes
+\begin{equation}
+P_s=\tfrac12(P+P^\top),\qquad P_s=LL^\top,
+\label{eq:llt}
+\end{equation}
+using Eigen's \code{LLT} in \code{build\_sigma} (lines 122--166).  If the LLT
+fails, the code rebuilds the factor from a clamped eigendecomposition
+\code{psd\_clamp} (lines 101--119): eigenvalues below \(10^{-18}\) are raised to
+the floor, then a second LLT is attempted; if that also fails, the factor is
+built from \(10^{-12}I\).  A negative eigenvalue can occur because the central
+weight \(w_m^{(0)}=\lambda/c\) is negative when \(\alpha<1\); the covariance
+itself can still be positive semidefinite, but the symmetrized matrix passed to
+the LLT may have a tiny negative mode.
+
+\subsection{Sigma points}
+
+With \(P_s=LL^\top\) and
+\begin{equation}
+c=n+\lambda,\qquad \lambda=\alpha^2(n+\kappa)-n,
+\label{eq:c}
+\end{equation}
+the \(k_{SP}=2n+1\) points are
+\begin{align}
+x_0&=x,\\
+x_i^\pm&=x\oplus\left(\pm\sqrt c\,L_i\right),&
+q_i^\pm&=q\otimes\Exp\!\left(\pm\sqrt c\,L_i^\theta\right),&
+b_i^\pm&=b\pm\sqrt c\,L_i^b,
+\label{eq:sigma}
+\end{align}
+where \(L_i^\theta\) is the attitude part of the \(i\)-th Cholesky column and
+\(L_i^b\) the slow part.  The $\pm$ pair shares the exponential:
+\(q^-=q\otimes\Exp(-r)=q\otimes\overline{\Exp(r)}\), so one
+\code{quat\_from\_rotvec} serves both points.  This is an exact identity, not an
+approximation, and it halves the exp calls from \(2n\) to \(n\).
+
+The weights are the scaled-UKF weights
+\begin{equation}
+w_m^{(0)}=\frac{\lambda}{c},\qquad
+w_c^{(0)}=\frac{\lambda}{c}+1-\alpha^2+\beta,\qquad
+w_m^{(i)}=w_c^{(i)}=\frac{1}{2c}\quad(i>0).
+\label{eq:weights}
+\end{equation}
+The central mean weight can be negative; the central covariance weight is
+positive for the usual \(\alpha<1,\beta=2\) tuning.  The spread
+\(\sqrt c\) scales the columns; \(\alpha\) controls the spread and \(\beta\)
+the prior.
+
+\subsection{Tangent mean}
+
+For the predict, the propagated quaternions are averaged in the tangent space
+relative to the propagated central point:
+\begin{equation}
+d_i=\begin{bmatrix}
+\Log(q_0^{-1}q_i)\\
+b_i-b_0\\
+b_{st,i}-b_{st,0}
+\end{bmatrix},\qquad
+\bar d=\sum_i w_m^{(i)}d_i,\qquad
+x^+=x_0\oplus\bar d .
+\label{eq:tangentmean}
+\end{equation}
+\begin{sloppypar}
+The code \code{mean\_tangent} (lines 173--189) fills the attitude part with
+the rotation vector of the relative quaternion \code{quat\_conj(qs[0]) (x) qs[i]},
+copies the slow and tracker blocks directly, and returns the weighted mean.
+The central point \(x_0\) is the propagated \(q_0^+=q\otimes\Exp(w_0dt)\); the
+mean is applied by right multiplication, \(q^+=q_0^+\otimes\Exp(\bar d_\theta)\).
+\end{sloppypar}
+
+% ---------------------------------------------------------------------------
+\section{Measurement update}
+% ---------------------------------------------------------------------------
+
+The update is the template \code{measurement\_update<NST,NZ>} (lines 209--634).
+The code selects \(NZ=6\) only when both heads are valid; otherwise \(NZ=3\).
+The same function handles both, with \code{if constexpr (TWO)} branches.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_measurement.pdf}
+\caption{Measurement-update interaction map.  The sigma-point build feeds the
+per-head residual, the innovation statistics and the mode-resolved NIS.  The
+hard gate branches to the reset logic; the Huber weight, the bias gate and the
+gain/update form the normal path.  The adaptation block runs only on a clean,
+non-bias-gated sample.  The specific counters are split by cause, so a rejected
+count is not the same as a skipped update.}
+\label{fig:measurement}
+\end{figure}
+
+\subsection{Effective validity and noise base}
+
+Before the update, \code{step\_impl} computes
+\begin{equation}
+q_{\rm valid}^{\rm eff}=q_{\rm valid}\ \wedge\ \neg\text{sun-cone},
+\qquad
+r_{\rm base}=
+\begin{cases}
+\sigma_{\rm meas}^2 & \sigma_{\rm meas}>0\\
+\operatorname{band}(|\omega|)^2 & \text{Terma rate band}\\
+q_{\rm obs} & \text{otherwise}
+\end{cases}
+\label{eq:rbase}
+\end{equation}
+(the validity block in \code{step\_impl}).  The primary sun-cone test is a body
+\(+X\) cone (\(\cos26^\circ\)); it is active only when the caller supplies a
+non-zero \code{sun\_dir\_b} (the Terma path).  The second head has an optional
+\code{sun\_dir\_b2}/\code{sun\_exclusion\_deg2} pair; its default (zero, 0)
+disables the filter-level check and leaves the sensor's own boresight
+exclusion authoritative.  The catalogue and v3 paths pass zero for the primary
+and rely on the sensor validity.  The rate bands are the Terma T1 values
+\(2.8/8.1/29\,\mu\)rad at \(0.5/1.5\)\,deg/s; \code{st\_rate2} selects the
+same bands for the second head, and \code{r\_base2} falls back to
+\code{r\_base} when it is zero.  \(\sigma_{\rm meas}\) and
+\(\sigma_{\rm meas2}\) take precedence over the bands.
+
+\subsection{Head selection}
+
+For the joint path the code uses
+\begin{equation}
+h_1=\code{st\_head},\qquad h_2=\code{st\_head2},
+\end{equation}
+with a fallback \(h_2=1\) when \(h_1=0\) and \(N=2\).  The joint form is
+selected only when both heads are valid \emph{and} \(h_1\ne h_2\); equal heads
+fall back to the single-head path so the 6\(\times\)6 \(S\) cannot be singular.
+For the single path
+\begin{equation}
+(h,q_{\rm meas},\sigma)=
+\begin{cases}
+(\code{st\_head},q_{\rm meas},\sigma_1) & q_{\rm valid}^{\rm eff}\\
+(\code{st\_head2},q_{\rm meas2},\sigma_2) & q_{\rm valid2}^{\rm eff}
+\end{cases}
+\label{eq:headselect}
+\end{equation}
+(lines 224--260).  The two-head path requires \(h_1\ne h_2\); if they are equal,
+\code{step\_impl} falls back to the single-head path instead of forming a
+singular joint \(S\).
+
+\subsection{Measurement model}
+
+For each sigma point \(i\) and each fused head \(r\),
+\begin{equation}
+\tilde q_{r,i}=q_{{\rm meas},r}\otimes\overline{\Exp(-b_{st,r,i})},
+\qquad
+z_{r,i}=\Log\!\left(\tilde q_{r,i}\otimes q_i^{-1}\right)\in\mathbb R^3.
+\label{eq:z}
+\end{equation}
+The bias correction is applied \emph{inside} the sigma loop, so the derivative
+with respect to \(b_{st,r}\) is carried by the same sigma spread; it is not a
+post-hoc subtraction.  The residual is a 3-vector because the 4-component
+quaternion residual is constrained to the unit sphere; a 4-dimensional
+innovation covariance would be rank-3 and singular.
+
+\subsection{Innovation statistics}
+
+The mean, covariance and cross-covariance are
+\begin{align}
+\bar z_r&=\sum_i w_m^{(i)}z_{r,i},\\
+S_{rs}&=\sum_i w_c^{(i)}(z_{r,i}-\bar z_r)(z_{s,i}-\bar z_s)^\top+R_{rs},\\
+P_{xz,r}&=\sum_i w_c^{(i)}(x_i-x_0)(z_{r,i}-\bar z_r)^\top\in\mathbb R^{n\times3}.
+\label{eq:stats}
+\end{align}
+For one head \(z=\bar z_1\in\mathbb R^3\), \(S=S_{11}\in\mathbb R^{3\times3}\);
+for two heads
+\begin{equation}
+z=\begin{bmatrix}z_1\\z_2\end{bmatrix}\in\mathbb R^6,\quad
+S=\begin{bmatrix}S_{11}&S_{12}\\S_{21}&S_{22}\end{bmatrix}\in\mathbb R^{6\times6},\quad
+P_{xz}=\begin{bmatrix}P_{xz,1}&P_{xz,2}\end{bmatrix}\in\mathbb R^{12\times6}.
+\label{eq:joint}
+\end{equation}
+The rank-one loop is used rather than a GEMM because \(NZ\) is only 3 or 6
+(measured 49 vs 139\,ms/run at the design point).  \(S_0\) is the sigma spread
+before \(R\); \(R_0\) is block-diagonal: when adaptation is on, both heads
+use the shared adapted \code{r\_diag}; when adaptation is off, each head uses
+its own measured sigma, \(\sigma_r^2\).  This keeps the two heads symmetric in
+the no-adaptation case.  The effective second-head diagonal is also exposed as
+\code{r\_diag2}/\code{last\_r\_diag2}; \code{r\_diag} is refreshed from the
+primary frame sigma when adaptation is off.
+
+\subsection{Mode-resolved NIS}
+
+For two heads the code forms the orthonormal modes
+\begin{equation}
+d=\frac{z_1-z_2}{\sqrt2},\qquad c=\frac{z_1+z_2}{\sqrt2},
+\label{eq:modes}
+\end{equation}
+\begin{equation}
+S_{dd}=\tfrac12(S_{11}+S_{22}-S_{12}-S_{21}),\qquad
+S_{cc}=\tfrac12(S_{11}+S_{22}+S_{12}-S_{21}),
+\label{eq:modecov}
+\end{equation}
+and stores
+\begin{equation}
+NIS_d=d^\top S_{dd}^{-1}d,\qquad NIS_c=c^\top S_{cc}^{-1}c,
+\label{eq:modenis}
+\end{equation}
+each 3-dof.  The differential mode cancels the common attitude error, so
+\(S_{dd}\) depends on \(R\) but not on \(P\); the common mode contains \(P\).
+The two statistics are diagnostics; they do not affect the update, which uses
+the full 6-D \(z,S\).
+
+\subsection{Hard gate, JAE and reset}
+
+The raw NIS is
+\begin{equation}
+NIS=z^\top S^{-1}z,
+\label{eq:nis}
+\end{equation}
+computed with one LDLT of \(S\).  The hard gate scales with the measurement
+dimension,
+\begin{equation}
+NIS > \sigma_g^2\,\frac{NZ}{3},
+\label{eq:gate}
+\end{equation}
+so a 6-D update is compared with \(2\sigma_g^2\), not \(\sigma_g^2\)
+(lines 380--381).  A hard reject increments the reject counter and the
+consecutive streak, stores the innovation, and tests whether consecutive
+rejects agree:
+\begin{equation}
+\|e_3-\code{prev\_reject\_innov}\|<\code{reset\_consistent\_tol}\,
+\max(\|e_3\|,\|\code{prev\_reject\_innov}\|).
+\end{equation}
+If the streak exceeds \code{reset\_after} or the agreeing streak reaches
+\code{reset\_consistent\_after}, the filter resets:
+\begin{equation}
+q\leftarrow q_{\rm meas},\quad b_g\leftarrow0,\quad b_{st,r}\leftarrow0,\quad
+P\leftarrow\operatorname{diag}(p_{0,\rm att},p_{0,\rm slow},p_{0,st},\ldots),
+\quad r_{\rm diag}\leftarrow r_{\rm base}.
+\end{equation}
+\begin{sloppypar}
+The reset clears the adaptation window arrays and indices, the coast counter,
+\code{omega\_nom}/\code{omega\_prev}, and then clears \code{hard\_reject} so
+the triggering frame is fused against the rebuilt \(P_0\) by the normal update.
+The JAE chi-square sets \code{jae\_fault} and increments the reject counter,
+but does not by itself abort the update.
+\end{sloppypar}
+
+\subsection{Huber weighting}
+
+If the raw NIS exceeds the Huber threshold,
+\begin{equation}
+w=\min\!\left(1,\frac{\delta}{\sqrt{NIS}}\right),\qquad
+w\in[10^{-6},1],
+\label{eq:huber}
+\end{equation}
+and the effective covariance is
+\begin{equation}
+R_{\rm eff}=R_0/w^2,\qquad S_{\rm eff}=S_0+R_{\rm eff}.
+\label{eq:hubercov}
+\end{equation}
+The weight is an information weight: scaling the information by \(w\) is the
+same as scaling \(R\) by \(1/w^2\).  When \(w=1\), \(S_{\rm eff}=S\) and the
+code reuses the NIS LDLT; otherwise it factors \(S_{\rm eff}\) separately.
+The Huber weight is applied to the gain and the state/covariance update, but
+the hard gate and the raw NIS are computed before it.
+
+\subsection{Gain and update}
+
+The gain and update are
+\begin{equation}
+K=P_{xz}S_{\rm eff}^{-1},\qquad
+\delta x=-Kz,\qquad
+q^+=q\otimes\Exp(\delta x_\theta),\qquad
+b^+=b+\delta x_b,
+\label{eq:update}
+\end{equation}
+\begin{equation}
+P^+=P-KS_{\rm eff}K^\top,\qquad
+P^+\leftarrow\tfrac12(P^++P^{+\top}).
+\label{eq:Pupdate}
+\end{equation}
+The quaternion is updated by right multiplication with the exponential of the
+attitude part; the covariance is the tangent covariance at the new \(q\).  The
+tracker-bias block of the fused head is updated by \(\delta x_{st,h}\); in the
+joint path the second head's block is updated if \(h_2\ne h_1\).  The code
+counts a used measurement and stores the posterior (\code{store\_nees}) after
+the update.
+
+\subsection{Bias gate}
+
+If \code{gate\_bias\_sigma>0} and the post-Huber NIS exceeds its square, the
+code zeroes the gyro-bias/rate-error part of \(\delta x\):
+\begin{equation}
+\delta x_{b}\leftarrow0,
+\label{eq:biasgate}
+\end{equation}
+marks the measurement rejected and sets \code{bias\_gated}.  The attitude and
+the tracker-bias blocks are still updated, and the covariance update still
+uses the full \(K\); only the bias correction is suppressed.  \code{bias\_gated}
+also suppresses the \(R\) adaptation for this sample.  The purpose is to stop a
+manoeuvre model error from being absorbed as a bias (EST-001 \S4.2).
+
+\subsection{Adaptation}
+
+The adaptation runs only if \code{adapt} is true, the sample was not bias-gated,
+and the freeze limit has not been reached.  For two heads, the differential
+estimator uses
+\begin{equation}
+d=z_1-z_2,\qquad \operatorname{var}(d)=2R
+\end{equation}
+because the common attitude error cancels.  The window is 256 samples; after at
+least 64 samples the code computes the mean \(\bar d\), winsorizes each
+component at \(3\sigma_d=3\sqrt{2R}\), and forms the per-axis variance
+\begin{equation}
+v_k=\frac1W\sum_{i=1}^{W}\operatorname{clip}(d_{i,k}-\bar d_k,\pm3\sigma_{d,k})^2,
+\end{equation}
+then
+\begin{equation}
+\bar v=\frac13(v_1+v_2+v_3),\qquad
+R_k\leftarrow(1-\rho)R_k+\rho\,\tfrac12\bar v,
+\qquad
+R_k\in[\code{r\_min},\code{r\_max}],
+\label{eq:radapt}
+\end{equation}
+with the target clamped to \([0.0625,16]\sigma_{\rm nom}^2\).  For one head the
+estimator uses the innovation window and subtracts the predicted attitude
+variance \(S_0\):
+\begin{equation}
+R_k\leftarrow(1-\rho)R_k+\rho\,\operatorname{clip}(v_k-(S_0)_{kk}),
+\end{equation}
+with the target clamped to \([0.09,9]\sigma_{\rm nom}^2\).  The single-head
+branch is only compiled for \(N=1\); a 12-state filter with only one valid
+frame this step does not fall back to it.  \code{adapt\_freeze\_after} stops
+updating after that many accepted samples; \code{r\_adapt\_updates} counts them.
+The window arrays are cleared by a reset and by \code{qraukf\_init}.  When
+adaptation is off, \code{r\_diag} is refreshed from the current primary sigma
+and \code{r\_diag2} tracks the second head, so the diagnostics do not go stale.
+
+\subsection{Non-finite path}
+
+If \(S\), \(P_{xz}\) or the innovation is non-finite, the code increments the
+reject counters, sets \code{y.rejected} and returns \code{false}.  \code{step\_impl}
+then returns immediately, skipping the gauge, the rate measurement and the
+predict.  The state is left at the pre-update value; the next call can recover.
+This is the only path that skips the predict after a measurement.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_robustness.pdf}
+\caption{Robustness state machine.  A normal sample passes the NIS gate into
+Huber weighting and the update; a hard reject goes through the streak/reset
+logic, and a reset clears the adaptation/coast/nominal-rate state before fusing
+the triggering frame.  A bias-gated or JAE frame still updates the attitude but
+does not teach the adaptation.  A dropout with no frame from either head coasts
+by inflating the attitude and gyro blocks.}
+\label{fig:robustness}
+\end{figure}
+
+\subsection{What is updated in each case}
+
+\begin{center}
+\small
+\begin{tabular}{p{3.8cm}p{3.4cm}p{3.4cm}p{3.4cm}}
+\toprule
+Case & State & \(P\) & Counters / flags \\
+\midrule
+one head valid & \(q,b_g,b_{st,h}\) & full \(n\times n\) & used, updated \\
+two heads valid & \(q,b_g,b_{st,h_1},b_{st,h_2}\) & full \(6\times6\) innovation & used, updated \\
+lone head 2 & measurement from head 2 & full \(n\times n\) & used, updated; bias in block \(h_2\) \\
+hard reject & unchanged, or reset+fuse if the streak triggers & unchanged, or reset & hard\_reject++, streak++ \\
+bias gate & \(q,b_{st}\) updated, \(b_g\) frozen & full \(K\) & rejected, bias\_gated++ \\
+JAE fault & still updated & full & jae\_fault++, rejected++ and updated \\
+non-finite & unchanged & unchanged & hard\_reject++; no predict \\
+coast & predict only & attitude+gyro inflated & coasting, coast++ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_twohead.pdf}
+\caption{Two-head interaction schema.  The joint 6-D innovation is split into
+the common mode \(c\), whose covariance contains \(P\), and the differential
+mode \(d\), whose covariance cancels the attitude error and tests \(R\).  The
+differential mode drives the \(R\) adaptation; the common-bias gauge projection
+follows the update and leaves \(P\) untouched.  The NEES uses the attitude and
+gyro/rate blocks, not the unobservable common bias.}
+\label{fig:twohead}
+\end{figure}
+
+\section{The common-bias gauge}
+\label{sec:gauge}
+% ---------------------------------------------------------------------------
+
+\subsection{Observability}
+
+To first order, each head observes
+\begin{equation}
+z_r=\delta\theta-b_{st,r}+n_r.
+\end{equation}
+A common body rotation \(c\) gives \(\delta\theta=c\) and
+\(b_{st,r}=c\) for every head, so \(z_r=0\): the common mode is a gauge, not an
+estimation problem.  Only the differences \(b_{st,r}-b_{st,0}\) are observable;
+a third head does not fix the common mode, and an independent attitude
+reference accurate at the 10\,arcsec level would be required to fix it.  This
+is the argument of \code{ST\_BIAS\_STATE\_FIX\_PLAN.md} \S2.
+
+\subsection{Invariance and projection}
+
+The residual~\eqref{eq:z} is invariant, to first order in the small biases,
+under
+\begin{equation}
+q\to q\otimes\Exp(c),\qquad b_{st,r}\to b_{st,r}+c,
+\label{eq:gaugeinv}
+\end{equation}
+because the extra attitude rotation and the extra bias cancel in
+\(\Exp(b_{st,r})\otimes q^{-1}\).  The code fixes the gauge at its prior
+(zero mean) with
+\begin{equation}
+c=\frac1N\sum_{r=1}^{N}b_{st,r},\qquad
+q\leftarrow q\otimes\Exp(-c),\qquad
+b_{st,r}\leftarrow b_{st,r}-c .
+\label{eq:gaugeproj}
+\end{equation}
+This is applied in \code{step\_impl} (lines 922--930) after the measurement
+update and before the rate measurement and predict.  It is skipped for
+\(N=1\) and when \code{disable\_gauge} is set.
+
+\subsection{The covariance is not projected}
+
+The projection changes the mean only; it does not rotate or translate \(P\).
+The gauge direction is unobservable, so the likelihood is invariant along it
+and the covariance in the observable subspace is unchanged.  In an exact
+treatment the state transformation would also transform \(P\); the code keeps
+\(P\) as the tangent covariance at the shifted \(q\).  This is consistent with
+the declared-gauge design: the common mode is not represented as information,
+and the NEES excludes the tracker-bias blocks precisely because a truth
+comparison would penalize the unobservable direction.  The covariance may still
+carry a small numerical component along the gauge; the update's gain in that
+direction is near zero because the innovation is insensitive to it.
+
+\subsection{Interaction with initialization and the two-head update}
+
+The first valid frame sets \(q\) and zero biases; the gauge is then a no-op.
+The joint update estimates both bias blocks against the same prior; the gauge
+projection immediately moves their mean into the attitude and leaves the
+difference.  The differential mode \(d=(z_1-z_2)/\sqrt2\) is unaffected by the
+common-mode shift; the common mode \(c=(z_1+z_2)/\sqrt2\) is the part that moves
+into the attitude.  This is why the differential \(R\) estimator is P-free and
+the gauge does not corrupt it.
+
+% ---------------------------------------------------------------------------
+\section{Predict}
+% ---------------------------------------------------------------------------
+
+\subsection{Rate sources}
+
+The rate source decides what the slow block means and how the sigma points are
+propagated.
+
+\paragraph{\code{Imu}.}
+\begin{equation}
+w_i=\omega_{\rm meas}-b_{g,i}
++\tfrac12\dot\omega\,\Delta t
++\tfrac12 I^{-1}\tau_{\rm cmd}\,\Delta t
++\tfrac12 I_{\rm wrong}^{-1}\tau_{\rm dist}\,\Delta t,
+\label{eq:wimu}
+\end{equation}
+with the optional constant-acceleration term
+\(\dot\omega=(\omega_{\rm meas}-\omega_{\rm prev})/\Delta t\), the commanded
+torque midpoint, and the onboard gravity-gradient feedforward computed from
+\code{s.q} (never truth) with the deliberately wrong inertia
+\(I(1+\code{inertia\_error\_pct})\).  The bias state \(b_g\) is the gyro bias.
+The star tracker supplies the attitude update; it does not supply the rate.
+
+\paragraph{\code{Actuator}.}
+\begin{equation}
+w_i=\omega_{\rm nom}+b_i,
+\end{equation}
+where \(b\) is the rate error against the torque model and
+\code{omega\_nom} is integrated from the commanded torque:
+\begin{equation}
+\dot\omega_{\rm nom}=I^{-1}\left(\tau_{\rm cmd}-\omega_{\rm nom}\times I\omega_{\rm nom}\right).
+\label{eq:omeganom}
+\end{equation}
+There is no gyro; the star tracker sequence is the only absolute sensor.
+
+\paragraph{\code{ImuAndActuator}.}
+The predict uses \(w_i=\omega_{\rm nom}+b_i\), and before the predict the code
+applies a 3-D measurement of the rate error:
+\begin{equation}
+z_\omega=\omega_{\rm meas}-\omega_{\rm nom},\qquad
+S_\omega=P_{bb}+r_\omega I,\qquad
+K_\omega=P_{b\cdot}S_\omega^{-1},\qquad
+\delta b=+K_\omega(z_\omega-b),
+\label{eq:rateupdate}
+\end{equation}
+updating \(b\) and \(P\) (lines 932--961).  The optional
+\code{gate\_rate\_sigma} rejects the rate measurement when its NIS exceeds the
+threshold.  The three sources are selected by \code{est\_variant}
+(0/1$\to$Imu, 2$\to$Actuator, 3$\to$hybrid).
+
+\subsection{Exact sigma-point propagation}
+
+The exact path builds sigma points at the current state, propagates each with
+its own bias,
+\begin{equation}
+q_i^+=q_i\otimes\Exp(w_i\Delta t),\qquad b_i^+=b_i,\qquad b_{st,i}^+=b_{st,i},
+\end{equation}
+computes the tangent mean~\eqref{eq:tangentmean}, and forms
+\begin{equation}
+\bar P=D\,W\,D^\top,\qquad
+D=[d_1-\bar d,\ldots,d_{2n}-\bar d],\quad W=\operatorname{diag}(w_c).
+\label{eq:Pbar}
+\end{equation}
+\begin{sloppypar}
+The code uses one fixed-size GEMM
+\code{Pbar.noalias() = Dm * wcv.asDiagonal() * Dm.transpose()}.
+The process noise is added to the diagonal:
+\end{sloppypar}
+\begin{align}
+Q_{\theta\theta}&=\gamma\,q_{\rm gyro}\,\Delta t\,q_f,\\
+Q_{gg}&=\gamma\,q_{\rm bias}\,\Delta t\,q_f,\\
+Q_{st,r st,r}&=q_{st}\,\Delta t\,q_f,
+\label{eq:Q}
+\end{align}
+with \(q_{\rm gyro}/q_{\rm att}\) selected by the rate source and \(q_f\) the
+(unadapted) \code{q\_factor}.  The tracker-bias term is deliberately not
+multiplied by \(\gamma\): it is the bias stability of the sensor, not the
+attitude process scale.  The covariance is symmetrized and, if non-finite,
+rebuilt with \code{psd\_clamp}; the state is reset to the tangent mean and the
+non-finite components are reset.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_predict.pdf}
+\caption{Predict interaction schema.  The three rate sources feed the same
+sigma-propagation/tangent-mean/covariance chain.  The star tracker is the
+attitude update, not a rate source; the optional torque, constant-acceleration
+and disturbance terms enter the IMU rate only.  Process noise is added to the
+diagonal blocks and \code{q\_factor} is fixed at one in the C++ kernel.}
+\label{fig:predict}
+\end{figure}
+
+\subsection{The tangent predict alternative}
+
+\code{tangent\_predict} (lines 657--781) keeps the sigma-point build but
+replaces the per-point propagation and logarithms with
+\begin{equation}
+d\theta_i^+=d\theta_i+\operatorname{sgn}(b_i-b_0)\Delta t,
+\qquad
+q_0^+=q\otimes\Exp(w_0\Delta t),
+\qquad
+q^+=q_0^+\otimes\Exp(\bar d_\theta),
+\label{eq:tangentpredict}
+\end{equation}
+where \(\operatorname{sgn}=-1\) for the IMU source and \(+1\) for the actuator
+source.  The slow and tracker blocks are copied.  The covariance is still
+\(DWD^\top\) from the propagated deviations; the code still builds the sigma
+points and the \(Dm\) GEMM.  It is first-order in the BCH sense; the neglected
+commutator is \(O(|d\theta||w\Delta t|)\sim10^{-8}\)\,rad in track, below the
+measurement noise.  The measured accuracy is \(3.2\times10^{-10}\)\,rad bias
+difference over 20\,000 steps; the speed gain is only \(2.1\,\%\), because the
+Cholesky factor and the \(Dm\) GEMM, not the exp/log, dominate.
+
+\subsection{Zero-step predict skip}
+
+If \code{skip\_zero\_predict} is set and \(\Delta t=0\), the time update is
+skipped entirely.  The state and covariance are unchanged; the measurement
+update and the gauge still run.  This is used for the second-head sequential
+call at the same epoch; the exact \(dt=0\) predict is an identity up to the
+sigma-point round trip.  The flight one-head configuration has no such calls;
+the four-member two-head bank has \(2.43\) per step.
+
+\subsection{Dropout coast}
+
+If no effective frame is available from either head and the filter is
+initialized, the coast block (lines 1123--1152) increments
+\code{coast\_steps} up to \code{coast\_cap} and multiplies the attitude and
+gyro-bias diagonal blocks by \code{coast\_inflate}:
+\begin{equation}
+P_{\theta\theta}\leftarrow\code{coast\_inflate}\,P_{\theta\theta},\qquad
+P_{gg}\leftarrow\code{coast\_inflate}\,P_{gg},
+\end{equation}
+followed by symmetrization.  The tracker-bias blocks are not inflated: a
+tracker dropout says nothing new about the tracker bias.  The cap prevents
+\(1.05^{15000}\) overflow.  \code{y.coasting} is set.  The block runs
+\emph{after} the predict, so a dropout step still propagates the IMU state and
+then inflates.  If a valid frame returns, \code{coast\_steps} is reset to zero.
+
+\subsection{Nominal rate model}
+
+For the actuator and hybrid sources, after the predict the code integrates
+\code{omega\_nom} with the commanded torque and the gyroscopic term
+\eqref{eq:omeganom}.  The integration is sub-stepped with
+\(h\le0.02\)\,s and the rate is bounded to \(10\)\,rad/s.  The substep is
+required: at a 1\,s track step an explicit Euler update of the quadratic
+gyroscopic term is unstable over two orbits; the rate-error state absorbs the
+remaining model error.  For the IMU source, \code{omega\_nom} is not used.
+
+% ---------------------------------------------------------------------------
+\section{Interaction with the filter bank}
+% ---------------------------------------------------------------------------
+
+\subsection{Members and schedule}
+
+The bank (\code{sad\_filter\_bank.h/.cpp}) holds up to four filters: member 0
+is the primary owned by \code{SingleRun}, members 1--3 are extras.  Each extra
+is an independent \code{QraUkfState} (or \code{AttUkfState}) with its own
+parameters and covariance; no covariance is shared.  The schedule uses physical
+variables, not phase names:
+\begin{equation}
+\text{band}=
+\begin{cases}
+0 & |\omega|\le w_{\rm lo}\\
+1 & w_{\rm lo}<|\omega|\le w_{\rm hi}\\
+2 & |\omega|>w_{\rm hi}
+\end{cases},
+\qquad
+\text{coast}=\text{hysteresis}(t_{\rm since\ valid}).
+\label{eq:bankband}
+\end{equation}
+\code{coast\_enter}/\code{coast\_exit} provide hysteresis; \code{idx\_low/mid/high/coast}
+can pin a band to a member, and \code{resolve} clamps to the last member when
+the band index exceeds \code{n\_total-1}.
+
+\subsection{Step order}
+
+The primary is stepped by the caller.  The bank steps every extra on the same
+inputs, then selects the published member.  On a switch it optionally hands
+over only into a member that is not yet initialized: a cold member inherits
+\(q,b\) from the outgoing member; a warm member keeps its own state.  The
+handover copies the physical estimate and, for QRAUkf$\to$QRAUkf, the full
+\(12\times12\) covariance and both \code{st\_bias} blocks.  For an AttUkf
+target the 6\(\times\)6 block is copied; a 12-state member is still best kept
+as the primary, but the QRAUKF handover no longer loses the second head.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_bank.pdf}
+\caption{Filter-bank interaction schema.  The primary and the extras see the
+same inputs; the schedule uses the physical rate and the age of the last fused
+frame, not a mission-phase label.  A switch hands over only into a cold member.
+QRAUKF\(\to\)QRAUKF copies the full \(12\times12\) covariance and both tracker
+biases; an AttUkf target receives the \(6\times6\) block.  NEES/NIS remain the
+primary filter's diagnostics.}
+\label{fig:bank}
+\end{figure}
+
+\subsection{Joint vs sequential in the bank}
+
+\code{step\_member} has two QRAUKF paths.  For \code{n\_st\_heads>=2} it makes
+one call with both frames, the joint 6-D update.  For a single-bias filter it
+makes one call with the primary frame and, if \code{q\_valid2}, a second call
+with \code{dt=0}, \code{st\_head=1}, \code{q\_meas=q\_meas2} and
+\code{meas\_sigma=meas\_sigma2}.  The extras set \code{store\_nees=false} (the
+NEES is a property of the primary), and for the fused-pair members the sensor
+sigma is passed to both heads so \(R>0\) does not let the bias state absorb the
+frame noise.  The primary keeps its own path and its own \code{q\_obs} tuning.
+
+% ---------------------------------------------------------------------------
+\section{Diagnostics and consistency}
+% ---------------------------------------------------------------------------
+
+\subsection{NIS}
+
+The raw NIS is \(z^\top S^{-1}z\) with \(S=P_{zz}+R_0\), before the Huber
+weight and before the hard gate.  It is stored in \code{last\_nis} and
+\code{y.nis}, and is the in-flight consistency statistic.  The gate uses the
+same statistic; the Huber weight uses it; the post-Huber NIS is recomputed
+with \(S_{\rm eff}\) and stored in \code{y.jae\_beta}.  The two are not the
+same when the Huber weight is active.
+
+\subsection{Mode-resolved NIS}
+
+For two heads \code{last\_nis\_diff} and \code{last\_nis\_common} are the 3-dof
+statistics of \(d\) and \(c\).  They are valid only when both heads were fused
+in the same update (\code{last\_modes\_valid}).  \(NIS_d\) tests \(R\) and is
+independent of \(P\); \(NIS_c\) tests \(P\).  The code uses \(NIS_d\) in the
+differential \(R\) adaptation.
+
+\subsection{NEES}
+
+\code{store\_nees} copies the posterior attitude, gyro/rate state, nominal rate
+and \(12\times12\) covariance after the update, the gauge and the optional
+hybrid rate update, before the predict.  It is the same posterior exposed as
+\code{q\_post}/\code{post\_valid}.  \code{qraukf\_nees}
+forms
+\begin{equation}
+e=\begin{bmatrix}\Log(q_{\rm true}\otimes q_{\rm post}^{-1})\\ b_{\rm true}-b_{\rm post}\end{bmatrix},
+\qquad
+NEES=e^\top P_{6}^{-1}e,
+\label{eq:nees}
+\end{equation}
+using the leading \(6\times6\) attitude+slow block; the tracker-bias blocks are
+excluded because the caller's truth does not carry them and, for two heads,
+their common mode is a gauge.  \code{qraukf\_nees\_att} uses the \(3\times3\)
+attitude block.  The NEES is invalid (\code{NaN}) when no measurement has been
+fused since the last reset.  The code uses an LDLT of \(P_6\) and returns NaN on
+failure.
+
+\subsection{What the outputs mean}
+
+\code{y.q\_hat} is the propagated state at \(t+\Delta t\), not the posterior at
+the measurement epoch.  The posterior is \code{y.q\_post} (and
+\code{state.nees\_q} when NEES storage is enabled); the pre-update prior is
+\code{state.last\_q\_pred}.  The diagnostics in \code{SingleRun}
+compare the published (propagated) estimate with the truth at the measurement
+epoch, which includes one step of prediction; the NEES uses the posterior and is
+the honest measurement-consistency statistic.
+
+% ---------------------------------------------------------------------------
+\section{Parameter reference}
+% ---------------------------------------------------------------------------
+
+{\footnotesize
+\begin{longtable}{>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{8.0cm}}
+\toprule
+Parameter & Default & Role and interaction \\
+\midrule
+\endhead
+\code{alpha} & 0.02 & sigma spread; \(\lambda,c\), central weight; \(\alpha<1\) gives a negative \(w_m^{(0)}\) and can force the LLT fallback \\
+\code{beta} & 2.0 & prior weight in \(w_c^{(0)}\) \\
+\code{kappa} & 0.0 & secondary scaling in \(c\) \\
+\code{gamma} & 30.0 & scales \(q_{\rm gyro},q_{\rm bias},q_{\rm att},q_{\rm rate}\); not \(q_{st}\) \\
+\code{q\_obs} & \(10^{-8}\) & initial measurement variance and fallback \(r_{\rm base}\) \\
+\code{q\_gyro} & \(10^{-8}\) & attitude process noise, IMU source \\
+\code{q\_bias} & \(10^{-10}\) & gyro-bias process noise, IMU source \\
+\code{q\_rate} & \(10^{-6}\) & rate-error process noise, actuator source \\
+\code{q\_att} & \(10^{-8}\) & attitude process noise, actuator source \\
+\code{q\_st} & \(1.63\times10^{-15}\) & tracker-bias stability; not scaled by \(\gamma\) \\
+\code{p0\_att} & \(10^{-8}\) & initial attitude variance \\
+\code{p0\_bias} & \(10^{-8}\) & initial gyro-bias variance \\
+\code{p0\_rate} & \(2.5\times10^{-3}\) & initial rate-error variance \\
+\code{p0\_st} & \(2.350443\times10^{-9}\) & initial tracker-bias variance (10\,arcsec) \\
+\code{n\_st\_heads} & 1 & 1 = 9-state, 2 = 12-state; selects \code{step\_impl<1/2>} \\
+\code{rate\_source} & Imu & Imu, Actuator, ImuAndActuator; changes the meaning of \code{bias} \\
+\code{inertia} & unit & torque model and feedforward; physical inertia for the actuator/hybrid \\
+\code{r\_rate} & \(10^{-6}\) & hybrid rate measurement variance \\
+\code{gate\_rate\_sigma} & 0.0 & hybrid rate gate; \(\le0\) off \\
+\code{gate\_sigma} & 5.0 & hard innovation gate; threshold \(\sigma^2 NZ/3\) \\
+\code{gate\_bias\_sigma} & 3.0 & separate bias gate; zeroes \(\delta x_b\) above \(\sigma^2\); suppresses adaptation \\
+\code{huber\_delta} & 3.0 & Huber threshold; \(w=\delta/\sqrt{NIS}\) \\
+\code{reset\_after} & 10 & consecutive hard rejects before a reset \\
+\code{reset\_consistent\_after} & 3 & agreeing rejects before a reset; \(\le0\) off \\
+\code{reset\_consistent\_tol} & 0.25 & agreement tolerance \\
+\code{adapt} & true & enables the \(R\) estimator; the flight configuration turns it off \\
+\code{adapt\_freeze\_after} & 0 & freeze \(R\) after this many accepted samples; 0 = continuous \\
+\code{rho} & 0.1 & adaptation forgetting factor \\
+\code{r\_min}, \code{r\_max} & \(10^{-12},10^{-5}\) & \(R\) clamps; \(r_{\max}\) keeps the gate from running open loop \\
+\code{coast\_inflate} & 1.05 & per-step covariance inflation during a dropout \\
+\code{coast\_cap} & 50 & maximum inflation steps; prevents overflow \\
+\code{jae\_fault\_detect} & false & enables the JAE chi-square flag \\
+\code{jae\_chi2\_threshold} & 11.34 & JAE threshold \\
+\code{ca\_model} & false & constant-acceleration rate correction \\
+\code{tangent\_predict} & false & first-order predict; still builds sigma points \\
+\code{skip\_zero\_predict} & false & skips the identity predict at \(dt=0\) \\
+\code{store\_nees} & true & stores the posterior for NEES; bank extras set false \\
+\code{disable\_gauge} & false & diagnostic: skip the common-bias projection \\
+\code{disturbance\_feedforward} & false & onboard gravity-gradient feedforward \\
+\code{inertia\_error\_pct} & 0.07 & wrong inertia in the feedforward \\
+\bottomrule
+\end{longtable}
+}
+
+% ---------------------------------------------------------------------------
+\section{Code map}
+% ---------------------------------------------------------------------------
+
+\begin{center}
+\small
+\begin{tabular}{p{3.8cm}p{1.8cm}p{9.2cm}}
+\toprule
+Function / region & Lines & What it does \\
+\midrule
+\code{Dim<NST>} & 26--32 & \(n=6+3N\), \(k_{SP}=2n+1\), fixed-size vector/matrix \\
+\code{quat\_from\_rotvec} & 42--57 & \(\Exp(r)\), small-angle series and transcendental path \\
+\code{quat\_to\_rotvec\_impl} & 59--74 & \(\Log(q)\), shortest path, small-angle series \\
+\code{store\_nees} & 76--82 & posterior snapshot for NEES \\
+\code{pack\_central} & 87--93 & central sigma vector: zero attitude, absolute slow blocks \\
+\code{psd\_clamp} & 101--119 & symmetrize, eigen-clamp, rebuild PSD \\
+\code{build\_sigma} & 122--166 & LLT, fallback, \(\pm\) points, pair-shared quaternions \\
+\code{mean\_tangent} & 173--189 & weighted tangent mean relative to the central point \\
+\code{measurement\_update} & 209--634 & gate, NIS, Huber, gain, update, adaptation \\
+\quad validity/head select & 224--260 & \(h_1,h_2\), \(q_{\rm meas}\), \(\sigma\), sun2, prior snapshots \\
+\quad sigma build & 262--269 & measurement sigma points \\
+\quad measurement model & 270--283 & \(z_{r,i}=\Log(\tilde q\otimes q_i^{-1})\) \\
+\quad innovation statistics & 285--318 & \(z,S,P_{xz},R_0\) (per-head sigma when adapt off) \\
+\quad mode NIS & 320--340 & \(d,c,S_{dd},S_{cc}\) \\
+\quad finite check & 344--350 & reject and return on non-finite \\
+\quad gate/JAE/reset & 352--451 & raw NIS, gate, JAE, reset/fuse, counters \\
+\quad Huber & 453--492 & \(w\), \(R_{\rm eff}\), \(S_{\rm eff}\), factor reuse \\
+\quad gain/update & 493--542 & \(K\), \(\delta x\), \(q\), biases, \(P\) \\
+\quad adaptation & 545--630 & differential/single-head windows, clamps, freeze \\
+\code{time\_update\_tangent} & 657--781 & first-order predict, still sigma + \(DWD^\top\) \\
+\code{step\_impl} & 787--1192 & full cycle: init, update, gauge, rate, posterior, predict, coast, nominal rate \\
+\code{qraukf\_init} & 1194--1247 & parameters, clamp \(n_{\rm heads}\), \(P_0\), counters, window reset \\
+\code{qraukf\_reset} & 1249--1251 & re-initialize \\
+\code{qraukf\_step} & 1253--1260 & dispatch to \code{step\_impl<2>} or \code{<1>} \\
+\code{qraukf\_nees} & 1262--1282 & 6-D attitude+slow NEES \\
+\code{qraukf\_nees\_att} & 1284--1293 & 3-D attitude NEES \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\section{Audit findings and resolutions}
+\label{sec:edge}
+% ---------------------------------------------------------------------------
+
+These are the paths where the interaction between two pieces of the filter is
+not obvious from the equations alone.  The list is the pre-fix snapshot that
+motivated the audit: all 19 items were addressed on branch
+\code{filter/audit-fixes} in 19 finding commits (plus one numpy parity sync);
+the commit map is in \code{filter\_audit\_fixes\_summary.html}.  The text is
+kept as the rationale for the guards and invariants, not as a list of open
+defects.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{0.6cm}p{10.2cm}p{2.6cm}@{}}
+\toprule
+\# & Resolution in the current code & Commit \\
+\midrule
+1 & bias correction written to \code{hm[0]}/\code{hm[1]}, the blocks the model fused & \code{e7d6ff44} \\
+2 & \code{frame\_available} includes both heads; coast inflation and reset use it & \code{b2812735} \\
+3 & optional \code{sun\_dir\_b2}/\code{sun\_exclusion\_deg2} applied to head 2 & \code{ca40db43} \\
+4 & \code{st\_rate2}/\code{r\_base2} for the second-head sigma & \code{b7174744} \\
+5 & \code{sig[r]}$^2$ for both heads when adaptation is off & \code{0d89b8f6} \\
+6 & documented: gauge is a mean shift; \code{P} is invariant to first order & \code{c641bd18} \\
+7 & reset clears the windows/indices, coast and \code{omega} state & \code{d0fd351b} \\
+8 & reset clears \code{hard\_reject} and fuses the triggering frame & \code{e4eea369} \\
+9 & documented: C++ Q fixed; clamps reserved for the batched ports & \code{543c24da} \\
+10 & rejection counters split by cause & \code{4ba6b2f5} \\
+11 & documented: hard reject still propagates the prior & \code{c308f94d} \\
+12 & joint 6-D requires two distinct heads; otherwise single-head & \code{fc4f3d28} \\
+13 & posterior exposed as \code{q\_post}/\code{post\_valid} & \code{1f8d9100} \\
+14 & full 12\(\times\)12 covariance and both biases on QRAUKF handover & \code{7470c676} \\
+15 & documented: differential adaptation requires both heads & \code{e148f088} \\
+16 & one NEES snapshot after update, gauge and rate, before predict & \code{bee8b132} \\
+17 & usage counters split into init/star-tracker/rate & \code{86749282} \\
+18 & \code{r\_diag} refreshed from the frame sigma; \code{r\_diag2} exposed & \code{9362a8c9} \\
+19 & \code{n\_st\_heads} clamped to \([1,2]\) & \code{9d0869f3} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The detailed items below describe the pre-fix paths that motivated these
+guards; read them as an audit log, not as open defects.
+
+\begin{enumerate}
+  \item \textbf{A lone second-head frame.}  When the primary is invalid and the
+  second head is valid, the single-head path selects \(h_{\rm meas}=\code{st\_head2}\)
+  for the measurement model, but the state-update line applies the bias
+  correction to \code{s.st\_bias[h]} with \(h=\code{st\_head}=0\).  In the pre-fix code,
+  the correction computed for block 1 was discarded when
+  \(h_2\ne0\) and \code{TWO=false}.  The bank's sequential second call avoids
+  this because it sets \code{st\_head=1}; the primary path with a lone head 2
+  does not.  This is the clearest interaction to check before relying on
+  lone-secondary frames.
+  \item \textbf{A lone second-head frame is fused but still coasts.}  The pre-fix coast
+  block tested \code{!q\_valid\_eff} only, not \code{!q\_valid\_eff \&\& !q\_valid2}.
+  A lone head-2 frame sets \code{y.updated} and \code{y.coasting} at the same
+  time, and inflates the attitude/gyro blocks after the update.  The
+  \code{coast\_steps} reset is also tied to \code{q\_valid\_eff}.
+  \item \textbf{Sun exclusion is primary-only.}  \code{sun\_dir\_b} and
+  \code{sun\_exclusion\_deg} are applied to the primary validity only; the
+  second head's validity is whatever the sensor supplied.  The catalogue/v3
+  callers pass a zero sun vector, so the check is inactive there; the Terma
+  path uses the body \(+X\) cone, not the catalogue boresight.
+  \item \textbf{Rate band is primary-only.}  \code{r\_base} is computed from
+  \code{u.st\_rate} for the primary; the second head's \(R\) uses
+  \code{meas\_sigma2} or the same \code{r\_base}.  There is no per-head rate
+  band.  The v3 path supplies \code{meas\_sigma} per head, so this is normally
+  fine.
+  \item \textbf{\(R_0\) asymmetry when adaptation is off.}  Head 1 always uses
+  \code{r\_diag}; head 2 uses \code{r\_diag} only when \code{adapt} is true,
+  otherwise \code{sig[1]}$^2$.  If \code{r\_diag} was adapted before the switch
+  off, head 1 and head 2 no longer use the same \(R\).  With adaptation off from
+  the start, both are \(r_{\rm base}\) and the asymmetry is invisible.
+  \item \textbf{The gauge changes the mean, not \(P\).}  The projection moves
+  the common bias mode into the attitude but leaves the covariance untouched.
+  The gauge direction is unobservable, and the NEES excludes the tracker-bias
+  blocks; the covariance may still carry a small numerical gauge component.
+  \item \textbf{Reset does not clear the adaptation window or the coast.}  The
+  reset rebuilds \(q,P,r_{\rm diag}\) and the counters but leaves
+  \code{r\_dz}, \code{r\_pzz}, \code{r\_diff}, \code{r\_win\_n/i},
+  \code{coast\_steps} and \code{omega\_nom} as they were.  The next adaptation
+  window therefore mixes pre- and post-reset samples.
+  \item \textbf{Reset does not apply the triggering measurement.}  The reset
+  sets \(q\) to \code{q\_meas} but does not compute the corresponding gain; the
+  next call fuses the next frame.  The reset state is a re-seed, not a posterior.
+  \item \textbf{\code{q\_factor} is constant.}  It is initialized to 1.0 and
+  used in \(Q\), but never adapted; \code{q\_factor\_min/max} are dead
+  parameters.  The header says so explicitly; the adaptation code only updates
+  \(R\) and the window, not \(q_f\).
+  \item \textbf{JAE and the bias gate still update.}  \code{jae\_fault} and
+  \code{gate\_bias\_sigma} increment the reject counter and set
+  \code{y.rejected}, but the attitude/covariance update still runs (with the
+  bias block zeroed in the bias-gate case).  A rejected count is not the same
+  as a skipped update.
+  \item \textbf{Hard reject still predicts.}  A hard gate rejection skips the
+  Huber/gain/adaptation block but continues to the gauge, the rate measurement
+  and the predict.  The state is propagated on the IMU; the measurement is not
+  fused.  Only the non-finite path returns before the predict.
+  \item \textbf{The joint path assumes distinct heads.}  If \code{st\_head2}
+  equals \code{st\_head}, both measurement rows observe the same bias block;
+  the code still forms a 6-D update and the \(S\) may be singular.  The bank
+  sets \code{st\_head2=1}; a custom caller must preserve the invariant.
+  \item \textbf{The public \code{q\_hat} is propagated.}  It is the state after
+  the predict, not the posterior at the measurement.  The posterior is
+  \code{nees\_q}; the pre-update prior is \code{last\_q\_pred}.  Comparing
+  \code{q\_hat} to the truth at the measurement epoch includes the one-step
+  prediction.
+  \item \textbf{The bank handover is 9-state-centric.}  It copies the
+  \(9\times9\) covariance and \code{st\_bias[0]}; the second head's bias and the
+  last three covariance rows are not copied.  A 12-state member should be the
+  primary, not a handover target.
+  \item \textbf{The two-head adaptation is \(P\)-free, the single-head one is not.}
+  The differential estimator uses \(z_1-z_2\) and \(S_{dd}\) independently of
+  \(P\); the single-head form subtracts \(S_0\) from the innovation variance.
+  A 12-state filter with only one valid frame per step does not run the
+  single-head form (the branch is \code{if constexpr (NST==1)}).
+  \item \textbf{The NEES snapshot is pre-gauge and can be overwritten.}
+  In the pre-fix code, \code{store\_nees} was called at the end of
+  \code{measurement\_update}, before the gauge projection.  In the hybrid
+  source the rate measurement later in the same step called
+  \code{store\_nees} again, so the snapshot could describe the rate update
+  rather than the star-tracker update and used the pre-gauge attitude.  The
+  current code stores one snapshot after the update, gauge and rate blocks.
+  \item \textbf{The counters mix measurement types.}
+  \code{measurements\_used} increments on initialization, a star-tracker update
+  and the hybrid rate measurement; \code{measurements\_rejected} increments on a
+  hard reject, a bias gate, a JAE fault and a rejected rate measurement.
+  \code{y.updated} is set by initialization, the star-tracker update and the
+  rate update.  A consumer that wants the star-tracker count must use the
+  innovation flags/heads, not the counters alone.
+  \item \textbf{\code{r\_diag} does not follow a changing \code{meas\_sigma}
+  when adaptation is off.}  The first-measurement initialization sets
+  \code{r\_diag=r\_base}; after that only the adaptation updates it.  Head 1
+  always uses \code{r\_diag}; head 2 uses \code{sig[1]}$^2$ when adaptation is
+  off.  A sensor whose reported sigma changes (rate bands, degradation) will
+  therefore have a stale \(R\) on head 1 unless adaptation is enabled.
+  \item \textbf{\code{n\_st\_heads} is capped at two.}  The storage is
+  \code{kQraUkfN=12}, \code{kMaxStHeads=2}, and \code{qraukf\_step} dispatches
+  \code{n\_st\_heads>=2} to \code{step\_impl<2>}.  A value above 2 is accepted
+  by the parameter but the third head is ignored; the input has only
+  \code{q\_meas2}.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{Summary}
+% ---------------------------------------------------------------------------
+
+The filter is a scaled UKF on the tangent space of the quaternion group.  The
+attitude is a group element; the covariance is a \(3\times3\) block in the
+tangent space at the current \(q\), plus additive gyro-bias and per-head
+tracker-bias blocks.  The sigma points are local rotations of the current
+quaternion; the measurement residual is a 3-vector per head and a 6-vector for
+the pair.  The update is a retraction, the predict is a manifold mean followed
+by \(DWD^\top+Q\), and the two-head pair is tied together by the joint
+innovation covariance and the differential/common modes.  The common-bias gauge
+is an explicit projection, not an extra state; the robustness layer (hard gate,
+Huber, bias gate, JAE, reset, coast) surrounds the same linear update; the
+adaptation layer is a truth-free \(R\) estimator that uses the differential mode
+when two heads are present.  The code map and the audit log in the last two
+sections tie each equation to the branch that implements it.
+
+\paragraph{Post-audit state.}
+The 19 audit findings are fixed on branch \code{filter/audit-fixes} in 19
+finding commits plus one NumPy parity sync; the per-finding commit map is in
+\code{filter\_audit\_fixes\_summary.html}.  The four invariant findings (gauge
+covariance, fixed Q, hard-reject propagation, differential-only adaptation) are
+documented rather than behaviour-changed because the existing behaviour is the
+mathematically correct one.
+
+\end{document}

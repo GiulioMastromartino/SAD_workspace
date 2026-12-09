@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QRAUKF Audit — 19 Findings, 19 Commits</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#111c33; --panel2:#16223d; --text:#e5edf7;
+    --muted:#9fb0c9; --line:#26385c; --bug:#ff6b6b; --gap:#f5b942;
+    --inv:#5aa9ff; --diag:#b58cff; --ok:#45d483;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:linear-gradient(180deg,#0b1222 0%,#0f172a 40%,#0d1526 100%);
+    color:var(--text); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:42px 26px 70px}
+  .eyebrow{color:var(--muted);text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:700}
+  h1{font-size:clamp(30px,4vw,48px);line-height:1.08;margin:10px 0 14px;letter-spacing:-.02em}
+  h1 span{color:#8fc7ff}
+  .lead{color:var(--muted);max-width:900px;font-size:16px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 28px}
+  .pill{border:1px solid var(--line);background:rgba(255,255,255,.03);border-radius:999px;padding:7px 12px;font-size:13px;color:#c9d6e8}
+  .pill b{color:#fff}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin:30px 0 34px}
+  .stat{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:18px}
+  .stat .n{font-size:30px;font-weight:800;letter-spacing:-.02em}
+  .stat .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.1em;margin-top:2px}
+  .grid{display:grid;grid-template-columns:1fr;gap:22px}
+  .card{background:linear-gradient(180deg,rgba(22,34,61,.95),rgba(17,28,51,.95));border:1px solid var(--line);border-radius:18px;padding:22px}
+  .card h2{margin:0 0 6px;font-size:21px;letter-spacing:-.01em}
+  .card p{margin:0 0 16px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{color:#aebdd3;text-align:left;font-size:11px;letter-spacing:.1em;text-transform:uppercase;border-bottom:1px solid var(--line);padding:10px 8px;position:sticky;top:0;background:#101a30}
+  td{border-bottom:1px solid rgba(38,56,92,.65);padding:11px 8px;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  tr:hover td{background:rgba(90,169,255,.05)}
+  .num{color:#6f85a6;font-variant-numeric:tabular-nums;width:34px}
+  .hash{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#9fe2ff;font-size:12.5px;white-space:nowrap}
+  .badge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:999px;white-space:nowrap}
+  .b-bug{background:rgba(255,107,107,.14);color:#ff9b9b;border:1px solid rgba(255,107,107,.35)}
+  .b-gap{background:rgba(245,185,66,.13);color:#ffd27a;border:1px solid rgba(245,185,66,.35)}
+  .b-inv{background:rgba(90,169,255,.13);color:#9ecdff;border:1px solid rgba(90,169,255,.35)}
+  .b-diag{background:rgba(181,140,255,.13);color:#d0b3ff;border:1px solid rgba(181,140,255,.35)}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06);border-radius:6px;padding:1px 5px;color:#c8e7ff}
+  ul{margin:8px 0 0 20px;padding:0;color:#c9d6e8}
+  li{margin:6px 0}
+  .ok{color:var(--ok);font-weight:700}
+  .warn{color:var(--gap);font-weight:700}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .figgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:14px}
+  .figgrid figure{margin:0}
+  .figgrid img{width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+  .figgrid figcaption{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.5}
+  .figgrid a{color:#8fc7ff;text-decoration:none}
+  @media(max-width:820px){.figgrid{grid-template-columns:1fr}}
+  @media(max-width:820px){.two{grid-template-columns:1fr}.wrap{padding:28px 16px 50px}}
+  .footer{color:#7f91ab;font-size:12.5px;margin-top:26px;line-height:1.7}
+  .kbd{border:1px solid var(--line);background:#0b1425;border-radius:8px;padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:#bfe4ff;overflow-x:auto;white-space:pre}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow">SAD Project · Attitude Design · Filter Audit</div>
+  <h1>QRAUKF Audit: <span>19 findings, 20 source commits</span></h1>
+  <p class="lead">
+    One commit per finding from the dedicated filter-mathematics reference, plus one test-sync commit for the numpy parity port. The
+    behaviour fixes are in the 12-state/9-state recursion, the two-head joint
+    path, the reset/recovery logic, the filter-bank handover and the diagnostics;
+    four findings describe intentional invariants and are documented in code
+    rather than changed.
+  </p>
+
+  <div class="meta">
+    <div class="pill">Branch <b>filter/audit-fixes</b></div>
+    <div class="pill">Base <b>de9c609b</b></div>
+    <div class="pill">Source commits <b>20</b></div>
+    <div class="pill">Files changed <b>4</b></div>
+    <div class="pill">Date <b>2026-12-09</b></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n">19</div><div class="l">Finding commits</div></div>
+    <div class="stat"><div class="n">1</div><div class="l">Numpy parity test sync</div></div>
+    <div class="stat"><div class="n">4</div><div class="l">Filter source files touched</div></div>
+    <div class="stat"><div class="n">48</div><div class="l">Python tests passed</div></div>
+  </div>
+
+  <div class="grid">
+
+    <section class="card">
+      <h2>The 19 finding commits</h2>
+      <p>Ordered by the numbering in the mathematics report. Each row is one isolated commit; hashes are the actual branch history. A 20th commit, <code>1e14a149</code>, syncs the numpy parity port with the <code>r_diag</code> fix.</p>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Finding</th><th>Type</th><th>Commit</th><th>Fix</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="num">1</td><td>Lone second-head bias correction written to block 0</td><td><span class="badge b-bug">Bug</span></td><td class="hash">e7d6ff44</td><td>Update <code>st_bias[hm[0]]</code> and <code>st_bias[hm[1]]</code> — the blocks the measurement model actually fused.</td></tr>
+          <tr><td class="num">2</td><td>Lone second-head frame still counted as a coast</td><td><span class="badge b-bug">Bug</span></td><td class="hash">b2812735</td><td><code>frame_available = q_valid_eff || q_valid2_eff</code> for both coast inflation and the coast-counter reset.</td></tr>
+          <tr><td class="num">3</td><td>Sun exclusion applied to the primary only</td><td><span class="badge b-gap">Gap</span></td><td class="hash">ca40db43</td><td>New <code>sun_dir_b2</code> / <code>sun_exclusion_deg2</code> inputs; default disabled keeps the old behaviour.</td></tr>
+          <tr><td class="num">4</td><td>Terma rate band applied to the primary only</td><td><span class="badge b-gap">Gap</span></td><td class="hash">b7174744</td><td>New <code>st_rate2</code> and <code>r_base2</code>; the second-head sigma and a lone head-2 update use it.</td></tr>
+          <tr><td class="num">5</td><td>R<sub>0</sub> asymmetry when adaptation is off</td><td><span class="badge b-bug">Bug</span></td><td class="hash">0d89b8f6</td><td>When <code>adapt == false</code>, both heads use <code>sig[r]^2</code>; the shared adapted diagonal is used only when adaptation is on.</td></tr>
+          <tr><td class="num">6</td><td>Gauge changes the mean but not <code>P</code></td><td><span class="badge b-inv">Invariant</span></td><td class="hash">c641bd18</td><td>Documented at the projection: pure mean shift along an unobservable direction; <code>P</code> is invariant to first order and NEES excludes the bias blocks.</td></tr>
+          <tr><td class="num">7</td><td>Reset leaves the adaptation window, coast and <code>omega_nom</code></td><td><span class="badge b-bug">Bug</span></td><td class="hash">d0fd351b</td><td>Clear the 256-sample windows/indices, <code>r_adapt_updates</code>, coast and the nominal-rate/CA state on a divergence reset.</td></tr>
+          <tr><td class="num">8</td><td>Reset does not fuse the triggering frame</td><td><span class="badge b-bug">Bug</span></td><td class="hash">e4eea369</td><td>Clear <code>hard_reject</code> after reset and let the normal update run against the rebuilt <code>P0</code>; report the post-reset NIS.</td></tr>
+          <tr><td class="num">9</td><td><code>q_factor</code> is constant; min/max are dead in C++</td><td><span class="badge b-inv">Invariant</span></td><td class="hash">543c24da</td><td>Documented the fixed-Q policy; the clamps are reserved for the batched MLX/embedded port, not C++ adaptation limits.</td></tr>
+          <tr><td class="num">10</td><td>JAE and bias gate counted as rejection, but still update</td><td><span class="badge b-diag">Diag</span></td><td class="hash">4ba6b2f5</td><td>Added <code>measurements_hard_reject</code>, <code>measurements_bias_gated</code>, <code>measurements_jae_fault</code>, <code>measurements_rate_rejected</code>.</td></tr>
+          <tr><td class="num">11</td><td>Hard reject still predicts</td><td><span class="badge b-inv">Invariant</span></td><td class="hash">c308f94d</td><td>Documented: a hard reject is a measurement decision, not a filter stop; only the non-finite covariance path returns before the predict.</td></tr>
+          <tr><td class="num">12</td><td>Joint path assumes <code>st_head2 != st_head</code></td><td><span class="badge b-bug">Bug</span></td><td class="hash">fc4f3d28</td><td>Require distinct heads for <code>NZ = 6</code>; otherwise fall back to the single-head path so the 6×6 <code>S</code> cannot be singular.</td></tr>
+          <tr><td class="num">13</td><td>Public <code>q_hat</code> is propagated, not the posterior</td><td><span class="badge b-gap">Gap</span></td><td class="hash">1f8d9100</td><td>Added <code>q_post</code>, <code>bias_post</code>, <code>st_bias_post</code>, <code>post_valid</code>, written after the update/gauge/rate and before the predict.</td></tr>
+          <tr><td class="num">14</td><td>Bank handover is 9-state-centric</td><td><span class="badge b-bug">Bug</span></td><td class="hash">7470c676</td><td>Copy the full <code>QraUkfMat</code> and both <code>st_bias</code> blocks for QRAUKF→QRAUKF; keep the 6×6 rule for AttUkf targets.</td></tr>
+          <tr><td class="num">15</td><td>Fused pair does not adapt R from one valid frame</td><td><span class="badge b-inv">Invariant</span></td><td class="hash">e148f088</td><td>Documented: the differential observable needs both heads; the 12-state <code>S0</code> is not the 3-state variance of the single-head law.</td></tr>
+          <tr><td class="num">16</td><td>NEES snapshot pre-gauge / overwritten by the rate update</td><td><span class="badge b-bug">Bug</span></td><td class="hash">bee8b132</td><td>One <code>store_nees</code> after the update, gauge and rate blocks, before the predict; same posterior as <code>q_post</code>.</td></tr>
+          <tr><td class="num">17</td><td><code>measurements_used</code> mixes init, star tracker and rate</td><td><span class="badge b-diag">Diag</span></td><td class="hash">86749282</td><td>Added <code>measurements_initialized</code>, <code>measurements_st_used</code>, <code>measurements_rate_used</code> while keeping the total.</td></tr>
+          <tr><td class="num">18</td><td><code>r_diag</code> stale when <code>meas_sigma</code> changes with adaptation off</td><td><span class="badge b-bug">Bug</span></td><td class="hash">9362a8c9</td><td>Refresh <code>r_diag</code> from the effective primary sigma when adaptation is off; expose the second head as <code>r_diag2</code>/<code>last_r_diag2</code>.</td></tr>
+          <tr><td class="num">19</td><td><code>n_st_heads</code> silently accepts values above two</td><td><span class="badge b-bug">Bug</span></td><td class="hash">9d0869f3</td><td>Clamp the stored parameter to <code>[1, kMaxStHeads]</code> and initialise the matching tracker-bias blocks.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="two">
+      <section class="card">
+        <h2>What changed behaviourally</h2>
+        <ul>
+          <li>Lone head-2 updates now write the correct bias block and no longer trigger a coast.</li>
+          <li>Per-head sun and rate inputs are available for the second tracker; the defaults preserve the old behaviour.</li>
+          <li>When adaptation is off, both heads use their own measured sigma; <code>r_diag</code>/<code>r_diag2</code> follow the current frame.</li>
+          <li>Reset clears the adaptation/coast/rate-model state and fuses the reset frame against the rebuilt <code>P0</code>.</li>
+          <li>The joint 6-D path requires distinct heads; the bank handover carries the full 12-state covariance and both biases.</li>
+          <li><code>q_post</code>/<code>post_valid</code> expose the measurement-epoch posterior; NEES uses the post-gauge/rate snapshot.</li>
+          <li>Rejection and usage counters are split by cause/source.</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>What was documented, not changed</h2>
+        <ul>
+          <li><b>Gauge and covariance:</b> the projection is a pure mean shift; transforming <code>P</code> would invent information.</li>
+          <li><b><code>q_factor</code>:</b> the C++ kernel keeps Q fixed from the specification; the clamps belong to the batched ports.</li>
+          <li><b>Hard reject:</b> the measurement is rejected, not the propagation; the prior still advances.</li>
+          <li><b>Fused pair with one frame:</b> the differential R estimator requires both heads; the single-head law is not valid there.</li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Diagrams</h2>
+      <p>Six draw.io schematics are included in the post-audit mathematics reference. The editable sources are in <code>Report/Diagrams/</code>; the vector PDFs are embedded in the report.</p>
+      <div class="figgrid">
+        <figure>
+          <a href="Figures/fig_qraukf_cycle.pdf"><img loading="lazy" src="Figures/fig_qraukf_cycle.png" alt="QRAUKF filter cycle"></a>
+          <figcaption><b>Filter cycle.</b> Update-then-predict order, init/gauge/rate/posterior/coast. <a href="Diagrams/fig_qraukf_cycle.drawio">.drawio</a></figcaption>
+        </figure>
+        <figure>
+          <a href="Figures/fig_qraukf_measurement.pdf"><img loading="lazy" src="Figures/fig_qraukf_measurement.png" alt="Measurement update flow"></a>
+          <figcaption><b>Measurement update.</b> Sigma points, innovation, mode NIS, gate, Huber, bias gate, gain, adaptation. <a href="Diagrams/fig_qraukf_measurement.drawio">.drawio</a></figcaption>
+        </figure>
+        <figure>
+          <a href="Figures/fig_qraukf_twohead.pdf"><img loading="lazy" src="Figures/fig_qraukf_twohead.png" alt="Two-head modes and gauge"></a>
+          <figcaption><b>Two-head modes and gauge.</b> Joint z/S, common/differential modes, R adaptation, gauge. <a href="Diagrams/fig_qraukf_twohead.drawio">.drawio</a></figcaption>
+        </figure>
+        <figure>
+          <a href="Figures/fig_qraukf_predict.pdf"><img loading="lazy" src="Figures/fig_qraukf_predict.png" alt="Predict and rate sources"></a>
+          <figcaption><b>Predict and rate sources.</b> IMU/actuator/hybrid, sigma propagation, process noise. <a href="Diagrams/fig_qraukf_predict.drawio">.drawio</a></figcaption>
+        </figure>
+        <figure>
+          <a href="Figures/fig_qraukf_bank.pdf"><img loading="lazy" src="Figures/fig_qraukf_bank.png" alt="Filter bank"></a>
+          <figcaption><b>Filter bank.</b> Primary/extras, schedule, handover, published estimate. <a href="Diagrams/fig_qraukf_bank.drawio">.drawio</a></figcaption>
+        </figure>
+        <figure>
+          <a href="Figures/fig_qraukf_robustness.pdf"><img loading="lazy" src="Figures/fig_qraukf_robustness.png" alt="Robustness state machine"></a>
+          <figcaption><b>Robustness state machine.</b> Gate, Huber, bias gate, JAE, reset, coast. <a href="Diagrams/fig_qraukf_robustness.drawio">.drawio</a></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Verification</h2>
+      <p>
+        <span class="ok">Build:</span> <code>cmake --build build -j8</code> — <code>sad_py</code> linked successfully.
+        <span class="ok">Python gate:</span> 48 filter-focused tests passed across
+        <code>test_qraukf.py</code>, <code>test_qraukf_two_heads.py</code>,
+        <code>test_st_performance.py</code>, <code>test_calibration_maneuver.py</code>,
+        <code>test_est_kernel.py</code>, <code>test_cpp_parity.py</code> and
+        <code>test_pointing_handoff.py</code>.
+      </p>
+      <p class="footer">
+        <span class="warn">Full suite:</span> 168 passed, 8 failed. The 8 are outside the filter files
+        (AttUkf, allocator L1, cost shaping and the pure-numpy online tuner); the two
+        <code>test_online_qraukf</code> cases are documented as pre-existing on <code>main</code>.
+      </p>
+      <p class="footer">
+        <span class="warn">C++ script caveat:</span> the standalone C++ test script
+        <code>Matlab/tests/run_cpp_tests.sh</code> fails at link on this branch because its source list
+        omits the new streak model and the timing registry. That is a pre-existing build-script issue on
+        <code>sensor/st-streak</code>, not a regression from these commits; the pybind build and the
+        Python kernel/parity tests above are the exercised gate.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Inspect the history</h2>
+      <div class="kbd">git log --oneline --reverse de9c609b..filter/audit-fixes
+git diff --stat de9c609b..filter/audit-fixes</div>
+      <p class="footer">
+        Files touched: <code>cpp/estimation/sad_qraukf.cpp</code>,
+        <code>cpp/estimation/sad_qraukf.h</code>,
+        <code>cpp/estimation/sad_filter_bank.cpp</code>,
+        <code>cpp/python_bindings/pybind_module.cpp</code> and
+        <code>optimization/online_qraukf.py</code> (test sync).
+        No changes were made to the plant, the sensors, the controller or the mission batch driver.
+      </p>
+    </section>
+
+  </div>
+
+  <div class="footer">
+    The 20 source commits are followed by one docs commit containing this summary and the diagrams.
+    Companion mathematics reference (post-audit revision):
+    <a href="qraukf_math_reference.pdf" style="color:#8fc7ff">qraukf_math_reference.pdf</a>
+    · <a href="qraukf_math_reference.tex" style="color:#8fc7ff">.tex</a>.<br>
+    Generated from the line-by-line mathematics reference. The 19 findings are the Section 13 edge-case list of
+    <code>Report/qraukf_math_reference.tex</code>; the commit numbering here follows that list.
+  </div>
+
+</div>
+</body>
+</html>
