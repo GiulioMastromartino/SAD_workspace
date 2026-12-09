@@ -41,7 +41,7 @@ from SAD_Project.optimization.qraukf_params import space as qraukf_space
 
 HYBRID_FF_VECTOR = os.path.join(os.path.dirname(__file__), '..',
                                'results_opt',
-                               'qraukf_result_hybrid_ff_ctrl1_2h.json')
+                               'qraukf_result_hybrid_ff_maneuver_track.json')
 _HYBRID_FF_THETA = None
 
 A_E = 6378137.0
@@ -102,7 +102,7 @@ IMU_LABEL = ''
 
 
 def _hybrid_ff_theta():
-    """The stage-1 hybrid-feedforward vector in its parameter order."""
+    """The maneuver-retuned hybrid-feedforward vector in parameter order."""
     global _HYBRID_FF_THETA
     if _HYBRID_FF_THETA is None:
         d = json.load(open(HYBRID_FF_VECTOR))['params']
@@ -623,8 +623,8 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
 
     Same truth-free calibration schedule, roll-avoid and catalogue/DMU41-02
     sensor point as :func:`maneuver_gauge_figure`; only the estimator differs.
-    The IMU arm is the accepted two-head bank; the hybrid arm is the stage-1
-    single-filter hybrid-feedforward vector.
+    The IMU arm is the accepted two-head bank; the hybrid arm is the
+    maneuver-retuned single-filter hybrid-feedforward vector.
     """
     # Each arm is at its own tuned point: the accepted IMU bank uses the
     # production roll-avoid 90 deg / 2 deg/s and catalogue tracker, while the
@@ -636,7 +636,7 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
                          maneuver_t0=t0, maneuver_t2=t2, roll=False)
     rows = [('IMU bank (roll 90, catalogue)',
              dict(imu_common, variant='imu')),
-            ('hybrid feedforward (no roll, v3)',
+            ('hybrid feedforward (maneuver-retuned, no roll)',
              dict(hybrid_common, variant='hybrid_ff'))]
     if out is None:
         out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
@@ -649,7 +649,7 @@ def maneuver_imu_hybrid_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
         % (runs, starts),
         'maneuver t0=%.0f s%s  imu_model=2  ctrl_predict=%s  two heads, 0.2 s  '
         'row1 IMU bank: roll 90 deg @ 2 deg/s, catalogue, accepted two-head  '
-        'row2 hybrid feedforward stage 1: no roll, v3 replica, as tuned'
+        'row2 hybrid feedforward: no roll, v3 replica, maneuver-retuned'
         % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2, CTRL_PREDICT), out)
 
 
@@ -731,6 +731,7 @@ def ground_meters_figure(th, runs, seed):
 
 
 def main():
+    global HYBRID_FF_VECTOR, _HYBRID_FF_THETA
     here = os.path.dirname(__file__)
     ap = argparse.ArgumentParser()
     ap.add_argument('--vector', default=os.path.join(here, '..', 'results_opt',
@@ -774,11 +775,15 @@ def main():
                          'figure (both with roll)')
     ap.add_argument('--maneuver-imu-hybrid', action='store_true',
                     help='write the IMU vs hybrid-feedforward maneuver figure')
+    ap.add_argument('--hybrid-vector', default=HYBRID_FF_VECTOR,
+                    help='hybrid-feedforward result JSON for the sibling')
     a = ap.parse_args()
 
     global NST, CTRL_PREDICT, SUFFIX, ROLL_LABEL, CAL_T, CAL_T2, CAL_LABEL
     global IMU_MODEL, IMU_LABEL, MANEUVER_T0, MANEUVER_T2, MANEUVER_LABEL
     global GAUGE_DISABLE, GAUGE_LABEL
+    HYBRID_FF_VECTOR = os.path.abspath(a.hybrid_vector)
+    _HYBRID_FF_THETA = None
     NST = int(a.filter_heads)
     CTRL_PREDICT = bool(a.ctrl_predict)
     SUFFIX = str(a.suffix)

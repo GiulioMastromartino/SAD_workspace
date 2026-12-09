@@ -119,7 +119,7 @@ calibration.  The figure is the production single-head calibration contrast;
 the truth-seeded oracle is the one-head column of the existing
 `fig_pointing_map_ground_log_roll_calibration.png`, not a truth-free result.
 
-### 3.2 IMU vs tuned hybrid-feedforward sibling
+### 3.2 IMU vs maneuver-retuned hybrid-feedforward sibling
 
 `pointing_map.py --maneuver-imu-hybrid` writes
 `results_opt/fig_pointing_map_ground_log_maneuver_imu_hybrid.png`
@@ -129,17 +129,28 @@ no truth seed.  Each arm is at its own tuned roll setting:
 
 * row 1: the accepted two-head IMU bank, **roll 90 @ 2 deg/s**, catalogue
   tracker, primary 53.5/145 + secondary 100/180;
-* row 2: the stage-1 tuned hybrid-feedforward vector (single filter,
+* row 2: the **maneuver-retuned** hybrid-feedforward vector (single filter,
   `est_variant=4`), **no roll**, v3 replica, primary 53.5/145 + secondary
-  100/180 — the setting it was tuned at.
+  100/180.
 
-At this truth-free-manoeuvre point the IMU bank is at p50 3" and 5", while
-hybrid-feedforward is at p50 143" and 128".  Removing the roll does **not**
-close the gap: the remaining difference is the 600/6840 s calibration
-manoeuvre, which is outside the stage-1 nominal tuning.  Its 1000-run
-no-manoeuvre design-point track RMS is 23.80 arcsec, so this figure is a
-manoeuvre-transfer test, not the tuned hybrid accuracy.  It is the requested
-IMU-vs-hybrid sibling at the existing gauge-figure conditions.
+The hybrid vector was retuned with the 600/6840 s maneuver included:
+20 CMA-ES generations, popsize 16, `N=20`, seed 31, initialised from the
+stage-1 vector, closed-loop (`ctrl_use_est=True`), objective the mean track
+RMS.  Held-out validation (200 runs, seeds 100023-100026) gives **0.013607
+deg** (48.98") against **0.013876 deg** (49.95") for the un-retuned stage-1
+vector, a 1.9 % improvement.  The legacy fuel/rate/max control cost is flat
+(202.366 deg throughout), so it was not used for this retune.
+
+At the figure's truth-free-manoeuvre point the IMU bank is at p50 3" and 5",
+while the maneuver-retuned hybrid-feedforward is at p50 144" and 128" (the
+un-retuned stage-1 figure was 143"/128").  The q retune does **not** close the
+gap: the residual difference is the architecture and operating point (four
+IMU-bank filters at roll-90/catalogue versus one no-roll/v3 hybrid filter),
+not the process-noise vector.  The 23.80 arcsec design-point figure is the
+no-manoeuvre result and is not comparable to this maneuver map.
+
+Retune data: `results_opt/qraukf_result_hybrid_ff_maneuver_track.json`
+(track-cost) and `qraukf_result_hybrid_ff_maneuver.json` (legacy-cost, flat).
 
 ## 4. Regression
 

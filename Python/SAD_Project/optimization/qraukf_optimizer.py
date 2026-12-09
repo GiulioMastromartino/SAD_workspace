@@ -91,7 +91,9 @@ def apply_theta(bp, theta, variant='imu', ctrl_use_est=False):
 
 
 def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
-                    score='both', return_runs=False, ctrl_use_est=False):
+                    score='both', return_runs=False, ctrl_use_est=False,
+                    maneuver_t0=0.0, maneuver_t2=0.0,
+                    ctrl_cost='legacy'):
     """Score the QRAUKF tunables: the attitude RMS error [deg].
 
     If ``return_runs`` is True, also return the per-run track and settle
@@ -103,6 +105,9 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
                  float),
         disperse=True, timing=False, estimator=True)
     apply_theta(bp, theta, variant, ctrl_use_est=ctrl_use_est)
+    if maneuver_t0 > 0.0:
+        bp.maneuver_t0_s = float(maneuver_t0)
+        bp.maneuver_t2_s = float(max(0.0, maneuver_t2))
     res = sad_py_run(N, seed, bp)
     track = np.array(res['est_att_rms_track'], float)
     settle = np.array(res['est_att_rms_settle'], float)
@@ -125,7 +130,13 @@ def evaluate_qraukf(theta, N=5, seed=123, mission_theta=None, variant='imu',
         mean_fuel = float(np.mean(fuel))
         mean_rate = float(np.mean(final_rate))
         mean_track = float(np.mean(track_ang))
-        score_val = mean_fuel * 1e3 + mean_rate * 1e5 + mean_track
+        if ctrl_cost == 'track':
+            # Filter-only retune: minimise the mean track RMS [deg x 1e3],
+            # not the mission-max pointing transient that the legacy control
+            # cost uses (the latter is flat through the calibration blocks).
+            score_val = 1e3 * float(np.mean(track))
+        else:
+            score_val = mean_fuel * 1e3 + mean_rate * 1e5 + mean_track
         if not np.isfinite(score_val):
             if return_runs:
                 return VIOLATION_COST + 1e3, score_val, float(np.mean(bias)), track, settle
@@ -174,7 +185,8 @@ def sad_py_run(N, seed, bp):
 
 def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
          sigma_e=0.0, val_reps=8, val_N=50, crn_seed=None, variant='imu',
-         score='both', tag='', ctrl_use_est=False, init_theta=None):
+         score='both', tag='', ctrl_use_est=False, init_theta=None,
+         maneuver_t0=0.0, maneuver_t2=0.0, ctrl_cost='legacy'):
     t0 = time.perf_counter()
     names, bounds, defaults = space(variant)
     lb = np.array([b[0] for b in bounds])
@@ -190,7 +202,10 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
         t = time.perf_counter()
         cost, err, bias = evaluate_qraukf(theta, N=N, seed=crn,
                                           variant=variant, score=score,
-                                          ctrl_use_est=ctrl_use_est)
+                                          ctrl_use_est=ctrl_use_est,
+                                          maneuver_t0=maneuver_t0,
+                                          maneuver_t2=maneuver_t2,
+                                          ctrl_cost=ctrl_cost)
         return cost, err, bias, time.perf_counter() - t
 
     best_cost, best_theta = 1e18, theta0_log.copy()
@@ -241,7 +256,10 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
                                                seed=100000 + seed + k,
                                                variant=variant, score=score,
                                                return_runs=True,
-                                               ctrl_use_est=ctrl_use_est)
+                                               ctrl_use_est=ctrl_use_est,
+                                               maneuver_t0=maneuver_t0,
+                                               maneuver_t2=maneuver_t2,
+                                               ctrl_cost=ctrl_cost)
         val_tracks.append(tr)
         val_settles.append(se)
         val_biases.append(bias)
@@ -252,7 +270,10 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
     for k in range(val_reps):
         _, err, bias = evaluate_qraukf(np.array(defaults, float), N=val_N,
                                        seed=100000 + seed + k, variant=variant,
-                                       score=score, ctrl_use_est=ctrl_use_est)
+                                       score=score, ctrl_use_est=ctrl_use_est,
+                                       maneuver_t0=maneuver_t0,
+                                       maneuver_t2=maneuver_t2,
+                                       ctrl_cost=ctrl_cost)
         base.append((err, bias))
     berrs = np.array([v[0] for v in base])
 
@@ -299,7 +320,10 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
                    'crn_seed': crn, 'N': N, 'workers': workers,
                    'sigma_e': float(sigma_e), 'val_reps': val_reps,
                    'val_N': val_N, 'max_err_deg': EST_MAX_ERR_DEG,
-                   'ctrl_use_est': bool(ctrl_use_est)},
+                   'ctrl_use_est': bool(ctrl_use_est),
+                   'maneuver_t0_s': float(maneuver_t0),
+                   'maneuver_t2_s': float(maneuver_t2),
+                   'ctrl_cost': ctrl_cost},
         'time_s': time.perf_counter() - t0,
     }
     path = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
@@ -333,6 +357,12 @@ if __name__ == '__main__':
     ap.add_argument('--init-json', default=None,
                     help='QRAUKF result JSON whose params seed the CMA-ES mean')
     ap.add_argument('--tag', default='')
+    ap.add_argument('--maneuver-t0', type=float, default=0.0,
+                    help='truth-free calibration maneuver start [s]; 0 = off')
+    ap.add_argument('--maneuver-t2', type=float, default=0.0,
+                    help='second truth-free block start [s]; 0 = off')
+    ap.add_argument('--ctrl-cost', choices=('legacy', 'track'), default='legacy',
+                    help='closed-loop cost: legacy fuel/rate/max or track RMS')
     args = ap.parse_args()
     init_theta = None
     if args.init_json:
@@ -344,4 +374,6 @@ if __name__ == '__main__':
          sigma0=args.sigma0, seed=args.seed, N=args.N, workers=args.workers,
          sigma_e=args.sigma_e, val_reps=args.val_reps, val_N=args.val_N,
          variant=args.variant, score=args.score, tag=args.tag,
-         ctrl_use_est=args.ctrl_use_est, init_theta=init_theta)
+         ctrl_use_est=args.ctrl_use_est, init_theta=init_theta,
+         maneuver_t0=args.maneuver_t0, maneuver_t2=args.maneuver_t2,
+         ctrl_cost=args.ctrl_cost)
