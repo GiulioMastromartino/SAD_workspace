@@ -291,6 +291,12 @@ struct QraUkfState {
 
     long long measurements_used = 0;
     long long measurements_rejected = 0;
+    // Usage split by source: initialization, a star-tracker frame and the
+    // hybrid rate measurement all increment measurements_used, but they are
+    // not the same event.
+    long long measurements_initialized = 0;
+    long long measurements_st_used = 0;
+    long long measurements_rate_used = 0;
     // Specific rejection causes, so a consumer does not have to infer the
     // measurement type from the total.  A hard gate is a skipped update; a
     // bias gate/JAE still updates the attitude, and a rate rejection belongs

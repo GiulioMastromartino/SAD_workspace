@@ -524,6 +524,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         P = P - K * Seff * K.transpose();
         P = 0.5 * (P + P.transpose());
         s.measurements_used++;
+        s.measurements_st_used++;
         y.updated = true;
         if (_tm) g_timing.add(TQraSolveCov, sad_now_ns() - _t);
         }
@@ -871,6 +872,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             s.q_factor = 1.0;
             s.initialized = true;
             s.measurements_used++;
+            s.measurements_initialized++;
             y.updated = true;
         }
     } else if (q_valid_eff || q_valid2_eff) {
@@ -936,6 +938,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             P = P - K * S * K.transpose();
             P = 0.5 * (P + P.transpose());
             s.measurements_used++;
+            s.measurements_rate_used++;
             y.updated = true;
         } else {
             s.measurements_rejected++;
@@ -1213,6 +1216,9 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.nees_valid = false;
     s.measurements_used = 0;
     s.measurements_rejected = 0;
+    s.measurements_initialized = 0;
+    s.measurements_st_used = 0;
+    s.measurements_rate_used = 0;
     s.measurements_hard_reject = 0;
     s.measurements_bias_gated = 0;
     s.measurements_jae_fault = 0;
