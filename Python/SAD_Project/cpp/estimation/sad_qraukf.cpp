@@ -525,7 +525,6 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         P = 0.5 * (P + P.transpose());
         s.measurements_used++;
         y.updated = true;
-        if (p.store_nees) store_nees(s);
         if (_tm) g_timing.add(TQraSolveCov, sad_now_ns() - _t);
         }
     }
@@ -873,7 +872,6 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             s.initialized = true;
             s.measurements_used++;
             y.updated = true;
-            if (p.store_nees) store_nees(s);
         }
     } else if (q_valid_eff || q_valid2_eff) {
         // The joint form needs two distinct heads.  If a caller accidentally
@@ -939,7 +937,6 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             P = 0.5 * (P + P.transpose());
             s.measurements_used++;
             y.updated = true;
-            if (p.store_nees) store_nees(s);
         } else {
             s.measurements_rejected++;
             s.measurements_rate_rejected++;
@@ -956,6 +953,11 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         y.bias_post = s.bias;
         for (int j = 0; j < NST; ++j) y.st_bias_post[j] = s.st_bias[j];
         y.post_valid = true;
+        // Single NEES snapshot for the epoch, after the update, the gauge and
+        // the hybrid rate update, and before the predict.  Storing inside the
+        // update would miss the gauge shift and could be overwritten by the
+        // rate measurement later in the same step.
+        if (p.store_nees) store_nees(s);
     }
 
     // ---------------- time update (predict forward by dt) -----------------
