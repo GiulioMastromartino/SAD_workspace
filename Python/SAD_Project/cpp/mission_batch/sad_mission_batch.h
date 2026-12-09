@@ -334,6 +334,7 @@ struct BatchParams {
     double st_mount_azim_deg = 0.0;
     // IMU model: 0 = Basilisk-style, 1 = Safran STIM277H
     int imu_model = 0;
+    double imu_noise_scale = 1.0;  // DIAGNOSTIC: 0 = perfect gyro (no ARW/bias)
     // Pointing target mode: 0 = sun (default), 1 = Earth (nadir/zenith).
     int point_mode = 0;
     // Earth pointing direction: false = nadir (toward Earth), true = zenith.

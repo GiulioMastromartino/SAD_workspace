@@ -1109,6 +1109,7 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
         .def_readwrite("st_mount_azim_deg", &BatchParams::st_mount_azim_deg)
         .def_readwrite("imu_model", &BatchParams::imu_model)
+  .def_readwrite("imu_noise_scale", &BatchParams::imu_noise_scale)
   .def_readwrite("point_mode", &BatchParams::point_mode)
   .def_readwrite("earth_pointing_zenith", &BatchParams::earth_pointing_zenith)
   .def_readwrite("earth_target_lon_deg", &BatchParams::earth_target_lon_deg)

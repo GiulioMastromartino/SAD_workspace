@@ -550,6 +550,11 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             }
             spec.imu.bias_tau = 300.0;
         }
+        for (int k = 0; k < 3; ++k) {
+            spec.imu.gyro_arw[k] *= bp.imu_noise_scale;
+            spec.imu.gyro_bias0[k] *= bp.imu_noise_scale;
+            spec.imu.gyro_bias_walk[k] *= bp.imu_noise_scale;
+        }
         spec.cached_alloc  = cached_alloc;
 
 

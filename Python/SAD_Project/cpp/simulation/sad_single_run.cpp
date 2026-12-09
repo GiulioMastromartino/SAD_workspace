@@ -2801,6 +2801,9 @@ void SingleRun::step() {
         hist_point_ground_m_.push_back(last_point_ground_m_);
         hist_point_axis_cross_m_.push_back(last_point_axis_cross_m_);
         hist_point_axis_inplane_m_.push_back(last_point_axis_inplane_m_);
+        hist_nis_.push_back(est_nis_last_);
+        hist_nees_.push_back(est_nees_last_);
+        hist_nees_att_.push_back(est_nees_att_last_);
         hist_point_alt_ang_deg_.push_back(last_point_alt_ang_deg_);
         hist_point_raw_dir_.push_back(point_raw_i_[0]);
         hist_point_raw_dir_.push_back(point_raw_i_[1]);

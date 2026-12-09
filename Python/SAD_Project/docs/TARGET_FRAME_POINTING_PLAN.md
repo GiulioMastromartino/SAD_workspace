@@ -200,3 +200,30 @@ not the scalar/task gain choice, dominates the ground p95 at this point.
   gain was accepted because p95 regressed/was not better.
 - Covariance window: only one of six requirement/pass combinations improved.
 - Estimator in the loop: severe regression (2.3 km p95 pass 1).
+
+## Diagnostic follow-up: high-elevation floor
+
+- The Phase 0 77.4 m and Phase 5 102.6 m pass-1 p95 are the **same samples**
+  under two metric definitions: geodetic ENU (77.4) versus the target-tangent
+  cross/in-plane projection (102.6).  The ENU/tangent p50 ratio is 1.46 at
+  0-2 deg, 0.71 at 2-5, 0.38 at 5-10 and 0.10 at 10-15; the pass-wide p50 gap
+  is projection weighting, not a controller change.
+- The earlier "small knowledge floor" statement was wrong.  Predicted
+  in-plane sigma is 108/934 m p50/p95 on pass 1, so 50/100 m p95 windows have
+  0% coverage.
+- In-loop estimator-induced in-plane p95 is 2.34/1.98 km; the high-frequency
+  component (1.39/0.82 km RMS) dominates the low-frequency (0.47/0.40 km).
+- At high elevation the truth-only floor is already 57 m in-plane and 12 m
+  cross p50 (30-90 deg pass 2), with p95 87/138 m.  The in-loop actual is
+  147/225 m in-plane and 78/128 m cross while the estimator contributes only
+  30/96 m in-plane and 10/30 m cross.  The high-elevation cross/in-plane error
+  is therefore control/reference/latency and tracker noise, not J geometry.
+- Pass-2 el>=5 ablations: baseline in-loop cross/in-plane p95 157/404 m;
+  perfect gyro 156/407 (no effect); perfect tracker 162/201 (tracker noise
+  matters); truth with real one-step latency 1542/5589 (latency dominates).
+  The attempted "zero latency" options (LQG ordering or q_hat prediction)
+  both regressed badly (1533/5580 and 1533/5523), so they are not a valid
+  zero-latency emulation.
+- Empirical per-bin window accepts only pass 2, 200 m, 20-30 deg bin:
+  coverage 18.2%, C p95 156 m vs in-loop A 2294 m.  50/100 m have no
+  empirical bin that meets the requirement; the window is not a general fix.
