@@ -873,7 +873,13 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             if (p.store_nees) store_nees(s);
         }
     } else if (q_valid_eff || q_valid2_eff) {
-        const bool two = (q_valid_eff && q_valid2_eff);
+        // The joint form needs two distinct heads.  If a caller accidentally
+        // sets st_head2 == st_head, fall back to the single-head path; both
+        // rows would otherwise observe the same bias block and the 6x6 S can
+        // be singular.
+        int h2 = u.st_head2;
+        if (h2 < 0 || h2 >= NST) h2 = (h == 0 && NST > 1) ? 1 : 0;
+        const bool two = (q_valid_eff && q_valid2_eff && h2 != h);
         const bool ok = two
             ? measurement_update<NST, 6>(s, y, p, u, q_valid_eff, h,
                                          r_base, r_base2, c, wM, wC)
