@@ -330,6 +330,13 @@ struct QraUkfInput {
     // sun-exclusion cone the measurement is treated as invalid.
     Vec3 sun_dir_b = Vec3::Zero();
     double sun_exclusion_deg = 26.0;
+    // Optional per-head sun exclusion for the second tracker.  The catalogue
+    // and v3 sensors already apply their own boresight exclusion and report
+    // q_valid2; this pair is only for a caller that wants the filter to
+    // enforce a second body-frame cone (0 disables it, preserving the
+    // primary-only behaviour).
+    Vec3 sun_dir_b2 = Vec3::Zero();
+    double sun_exclusion_deg2 = 0.0;
     // Optional override of the measurement noise (1-sigma, rad).  When > 0
     // it takes precedence over the rate-band selection and over q_obs.
     double meas_sigma = 0.0;

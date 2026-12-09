@@ -643,6 +643,8 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("st_rate", &QraUkfInput::st_rate)
         .def_readwrite("sun_dir_b", &QraUkfInput::sun_dir_b)
         .def_readwrite("sun_exclusion_deg", &QraUkfInput::sun_exclusion_deg)
+        .def_readwrite("sun_dir_b2", &QraUkfInput::sun_dir_b2)
+        .def_readwrite("sun_exclusion_deg2", &QraUkfInput::sun_exclusion_deg2)
         .def_readwrite("meas_sigma", &QraUkfInput::meas_sigma)
         .def_readwrite("r_orbit_i", &QraUkfInput::r_orbit_i)
         .def_readwrite("disturbance_enabled", &QraUkfInput::disturbance_enabled);

@@ -756,6 +756,17 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
         double _ce = std::cos(u.sun_exclusion_deg * 3.14159265358979323846 / 180.0);
         if (_sd[0] > _ce) q_valid_eff = false;
     }
+    // Per-head sun exclusion for the second tracker.  The catalogue and v3
+    // sensors already apply their own boresight cone and report q_valid2; this
+    // optional pair is for callers that want the filter to enforce a second
+    // body-frame cone as well.  sun_exclusion_deg2 = 0 disables it, which
+    // keeps the historical primary-only behaviour.
+    bool q_valid2_eff = u.q_valid2;
+    if (u.sun_dir_b2.norm() > 1e-9 && u.sun_exclusion_deg2 > 0.0) {
+        Vec3 _sd2 = u.sun_dir_b2.normalized();
+        double _ce2 = std::cos(u.sun_exclusion_deg2 * 3.14159265358979323846 / 180.0);
+        if (_sd2[0] > _ce2) q_valid2_eff = false;
+    }
     // --- Terma T1: rate-dependent measurement noise base (variance) ---
     double r_base = p.q_obs;
     if (u.meas_sigma > 0.0) {
@@ -786,7 +797,7 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
 
     // ---------------- first measurement: initialise the attitude -----------
     if (!s.initialized) {
-        if (q_valid_eff || u.q_valid2) {
+        if (q_valid_eff || q_valid2_eff) {
             s.q = quat_normalize(q_valid_eff ? u.q_meas : u.q_meas2);
             s.bias.setZero();
             for (int j = 0; j < NST; ++j) s.st_bias[j].setZero();
@@ -805,8 +816,8 @@ void step_impl(const QraUkfInput& u, QraUkfState& s, QraUkfOutput& y,
             y.updated = true;
             if (p.store_nees) store_nees(s);
         }
-    } else if (q_valid_eff || u.q_valid2) {
-        const bool two = (q_valid_eff && u.q_valid2);
+    } else if (q_valid_eff || q_valid2_eff) {
+        const bool two = (q_valid_eff && q_valid2_eff);
         const bool ok = two
             ? measurement_update<NST, 6>(s, y, p, u, q_valid_eff, h,
                                          r_base, c, wM, wC)
@@ -1015,7 +1026,7 @@ typename D::Vec xpred[D::kSP];
     // reset).  Keep the frame-availability test separate from the update
     // result: a rejected frame still counts as data for the coast schedule,
     // matching the primary-head behaviour.
-    const bool frame_available = q_valid_eff || u.q_valid2;
+    const bool frame_available = q_valid_eff || q_valid2_eff;
     if (!frame_available && s.initialized) {
         SAD_TIME(TQraCoast);
         // Inflate for at most `coast_cap` steps: the covariance growth has to
