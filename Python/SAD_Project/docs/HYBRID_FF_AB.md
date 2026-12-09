@@ -190,37 +190,46 @@ unchanged.  A fair "tuned no-feedforward vs tuned feedforward" contest needs a
 separate no-feedforward tune; this run shows that the stage-1 point relies on
 the feedforward and that the feedforward is not a fuel trade.
 
-### 1000-run comparison with the published IMU tune
+### 1000-run comparison with the accepted two-head 0.2 s tune
 
-Same two-head v3/IMU-v2, 0.2 s, no-roll test point, `ctrl_use_est=True`, bank 1,
-seed 980000.  The IMU arm is the published `qraukf_result_imu.json` vector run
-unchanged through this point.
+The earlier `qraukf_result_imu.json` is a one-head / 1 s / open-loop vector; it
+is **not** the two-head tune.  The accepted two-head/0.2 s vector is
+`results_opt/bank_result_bank4_twohead_v2.json` (4-member IMU bank).  Both arms
+are run at the same two-head v3/IMU-v2, 0.2 s, no-roll test point,
+`ctrl_use_est=True`, seed 980000.
 
-| metric | hybrid FF stage 1 | IMU tune | change |
+| metric | hybrid FF stage 1 | 2h bank (4) | 2h bank (m0 only) |
 |---|---:|---:|---:|
-| track RMS mean [arcsec] | **23.80** | 291.02 | 12.2× worse |
-| track RMS p50 [arcsec] | **23.16** | 287.33 | |
-| track RMS p90 [arcsec] | **32.01** | 318.08 | |
-| track RMS worst [arcsec] | **70.05** | 1538.1 | |
-| quiet RMS mean [arcsec] | **19.45** | 242.60 | 12.5× worse |
-| coast RMS mean [arcsec] | **47.59** | 614.70 | 12.9× worse |
-| NIS mean | 0.580 | 0.0642 | |
-| NEES att mean | **0.343** | 0.583 | |
-| bias RMS [rad/s] | **1.408e−6** | 4.321e−6 | |
-| pointing RMS [arcsec] | **231.7** | 734.0 | |
-| fuel [kg] | **1.968e−3** | 3.189e−3 | +62 % |
-| failures | 0 | 0 | |
-| reached track | 1000/1000 | 1000/1000 | |
-| wall [s] | 90.3 | 94.1 | |
+| track RMS mean [arcsec] | **23.80** | 74.21 | 142.63 |
+| track RMS p50 [arcsec] | **23.16** | 74.36 | 141.16 |
+| track RMS p90 [arcsec] | **32.01** | 75.57 | 164.59 |
+| track RMS worst [arcsec] | **70.05** | 83.20 | 456.82 |
+| quiet RMS mean [arcsec] | **19.45** | 74.21 | 115.83 |
+| coast RMS mean [arcsec] | **47.59** | 153.25 | 300.01 |
+| NIS mean | 0.580 | 0.232 | 0.232 |
+| NEES att mean | **0.343** | 0.523 | 0.523 |
+| bias RMS [rad/s] | **1.408e−6** | 7.294e−6 | 5.173e−6 |
+| pointing RMS [arcsec] | **231.7** | 256.1 | 401.6 |
+| fuel [kg] | **1.968e−3** | 2.902e−3 | 2.883e−3 |
+| failures | 0 | 0 | 0 |
+| reached track | 1000/1000 | 1000/1000 | 1000/1000 |
+| wall [s] | 90.3 | 409.5 | 92.9 |
 
-![Hybrid FF vs IMU tune, 1000-run MC](../../../Report/Figures/fig_hybrid_ff_vs_imu_mc1000.png)
+![Hybrid FF vs accepted two-head 0.2 s tune](../../../Report/Figures/fig_hybrid_ff_vs_2h_tune_mc1000.png)
 
-**Caveat: this is not a tuned-vs-tuned comparison.**  `qraukf_result_imu.json`
-was tuned at the older one-head/1 s/Basilisk point with `ctrl_use_est=False`;
-its vector is simply being evaluated at the new two-head/0.2 s/closed-loop point.
-It shows that the published IMU vector does not transfer to the new design point,
-not that a properly re-tuned IMU filter would be 12× worse.  A fair contest needs
-a closed-loop IMU/no-feedforward tune at this same point.
+The accepted bank is **3.1× worse** than the hybrid-feedforward point on track
+RMS (74.21 vs 23.80 arcsec), 3.8× on quiet, 3.2× on coast, and uses 32 % more
+fuel.  Its member 0 alone is 6.0× worse (142.63 arcsec), so the bank's four-member
+diversity is doing real work.  The bank's NIS is lower (0.232 vs 0.580), but its
+track error is much larger; NIS alone is not an accuracy metric.
+
+**Caveat:** the accepted bank was tuned with roll-avoid and the
+76.3/103.7 + 63.6/207.9 mounts; this run uses no-roll, v3, 53.5/145 + 100/180,
+so the bank is outside its exact design point while hybrid FF is at its own.
+The bank also spends four filters against one.  The gap is large enough to
+survive that home-field advantage, but a strictly symmetric contest would
+rerun/retune the bank at the no-roll/v3 point or run hybrid FF at the bank's
+point.
 
 ### Reading of the result
 

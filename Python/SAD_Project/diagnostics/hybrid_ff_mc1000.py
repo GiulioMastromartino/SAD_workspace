@@ -9,7 +9,9 @@ results_opt/qraukf_result_hybrid_ff_ctrl1_2h.json.
 
 Environment overrides: ``HYBRID_FF_VECTOR`` (result JSON), ``HYBRID_FF_NO_FEEDFORWARD=1``
 (same stage-1 tuning, actuator removed), ``HYBRID_FF_IMU_TUNE=1`` (apply the
-published IMU vector to the same two-head/0.2 s point).
+published one-head IMU vector to the same two-head/0.2 s point), and
+``HYBRID_FF_BANK_VECTOR`` + ``HYBRID_FF_BANK_MEMBERS`` (the accepted two-head
+bank vector, as a 4-member bank or member 0 only).
 """
 from __future__ import annotations
 
@@ -75,9 +77,39 @@ def _two_head_config(bp):
     return bp
 
 
+def _make_bank_bp(vector, members):
+    """The accepted two-head/0.2 s IMU bank, as a single filter or a 4-bank."""
+    from SAD_Project.optimization import bank_params as BP
+    bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
+                               disperse=True, timing=False, estimator=True)
+    d = json.load(open(vector))
+    names, _, _ = BP.space(4)
+    theta = np.array([float(d["params"][n]) for n in names])
+    BP.apply(bp, theta, 4)
+    bp.att_ukf = True
+    bp.est_qraukf = True
+    bp.est_variant = 1                 # plain IMU; no torque feedforward
+    bp.qraukf_beta = 2.0
+    bp.qraukf_kappa = 0.0
+    bp.qraukf_adapt = True
+    bp.ctrl_use_est = True
+    bp.ctrl_predict = False
+    bp.lqg_ordering = True
+    _two_head_config(bp)
+    bp.est_bank_n = int(members)
+    bp.qraukf_torque_midpoint = 0
+    bp.record_history = False
+    bp.record_filter_diag = False
+    return bp
+
+
 def _make_bp():
     bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
                                disperse=True, timing=False, estimator=True)
+    bank_vector = os.environ.get("HYBRID_FF_BANK_VECTOR")
+    if bank_vector:
+        return _make_bank_bp(bank_vector,
+                             int(os.environ.get("HYBRID_FF_BANK_MEMBERS", "4")))
     names, theta = _theta()
     imu_tune = os.environ.get("HYBRID_FF_IMU_TUNE", "") in ("1", "true", "True")
     if imu_tune:
@@ -131,11 +163,12 @@ def main():
     bp = _make_bp()
     no_ff = os.environ.get("HYBRID_FF_NO_FEEDFORWARD", "") in ("1", "true", "True")
     imu_tune = os.environ.get("HYBRID_FF_IMU_TUNE", "") in ("1", "true", "True")
-    feedforward = not (no_ff or imu_tune)
+    bank_vector = os.environ.get("HYBRID_FF_BANK_VECTOR")
+    feedforward = not (no_ff or imu_tune or bank_vector)
     print(f"two-head v3/IMU-v2 no-roll, dt={bp.track_dt} s, "
           f"ctrl_use_est={bp.ctrl_use_est}, bank={bp.est_bank_n}, "
           f"heads={bp.qraukf_n_st_heads}, feedforward={feedforward}, "
-          f"imu_tune={imu_tune}")
+          f"imu_tune={imu_tune}, bank_vector={bank_vector}")
     print(f"N={a.runs}, workers={a.workers}, seed={a.seed}")
 
     chunk = max(1, a.runs // max(1, a.workers))
@@ -159,7 +192,8 @@ def main():
                          "est_variant": int(bp.est_variant),
                          "feedforward": feedforward,
                          "imu_tune": imu_tune,
-                         "vector": VECTOR},
+                         "bank_vector": bank_vector,
+                         "vector": bank_vector or VECTOR},
               "wall_s": wall, "runs_per_s": a.runs / wall,
               "summary": {m: _stats(data[m]) for m in METRICS}}
     report["summary"]["failures"] = int(np.nansum(data["failed"]))
