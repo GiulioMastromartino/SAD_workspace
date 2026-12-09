@@ -128,6 +128,12 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
                                    disperse=True, timing=False, estimator=True)
         theta_ff, scale_ff = _hybrid_ff_meta()
         apply_theta(bp, theta_ff, 'hybrid_ff', ctrl_use_est=ctrl_est)
+        # Match the IMU arm's control hand-off.  apply_theta() enables the
+        # "proper" LQG ordering for closed-loop tuning; at this hand-off it
+        # adds a one-step lead and costs ~140 arcsec of pointing (the filter
+        # error itself is unchanged).  The production IMU figure does not use
+        # it, so neither can the estimator comparison.
+        bp.lqg_ordering = False
         bp.qraukf_torque_scale = float(scale_ff)
         bp.star_tracker_model = 2
         bp.st_mount_cant_deg = 53.5

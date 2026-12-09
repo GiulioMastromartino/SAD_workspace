@@ -130,21 +130,39 @@ rows.  Row 1 is the accepted two-head IMU bank; row 2 is hybrid-FF v2: the
 current IMU member-0 q-vector plus the scalar commanded-torque feedforward
 scale (`est_variant=4`, single filter).
 
-The v2 first attempt is deliberately narrow.  C++ exposes
-`qraukf_torque_scale` on the midpoint feedforward term; the base q-vector is
-the current IMU CMA optimum, so the only new degree of freedom is the scalar.
-A finite-difference/Adam step was run **after** that CMA optimum (6 steps,
-`N=10`, 4 workers), starting at scale 1.0.  It returned **0.9592**.
-Held-out validation (2 x 50 runs, seeds 100000-100001) gives mean track RMS
-**0.013033 deg** (46.9") for v2 versus **0.013228 deg** (47.6") for scale 1.0
-and **0.039805 deg** (143.3") for scale 0 (no feedforward): the feedforward is
-essential, but the gradient gain is only 1.5 %.
+#### Why the earlier hybrid rows looked 140" wide
 
-The figure is the first v2 attempt; it does **not** close the pointing gap:
-IMU p50 is 3"/5", hybrid-FF v2 is 143"/129" (the earlier no-roll/v3 stage-1
-map was 143"/128").  The residual is therefore not the q-vector or the
-feedforward scale; it is the pointing/control architecture and operating
-point.  The v2 result is a first attempt, not an adopted replacement.
+The culprit was the **control hand-off**, not the filter or the feedforward.
+`apply_theta(..., ctrl_use_est=True)` sets `lqg_ordering=True` (the "proper"
+LQG ordering used by the closed-loop CMA tunes), while the production IMU
+figure leaves it at its default `False`.  At this hand-off the extra ordering
+behaves as a one-step lead:
+
+| arm (same q, same FF, scale 1) | filter error p50 | pointing p50, pass 1 |
+|---|---:|---:|
+| `lqg_ordering=False` | 12.7" | 8.0" |
+| `lqg_ordering=True` | 15.6" | 141.4" |
+| `lqg_ordering=True`, `ctrl_predict=True` | 15.1" | 278.1" |
+
+The filter is essentially unchanged; the pointing error is a controller
+hand-off artefact.  Matching the IMU arm (`lqg_ordering=False`,
+`ctrl_predict=False`) is the correct comparison.
+
+#### v2 first attempt
+
+C++ exposes `qraukf_torque_scale` on the midpoint feedforward.  The v2 vector
+keeps the current IMU member-0 q-vector and tunes only this scalar after the
+CMA optimum (6 finite-difference/Adam steps, `N=10`, 4 workers, seed 990000).
+The gradient returns **scale 1.0**: the current feedforward is already the
+best scalar.  Held-out validation (2 x 50 runs, seeds 100000-100001) gives
+mean track RMS **0.003835 deg** at scale 1.0 versus **0.019722 deg** at
+scale 0 (no feedforward); the feedforward is essential, but the scalar
+gradient has no further gain.
+
+With the hand-off fixed, the figure is IMU p50 **3"/5"** and hybrid-FF v2
+p50 **3"/5"**; pass-2 r68 is 157 m (IMU) versus 165 m (v2), within run-to-run
+scatter.  The v2 first attempt is therefore a like-for-like IMU + feedforward
+estimator, not a pointing regression.
 
 Data: `results_opt/qraukf_result_hybrid_ff_v2.json`; gradient objective
 history and validation are in the JSON.

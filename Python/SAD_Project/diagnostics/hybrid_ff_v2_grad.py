@@ -61,6 +61,9 @@ def make_bp(theta, scale, dt=0.2, ctrl_use_est=True, imu_model=2,
     bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
                                disperse=True, timing=False, estimator=True)
     apply_theta(bp, theta, 'hybrid_ff', ctrl_use_est=ctrl_use_est)
+    # Same hand-off as the current IMU figure: no LQG-ordering lead.  With
+    # lqg_ordering=True this already-good filter points ~140 arcsec off.
+    bp.lqg_ordering = False
     # Rebuild on the current production point: catalogue tracker, two heads,
     # primary 53.5/145 + secondary 100/180, roll 90 @ 2 deg/s.
     bp.star_tracker_model = 2
