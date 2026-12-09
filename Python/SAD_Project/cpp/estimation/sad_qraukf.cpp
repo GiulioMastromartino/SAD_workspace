@@ -1193,6 +1193,11 @@ typename D::Vec xpred[D::kSP];
 
 void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     s.params = p;
+    // The storage and the step dispatch cap the filter at kMaxStHeads = 2.
+    // Clamp instead of silently accepting a value that the recursion cannot
+    // represent; a third head has no q_meas3/st_head3 input.
+    const int n_heads = std::min(std::max(p.n_st_heads, 1), kMaxStHeads);
+    s.params.n_st_heads = n_heads;
     s.q = quat_normalize(p.q0);
     s.bias.setZero();
     s.P.setZero();
@@ -1205,7 +1210,7 @@ void qraukf_init(QraUkfState& s, const QraUkfParams& p) {
     // the filter is the 9-state recursion exactly.
     for (int j = 0; j < kMaxStHeads; ++j) {
         s.st_bias[j].setZero();
-        if (j < p.n_st_heads)
+        if (j < n_heads)
             s.P.block<3, 3>(6 + 3 * j, 6 + 3 * j) =
                 p.p0_st * Eigen::Matrix3d::Identity();
     }
