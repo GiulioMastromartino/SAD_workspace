@@ -1,0 +1,86 @@
+{
+  "branch": "feat/target-frame-pointing",
+  "phase": 5,
+  "seed": 990000,
+  "runs": 6,
+  "p95_to_sigma": 1.96,
+  "requirements_m": [
+    50.0,
+    100.0,
+    200.0
+  ],
+  "passes": {
+    "pass1": {
+      "best_scalar": "scalar_distance",
+      "baseline_p95_m": 102.61038492428803,
+      "requirements": {
+        "50m": {
+          "coverage_fraction": 0.0,
+          "window_duration_mean_s": 0.0,
+          "A_p50_m": 22.90319428726844,
+          "A_p95_m": 102.61038492428803,
+          "C_p50_m": NaN,
+          "C_p95_m": NaN,
+          "window_samples_total": 0,
+          "samples_total": 16168
+        },
+        "100m": {
+          "coverage_fraction": 0.0,
+          "window_duration_mean_s": 0.0,
+          "A_p50_m": 22.90319428726844,
+          "A_p95_m": 102.61038492428803,
+          "C_p50_m": NaN,
+          "C_p95_m": NaN,
+          "window_samples_total": 0,
+          "samples_total": 16168
+        },
+        "200m": {
+          "coverage_fraction": 0.4699397270894474,
+          "window_duration_mean_s": 253.0666666664365,
+          "A_p50_m": 22.90319428726844,
+          "A_p95_m": 102.61038492428803,
+          "C_p50_m": 6.686555737716347,
+          "C_p95_m": 90.93592335771129,
+          "window_samples_total": 7598,
+          "samples_total": 16168
+        }
+      }
+    },
+    "pass2": {
+      "best_scalar": "scalar_distance",
+      "baseline_p95_m": 213.569055818833,
+      "requirements": {
+        "50m": {
+          "coverage_fraction": 0.36399842062654947,
+          "window_duration_mean_s": 249.599999999773,
+          "A_p50_m": 91.96318274342653,
+          "A_p95_m": 213.569055818833,
+          "C_p50_m": 157.76132829918464,
+          "C_p95_m": 215.6510733546186,
+          "window_samples_total": 7494,
+          "samples_total": 20588
+        },
+        "100m": {
+          "coverage_fraction": 0.5367690777293026,
+          "window_duration_mean_s": 368.1666666663318,
+          "A_p50_m": 91.96318274342653,
+          "A_p95_m": 213.569055818833,
+          "C_p50_m": 151.0321914449237,
+          "C_p95_m": 214.36171853846312,
+          "window_samples_total": 11051,
+          "samples_total": 20588
+        },
+        "200m": {
+          "coverage_fraction": 0.6915194081593204,
+          "window_duration_mean_s": 474.3666666664258,
+          "A_p50_m": 91.96318274342653,
+          "A_p95_m": 213.569055818833,
+          "C_p50_m": 124.83189913142546,
+          "C_p95_m": 212.94391976792394,
+          "window_samples_total": 14237,
+          "samples_total": 20588
+        }
+      }
+    }
+  }
+}
