@@ -119,7 +119,7 @@ def _hybrid_ff_theta():
 
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         maneuver_t2=None, gauge=None, roll=False, variant='imu',
-        torque_scale=None, torque_lead=None):
+        torque_scale=None, torque_lead=None, error_mode=0):
     if variant == 'hybrid_ff':
         # Hybrid-FF v2: the current IMU member-0 q-vector plus the scalar
         # commanded-torque midpoint scale.  Build it at the current roll /
@@ -151,6 +151,8 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
     bp.ctrl_use_est = bool(ctrl_est)
     bp.ctrl_predict = bool(CTRL_PREDICT)
     bp.imu_model = int(IMU_MODEL if imu is None else imu)
+    bp.point_error_mode = int(error_mode)
+    bp.point_ground_cone_deg = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
     if CAL_T > 0.0:
         bp.qraukf_seed_truth_t_s = float(CAL_T)
         bp.qraukf_disable_gauge = True
@@ -461,8 +463,9 @@ def ground_log_figure(th, runs, seed):
                     ax.annotate(txt, (rr * 0.71, -rr * 0.71), fontsize=7.5,
                                 color='#555555', rotation=-45, ha='center', va='top',
                                 bbox=dict(fc='white', ec='none', alpha=0.75, pad=0.8))
-                ax.annotate('p50 %.0f"   r68 %.0f m   r95 %.0f m'
-                            % (np.median(ang), np.percentile(r, 68.3),
+                ax.annotate('p50 %.0f"  gp50 %.0f m  r68 %.0f m  r95 %.0f m'
+                            % (np.median(ang), np.median(r),
+                               np.percentile(r, 68.3),
                                np.percentile(r, 95.5)),
                             (0.02, 0.02), xycoords='axes fraction', fontsize=7.5,
                             va='bottom',
@@ -552,8 +555,9 @@ def _ground_log_rows(th, runs, seed, rows, title, footnote, out):
                                 va='top',
                                 bbox=dict(fc='white', ec='none', alpha=0.75,
                                           pad=0.8))
-                ax.annotate('p50 %.0f"   r68 %.0f m   r95 %.0f m'
-                            % (np.median(ang), np.percentile(r, 68.3),
+                ax.annotate('p50 %.0f"  gp50 %.0f m  r68 %.0f m  r95 %.0f m'
+                            % (np.median(ang), np.median(r),
+                               np.percentile(r, 68.3),
                                np.percentile(r, 95.5)),
                             (0.02, 0.02), xycoords='axes fraction',
                             fontsize=7.5, va='bottom',
@@ -704,6 +708,37 @@ def maneuver_pid_truth_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
         % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2), out)
 
 
+def maneuver_pid_distance_figure(th, runs, seed, t0=600.0, t2=0.0, out=None):
+    """Ground-log sibling: PID on boresight angle vs PID on ground distance.
+
+    Both rows use the truth attitude/rate (``ctrl_use_est=False``); the only
+    difference is the control error.  The distance law scales the quaternion
+    error by J/J0, where J = ground_distance / boresight_angle is the local
+    WGS84 Jacobian.  The new C++ ground-distance KPI is what the figure's
+    ground panels and the validation script score.
+    """
+    common = dict(dt=0.2, ctrl_est=False, two=True, imu=2,
+                  maneuver_t0=t0, maneuver_t2=t2, roll=True, variant='imu')
+    rows = [('PID on angle (truth)',
+             dict(common, error_mode=0)),
+            ('PID on distance (truth)',
+             dict(common, error_mode=1))]
+    if out is None:
+        out = os.path.join(os.path.dirname(__file__), '..', 'results_opt',
+                           'fig_pointing_map_ground_log_maneuver_pid_angle_distance.png')
+    starts = '%.0f s' % t0 if t2 <= 0.0 else '%.0f + %.0f s' % (t0, t2)
+    _ground_log_rows(
+        th, runs, seed, rows,
+        'Ground offset from the target, LOG radial axis\n'
+        '%d runs, truth-free calibration at %s — PID angle vs PID distance'
+        % (runs, starts),
+        'maneuver t0=%.0f s%s  imu_model=2  two heads, 0.2 s  '
+        'roll 90 deg @ 2 deg/s, catalogue, 53.5/145 + 100/180  '
+        'truth control (ctrl_use_est=False)  '
+        'row1 angle error  row2 distance-conditioned error J/J0'
+        % (t0, '' if t2 <= 0.0 else ' + t2=%.0f s' % t2), out)
+
+
 def ground_meters_figure(th, runs, seed):
     """The fused pair's footprint near the target, in metres.
 
@@ -828,6 +863,8 @@ def main():
                     help='write the IMU vs hybrid-feedforward maneuver figure')
     ap.add_argument('--maneuver-pid-truth', action='store_true',
                     help='write the PID-on-truth vs PID-on-estimate figure')
+    ap.add_argument('--maneuver-pid-distance', action='store_true',
+                    help='write the PID-on-angle vs PID-on-distance figure')
     ap.add_argument('--hybrid-vector', default=HYBRID_FF_VECTOR,
                     help='hybrid-feedforward result JSON for the sibling')
     a = ap.parse_args()
@@ -869,15 +906,17 @@ def main():
         print('  --maneuver-imu-hybrid: IMU bank vs hybrid feedforward')
     if a.maneuver_pid_truth:
         print('  --maneuver-pid-truth: PID on truth vs PID on estimate')
+    if a.maneuver_pid_distance:
+        print('  --maneuver-pid-distance: PID on angle vs PID on distance')
     th = np.array([json.load(open(a.vector))['params'][n]
                    for n in BP.space(4)[0]], float)
 
     if (a.maneuver_only or a.maneuver_1head or a.maneuver_imu_hybrid
-            or a.maneuver_pid_truth):
+            or a.maneuver_pid_truth or a.maneuver_pid_distance):
         if MANEUVER_T0 <= 0.0:
             ap.error('--maneuver-only/--maneuver-1head/'
-                     '--maneuver-imu-hybrid/--maneuver-pid-truth require '
-                     '--maneuver-t0 > 0')
+                     '--maneuver-imu-hybrid/--maneuver-pid-truth/'
+                     '--maneuver-pid-distance require --maneuver-t0 > 0')
         if a.maneuver_1head:
             maneuver_1head_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
                                   t2=MANEUVER_T2)
@@ -890,6 +929,9 @@ def main():
         if a.maneuver_pid_truth:
             maneuver_pid_truth_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
                                       t2=MANEUVER_T2)
+        if a.maneuver_pid_distance:
+            maneuver_pid_distance_figure(th, a.runs, a.seed, t0=MANEUVER_T0,
+                                         t2=MANEUVER_T2)
         return
 
     fig, axs = plt.subplots(2, 2, figsize=(10.4, 9.6))

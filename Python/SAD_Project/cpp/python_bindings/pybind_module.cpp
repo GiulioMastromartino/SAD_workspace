@@ -1061,6 +1061,8 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("earth_target_lon_deg", &BatchParams::earth_target_lon_deg)
   .def_readwrite("earth_target_lat_deg", &BatchParams::earth_target_lat_deg)
   .def_readwrite("point_cone_deg", &BatchParams::point_cone_deg)
+  .def_readwrite("point_ground_cone_deg", &BatchParams::point_ground_cone_deg)
+  .def_readwrite("point_error_mode", &BatchParams::point_error_mode)
   .def_readwrite("point_hold_nadir", &BatchParams::point_hold_nadir)
   .def_readwrite("point_lead_s", &BatchParams::point_lead_s)
   .def_readwrite("point_lead2_s", &BatchParams::point_lead2_s)
@@ -1348,6 +1350,12 @@ PYBIND11_MODULE(sad_py, m) {
         d["point_ang_rms"] = out.point_ang_rms;
         d["point_raw_rms_deg"] = out.point_raw_rms_deg;
         d["point_raw_max_deg"] = out.point_raw_max_deg;
+        d["point_ground_rms_m"] = out.point_ground_rms_m;
+        d["point_ground_mean_m"] = out.point_ground_mean_m;
+        d["point_ground_max_m"] = out.point_ground_max_m;
+        d["point_ground_p50_m"] = out.point_ground_p50_m;
+        d["point_ground_p68_m"] = out.point_ground_p68_m;
+        d["point_ground_p95_m"] = out.point_ground_p95_m;
 
         d["point_ang_mean"] = out.point_ang_mean;
         d["point_ang_max"] = out.point_ang_max;
@@ -1477,6 +1485,7 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_point_ang_deg"] = out.hist_point_ang_deg;
             d["hist_point_vis"] = out.hist_point_vis;
             d["hist_point_raw_ang_deg"] = out.hist_point_raw_ang_deg;
+            d["hist_point_ground_m"] = out.hist_point_ground_m;
             d["hist_point_alt_ang_deg"] = out.hist_point_alt_ang_deg;
             d["hist_point_raw_dir"] = out.hist_point_raw_dir;
             d["hist_kpi_q"] = out.hist_kpi_q;

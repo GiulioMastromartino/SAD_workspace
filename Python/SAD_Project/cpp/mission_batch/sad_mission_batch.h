@@ -343,6 +343,8 @@ struct BatchParams {
     // Pointing-error KPI: requirement half-cone [deg] and whether to hold
     // nadir while the ground target is below the horizon.
     double point_cone_deg = 15.0;
+    double point_ground_cone_deg = 1.0;
+    int point_error_mode = 0;
     bool point_hold_nadir = true;
     double point_lead_s = 0.0;      // predictive hand-over lead [s]
     double point_lead2_s = -1.0;    // second-pass lead [s]; -1 = point_lead_s
@@ -416,6 +418,12 @@ struct BatchResult {
     std::vector<double> point_ang_rms;
     std::vector<double> point_raw_rms_deg;
     std::vector<double> point_raw_max_deg;
+    std::vector<double> point_ground_rms_m;
+    std::vector<double> point_ground_mean_m;
+    std::vector<double> point_ground_max_m;
+    std::vector<double> point_ground_p50_m;
+    std::vector<double> point_ground_p68_m;
+    std::vector<double> point_ground_p95_m;
 
     std::vector<double> point_ang_mean;
     std::vector<double> point_ang_max;
@@ -558,6 +566,7 @@ struct BatchResult {
     std::vector<double> hist_point_ang_deg; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg; // 1 per step: error to the raw target (deg)
+    std::vector<double> hist_point_ground_m;    // 1 per step: ground distance [m]
     std::vector<double> hist_point_alt_ang_deg; // 1 per step: same, transposed DCM
     std::vector<double> hist_point_raw_dir;     // 3 per step: point_raw_i_
     std::vector<double> hist_kpi_q;             // 4 per step: attitude at the KPI

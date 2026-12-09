@@ -202,6 +202,47 @@ The truth-controlled floor is ~1"/3" and 76/96 m; the estimator adds ~2" of
 p50 and roughly 2-4x the ground scatter.  This is the control/reference floor
 against which the estimator-driven runs should be read.
 
+### 3.4 Ground-distance check and PID on distance
+
+The angle KPI is ill-conditioned near the target: a 1" boresight angle can be
+tens of metres on the ground and hundreds of metres in the tail.  The C++
+mission now computes the direct WGS84 check online:
+
+* body +X is intersected with the WGS84 ellipsoid in ECEF;
+* the intercept is converted to geodetic and to the target's local ENU frame;
+* `point_ground_p50_m`, `point_ground_p68_m`, `point_ground_p95_m`,
+  `point_ground_rms_m`, `point_ground_mean_m`, `point_ground_max_m` are
+  recorded (visible plus cone, cone default 1 deg); the per-step value is also
+  in `hist_point_ground_m`.
+
+Validation against the Python map helper on the same run:
+
+| case | Python p50 | C++ p50 | max abs diff |
+|---|---:|---:|---:|
+| PID angle, truth | 65.449711 m | 65.449711 m | 1.2e-8 m |
+| PID distance, truth | 66.182677 m | 66.182677 m | 2.4e-9 m |
+
+The Python and C++ geometry agree to floating-point noise; the conditioning
+is real geometry, not a frame bug.
+
+`pointing_map.py --maneuver-pid-distance` writes
+`results_opt/fig_pointing_map_ground_log_maneuver_pid_angle_distance.png`
+(copied to `Report/Figures/`): row 1 is the quaternion PID on the angle error,
+row 2 is the same PID with the error scaled by J/J0, where
+J = ground_distance / boresight_angle is the local WGS84 Jacobian and J0 is
+the slant-range/incidence reference.  Both rows use truth control.
+
+| row | p50 | gp50 | r68 | r95 |
+|---|---:|---:|---:|---:|
+| PID angle, pass 1 / 2 | 1" / 3" | 55 / 71 m | 76 / 96 m | 479 / 323 m |
+| PID distance, pass 1 / 2 | 1" / 6" | 60 / 110 m | 62 / 127 m | 77 / 208 m |
+
+The distance-conditioned law reduces the pass-1 ground tail (r95 479 -> 77 m)
+but degrades pass 2 (p50 3" -> 6", r68 96 -> 127 m).  It is not a better
+overall controller at this point; the new direct check is the useful result.
+
+Data: `results_diagnostics/ground_kpi_validation.json`.
+
 ## 4. Regression
 
 The production path is unchanged:

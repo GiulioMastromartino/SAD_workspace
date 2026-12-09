@@ -74,6 +74,9 @@ struct QuatPDInput {
     Vec3 omega = Vec3::Zero();
     Vec3 omega_ref = Vec3::Zero();   // reference body rate (rate feedforward)
     Vec4 q_desired = Vec4(0,0,0,1);
+    // Multiplicative scale on the attitude error (distance-conditioned PID).
+    // 1.0 leaves the legacy law bit-identical.
+    double error_scale = 1.0;
     CtrlMode mode = CtrlMode::Detumble;
 };
 struct QuatPDOutput {

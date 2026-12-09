@@ -32,6 +32,101 @@ inline bool all_finite(const Vec3& v) { return v.allFinite(); }
 inline bool all_finite(const Vec4& v) { return v.allFinite(); }
 
 // ---------------------------------------------------------------------------
+// WGS84 ground geometry, shared by the online distance KPI and the
+// distance-conditioned pointing law.
+// ---------------------------------------------------------------------------
+constexpr double kWgsA = 6378137.0;
+constexpr double kWgsF = 1.0 / 298.257223563;
+constexpr double kWgsB = kWgsA * (1.0 - kWgsF);
+
+inline Mat3 earth_rot(double theta) {
+    Mat3 R;
+    R << std::cos(theta), -std::sin(theta), 0.0,
+         std::sin(theta),  std::cos(theta), 0.0,
+         0.0, 0.0, 1.0;
+    return R;
+}
+
+inline Vec3 wgs84_target_ecef(double lon_rad, double lat_rad) {
+    const double e2 = kWgsF * (2.0 - kWgsF);
+    const double n = kWgsA / std::sqrt(1.0 - e2 * std::sin(lat_rad) * std::sin(lat_rad));
+    return Vec3(n * std::cos(lat_rad) * std::cos(lon_rad),
+                n * std::cos(lat_rad) * std::sin(lon_rad),
+                n * (1.0 - e2) * std::sin(lat_rad));
+}
+
+inline bool ray_ellipsoid_ecef(const Vec3& r, const Vec3& d, Vec3& hit) {
+    const Vec3 q(r[0] / kWgsA, r[1] / kWgsA, r[2] / kWgsB);
+    const Vec3 w(d[0] / kWgsA, d[1] / kWgsA, d[2] / kWgsB);
+    const double A = w.dot(w);
+    const double B = 2.0 * q.dot(w);
+    const double C = q.dot(q) - 1.0;
+    const double disc = B * B - 4.0 * A * C;
+    if (A <= 0.0 || disc <= 0.0) return false;
+    const double t = (-B - std::sqrt(disc)) / (2.0 * A);
+    if (!(t > 0.0)) return false;
+    hit = r + t * d;
+    return true;
+}
+
+inline void geodetic_ecef(const Vec3& p, double& lat_rad, double& lon_rad) {
+    const double e2 = kWgsF * (2.0 - kWgsF);
+    lon_rad = std::atan2(p[1], p[0]);
+    const double pxy = std::hypot(p[0], p[1]);
+    const double th = std::atan2(p[2] * kWgsA, pxy * kWgsB);
+    lat_rad = std::atan2(p[2] + e2 * kWgsB * std::pow(std::sin(th), 3),
+                         pxy - e2 * kWgsA * std::pow(std::cos(th), 3));
+}
+
+inline double enu_distance_m(double lat0, double lon0,
+                             double lat, double lon) {
+    const double e2 = kWgsF * (2.0 - kWgsF);
+    const double sl = std::sin(lat0), cl = std::cos(lat0);
+    const double W = std::sqrt(1.0 - e2 * sl * sl);
+    const double M = kWgsA * (1.0 - e2) / (W * W * W);
+    const double N = kWgsA / W;
+    const double north = (lat - lat0) * M;
+    double dlon = lon - lon0;
+    while (dlon > M_PI) dlon -= 2.0 * M_PI;
+    while (dlon < -M_PI) dlon += 2.0 * M_PI;
+    const double east = dlon * N * cl;
+    return std::hypot(east, north);
+}
+
+// Ground offset of a body direction (inertial) from the WGS84 target, and the
+// corresponding boresight angle to the target LOS.  Returns distance [m] and
+// angle [rad]; !finite when the ray misses the Earth.
+struct GroundOffset {
+    double distance_m = std::nan("1");
+    double angle_rad = std::nan("1");
+    Vec3 hit_ecef = Vec3::Zero();
+};
+inline GroundOffset ground_offset(double t, const Vec3& r_eci,
+                                  const Vec3& dir_eci, double lon_deg,
+                                  double lat_deg) {
+    GroundOffset out;
+    const double lon = lon_deg * M_PI / 180.0;
+    const double lat = lat_deg * M_PI / 180.0;
+    const double th = 7.2921159e-5 * t;
+    const Mat3 R = earth_rot(th);
+    const Mat3 Rt = R.transpose();
+    const Vec3 target_ecef = wgs84_target_ecef(lon, lat);
+    const Vec3 target_eci = R * target_ecef;
+    const Vec3 los = target_eci - r_eci;
+    if (los.norm() <= 1e-9) return out;
+    const Vec3 d_ecef = Rt * dir_eci;
+    Vec3 hit;
+    if (!ray_ellipsoid_ecef(Rt * r_eci, d_ecef, hit)) return out;
+    double la, lo;
+    geodetic_ecef(hit, la, lo);
+    out.distance_m = enu_distance_m(lat, lon, la, lo);
+    const double c = std::min(std::max(dir_eci.dot(los.normalized()), -1.0), 1.0);
+    out.angle_rad = std::acos(c);
+    out.hit_ecef = hit;
+    return out;
+}
+
+// ---------------------------------------------------------------------------
 // Configuration identity.  Not a security hash: it exists so that a SimState
 // blob is never restored into a differently configured block.
 // ---------------------------------------------------------------------------
@@ -1919,6 +2014,32 @@ void SingleRun::step() {
     }
     qi_.q_desired = mo_.q_desired;
     qi_.mode = mo_.ctrl_mode;
+    qi_.error_scale = 1.0;
+    if (spec_.point_error_mode == 1 && spec_.point_mode == 1 &&
+        ms_.phase == MissionPhase::Track && point_vis_ &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+        const Mat3 Rc = quat_to_dcm(qi_.q_current);
+        const Vec3 b_i = Rc.transpose() * Vec3(1.0, 0.0, 0.0);
+        const GroundOffset go = ground_offset(
+            t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
+            spec_.earth_target_lat_deg);
+        if (std::isfinite(go.distance_m) && go.angle_rad > 1e-6) {
+            const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
+            const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
+            const double th_e = 7.2921159e-5 * t_;
+            const Mat3 Re = earth_rot(th_e);
+            const Vec3 p_ecef = wgs84_target_ecef(lon, lat);
+            const Vec3 p_eci = Re * p_ecef;
+            const Vec3 los = p_eci - dyn_.r;
+            const double range = los.norm();
+            const Vec3 n_i = (Re * p_ecef.normalized());
+            const double incidence = std::max(
+                n_i.dot(los / std::max(range, 1e-9)), 0.2);
+            const double J0 = range / incidence;         // m/rad at this geometry
+            const double J = go.distance_m / go.angle_rad;
+            qi_.error_scale = std::min(std::max(J / J0, 0.2), 5.0);
+        }
+    }
 
     // ---- rate feedforward: omega_ref from analytic target LOS rate ---------
     // omega_ref_b = Rbi * (n_i x n_dot_i), so the PD rate term uses
@@ -2329,6 +2450,28 @@ void SingleRun::step() {
         if (ct < -1.0) ct = -1.0;
         pang = deg(std::acos(ct));
         last_point_ang_deg_ = pang;
+        // Direct ground-distance check: where does the body +X boresight hit
+        // WGS84, and how far is that from the target in the target's ENU frame?
+        // This is the same geometry the Python pointing maps draw, evaluated
+        // online instead of from a history replay.
+        last_point_ground_m_ = std::nan("1");
+        if (spec_.point_mode == 1 && point_vis_ &&
+            pang <= spec_.point_ground_cone_deg &&
+            (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+            const Vec3 b_i = Rbi.transpose() * Vec3(1.0, 0.0, 0.0);
+            const GroundOffset go = ground_offset(
+                t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
+                spec_.earth_target_lat_deg);
+            if (std::isfinite(go.distance_m)) {
+                last_point_ground_m_ = go.distance_m;
+                point_ground_n_++;
+                point_ground_sum_ += go.distance_m;
+                point_ground_sq_ += go.distance_m * go.distance_m;
+                if (go.distance_m > point_ground_max_)
+                    point_ground_max_ = go.distance_m;
+                point_ground_samples_.push_back(go.distance_m);
+            }
+        }
         // Error to the raw target (before the guidance blend).  Recorded every
         // step so the pass hand-over cost is visible, not only the settled part.
         {
@@ -2483,6 +2626,7 @@ void SingleRun::step() {
         hist_point_vis_.push_back(point_vis_ ? 1.0 : 0.0);
         hist_point_roll_deg_.push_back(point_roll_bias_ * 180.0 / M_PI);
         hist_point_raw_ang_deg_.push_back(last_point_raw_ang_deg_);
+        hist_point_ground_m_.push_back(last_point_ground_m_);
         hist_point_alt_ang_deg_.push_back(last_point_alt_ang_deg_);
         hist_point_raw_dir_.push_back(point_raw_i_[0]);
         hist_point_raw_dir_.push_back(point_raw_i_[1]);
@@ -2728,6 +2872,27 @@ void SingleRun::finish_summary() {
             ? static_cast<double>(point_vis_n_) /
                   static_cast<double>(track_count_)
             : 1.0;
+    }
+    if (point_ground_n_ > 0) {
+        sum_.point_ground_rms_m = std::sqrt(
+            point_ground_sq_ / static_cast<double>(point_ground_n_));
+        sum_.point_ground_mean_m = point_ground_sum_ /
+            static_cast<double>(point_ground_n_);
+        sum_.point_ground_max_m = point_ground_max_;
+        if (!point_ground_samples_.empty()) {
+            std::vector<double> g = point_ground_samples_;
+            std::sort(g.begin(), g.end());
+            auto pct = [&](double q) {
+                const double x = q * static_cast<double>(g.size() - 1);
+                const size_t i = static_cast<size_t>(std::floor(x));
+                const size_t j = std::min(i + 1, g.size() - 1);
+                const double f = x - static_cast<double>(i);
+                return g[i] * (1.0 - f) + g[j] * f;
+            };
+            sum_.point_ground_p50_m = pct(0.50);
+            sum_.point_ground_p68_m = pct(0.683);
+            sum_.point_ground_p95_m = pct(0.955);
+        }
     }
     if (point_raw_n_ > 0) {
         sum_.point_raw_rms_deg = std::sqrt(point_raw_sq_ / (double)point_raw_n_);

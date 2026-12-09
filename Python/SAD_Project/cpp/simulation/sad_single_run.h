@@ -183,6 +183,13 @@ struct ScenarioSpec {
     // commanding the spacecraft through the Earth (which would demand a
     // > 0.1 rad/s slew, above the star-tracker rate cap).
     double point_cone_deg = 15.0;
+    // Ground-distance check gate [deg].  Usually 1 deg: within that cone the
+    // WGS84 intercept is well-conditioned; outside it the ground radius runs
+    // to the horizon.
+    double point_ground_cone_deg = 1.0;
+    // 0 = PID on the boresight angle (legacy), 1 = PID on the ground-distance
+    // Jacobian: the attitude error is scaled by J/J0, J = ground_m/angle_rad.
+    int point_error_mode = 0;
     bool   point_hold_nadir = true;
     // When the ground target is occluded, keep the *last valid line of sight*
     // instead of falling back to nadir.  The command then does not step at the
@@ -478,6 +485,14 @@ struct RunSummary {
     // physical error the blend actually costs.
     double point_raw_rms_deg   = std::nan("1");
     double point_raw_max_deg   = std::nan("1");
+    // Direct ground-distance check: boresight WGS84 intercept vs the target,
+    // measured in the local ENU frame.  Visible ground-target samples only.
+    double point_ground_rms_m   = std::nan("1");
+    double point_ground_mean_m  = std::nan("1");
+    double point_ground_max_m   = std::nan("1");
+    double point_ground_p50_m   = std::nan("1");
+    double point_ground_p68_m   = std::nan("1");
+    double point_ground_p95_m   = std::nan("1");
     double point_cone_rms_deg  = std::nan("1");
     double point_cone_max_deg  = std::nan("1");
     double point_cone_frac     = std::nan("1");  // inside cone / visible
@@ -768,6 +783,7 @@ public:
     // actually spends off the target.
     const std::vector<double>& hist_point_vis() const { return hist_point_vis_; }
     const std::vector<double>& hist_point_raw_ang_deg() const { return hist_point_raw_ang_deg_; }
+    const std::vector<double>& hist_point_ground_m() const { return hist_point_ground_m_; }
     const std::vector<double>& hist_point_roll_deg() const { return hist_point_roll_deg_; }
     const std::vector<double>& hist_point_alt_ang_deg() const { return hist_point_alt_ang_deg_; }
     const std::vector<double>& hist_point_raw_dir() const { return hist_point_raw_dir_; }
@@ -1025,6 +1041,7 @@ private:
     std::vector<double> hist_point_ang_deg_; // 1 per step: pointing error to target (deg)
     std::vector<double> hist_point_vis_;     // 1 per step: ground target above horizon
     std::vector<double> hist_point_raw_ang_deg_; // 1 per step: error to the raw target (deg)
+    std::vector<double> hist_point_ground_m_;    // 1 per step: ground distance [m]
     std::vector<double> hist_point_alt_ang_deg_; // 1 per step: same error, transposed DCM
     // INSTRUMENT: the inputs the angle is computed from, captured at the same
     // instant, so a discrepancy can be attributed without reconstruction.
@@ -1079,6 +1096,7 @@ private:
     double last_st_frame_err_deg_ = std::nan("1");   // DIAGNOSTIC: frame vs its own input
     double last_st_n_st_ = std::nan("1");            // DIAGNOSTIC: stars in the frame
     double last_point_raw_ang_deg_ = std::nan("1"); // last error to the raw target (deg)
+    double last_point_ground_m_ = std::nan("1");    // last ground distance [m]
     double last_point_alt_ang_deg_ = std::nan("1"); // same with the DCM transposed
 
     // consistency accumulators
@@ -1124,6 +1142,11 @@ private:
     double point_ang_sum_ = 0.0;
     double point_ang_sq_ = 0.0;
     double point_ang_max_ = 0.0;
+    long long point_ground_n_ = 0;
+    double point_ground_sum_ = 0.0;
+    double point_ground_sq_ = 0.0;
+    double point_ground_max_ = 0.0;
+    std::vector<double> point_ground_samples_;
     long long point_cone_n_ = 0;
     double point_cone_sq_ = 0.0;
     double point_cone_max_ = 0.0;

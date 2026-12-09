@@ -47,6 +47,7 @@ void quatpd_step(const QuatPDInput& u, QuatPDState& s, QuatPDOutput& y, double d
     } else {
         e = quat_error_vec(u.q_desired, u.q_current);
     }
+    if (u.error_scale != 1.0) e *= u.error_scale;
     // integral with anti-windup clamp
     s.integral += e * dt;
     for (int i = 0; i < 3; ++i) {
