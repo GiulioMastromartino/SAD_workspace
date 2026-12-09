@@ -129,6 +129,36 @@ At `ctrl_use_est=True`, stage 1 also improves the p90 track from 0.01049 to
 200/200 reached.  At `ctrl_use_est=False` stage 0 is the better point, as
 expected: stage 1 is the closed-loop optimum and pays ~9 % open-loop.
 
+### 1000-run Monte Carlo
+
+Same two-head v3/IMU-v2, 0.2 s, no-roll point, `ctrl_use_est=True`, bank 1,
+seed 980000, 4 workers.
+
+| metric | stage 0 | stage 1 | note |
+|---|---:|---:|---|
+| track RMS mean [arcsec] | 31.28 | **23.80** | −23.9 % |
+| track RMS p50 [arcsec] | 30.45 | **23.16** | |
+| track RMS p90 [arcsec] | 38.10 | **32.01** | |
+| track RMS worst [arcsec] | **55.57** | 70.05 | one worse tail run |
+| quiet RMS mean [arcsec] | 28.07 | **19.45** | −30.7 % |
+| coast RMS mean [arcsec] | 51.06 | **47.59** | |
+| NIS mean | 0.693 | **0.580** | |
+| NEES att mean | 5.945 | **0.343** | |
+| bias RMS mean [rad/s] | 1.551e−6 | **1.408e−6** | |
+| final rate [rad/s] | 1.101e−3 | 1.101e−3 | |
+| fuel [kg] | **1.819e−3** | 1.968e−3 | stage 1 uses ~8 % more |
+| failures | 0 | 0 | |
+| reached track | 1000/1000 | 1000/1000 | |
+| wall [s] | 91.6 | **90.3** | 4 workers, ~11 runs/s |
+
+`hybrid_ff_mc1000_ctrl0.json` = stage 0, `hybrid_ff_mc1000.json` = stage 1.
+Stage 1 is better on the mean/p50/p90 and on quiet/NIS/NEES, but has one worse
+tail run (70 vs 56 arcsec); both campaigns are 0-failure.  The 1000-run
+distribution resolves the stage-1 search-seed outlier: the tuned point is
+stable.
+
+![1000-run MC comparison](../..//Report/Figures/fig_hybrid_ff_mc1000.png)
+
 ### Reading of the result
 
 - Stage 0 is the open-loop / telemetry estimator optimum; it is the requested

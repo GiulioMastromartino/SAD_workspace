@@ -1,0 +1,148 @@
+"""1000-run MC of the tuned hybrid-feedforward closed-loop optimum.
+
+Configuration: two heads, v3/IMU-v2, 0.2 s, no roll, bank 1,
+ctrl_use_est=True, stage-1 parameters from
+results_opt/qraukf_result_hybrid_ff_ctrl1_2h.json.
+
+    PYTHONPATH=.:SAD_Project/python env/bin/python \
+        -m SAD_Project.diagnostics.hybrid_ff_mc1000 --runs 1000 --workers 4
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "python"))
+
+from SAD_Project.optimization.objective import build_batch_params
+from SAD_Project.optimization.params import DEFAULTS as MISSION_DEFAULTS
+from SAD_Project.optimization.qraukf_optimizer import apply_theta
+
+import sad_py
+
+VECTOR = os.environ.get(
+    "HYBRID_FF_VECTOR",
+    os.path.join(ROOT, "results_opt",
+                 "qraukf_result_hybrid_ff_ctrl1_2h.json"))
+METRICS = (
+    "est_att_rms_track", "est_att_max", "est_att_rms_quiet",
+    "est_att_rms_obs", "est_att_rms_coast", "est_nis_mean",
+    "est_nis_cover95", "est_nees_att_mean", "est_nees_att_cover95",
+    "est_bias_rms", "point_raw_rms_deg", "point_ang_rms",
+    "point_cone_frac", "point_visible_frac", "final_rate", "fuel_used",
+    "failed", "reached_track",
+)
+ARCSEC = {"est_att_rms_track", "est_att_max", "est_att_rms_quiet",
+          "est_att_rms_obs", "est_att_rms_coast", "point_raw_rms_deg",
+          "point_ang_rms"}
+
+
+def _theta():
+    d = json.load(open(VECTOR))["params"]
+    names = [
+        "gamma", "alpha", "q_obs", "q_gyro", "q_bias", "rho", "delta",
+    ]
+    return names, np.array([float(d[n]) for n in names], float)
+
+
+def _make_bp():
+    bp, _ = build_batch_params(np.array(MISSION_DEFAULTS, float),
+                               disperse=True, timing=False, estimator=True)
+    names, theta = _theta()
+    # apply_theta expects the hybrid_ff space; it is the same 7 knobs here
+    # because the mounting knobs are inactive for the v3 sensor.
+    apply_theta(bp, theta, "hybrid_ff", ctrl_use_est=True)
+    bp.record_history = False
+    bp.record_filter_diag = False
+    return bp
+
+
+def _run_chunk(task):
+    start, n, seed = task
+    bp = _make_bp()
+    bp.run_offset = int(start)
+    r = sad_py.run_mission_batch(n, seed, bp)
+    return start, {k: np.asarray(r[k], float).tolist() for k in METRICS}
+
+
+def _stats(a):
+    a = np.asarray(a, float)
+    a = a[np.isfinite(a)]
+    return dict(n=int(a.size), mean=float(a.mean()),
+                std=float(a.std(ddof=1)) if a.size > 1 else 0.0,
+                sem=float(a.std(ddof=1) / np.sqrt(a.size)) if a.size > 1 else 0.0,
+                p50=float(np.percentile(a, 50)) if a.size else float("nan"),
+                p90=float(np.percentile(a, 90)) if a.size else float("nan"),
+                p99=float(np.percentile(a, 99)) if a.size else float("nan"),
+                worst=float(a.max()) if a.size else float("nan"))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", type=int, default=1000)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--seed", type=int, default=980000)
+    ap.add_argument("--out", default=os.path.join(
+        ROOT, "results_diagnostics", "hybrid_ff_mc1000.json"))
+    a = ap.parse_args()
+
+    bp = _make_bp()
+    print(f"two-head v3/IMU-v2 no-roll, dt={bp.track_dt} s, "
+          f"ctrl_use_est={bp.ctrl_use_est}, bank={bp.est_bank_n}, "
+          f"heads={bp.qraukf_n_st_heads}")
+    print(f"N={a.runs}, workers={a.workers}, seed={a.seed}")
+
+    chunk = max(1, a.runs // max(1, a.workers))
+    tasks = [(start, min(chunk, a.runs - start), a.seed)
+             for start in range(0, a.runs, chunk)]
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=a.workers) as pool:
+        parts = list(pool.map(_run_chunk, tasks))
+    wall = time.perf_counter() - t0
+
+    data = {m: [] for m in METRICS}
+    for start, out in sorted(parts, key=lambda x: x[0]):
+        for m in METRICS:
+            data[m].extend(out[m])
+
+    report = {"config": {"runs": a.runs, "seed": a.seed,
+                         "workers": a.workers, "track_dt_s": bp.track_dt,
+                         "ctrl_use_est": bool(bp.ctrl_use_est),
+                         "two_heads": True, "roll_avoid": False,
+                         "bank_n": bp.est_bank_n,
+                         "vector": VECTOR},
+              "wall_s": wall, "runs_per_s": a.runs / wall,
+              "summary": {m: _stats(data[m]) for m in METRICS}}
+    report["summary"]["failures"] = int(np.nansum(data["failed"]))
+    report["summary"]["reached"] = int(np.nansum(data["reached_track"]))
+
+    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    with open(a.out, "w") as f:
+        json.dump(report, f, indent=2)
+
+    print(f"\nwall {wall:.1f} s ({report['runs_per_s']:.2f} runs/s)")
+    print(f"failures {report['summary']['failures']}  "
+          f"reached {report['summary']['reached']}/{a.runs}")
+    print(f"{'metric':26s} {'mean':>12s} {'p50':>12s} {'p90':>12s} "
+          f"{'worst':>12s}")
+    for m in METRICS:
+        if m in ("failed", "reached_track"):
+            continue
+        s = report["summary"][m]
+        scale = 3600.0 if m in ARCSEC else 1.0
+        print(f"{m:26s} {s['mean']*scale:12.5g} {s['p50']*scale:12.5g} "
+              f"{s['p90']*scale:12.5g} {s['worst']*scale:12.5g}")
+    print(f"\nwrote {a.out}")
+
+
+if __name__ == "__main__":
+    main()
