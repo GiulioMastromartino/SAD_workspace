@@ -37,7 +37,7 @@ VIOLATION_COST = 50.0
 def build_batch_params(theta, disperse=True, timing=False, estimator=None,
                        full_dist=False, att_error_form=0,
                        track_entry_gate_deg=None, track_entry_hold_s=None,
-                       track_entry_rate_tol=None):
+                       track_entry_rate_tol=None, point_error_mode=0):
     """Translate a parameter vector into a sad_py.BatchParams object.
 
     ``estimator=None`` takes the setting from the configuration; pass True or
@@ -138,8 +138,13 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.earth_pointing_zenith = bool(getattr(C, 'EARTH_POINTING_ZENITH', False))
     bp.earth_target_lon_deg = float(getattr(C, 'EARTH_TARGET_LON_DEG', 0.0))
     bp.earth_target_lat_deg = float(getattr(C, 'EARTH_TARGET_LAT_DEG', 0.0))
+    bp.point_error_mode = int(point_error_mode)
     # ---- attitude estimator (scaled UKF, Basilisk parameterisation) ----
     bp.att_ukf = bool(getattr(C, 'EST_ENABLED', False)) if estimator is None else bool(estimator)
+    # Truth-only CMA runs: no estimator at all, not merely an unused observer.
+    if estimator is False:
+        bp.att_ukf = False
+        bp.est_qraukf = False
     bp.est_track_only = bool(getattr(C, 'UKF_TRACK_ONLY', False))
     bp.ukf_alpha = float(getattr(C, 'UKF_ALPHA', 0.02))
     bp.ukf_beta = float(getattr(C, 'UKF_BETA', 2.0))
@@ -376,14 +381,15 @@ def reduce_costs(res, floor=False):
 def evaluate(theta, N=5, seed=123, return_timing=False, estimator=None,
              full_dist=False, floor=False, att_error_form=0,
              track_entry_gate_deg=None, track_entry_hold_s=None,
-             track_entry_rate_tol=None):
+             track_entry_rate_tol=None, point_error_mode=0):
     """Return (scalar cost, run_data) or (cost, run_data, timing) if requested."""
     bp, _ = build_batch_params(theta, disperse=True, timing=return_timing,
                                estimator=estimator, full_dist=full_dist,
                                att_error_form=att_error_form,
                                track_entry_gate_deg=track_entry_gate_deg,
                                track_entry_hold_s=track_entry_hold_s,
-                               track_entry_rate_tol=track_entry_rate_tol)
+                               track_entry_rate_tol=track_entry_rate_tol,
+                               point_error_mode=point_error_mode)
     res = sad_py.run_mission_batch(N, seed, bp)
     costs, run_data = reduce_costs(res, floor=floor)
     m = float(np.mean(costs))

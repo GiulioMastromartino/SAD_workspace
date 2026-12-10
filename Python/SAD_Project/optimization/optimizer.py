@@ -73,7 +73,8 @@ def _init_worker():
 
 def _eval_one(args):
     """Worker task. Returns cost, run_data, wall_seconds, cpp_timing, thread id."""
-    theta, seed, N, want_timing, full_dist, floor, att_error_form = args
+    (theta, seed, N, want_timing, full_dist, floor, att_error_form,
+     point_error_mode) = args
     t0 = time.perf_counter()
     # The attitude estimator is a telemetry observer: it does not feed the
     # controller, so it is switched off here (it would cost 2.5x the runtime).
@@ -81,11 +82,13 @@ def _eval_one(args):
         cost, run_data, timing = _eval_single(theta, N=N, seed=seed, return_timing=True,
                                               estimator=False, full_dist=full_dist,
                                               floor=floor,
-                                              att_error_form=att_error_form)
+                                              att_error_form=att_error_form,
+                                              point_error_mode=point_error_mode)
     else:
         cost, run_data = _eval_single(theta, N=N, seed=seed, estimator=False,
                                       full_dist=full_dist, floor=floor,
-                                      att_error_form=att_error_form)
+                                      att_error_form=att_error_form,
+                                      point_error_mode=point_error_mode)
         timing = None
     return cost, run_data, time.perf_counter() - t0, timing, threading.get_ident()
 
@@ -123,7 +126,8 @@ def _make_es(x0, sigma0, popsize, cma_seed, lb_log, ub_log):
 
 
 def _validate(theta, N=50, reps=8, seed=100000, label='validation',
-              full_dist=False, floor=False, att_error_form=0):
+              full_dist=False, floor=False, att_error_form=0,
+              point_error_mode=0):
     """Re-score a point on held-out seeds that were never used in the search.
 
     Returns the mean cost, its standard error and the failure/violation
@@ -134,7 +138,8 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation',
     for k in range(reps):
         c, rd = _eval_single(theta, N=N, seed=seed + k, estimator=False,
                              full_dist=full_dist, floor=floor,
-                             att_error_form=att_error_form)
+                             att_error_form=att_error_form,
+                             point_error_mode=point_error_mode)
         costs.append(float(c))
         fuels.append(float(np.mean([r['fuel'] for r in rd])))
         cones.append(float(np.mean([r['cone_deg'] for r in rd])))
@@ -158,7 +163,8 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation',
 
 
 def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000,
-                       full_dist=False, floor=False, att_error_form=0):
+                       full_dist=False, floor=False, att_error_form=0,
+                       point_error_mode=0):
     """Score two points on the SAME held-out seeds (paired).
 
     The paired difference is far less noisy than the difference of the two
@@ -169,10 +175,12 @@ def _paired_comparison(theta_a, theta_b, N=50, reps=16, seed=100000,
     for k in range(reps):
         ca, _ = _eval_single(theta_a, N=N, seed=seed + k, estimator=False,
                              full_dist=full_dist, floor=floor,
-                             att_error_form=att_error_form)
+                             att_error_form=att_error_form,
+                             point_error_mode=point_error_mode)
         cb, _ = _eval_single(theta_b, N=N, seed=seed + k, estimator=False,
                              full_dist=full_dist, floor=floor,
-                             att_error_form=att_error_form)
+                             att_error_form=att_error_form,
+                             point_error_mode=point_error_mode)
         da.append(float(ca)); db.append(float(cb))
     da = np.array(da); db = np.array(db)
     diff = da - db
@@ -193,8 +201,11 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
          start='defaults', full_dist=False, tag='', floor=False,
          att_error_form=0, track_entry_gate_deg=None,
          track_entry_hold_s=None, track_entry_rate_tol=None,
-         feedforward_mag=None, start_file=None):
+         feedforward_mag=None, start_file=None, point_error_mode=0,
+         track_dt=None):
     t0 = time.perf_counter()
+    if track_dt is not None:
+        C.TRACK_DT = float(track_dt)
     if track_entry_gate_deg is not None:
         C.TRACK_ENTRY_GATE_DEG = float(track_entry_gate_deg)
     if track_entry_hold_s is not None:
@@ -240,8 +251,8 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
             thetas = [np.exp(np.clip(x, lb_log, ub_log)) for x in xs]
             # Every candidate in the generation sees the SAME dispersion draws
             # (common random numbers), and the same draws in every generation.
-            args_list = [(th, crn, N, timing, full_dist, floor, att_error_form)
-                         for th in thetas]
+            args_list = [(th, crn, N, timing, full_dist, floor, att_error_form,
+                          point_error_mode) for th in thetas]
             ask_s = time.perf_counter() - t_ask
 
             t_map = time.perf_counter()
@@ -379,13 +390,16 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
     theta_opt = np.exp(np.clip(best_theta, lb_log, ub_log))
     # ---- honest number: re-score on held-out seeds -----------------------
     validation = _validate(theta_opt, N=val_N, reps=val_reps, seed=100000 + seed,
+                          point_error_mode=point_error_mode,
                             label='held-out validation', full_dist=full_dist,
                             floor=floor, att_error_form=att_error_form)
     baseline = _validate(np.array(REFERENCE, float), N=val_N, reps=val_reps,
+                          point_error_mode=point_error_mode,
                          seed=100000 + seed, label='pre-P3 reference baseline',
                          full_dist=full_dist, floor=floor,
                          att_error_form=att_error_form)
     paired = _paired_comparison(theta_opt, np.array(REFERENCE, float), N=val_N,
+                                  point_error_mode=point_error_mode,
                                 reps=val_reps, seed=100000 + seed,
                                 full_dist=full_dist, floor=floor,
                                 att_error_form=att_error_form)
@@ -414,6 +428,8 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
         "history": all_history,
         "timing": timing_acc if timing else None,
         "config": {"popsize": popsize, "sigma0": sigma0, "seed": seed,
+                   "point_error_mode": int(point_error_mode),
+                   "track_dt_s": float(C.TRACK_DT),
                    "crn_seed": crn, "sigma_e": float(sigma_e),
                    "N": N, "workers": workers, "timing": timing,
                    "n_thrusters": len(C.THRUSTER_POS),
@@ -482,6 +498,10 @@ if __name__ == '__main__':
                     help='rate condition for the gate [rad/s]; 0 ignores it')
     ap.add_argument('--feedforward-mag', action='store_true',
                     help='enable magnetic-torque feedforward in the controller')
+    ap.add_argument('--track-dt', type=float, default=None,
+                    help='override C.TRACK_DT (e.g. 0.2)')
+    ap.add_argument('--point-error-mode', type=int, default=0, choices=(0, 1),
+                    help='0 = attitude-angle PID, 1 = distance-conditioned PID')
     ap.add_argument('--start-file', default=None,
                     help='JSON result file to use as the starting point')
     args = ap.parse_args()
@@ -495,4 +515,5 @@ if __name__ == '__main__':
          track_entry_hold_s=args.track_gate_hold,
          track_entry_rate_tol=args.track_gate_rate,
          feedforward_mag=args.feedforward_mag,
-         start_file=args.start_file)
+         start_file=args.start_file, point_error_mode=args.point_error_mode,
+         track_dt=args.track_dt)
