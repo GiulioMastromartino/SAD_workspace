@@ -1131,6 +1131,7 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_controller_v2", &BatchParams::point_controller_v2)
   .def_readwrite("point_los_gain_cross", &BatchParams::point_los_gain_cross)
   .def_readwrite("point_los_gain_inplane", &BatchParams::point_los_gain_inplane)
+  .def_readwrite("identity_attitude", &BatchParams::identity_attitude)
   .def_readwrite("point_hold_nadir", &BatchParams::point_hold_nadir)
   .def_readwrite("point_lead_s", &BatchParams::point_lead_s)
   .def_readwrite("point_lead2_s", &BatchParams::point_lead2_s)

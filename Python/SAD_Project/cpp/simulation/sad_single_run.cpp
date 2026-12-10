@@ -71,10 +71,11 @@ inline bool ray_ellipsoid_ecef(const Vec3& r, const Vec3& d, Vec3& hit) {
 
 inline void geodetic_ecef(const Vec3& p, double& lat_rad, double& lon_rad) {
     const double e2 = kWgsF * (2.0 - kWgsF);
+    const double ep2 = (kWgsA * kWgsA - kWgsB * kWgsB) / (kWgsB * kWgsB);
     lon_rad = std::atan2(p[1], p[0]);
     const double pxy = std::hypot(p[0], p[1]);
     const double th = std::atan2(p[2] * kWgsA, pxy * kWgsB);
-    lat_rad = std::atan2(p[2] + e2 * kWgsB * std::pow(std::sin(th), 3),
+    lat_rad = std::atan2(p[2] + ep2 * kWgsB * std::pow(std::sin(th), 3),
                          pxy - e2 * kWgsA * std::pow(std::cos(th), 3));
 }
 
@@ -2579,6 +2580,31 @@ void SingleRun::step() {
         if (!all_finite(dyn_.r) || !all_finite(dyn_.w) || !all_finite(dyn_.q) ||
             !std::isfinite(t_)) {
             failed_ = true;
+        }
+    }
+
+    // Identity diagnostic: force the plant attitude to the guidance reference
+    // before scoring.  This is not a flight path; it isolates the target/
+    // q_desired/KPI epoch and frame consistency.
+    if (spec_.identity_attitude && ms_.phase == MissionPhase::Track &&
+        spec_.point_mode == 1 &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+        // Recompute q_desired at the KPI epoch, from the current position and
+        // the same WGS84 target the KPI uses.  The stale top-of-step
+        // mo_.q_desired is not the identity reference: the spacecraft moves
+        // ~1.5 km in 0.2 s, so reusing it is an attitude epoch shift.
+        const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
+        const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
+        const double th = 7.2921159e-5 * t_;
+        const Mat3 R = earth_rot(th);
+        const Vec3 p_ecef = wgs84_target_ecef(lon, lat);
+        const Vec3 los = R * p_ecef - dyn_.r;
+        if (los.norm() > 1e-9) {
+            const Vec3 roll_ref = dyn_.v.norm() > 1e-9
+                ? dyn_.v.normalized() : Vec3(0.0, 1.0, 0.0);
+            dyn_.q = quat_normalize(
+                sun_pointing_quaternion(los.normalized(), roll_ref));
+            dyn_.w.setZero();
         }
     }
 

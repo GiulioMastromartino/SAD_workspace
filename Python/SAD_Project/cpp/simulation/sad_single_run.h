@@ -239,6 +239,9 @@ struct ScenarioSpec {
     int point_controller_v2 = 0;
     double point_los_gain_cross = 1.0;
     double point_los_gain_inplane = 1.0;
+    // Identity diagnostic: overwrite the plant attitude with the guidance
+    // reference at the end of every track step, then score the ground KPI.
+    bool identity_attitude = false;
     bool   point_hold_nadir = true;
     // When the ground target is occluded, keep the *last valid line of sight*
     // instead of falling back to nadir.  The command then does not step at the

@@ -672,6 +672,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_controller_v2 = bp.point_controller_v2;
         spec.point_los_gain_cross = bp.point_los_gain_cross;
         spec.point_los_gain_inplane = bp.point_los_gain_inplane;
+        spec.identity_attitude = bp.identity_attitude;
         spec.point_hold_nadir = bp.point_hold_nadir;
         spec.point_lead_s = bp.point_lead_s;
         spec.point_lead2_s = bp.point_lead2_s;

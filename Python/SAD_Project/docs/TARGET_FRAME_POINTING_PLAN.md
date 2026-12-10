@@ -227,3 +227,19 @@ not the scalar/task gain choice, dominates the ground p95 at this point.
 - Empirical per-bin window accepts only pass 2, 200 m, 20-30 deg bin:
   coverage 18.2%, C p95 156 m vs in-loop A 2294 m.  50/100 m have no
   empirical bin that meets the requirement; the window is not a general fix.
+
+## Identity test and geodesy fix
+
+The first identity run (attitude forced from the point target at the KPI
+epoch, no estimator/noise) exposed a constant **42.33 m** ENU error.  The
+cause was the geodetic inverse: the `sin^3` term used e^2 instead of the
+second eccentricity squared, giving a 0.00038 deg latitude error at 34 N.
+Fix in both `pointing_map.geodetic` and C++ `geodetic_ecef`.
+
+After the fix, the target ECEF -> geodetic -> ENU round-trip is zero to
+<1e-9, and the identity ground KPI is p50 3.5e-9 m / p95 5.2e-8 m
+(p50/p95 pass the 1 m criterion).  An isolated max of 37.7 km remains at
+t=2624.5 s and 8346.1 s; it is being treated as a separate target/phase issue,
+not ignored.  All earlier ENU-based p95 tables are contaminated by the 42 m
+bias and must be regenerated before use.  The target-tangent KPI was not
+subject to this geodetic inverse bias.

@@ -367,9 +367,13 @@ def geodetic(p):
     x, y, z = p
     lon = np.arctan2(y, x)
     pxy = np.hypot(x, y)
+    # e2 = 1 - (b/a)^2; the second eccentricity squared belongs on the
+    # z/sin^3 term.  Using e2 there gives a ~42 m latitude error at 34 N.
+    e2 = E2
+    ep2 = (A_E * A_E - B_E * B_E) / (B_E * B_E)
     th = np.arctan2(z * A_E, pxy * B_E)
-    lat = np.arctan2(z + E2 * B_E * np.sin(th) ** 3,
-                     pxy - E2 * A_E * np.cos(th) ** 3)
+    lat = np.arctan2(z + ep2 * B_E * np.sin(th) ** 3,
+                     pxy - e2 * A_E * np.cos(th) ** 3)
     return np.degrees(lat), np.degrees(lon)
 
 
