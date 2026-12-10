@@ -107,6 +107,7 @@ inline double enu_distance_m(double lat0, double lon0,
 struct GroundOffset {
     double distance_m = std::nan("1");
     double angle_rad = std::nan("1");
+    double elevation_rad = std::nan("1");
     Vec3 hit_ecef = Vec3::Zero();
 };
 inline GroundOffset ground_offset(double t, const Vec3& r_eci,
@@ -130,6 +131,13 @@ inline GroundOffset ground_offset(double t, const Vec3& r_eci,
     out.distance_m = enu_distance_m(lat, lon, la, lo);
     const double c = std::min(std::max(dir_eci.dot(los.normalized()), -1.0), 1.0);
     out.angle_rad = std::acos(c);
+    // Spacecraft elevation above the target's local horizon.  At el<=0 the
+    // target is below the spacecraft horizon; the first ellipsoid hit is the
+    // near-side Earth, not the target, and the ground KPI is invalid.
+    const Vec3 up_t = (R * target_ecef.normalized());
+    const Vec3 ds = r_eci - target_eci;
+    out.elevation_rad = std::asin(std::min(std::max(
+        ds.dot(up_t) / std::max(ds.norm(), 1e-9), -1.0), 1.0));
     out.hit_ecef = hit;
     return out;
 }
@@ -2649,7 +2657,7 @@ void SingleRun::step() {
             const GroundOffset go = ground_offset(
                 t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
                 spec_.earth_target_lat_deg);
-            if (std::isfinite(go.distance_m)) {
+            if (std::isfinite(go.distance_m) && go.elevation_rad > 0.0) {
                 last_point_ground_m_ = go.distance_m;
                 point_ground_n_++;
                 point_ground_sum_ += go.distance_m;

@@ -64,6 +64,22 @@ def target_ecef():
 TGT = target_ecef()
 
 
+def target_elevation_deg(t, r_eci):
+    """Spacecraft elevation above the target's local horizon [deg]."""
+    lat = np.radians(float(C.EARTH_TARGET_LAT_DEG))
+    lon = np.radians(float(C.EARTH_TARGET_LON_DEG))
+    n0 = np.array([np.cos(lat) * np.cos(lon),
+                   np.cos(lat) * np.sin(lon), np.sin(lat)])
+    th = OMEGA_E * float(t)
+    ct, st = np.cos(th), np.sin(th)
+    R = np.array([[ct, -st, 0.0], [st, ct, 0.0], [0.0, 0.0, 1.0]])
+    p = R @ TGT
+    up = R @ n0
+    d = np.asarray(r_eci, float) - p
+    return float(np.degrees(np.arcsin(np.clip(
+        np.dot(d / max(np.linalg.norm(d), 1e-9), up), -1.0, 1.0))))
+
+
 def body_x(q):
     x, y, z, w = np.array(q, float) / np.linalg.norm(q)
     return np.array([1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)])
@@ -340,6 +356,7 @@ def ground_pointing(t, r_eci, dir_eci, lon_deg=None, lat_deg=None,
         'ground_cross_m': gcross,
         'ground_inplane_m': gin,
         'ground_distance_m': float(np.hypot(gcross, gin)),
+        'elevation_deg': target_elevation_deg(t, r_eci),
         'J': J,
     }
 
@@ -530,6 +547,10 @@ def ground_log_figure(th, runs, seed):
             lab, wins = passes(t, vis)
             for pr in range(min(2, len(wins))):
                 for i in np.flatnonzero((lab == pr) & keep):
+                    # KPI validity: below-horizon samples hit the near-side
+                    # Earth, not the target; ray misses are also excluded.
+                    if target_elevation_deg(t[i], rv[i]) <= 0.0:
+                        continue
                     bx = body_x(q[i])
                     p = ellipsoid_hit(rv[i], bx)
                     if p is None:
