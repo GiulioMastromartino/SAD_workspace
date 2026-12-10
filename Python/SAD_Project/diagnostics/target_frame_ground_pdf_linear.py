@@ -1,5 +1,5 @@
 """Linear-scale PDF of truth-control ground error from saved samples."""
-import os
+import os, shutil
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
@@ -9,6 +9,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 ROOT=os.path.join(HERE,'..')
 D=os.path.join(ROOT,'results_diagnostics','target_frame','distributions')
 OUT=os.path.join(D,'pdf_truth_pid_linear.png')
+REPORT=os.path.join(ROOT,'..','..','Report','Figures')
 d=np.load(os.path.join(D,'samples.npz'))
 
 CASES=[('PID angle (truth)',0),('PID distance (truth)',1)]
@@ -28,6 +29,8 @@ for pr in (0,1):
         ax.text(.98,.94,f'n={n}\np50 {np.percentile(x,50):.0f} m\np95 {np.percentile(x,95.5):.0f} m\nclipped >1 km: {100*(1-inb.mean()):.2f}%',
                 transform=ax.transAxes,ha='right',va='top',fontsize=8,
                 bbox=dict(fc='white',ec='none',alpha=.85))
-fig.suptitle('Truth-controlled ground error PDF — linear scale, 6 runs',y=1.03)
+fig.suptitle('Truth-controlled ground error PDF — linear scale, 6 runs, no estimator',y=1.03)
 fig.savefig(OUT,dpi=160,bbox_inches='tight')
+os.makedirs(REPORT,exist_ok=True)
+shutil.copyfile(OUT,os.path.join(REPORT,'fig_ground_error_pdf_truth_pid_linear.png'))
 print('written',OUT)
