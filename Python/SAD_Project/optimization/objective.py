@@ -141,10 +141,6 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.point_error_mode = int(point_error_mode)
     # ---- attitude estimator (scaled UKF, Basilisk parameterisation) ----
     bp.att_ukf = bool(getattr(C, 'EST_ENABLED', False)) if estimator is None else bool(estimator)
-    # Truth-only CMA runs: no estimator at all, not merely an unused observer.
-    if estimator is False:
-        bp.att_ukf = False
-        bp.est_qraukf = False
     bp.est_track_only = bool(getattr(C, 'UKF_TRACK_ONLY', False))
     bp.ukf_alpha = float(getattr(C, 'UKF_ALPHA', 0.02))
     bp.ukf_beta = float(getattr(C, 'UKF_BETA', 2.0))
@@ -164,6 +160,17 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.qraukf_gamma = float(getattr(C, 'QRAUKF_GAMMA', 30.0))
     bp.qraukf_q_obs = float(getattr(C, 'QRAUKF_Q_OBS', 1e-8))
     bp.qraukf_adapt = bool(getattr(C, 'QRAUKF_ADAPT', True))
+    # Truth-only CMA runs: no estimator at all and the controller must not
+    # consume an estimate.  This has to be applied after every sensor/filter
+    # default above, otherwise QRAUKF_ENABLED can switch est_qraukf back on.
+    if estimator is False:
+        bp.att_ukf = False
+        bp.est_qraukf = False
+        bp.ctrl_use_est = False
+        bp.ctrl_use_est_rate = False
+        bp.ctrl_predict = False
+        bp.est_decimate = False
+        bp.est_track_only = False
     bp.qraukf_q_gyro = float(getattr(C, 'QRAUKF_Q_GYRO', 1e-8))
     bp.qraukf_q_bias = float(getattr(C, 'QRAUKF_Q_BIAS', 1e-10))
     bp.qraukf_p0_att = float(getattr(C, 'QRAUKF_P0_ATT', 1e-8))

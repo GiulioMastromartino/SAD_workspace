@@ -1,5 +1,5 @@
 """Ground tracking map for the two truth-only CMA-tuned PID configs."""
-import json, os, sys
+import argparse, json, os, shutil, sys
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')
@@ -11,9 +11,10 @@ import SAD_Project.optimization.pointing_map as PM
 from SAD_Project.optimization.objective import build_batch_params
 from SAD_Project.optimization.params import PARAM_NAMES
 ROOT=os.path.join(os.path.dirname(__file__),'..')
-OUT=os.path.join(ROOT,'results_diagnostics','target_frame','tuned_truth_ground.png')
-CASES=[('PID angle (truth CMA)',os.path.join(ROOT,'results_opt','opt_result_truth_angle.json'),0),
-       ('PID distance (truth CMA)',os.path.join(ROOT,'results_opt','opt_result_truth_distance.json'),1)]
+RESULTS_OUT=os.path.join(ROOT,'results_diagnostics','target_frame','tuned_truth_ground.png')
+REPORT_OUT=os.path.join(ROOT,'..','..','Report','Figures','fig_truth_cma_angle_distance_ground.png')
+DEFAULT_ANGLE=os.path.join(ROOT,'results_opt','opt_result_truth_angle.json')
+DEFAULT_DISTANCE=os.path.join(ROOT,'results_opt','opt_result_truth_ground_distance.json')
 SEED=990000; RUNS=6
 lat0=float(PM.C.EARTH_TARGET_LAT_DEG); lon0=float(PM.C.EARTH_TARGET_LON_DEG)
 
@@ -37,10 +38,20 @@ def collect(path,mode):
    acc[lab[i]][0].append(rho); acc[lab[i]][1].append(az); acc[lab[i]][2].append(ang)
  return acc
 def main():
- data={name:collect(path,mode) for name,path,mode in CASES}
+ global SEED, RUNS
+ ap=argparse.ArgumentParser()
+ ap.add_argument('--angle', default=DEFAULT_ANGLE)
+ ap.add_argument('--distance', default=DEFAULT_DISTANCE)
+ ap.add_argument('--out', default=REPORT_OUT)
+ ap.add_argument('--runs', type=int, default=RUNS)
+ ap.add_argument('--seed', type=int, default=SEED)
+ a=ap.parse_args(); RUNS=int(a.runs); SEED=int(a.seed)
+ cases=[('PID angle (truth CMA)',a.angle,0),
+        ('PID distance (truth ground CMA)',a.distance,1)]
+ data={name:collect(path,mode) for name,path,mode in cases}
  fig,axs=plt.subplots(2,2,figsize=(10.6,9.2),constrained_layout=True)
  for pr in (0,1):
-  for j,(name,_,_) in enumerate(CASES):
+  for j,(name,_,_) in enumerate(cases):
    ax=axs[pr,j]; rho,az,ang=data[name][pr]
    rho=np.maximum(np.array(rho),1.0); az=np.array(az); ang=np.array(ang)
    if len(rho):
@@ -60,5 +71,9 @@ def main():
    if pr==1: ax.set_xlabel('log radius, east positive')
    if j==0: ax.set_ylabel('log radius, north positive')
  fig.suptitle('Truth-only CMA-tuned PID: ground offset from target, LOG radial axis\n6 runs, 0.2 s, no estimator, validity el>0/ray hit',fontsize=11)
- fig.savefig(OUT,dpi=160,bbox_inches='tight'); print('written',OUT)
+ os.makedirs(os.path.dirname(a.out),exist_ok=True)
+ fig.savefig(a.out,dpi=160,bbox_inches='tight')
+ os.makedirs(os.path.dirname(RESULTS_OUT),exist_ok=True)
+ shutil.copyfile(a.out,RESULTS_OUT)
+ print('written',a.out); print('copied',RESULTS_OUT)
 if __name__=='__main__': main()
