@@ -54,6 +54,10 @@ const char* timing_slot_name(int slot) {
         case TQraSolveGain:   return "    qraukf_solve_gain";
         case TQraSolveCov:    return "    qraukf_solve_cov";
         case TQraZeroPredict: return "  qraukf_zero_predict";
+        case TEnvironment:    return "environment";
+        case TGuidance:       return "guidance_target";
+        case TTelemetry:      return "fill_telemetry";
+        case TSummary:        return "finish_summary";
         default:              return "?";
     }
 }

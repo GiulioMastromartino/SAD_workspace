@@ -68,6 +68,10 @@ enum TimingSlot : int {
     TQraSolveGain,   //     K = Pxz * Seff^-1
     TQraSolveCov,    //     state update + P - K S K^T + symmetrise
     TQraZeroPredict, //   whole time update at dt == 0 (second-head calls)
+    TEnvironment,    // fill_environment_ (prefire/moon/atmosphere)
+    TGuidance,       // Earth-target direction / visibility branch
+    TTelemetry,      // fill_telemetry (per step)
+    TSummary,        // finish_summary (per step)
     TCount
 };
 

@@ -1631,6 +1631,7 @@ void SingleRun::step() {
     point_vis_ = true;
     // Earth-pointing override (point_mode == 1).
     if (spec_.point_mode == 1) {
+        SAD_TIME(TGuidance);
         const Vec3 nadir = (-dyn_.r).normalized();
         Vec3 target = nadir;
         if (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0) {
@@ -2037,7 +2038,7 @@ void SingleRun::step() {
     // the live provider inject rho / b_field_i / solar_flux / eclipse.  The
     // magnetic feedforward below and the disturbance aggregator after the
     // plant both consume this one sample.
-    fill_environment_();
+    { SAD_TIME(TEnvironment); fill_environment_(); }
 
     // ---- magnetic feedforward (behind a flag) -----------------------------
     Vec3 mag_ff = Vec3::Zero();
@@ -2893,8 +2894,11 @@ void SingleRun::step() {
 
     last_tau_ = tau;
     prev_q_ = q_start;
-    fill_telemetry();
-    finish_summary();
+    { SAD_TIME(TTelemetry); fill_telemetry(); }
+    // The summary is a final-of-run aggregate: recomputing every one of the
+    // 57k steps cost ~2.3 s/run in the timing registry.  Keep the live
+    // telemetry every step; finalise the summary only at the terminal step.
+    if (done() || failed_) { SAD_TIME(TSummary); finish_summary(); }
 }
 
 void SingleRun::latch_fault() {
