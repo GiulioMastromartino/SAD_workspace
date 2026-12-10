@@ -202,10 +202,12 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
          att_error_form=0, track_entry_gate_deg=None,
          track_entry_hold_s=None, track_entry_rate_tol=None,
          feedforward_mag=None, start_file=None, point_error_mode=0,
-         track_dt=None):
+         track_dt=None, point_cost='angle', ground_limit_m=200.0):
     t0 = time.perf_counter()
     if track_dt is not None:
         C.TRACK_DT = float(track_dt)
+    C.POINT_COST_MODE = str(point_cost).lower()
+    C.EARTH_POINT_GROUND_LIMIT_M = float(ground_limit_m)
     if track_entry_gate_deg is not None:
         C.TRACK_ENTRY_GATE_DEG = float(track_entry_gate_deg)
     if track_entry_hold_s is not None:
@@ -429,6 +431,8 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
         "timing": timing_acc if timing else None,
         "config": {"popsize": popsize, "sigma0": sigma0, "seed": seed,
                    "point_error_mode": int(point_error_mode),
+                   "point_cost": str(getattr(C, 'POINT_COST_MODE', 'angle')),
+                   "ground_limit_m": float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 200.0)),
                    "track_dt_s": float(C.TRACK_DT),
                    "crn_seed": crn, "sigma_e": float(sigma_e),
                    "N": N, "workers": workers, "timing": timing,
@@ -502,6 +506,11 @@ if __name__ == '__main__':
                     help='override C.TRACK_DT (e.g. 0.2)')
     ap.add_argument('--point-error-mode', type=int, default=0, choices=(0, 1),
                     help='0 = attitude-angle PID, 1 = distance-conditioned PID')
+    ap.add_argument('--point-cost', default='angle', choices=('angle', 'ground'),
+                    help='pointing cost: angle cone (default) or ground-distance '
+                         'p95 from the WGS84 KPI')
+    ap.add_argument('--ground-limit-m', type=float, default=200.0,
+                    help='ground p95 limit [m] when --point-cost ground')
     ap.add_argument('--start-file', default=None,
                     help='JSON result file to use as the starting point')
     args = ap.parse_args()
@@ -516,4 +525,5 @@ if __name__ == '__main__':
          track_entry_rate_tol=args.track_gate_rate,
          feedforward_mag=args.feedforward_mag,
          start_file=args.start_file, point_error_mode=args.point_error_mode,
-         track_dt=args.track_dt)
+         track_dt=args.track_dt, point_cost=args.point_cost,
+         ground_limit_m=args.ground_limit_m)

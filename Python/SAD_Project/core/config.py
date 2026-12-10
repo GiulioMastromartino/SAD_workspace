@@ -332,6 +332,10 @@ POINT_MODE = 1
 # error to the commanded ground/nadir target.  The Sun cone below applies only
 # in Sun-pointing mode, so the two must not share a limit.
 EARTH_POINT_CONE_DEG = 1.0
+# Optimizer pointing-cost metric.  'angle' uses EARTH_POINT_CONE_DEG; 'ground'
+# replaces it with the C++ WGS84 ground-distance p95 and this limit [m].
+POINT_COST_MODE = 'angle'
+EARTH_POINT_GROUND_LIMIT_M = 200.0
 
 # ---- mounting: longest blind gap -----------------------------------------
 # A duty cycle hides a long outage: through it the filter dead-reckons and the

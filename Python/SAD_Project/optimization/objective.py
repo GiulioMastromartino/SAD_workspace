@@ -295,11 +295,14 @@ def reduce_costs(res, floor=False):
     phase that was never reached) cost ``VIOLATION_COST``.  The score is the
     control cost: the pointing cone plus the residual rate.
 
-    ``floor=True`` is a diagnostic mode: a cone violation no longer collapses
-    to the flat ``VIOLATION_COST``; it scores ``final_rate + cone/cone_limit``
-    so a search can see which candidate points *least badly*.  Use it to
-    measure the controller floor under a scenario the requirements cannot
-    meet; leave it False for production scoring.
+    ``POINT_COST_MODE='ground'`` replaces the angle cone with the WGS84
+    ground-distance p95 (``point_ground_p95_m``) and its metre limit.
+
+    ``floor=True`` is a diagnostic mode: a pointing violation no longer
+    collapses to the flat ``VIOLATION_COST``; it scores
+    ``final_rate + metric/limit`` so a search can see which candidate points
+    *least badly*.  Use it to measure the controller floor under a scenario the
+    requirements cannot meet; leave it False for production scoring.
 
     Returns ``(costs, run_data)`` where ``run_data`` carries the diagnostics
     that are reported but not optimised (fuel, box error, settle time).
@@ -314,18 +317,31 @@ def reduce_costs(res, floor=False):
     # are computed in both modes, so Sun pointing silently scored a cone
     # violation and every candidate came back as VIOLATION_COST.
     point_mode = int(getattr(C, 'POINT_MODE', 0))
-    cone_src = res.get('point_ang_rms', None)
-    if cone_src is not None and len(np.asarray(cone_src)) == len(final_rate):
-        cone = np.asarray(cone_src, dtype=float)      # error to the commanded target
+    cost_mode = str(getattr(C, 'POINT_COST_MODE', 'angle')).lower()
+    if cost_mode == 'ground' and point_mode == 1:
+        # Replace the angle cone with the observed ground-distance p95 from
+        # the C++ WGS84 KPI.  This is the metric the distance controller must
+        # be judged on; the angle cone hides low-elevation ground tails.
+        cone_src = res.get('point_ground_p95_m', None)
+        if cone_src is None or len(np.asarray(cone_src)) != len(final_rate):
+            raise RuntimeError('POINT_COST_MODE=ground needs point_ground_p95_m '
+                               'from the C++ ground KPI (point_mode=1)')
+        cone = np.asarray(cone_src, dtype=float)
     else:
-        cone = np.array(res.get('track_ang_max', np.zeros_like(final_rate)), dtype=float)
+        cone_src = res.get('point_ang_rms', None)
+        if cone_src is not None and len(np.asarray(cone_src)) == len(final_rate):
+            cone = np.asarray(cone_src, dtype=float)      # error to the commanded target
+        else:
+            cone = np.array(res.get('track_ang_max', np.zeros_like(final_rate)), dtype=float)
     reached = np.array(res['reached_track'])
     failed = np.array(res['failed'])
     settle = np.array(res.get('slew_settle', np.zeros_like(final_rate)), dtype=float)
     box_limit = float(getattr(C, 'ORBIT_BOX_KM', 5.0))
     # The limit must match the target: the 0.2 deg Sun cone does not bound an
     # Earth-pointing mission, whose pointing error is a different requirement.
-    if point_mode == 1:
+    if point_mode == 1 and cost_mode == 'ground':
+        cone_limit = float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 200.0))
+    elif point_mode == 1:
         cone_limit = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
     else:
         cone_limit = float(getattr(C, 'SUN_KEEP_IN_CONE_DEG', 0.2))
@@ -366,6 +382,8 @@ def reduce_costs(res, floor=False):
         smooth = smooth_cost(res, i) if (not failed[i] and reached[i]) else float('nan')
         run_data.append({'fuel': float(fuel[i]), 'time': t_settle,
                          'box_km': float(box[i]), 'cone_deg': float(cone[i]),
+                         'point_cost_mode': cost_mode,
+                         'point_cost_value': float(cone[i]),
                          'box_cost': float(box_cost), 'cone_cost': float(cone_cost),
                          'smooth_cost': float(smooth) if np.isfinite(smooth) else 0.0,
                          'rate_max_settle': float(np.asarray(res.get('ctrl_rate_max_settle_deg_s', [np.nan]), float)[i])
