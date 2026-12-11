@@ -333,9 +333,11 @@ POINT_MODE = 1
 # in Sun-pointing mode, so the two must not share a limit.
 EARTH_POINT_CONE_DEG = 1.0
 # Optimizer pointing-cost metric.  'angle' uses EARTH_POINT_CONE_DEG; 'ground'
-# replaces it with the C++ WGS84 ground-distance p95 and this limit [m].
+# replaces it with the C++ WGS84 ground-distance p50 and p95.  The ground
+# objective is p50 <= 10 m and p95 <= 120 m.
 POINT_COST_MODE = 'angle'
-EARTH_POINT_GROUND_LIMIT_M = 200.0
+EARTH_POINT_GROUND_P50_LIMIT_M = 10.0
+EARTH_POINT_GROUND_LIMIT_M = 120.0  # p95
 
 # ---- mounting: longest blind gap -----------------------------------------
 # A duty cycle hides a long outage: through it the filter dead-reckons and the

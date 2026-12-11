@@ -134,7 +134,7 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation',
     counts.  This is the number that belongs in the report -- the minimum of
     the search evaluations is biased low by selection on noise.
     """
-    costs, fuels, cones, boxes, fails, viols = [], [], [], [], [], []
+    costs, fuels, cones, p50s, boxes, fails, viols = [], [], [], [], [], [], []
     for k in range(reps):
         c, rd = _eval_single(theta, N=N, seed=seed + k, estimator=False,
                              full_dist=full_dist, floor=floor,
@@ -143,6 +143,7 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation',
         costs.append(float(c))
         fuels.append(float(np.mean([r['fuel'] for r in rd])))
         cones.append(float(np.mean([r['cone_deg'] for r in rd])))
+        p50s.append(float(np.nanmean([r.get('ground_p50_m', float('nan')) for r in rd])))
         boxes.append(float(np.max([r['box_km'] for r in rd])))
         fails.append(int(sum(1 for r in rd if r['why'] == 'failed')))
         viols.append(int(sum(1 for r in rd if r['why'] != '')))
@@ -156,6 +157,8 @@ def _validate(theta, N=50, reps=8, seed=100000, label='validation',
         'cost_min': float(np.min(costs)), 'cost_max': float(np.max(costs)),
         'fuel_g_mean': float(np.mean(fuels)), 'fuel_g_max': float(np.max(fuels)),
         'cone_deg_mean': float(np.mean(cones)),
+        'ground_p50_m_mean': float(np.nanmean(p50s)),
+        'ground_p95_m_mean': float(np.mean(cones)),
         'box_km_max': float(np.max(boxes)),
         'failed_runs': int(np.sum(fails)), 'violating_runs': int(np.sum(viols)),
         'costs': costs.tolist(),
@@ -202,12 +205,14 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
          att_error_form=0, track_entry_gate_deg=None,
          track_entry_hold_s=None, track_entry_rate_tol=None,
          feedforward_mag=None, start_file=None, point_error_mode=0,
-         track_dt=None, point_cost='angle', ground_limit_m=200.0):
+         track_dt=None, point_cost='angle', ground_limit_m=120.0,
+         ground_p50_limit_m=10.0):
     t0 = time.perf_counter()
     if track_dt is not None:
         C.TRACK_DT = float(track_dt)
     C.POINT_COST_MODE = str(point_cost).lower()
     C.EARTH_POINT_GROUND_LIMIT_M = float(ground_limit_m)
+    C.EARTH_POINT_GROUND_P50_LIMIT_M = float(ground_p50_limit_m)
     if track_entry_gate_deg is not None:
         C.TRACK_ENTRY_GATE_DEG = float(track_entry_gate_deg)
     if track_entry_hold_s is not None:
@@ -432,7 +437,8 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
         "config": {"popsize": popsize, "sigma0": sigma0, "seed": seed,
                    "point_error_mode": int(point_error_mode),
                    "point_cost": str(getattr(C, 'POINT_COST_MODE', 'angle')),
-                   "ground_limit_m": float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 200.0)),
+                   "ground_limit_m": float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 120.0)),
+                   "ground_p50_limit_m": float(getattr(C, 'EARTH_POINT_GROUND_P50_LIMIT_M', 10.0)),
                    "track_dt_s": float(C.TRACK_DT),
                    "crn_seed": crn, "sigma_e": float(sigma_e),
                    "N": N, "workers": workers, "timing": timing,
@@ -508,9 +514,12 @@ if __name__ == '__main__':
                     help='0 = attitude-angle PID, 1 = distance-conditioned PID')
     ap.add_argument('--point-cost', default='angle', choices=('angle', 'ground'),
                     help='pointing cost: angle cone (default) or ground-distance '
-                         'p95 from the WGS84 KPI')
-    ap.add_argument('--ground-limit-m', type=float, default=200.0,
+                         'p50+p95 from the WGS84 KPI')
+    ap.add_argument('--ground-limit-m', '--ground-p95-limit-m',
+                    dest='ground_limit_m', type=float, default=120.0,
                     help='ground p95 limit [m] when --point-cost ground')
+    ap.add_argument('--ground-p50-limit-m', type=float, default=10.0,
+                    help='ground p50 limit [m] when --point-cost ground')
     ap.add_argument('--start-file', default=None,
                     help='JSON result file to use as the starting point')
     args = ap.parse_args()
@@ -526,4 +535,5 @@ if __name__ == '__main__':
          feedforward_mag=args.feedforward_mag,
          start_file=args.start_file, point_error_mode=args.point_error_mode,
          track_dt=args.track_dt, point_cost=args.point_cost,
-         ground_limit_m=args.ground_limit_m)
+         ground_limit_m=args.ground_limit_m,
+         ground_p50_limit_m=args.ground_p50_limit_m)

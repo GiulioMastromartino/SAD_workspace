@@ -303,13 +303,16 @@ def reduce_costs(res, floor=False):
     control cost: the pointing cone plus the residual rate.
 
     ``POINT_COST_MODE='ground'`` replaces the angle cone with the WGS84
-    ground-distance p95 (``point_ground_p95_m``) and its metre limit.
+    ground-distance p50 and p95 (``point_ground_p50_m`` and
+    ``point_ground_p95_m``).  The objective is p50 <= 10 m and p95 <= 120 m;
+    both are hard constraints and both terms enter the soft cost.
 
     ``floor=True`` is a diagnostic mode: a pointing violation no longer
     collapses to the flat ``VIOLATION_COST``; it scores
-    ``final_rate + metric/limit`` so a search can see which candidate points
-    *least badly*.  Use it to measure the controller floor under a scenario the
-    requirements cannot meet; leave it False for production scoring.
+    ``final_rate + sum(metric/limit)`` so a search can see which candidate
+    points *least badly*.  Use it to measure the controller floor under a
+    scenario the requirements cannot meet; leave it False for production
+    scoring.
 
     Returns ``(costs, run_data)`` where ``run_data`` carries the diagnostics
     that are reported but not optimised (fuel, box error, settle time).
@@ -325,15 +328,24 @@ def reduce_costs(res, floor=False):
     # violation and every candidate came back as VIOLATION_COST.
     point_mode = int(getattr(C, 'POINT_MODE', 0))
     cost_mode = str(getattr(C, 'POINT_COST_MODE', 'angle')).lower()
-    if cost_mode == 'ground' and point_mode == 1:
-        # Replace the angle cone with the observed ground-distance p95 from
-        # the C++ WGS84 KPI.  This is the metric the distance controller must
-        # be judged on; the angle cone hides low-elevation ground tails.
-        cone_src = res.get('point_ground_p95_m', None)
-        if cone_src is None or len(np.asarray(cone_src)) != len(final_rate):
-            raise RuntimeError('POINT_COST_MODE=ground needs point_ground_p95_m '
-                               'from the C++ ground KPI (point_mode=1)')
-        cone = np.asarray(cone_src, dtype=float)
+    ground = (cost_mode == 'ground' and point_mode == 1)
+    p50 = p95 = None
+    if ground:
+        # Judge the ground controller on both the centre and the tail of the
+        # WGS84 ground-error distribution.  The angle cone alone hid the
+        # low-elevation tail; a p95-only ground cost then hid the median.
+        p50_src = res.get('point_ground_p50_m', None)
+        p95_src = res.get('point_ground_p95_m', None)
+        if (p50_src is None or p95_src is None
+                or len(np.asarray(p50_src)) != len(final_rate)
+                or len(np.asarray(p95_src)) != len(final_rate)):
+            raise RuntimeError('POINT_COST_MODE=ground needs point_ground_p50_m '
+                               'and point_ground_p95_m from the C++ ground KPI '
+                               '(point_mode=1)')
+        p50 = np.asarray(p50_src, dtype=float)
+        p95 = np.asarray(p95_src, dtype=float)
+        # Keep cone/cone_limit as the p95 aliases for existing diagnostics.
+        cone = p95
     else:
         cone_src = res.get('point_ang_rms', None)
         if cone_src is not None and len(np.asarray(cone_src)) == len(final_rate):
@@ -346,11 +358,14 @@ def reduce_costs(res, floor=False):
     box_limit = float(getattr(C, 'ORBIT_BOX_KM', 5.0))
     # The limit must match the target: the 0.2 deg Sun cone does not bound an
     # Earth-pointing mission, whose pointing error is a different requirement.
-    if point_mode == 1 and cost_mode == 'ground':
-        cone_limit = float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 200.0))
+    if ground:
+        p50_limit = float(getattr(C, 'EARTH_POINT_GROUND_P50_LIMIT_M', 10.0))
+        cone_limit = float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 120.0))  # p95
     elif point_mode == 1:
+        p50_limit = float('nan')
         cone_limit = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
     else:
+        p50_limit = float('nan')
         cone_limit = float(getattr(C, 'SUN_KEEP_IN_CONE_DEG', 0.2))
     box_w = float(getattr(C, 'COST_BOX_WEIGHT', 1.0))
     cone_w = float(getattr(C, 'COST_CONE_WEIGHT', 1.0))
@@ -361,23 +376,41 @@ def reduce_costs(res, floor=False):
         if not np.isfinite(t_settle) or t_settle <= 0.0:
             t_settle = 0.0
         box_cost = threshold_cost(box[i], box_limit, box_w, exp_rate, cap=VIOLATION_COST)
-        cone_cost = threshold_cost(cone[i], cone_limit, cone_w, exp_rate, cap=VIOLATION_COST)
+        if ground:
+            p50_cost = threshold_cost(p50[i], p50_limit, cone_w, exp_rate,
+                                      cap=VIOLATION_COST)
+            p95_cost = threshold_cost(p95[i], cone_limit, cone_w, exp_rate,
+                                      cap=VIOLATION_COST)
+            cone_cost = p50_cost + p95_cost
+            point_bad = (not np.isfinite(p50[i])) or (not np.isfinite(p95[i]))
+            point_violation = (point_bad or p50[i] > p50_limit
+                               or p95[i] > cone_limit)
+            point_floor = (p50[i] / max(p50_limit, 1e-9)
+                           + p95[i] / max(cone_limit, 1e-9))
+            why_key = 'ground'
+        else:
+            p50_cost = 0.0
+            p95_cost = 0.0
+            cone_cost = threshold_cost(cone[i], cone_limit, cone_w, exp_rate,
+                                       cap=VIOLATION_COST)
+            point_violation = bool(np.isfinite(cone[i]) and cone[i] > cone_limit)
+            point_floor = cone[i] / max(cone_limit, 1e-9)
+            why_key = 'cone'
         # hard requirement violations
         box_violation = bool(np.isfinite(box[i]) and box[i] > box_limit)
-        cone_violation = bool(np.isfinite(cone[i]) and cone[i] > cone_limit)
         if failed[i] or not np.isfinite(final_rate[i]):
             cost = VIOLATION_COST
             why = 'failed'
         elif box_violation:
             cost = VIOLATION_COST
             why = 'box'
-        elif cone_violation:
+        elif point_violation:
             if floor:
-                cost = float(final_rate[i]) + cone[i] / max(cone_limit, 1e-9)
-                why = 'cone_floor'
+                cost = float(final_rate[i]) + point_floor
+                why = f'{why_key}_floor'
             else:
                 cost = VIOLATION_COST
-                why = 'cone'
+                why = why_key
         elif not reached[i]:
             cost = VIOLATION_COST
             why = 'not_reached'
@@ -388,9 +421,14 @@ def reduce_costs(res, floor=False):
         costs.append(cost)
         smooth = smooth_cost(res, i) if (not failed[i] and reached[i]) else float('nan')
         run_data.append({'fuel': float(fuel[i]), 'time': t_settle,
-                         'box_km': float(box[i]), 'cone_deg': float(cone[i]),
+                         'box_km': float(box[i]),
+                         'cone_deg': float(p95[i] if ground else cone[i]),
+                         'ground_p50_m': float(p50[i]) if ground else float('nan'),
+                         'ground_p95_m': float(p95[i]) if ground else float('nan'),
                          'point_cost_mode': cost_mode,
-                         'point_cost_value': float(cone[i]),
+                         'point_cost_value': float(p95[i] if ground else cone[i]),
+                         'point_p50_cost': float(p50_cost),
+                         'point_p95_cost': float(p95_cost),
                          'box_cost': float(box_cost), 'cone_cost': float(cone_cost),
                          'smooth_cost': float(smooth) if np.isfinite(smooth) else 0.0,
                          'rate_max_settle': float(np.asarray(res.get('ctrl_rate_max_settle_deg_s', [np.nan]), float)[i])

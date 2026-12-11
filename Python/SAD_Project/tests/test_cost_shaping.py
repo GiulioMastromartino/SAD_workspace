@@ -75,24 +75,42 @@ def test_threshold_cost_is_continuous_at_box_and_cone_edges(limit):
     assert threshold_cost(limit + 1e-9, limit, 1.0, rate) == pytest.approx(1.0, abs=2e-8)
 
 
-def test_reduce_costs_can_replace_the_angle_cone_with_ground_p95(monkeypatch):
-    """The ground cost uses point_ground_p95_m and its own metre limit."""
+def test_reduce_costs_ground_combines_p50_and_p95(monkeypatch):
+    """The ground objective is p50 <= 10 m and p95 <= 120 m."""
     rate = float(C.COST_EXP_RATE)
     res = _res(box=2.0, cone=0.5, final_rate=1e-5)
     res['point_ang_rms'] = np.array([0.5])
+    res['point_ground_p50_m'] = np.array([5.0])
     res['point_ground_p95_m'] = np.array([50.0])
     monkeypatch.setattr(C, 'POINT_MODE', 1, raising=False)
     monkeypatch.setattr(C, 'POINT_COST_MODE', 'ground', raising=False)
-    monkeypatch.setattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 100.0, raising=False)
+    monkeypatch.setattr(C, 'EARTH_POINT_GROUND_P50_LIMIT_M', 10.0, raising=False)
+    monkeypatch.setattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 120.0, raising=False)
 
     costs, run_data = reduce_costs(res)
-    expected = 1e-5 + threshold_cost(50.0, 100.0, rate=rate)
+    expected = (1e-5 + threshold_cost(5.0, 10.0, rate=rate)
+                + threshold_cost(50.0, 120.0, rate=rate))
     assert costs[0] == pytest.approx(expected)
     assert run_data[0]['point_cost_mode'] == 'ground'
-    assert run_data[0]['point_cost_value'] == pytest.approx(50.0)
+    assert run_data[0]['ground_p50_m'] == pytest.approx(5.0)
+    assert run_data[0]['ground_p95_m'] == pytest.approx(50.0)
+    assert run_data[0]['point_p50_cost'] == pytest.approx(threshold_cost(5.0, 10.0, rate=rate))
+    assert run_data[0]['point_p95_cost'] == pytest.approx(threshold_cost(50.0, 120.0, rate=rate))
 
-    # 150 m exceeds the 100 m ground limit: hard constraint, same penalty.
+    # Both ground limits are hard constraints; p95 alone is enough to fail.
     res['point_ground_p95_m'] = np.array([150.0])
     costs, run_data = reduce_costs(res)
     assert costs[0] == pytest.approx(VIOLATION_COST)
-    assert run_data[0]['why'] == 'cone'
+    assert run_data[0]['why'] == 'ground'
+
+    # A p50 violation fails even when p95 is inside its limit.
+    res['point_ground_p50_m'] = np.array([15.0])
+    res['point_ground_p95_m'] = np.array([50.0])
+    costs, run_data = reduce_costs(res)
+    assert costs[0] == pytest.approx(VIOLATION_COST)
+    assert run_data[0]['why'] == 'ground'
+
+    # Floor exposes the sum of both normalized excesses.
+    costs, run_data = reduce_costs(res, floor=True)
+    assert costs[0] == pytest.approx(1e-5 + 15.0 / 10.0 + 50.0 / 120.0)
+    assert run_data[0]['why'] == 'ground_floor'
