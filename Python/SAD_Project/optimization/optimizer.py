@@ -206,13 +206,20 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
          track_entry_hold_s=None, track_entry_rate_tol=None,
          feedforward_mag=None, start_file=None, point_error_mode=0,
          track_dt=None, point_cost='angle', ground_limit_m=120.0,
-         ground_p50_limit_m=10.0):
+         ground_p50_limit_m=10.0, cascade_outer_k=None,
+         cascade_outer_p=None, cascade_outer_ki=None):
     t0 = time.perf_counter()
     if track_dt is not None:
         C.TRACK_DT = float(track_dt)
     C.POINT_COST_MODE = str(point_cost).lower()
     C.EARTH_POINT_GROUND_LIMIT_M = float(ground_limit_m)
     C.EARTH_POINT_GROUND_P50_LIMIT_M = float(ground_p50_limit_m)
+    if cascade_outer_k is not None:
+        C.CASCADE_OUTER_K = float(cascade_outer_k)
+    if cascade_outer_p is not None:
+        C.CASCADE_OUTER_P = float(cascade_outer_p)
+    if cascade_outer_ki is not None:
+        C.CASCADE_OUTER_KI = float(cascade_outer_ki)
     if track_entry_gate_deg is not None:
         C.TRACK_ENTRY_GATE_DEG = float(track_entry_gate_deg)
     if track_entry_hold_s is not None:
@@ -439,6 +446,9 @@ def main(generations=8, popsize=12, sigma0=0.6, seed=42, N=5, workers=1,
                    "point_cost": str(getattr(C, 'POINT_COST_MODE', 'angle')),
                    "ground_limit_m": float(getattr(C, 'EARTH_POINT_GROUND_LIMIT_M', 120.0)),
                    "ground_p50_limit_m": float(getattr(C, 'EARTH_POINT_GROUND_P50_LIMIT_M', 10.0)),
+                   "cascade_outer_K": float(getattr(C, 'CASCADE_OUTER_K', 3.0)),
+                   "cascade_outer_P": float(getattr(C, 'CASCADE_OUTER_P', 0.0)),
+                   "cascade_outer_Ki": float(getattr(C, 'CASCADE_OUTER_KI', 0.0)),
                    "track_dt_s": float(C.TRACK_DT),
                    "crn_seed": crn, "sigma_e": float(sigma_e),
                    "N": N, "workers": workers, "timing": timing,
@@ -521,6 +531,10 @@ if __name__ == '__main__':
                     help='ground p95 limit [m] when --point-cost ground')
     ap.add_argument('--ground-p50-limit-m', type=float, default=10.0,
                     help='ground p50 limit [m] when --point-cost ground')
+    ap.add_argument('--cascade-outer-k', type=float, default=None,
+                    help='outer angle loop gain for point-error-mode 2')
+    ap.add_argument('--cascade-outer-p', type=float, default=None)
+    ap.add_argument('--cascade-outer-ki', type=float, default=None)
     ap.add_argument('--start-file', default=None,
                     help='JSON result file to use as the starting point')
     args = ap.parse_args()
@@ -537,4 +551,7 @@ if __name__ == '__main__':
          start_file=args.start_file, point_error_mode=args.point_error_mode,
          track_dt=args.track_dt, point_cost=args.point_cost,
          ground_limit_m=args.ground_limit_m,
-         ground_p50_limit_m=args.ground_p50_limit_m)
+         ground_p50_limit_m=args.ground_p50_limit_m,
+         cascade_outer_k=args.cascade_outer_k,
+         cascade_outer_p=args.cascade_outer_p,
+         cascade_outer_ki=args.cascade_outer_ki)
