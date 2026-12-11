@@ -1,0 +1,241 @@
+"""Joint CMA-ES tuning of the cascade controller and QRAUKF filter.
+
+Unlike ``optimizer.py`` (controller only, truth feedback) and
+``qraukf_cascade_tune.py`` (filter only, controller frozen), this harness puts
+both parameter sets in one vector and evaluates the closed loop:
+
+    controls (11) + cascade outer K (1) + QRAUKF imu parameters (7)
+
+The controller is the angle-seed cascade (``point_error_mode=2``), and the
+filter is QRAUKF with the two-head / 90 deg roll / 0.2 s / manoeuvre
+configuration.  The score is the WGS84 ground p50/p95 floor objective.
+
+Usage:
+    env/bin/python3.11 -m SAD_Project.optimization.joint_cascade_qraukf_optimizer \
+        --generations 20 --popsize 10 --N 5 --workers 4
+"""
+import argparse
+import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import cma
+import numpy as np
+
+import sad_py
+from SAD_Project.core import config as C
+from SAD_Project.optimization.objective import build_batch_params, reduce_costs
+from SAD_Project.optimization.params import (PARAM_NAMES as CONTROL_NAMES,
+                                             BOUNDS as CONTROL_BOUNDS)
+from SAD_Project.optimization.qraukf_optimizer import apply_theta
+from SAD_Project.optimization.qraukf_params import space, tuned_theta
+
+ROOT = os.path.join(os.path.dirname(__file__), '..')
+ANGLE_FILE = os.path.join(ROOT, 'results_opt', 'opt_result_truth_angle.json')
+VARIANT = 'imu'
+CASCADE_K_BOUNDS = (0.2, 5.0)
+
+
+def load_start():
+    d = json.load(open(ANGLE_FILE))['params']
+    control = np.array([d[n] for n in CONTROL_NAMES], float)
+    qraukf = tuned_theta(VARIANT)
+    return control, 3.0, qraukf
+
+
+def scenario(bp):
+    """The intended filter/controller scenario: two heads, roll, 0.2 s."""
+    bp.track_dt = 0.2
+    bp.imu_model = 2
+    bp.star_tracker_model = 2
+    bp.st_mount_cant_deg = 53.5
+    bp.st_mount_azim_deg = 145.0
+    bp.st_secondary = 2
+    bp.st2_mount_cant_deg = 100.0
+    bp.st2_mount_azim_deg = 180.0
+    bp.qraukf_n_st_heads = 2
+    bp.est_bank_n = 4
+    bp.point_roll_avoid = True
+    bp.point_roll_max_deg = 90.0
+    bp.point_roll_rate_deg_s = 2.0
+    bp.maneuver_t0_s = 600.0
+    bp.maneuver_t2_s = 6840.0
+    bp.point_ground_cone_deg = 1.0
+    bp.point_error_mode = 2
+    bp.cascade_outer_K = 3.0
+    bp.cascade_outer_P = 0.0
+    bp.cascade_outer_Ki = 0.0
+
+
+def make_bp(control, cascade_k, qraukf, record_history=False):
+    bp, _ = build_batch_params(np.asarray(control, float), disperse=True,
+                               timing=False, estimator=True,
+                               point_error_mode=2)
+    bp.record_history = bool(record_history)
+    scenario(bp)
+    apply_theta(bp, qraukf, VARIANT, ctrl_use_est=True)
+    # apply_theta resets sensor/roll defaults; restore the two-head scenario.
+    scenario(bp)
+    bp.cascade_outer_K = float(cascade_k)
+    bp.est_qraukf = True
+    bp.att_ukf = True
+    bp.ctrl_use_est = True
+    bp.ctrl_use_est_rate = False
+    bp.ctrl_predict = False
+    bp.lqg_ordering = True
+    return bp
+
+
+def evaluate(x, N, seed):
+    x = np.asarray(x, float)
+    control = x[:len(CONTROL_NAMES)]
+    cascade_k = float(x[len(CONTROL_NAMES)])
+    qraukf = x[len(CONTROL_NAMES) + 1:]
+    bp = make_bp(control, cascade_k, qraukf)
+    res = sad_py.run_mission_batch(N, int(seed), bp)
+    costs, rd = reduce_costs(res, floor=True)
+    return (float(np.mean(costs)),
+            float(np.mean([r['ground_p50_m'] for r in rd])),
+            float(np.mean([r['ground_p95_m'] for r in rd])))
+
+
+def split_vector(x):
+    n = len(CONTROL_NAMES)
+    return x[:n], float(x[n]), x[n + 1:]
+
+
+def validate(x, N, reps, seed):
+    costs, p50s, p95s = [], [], []
+    for k in range(reps):
+        c, p50, p95 = evaluate(x, N, seed + k)
+        costs.append(c); p50s.append(p50); p95s.append(p95)
+    return {
+        'cost_mean': float(np.mean(costs)),
+        'cost_sem': float(np.std(costs, ddof=1) / np.sqrt(len(costs))),
+        'p50_mean': float(np.mean(p50s)),
+        'p95_mean': float(np.mean(p95s)),
+        'costs': [float(c) for c in costs],
+    }
+
+
+def main(generations=20, popsize=10, N=5, workers=4, seed=42,
+         val_reps=4, val_N=20, p50_limit=5.0, p95_limit=50.0,
+         start_file=None, tag=''):
+    C.POINT_COST_MODE = 'ground'
+    C.EARTH_POINT_GROUND_P50_LIMIT_M = float(p50_limit)
+    C.EARTH_POINT_GROUND_LIMIT_M = float(p95_limit)
+    C.TRACK_DT = 0.2
+
+    control0, k0, q0 = load_start()
+    if start_file:
+        d = json.load(open(start_file))
+        control0 = np.array([d['control_params'][n] for n in CONTROL_NAMES], float)
+        k0 = float(d['cascade_outer_K'])
+        q0 = np.array([d['qraukf_params'][n]
+                       for n in space(VARIANT)[0]], float)
+    names_q = space(VARIANT)[0]
+    lb = np.log(np.array([b[0] for b in CONTROL_BOUNDS]
+                         + [CASCADE_K_BOUNDS[0]]
+                         + [b[0] for b in space(VARIANT)[1]]))
+    ub = np.log(np.array([b[1] for b in CONTROL_BOUNDS]
+                         + [CASCADE_K_BOUNDS[1]]
+                         + [b[1] for b in space(VARIANT)[1]]))
+    x0 = np.log(np.clip(np.concatenate([control0, [k0], q0]),
+                        np.exp(lb), np.exp(ub)))
+    crn = int(seed)
+    timing = {'start': time.perf_counter()}
+
+    # Evaluate the supplied controller/filter point so a restarted run can
+    # never report a result worse than its seed.
+    c0, p500, p950 = evaluate(np.exp(x0), N, crn)
+    best_cost, best_x = float(c0), x0.copy()
+    print(f"anchor: cost={c0:.6f} p50={p500:.3f} p95={p950:.3f}", flush=True)
+
+    def job(x):
+        t = time.perf_counter()
+        c, p50, p95 = evaluate(np.exp(np.clip(x, lb, ub)), N, crn)
+        return c, p50, p95, time.perf_counter() - t
+
+    pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
+    history = []
+    try:
+        es = cma.CMAEvolutionStrategy(list(x0), 0.2, inopts={
+            'bounds': [list(lb), list(ub)], 'popsize': int(popsize),
+            'seed': int(seed), 'verbose': -9, 'tolx': 1e-5,
+            'tolfun': 1e-8,
+        })
+        gen = 0
+        while gen < generations and not es.stop():
+            xs = es.ask()
+            t0 = time.perf_counter()
+            if pool is None:
+                results = [job(x) for x in xs]
+            else:
+                futs = {pool.submit(job, x): i for i, x in enumerate(xs)}
+                results = [None] * len(xs)
+                for f in as_completed(futs):
+                    results[futs[f]] = f.result()
+            vals = [r[0] for r in results]
+            for x, v in zip(xs, vals):
+                if v < best_cost:
+                    best_cost, best_x = float(v), x.copy()
+            es.tell(xs, vals)
+            gen += 1
+            rec = {'gen': gen, 'best': float(min(vals)),
+                   'mean': float(np.mean(vals)), 'sigma': float(es.sigma),
+                   'seconds': time.perf_counter() - t0}
+            history.append(rec)
+            print(f"gen {gen}: best={rec['best']:.6f} mean={rec['mean']:.6f} "
+                  f"sigma={rec['sigma']:.4f} ({rec['seconds']:.1f}s)", flush=True)
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True)
+
+    xopt = np.exp(np.clip(best_x, lb, ub))
+    control, k, q = split_vector(xopt)
+    val = validate(xopt, val_N, val_reps, 100042)
+    out = {
+        'filter': 'qraukf',
+        'variant': VARIANT,
+        'controller': 'cascade_angle_seed_two_head_90roll_0.2',
+        'control_params': dict(zip(CONTROL_NAMES, control.tolist())),
+        'cascade_outer_K': float(k),
+        'qraukf_params': dict(zip(names_q, q.tolist())),
+        'search_best_cost': float(best_cost),
+        'validation': val,
+        'objective': {'p50_limit_m': float(p50_limit),
+                      'p95_limit_m': float(p95_limit),
+                      'mode': 'ground_floor'},
+        'generations': len(history),
+        'popsize': int(popsize), 'N': int(N), 'seed': int(seed),
+        'time_s': time.perf_counter() - timing['start'],
+        'history': history,
+    }
+    stem = 'joint_cascade_qraukf_result' + (('_' + tag) if tag else '')
+    path = os.path.join(ROOT, 'results_opt', stem + '.json')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    json.dump(out, open(path, 'w'), indent=2)
+    print(json.dumps({k: out[k] for k in ('search_best_cost', 'validation',
+                                          'generations', 'time_s')}, indent=2))
+    print('written', path)
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--generations', type=int, default=20)
+    ap.add_argument('--popsize', type=int, default=10)
+    ap.add_argument('--N', type=int, default=5)
+    ap.add_argument('--workers', type=int, default=4)
+    ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--val-reps', type=int, default=4)
+    ap.add_argument('--val-N', type=int, default=20)
+    ap.add_argument('--p50-limit-m', type=float, default=5.0)
+    ap.add_argument('--p95-limit-m', type=float, default=50.0)
+    ap.add_argument('--start-file', default=None)
+    ap.add_argument('--tag', default='')
+    args = ap.parse_args()
+    main(generations=args.generations, popsize=args.popsize, N=args.N,
+         workers=args.workers, seed=args.seed, val_reps=args.val_reps,
+         val_N=args.val_N, p50_limit=args.p50_limit_m,
+         p95_limit=args.p95_limit_m, start_file=args.start_file, tag=args.tag)
