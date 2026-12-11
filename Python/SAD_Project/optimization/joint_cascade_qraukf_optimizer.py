@@ -5,10 +5,15 @@ Unlike ``optimizer.py`` (controller only, truth feedback) and
 both parameter sets in one vector and evaluates the closed loop:
 
     controls (11) + cascade outer K (1) + QRAUKF imu parameters (7)
+    + 7 boolean filter/hand-off switches
 
 The controller is the angle-seed cascade (``point_error_mode=2``), and the
 filter is QRAUKF with the two-head / 90 deg roll / 0.2 s / manoeuvre
 configuration.  The score is the WGS84 ground p50/p95 floor objective.
+
+The boolean switches are CMA dimensions in [0, 1] thresholded at 0.5:
+qraukf_enabled, ctrl_use_est, ctrl_use_est_rate, ctrl_predict,
+lqg_ordering, est_track_only, qraukf_adapt.
 
 Usage:
     env/bin/python3.11 -m SAD_Project.optimization.joint_cascade_qraukf_optimizer \
@@ -35,6 +40,12 @@ ROOT = os.path.join(os.path.dirname(__file__), '..')
 ANGLE_FILE = os.path.join(ROOT, 'results_opt', 'opt_result_truth_angle.json')
 VARIANT = 'imu'
 CASCADE_K_BOUNDS = (0.2, 5.0)
+BOOL_NAMES = [
+    'qraukf_enabled', 'ctrl_use_est', 'ctrl_use_est_rate',
+    'ctrl_predict', 'lqg_ordering', 'est_track_only', 'qraukf_adapt',
+]
+BOOL_START = [0.9, 0.9, 0.1, 0.1, 0.9, 0.1, 0.9]
+N_CONT = len(CONTROL_NAMES) + 1 + len(space(VARIANT)[0])
 
 
 def load_start():
@@ -68,31 +79,59 @@ def scenario(bp):
     bp.cascade_outer_Ki = 0.0
 
 
-def make_bp(control, cascade_k, qraukf, record_history=False):
+def make_bp(control, cascade_k, qraukf, flags=None, record_history=False):
+    flags = default_flags() if flags is None else dict(flags)
     bp, _ = build_batch_params(np.asarray(control, float), disperse=True,
                                timing=False, estimator=True,
                                point_error_mode=2)
     bp.record_history = bool(record_history)
     scenario(bp)
-    apply_theta(bp, qraukf, VARIANT, ctrl_use_est=True)
+    apply_theta(bp, qraukf, VARIANT,
+                ctrl_use_est=bool(flags['ctrl_use_est']))
     # apply_theta resets sensor/roll defaults; restore the two-head scenario.
     scenario(bp)
     bp.cascade_outer_K = float(cascade_k)
-    bp.est_qraukf = True
-    bp.att_ukf = True
-    bp.ctrl_use_est = True
-    bp.ctrl_use_est_rate = False
-    bp.ctrl_predict = False
-    bp.lqg_ordering = True
+    if flags['qraukf_enabled']:
+        bp.est_qraukf = True
+        bp.att_ukf = True
+        bp.ctrl_use_est = bool(flags['ctrl_use_est'])
+        bp.ctrl_use_est_rate = bool(flags['ctrl_use_est_rate'])
+        bp.ctrl_predict = bool(flags['ctrl_predict'])
+        bp.lqg_ordering = bool(flags['lqg_ordering'])
+        bp.est_track_only = bool(flags['est_track_only'])
+        bp.qraukf_adapt = bool(flags['qraukf_adapt'])
+    else:
+        # No QRAUKF: truth feedback, no filter or estimate consumer.
+        bp.est_qraukf = False
+        bp.att_ukf = False
+        bp.ctrl_use_est = False
+        bp.ctrl_use_est_rate = False
+        bp.ctrl_predict = False
+        bp.lqg_ordering = False
+        bp.est_track_only = False
     return bp
 
 
-def evaluate(x, N, seed):
+def default_flags():
+    return dict(zip(BOOL_NAMES, [bool(v > 0.5) for v in BOOL_START]))
+
+
+def decode(x):
+    """Split the mixed CMA vector: log-positive parameters then booleans."""
     x = np.asarray(x, float)
-    control = x[:len(CONTROL_NAMES)]
-    cascade_k = float(x[len(CONTROL_NAMES)])
-    qraukf = x[len(CONTROL_NAMES) + 1:]
-    bp = make_bp(control, cascade_k, qraukf)
+    n = len(CONTROL_NAMES)
+    cont = np.exp(x[:N_CONT])
+    control = cont[:n]
+    cascade_k = float(cont[n])
+    qraukf = cont[n + 1:]
+    flags = {name: bool(v > 0.5)
+             for name, v in zip(BOOL_NAMES, x[N_CONT:])}
+    return control, cascade_k, qraukf, flags
+
+
+def evaluate(x, N, seed):
+    control, cascade_k, qraukf, flags = decode(x)
+    bp = make_bp(control, cascade_k, qraukf, flags)
     res = sad_py.run_mission_batch(N, int(seed), bp)
     costs, rd = reduce_costs(res, floor=True)
     return (float(np.mean(costs)),
@@ -101,8 +140,7 @@ def evaluate(x, N, seed):
 
 
 def split_vector(x):
-    n = len(CONTROL_NAMES)
-    return x[:n], float(x[n]), x[n + 1:]
+    return decode(x)
 
 
 def validate(x, N, reps, seed):
@@ -128,33 +166,41 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
     C.TRACK_DT = 0.2
 
     control0, k0, q0 = load_start()
+    flags0 = default_flags()
     if start_file:
         d = json.load(open(start_file))
         control0 = np.array([d['control_params'][n] for n in CONTROL_NAMES], float)
         k0 = float(d['cascade_outer_K'])
         q0 = np.array([d['qraukf_params'][n]
                        for n in space(VARIANT)[0]], float)
+        flags0.update(d.get('filter_flags', {}))
     names_q = space(VARIANT)[0]
-    lb = np.log(np.array([b[0] for b in CONTROL_BOUNDS]
-                         + [CASCADE_K_BOUNDS[0]]
-                         + [b[0] for b in space(VARIANT)[1]]))
-    ub = np.log(np.array([b[1] for b in CONTROL_BOUNDS]
-                         + [CASCADE_K_BOUNDS[1]]
-                         + [b[1] for b in space(VARIANT)[1]]))
-    x0 = np.log(np.clip(np.concatenate([control0, [k0], q0]),
-                        np.exp(lb), np.exp(ub)))
+    lb_cont = np.log(np.array([b[0] for b in CONTROL_BOUNDS]
+                              + [CASCADE_K_BOUNDS[0]]
+                              + [b[0] for b in space(VARIANT)[1]]))
+    ub_cont = np.log(np.array([b[1] for b in CONTROL_BOUNDS]
+                              + [CASCADE_K_BOUNDS[1]]
+                              + [b[1] for b in space(VARIANT)[1]]))
+    lb = np.concatenate([lb_cont, np.zeros(len(BOOL_NAMES))])
+    ub = np.concatenate([ub_cont, np.ones(len(BOOL_NAMES))])
+    bool0 = np.array([0.9 if flags0[n] else 0.1 for n in BOOL_NAMES], float)
+    x0 = np.concatenate([
+        np.log(np.clip(np.concatenate([control0, [k0], q0]),
+                       np.exp(lb_cont), np.exp(ub_cont))),
+        bool0,
+    ])
     crn = int(seed)
     timing = {'start': time.perf_counter()}
 
     # Evaluate the supplied controller/filter point so a restarted run can
     # never report a result worse than its seed.
-    c0, p500, p950 = evaluate(np.exp(x0), N, crn)
+    c0, p500, p950 = evaluate(x0, N, crn)
     best_cost, best_x = float(c0), x0.copy()
     print(f"anchor: cost={c0:.6f} p50={p500:.3f} p95={p950:.3f}", flush=True)
 
     def job(x):
         t = time.perf_counter()
-        c, p50, p95 = evaluate(np.exp(np.clip(x, lb, ub)), N, crn)
+        c, p50, p95 = evaluate(np.clip(x, lb, ub), N, crn)
         return c, p50, p95, time.perf_counter() - t
 
     pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
@@ -192,8 +238,8 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
         if pool is not None:
             pool.shutdown(wait=True)
 
-    xopt = np.exp(np.clip(best_x, lb, ub))
-    control, k, q = split_vector(xopt)
+    xopt = np.clip(best_x, lb, ub)
+    control, k, q, flags = split_vector(xopt)
     val = validate(xopt, val_N, val_reps, 100042)
     out = {
         'filter': 'qraukf',
@@ -202,6 +248,7 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
         'control_params': dict(zip(CONTROL_NAMES, control.tolist())),
         'cascade_outer_K': float(k),
         'qraukf_params': dict(zip(names_q, q.tolist())),
+        'filter_flags': {n: bool(flags[n]) for n in BOOL_NAMES},
         'search_best_cost': float(best_cost),
         'validation': val,
         'objective': {'p50_limit_m': float(p50_limit),

@@ -2,7 +2,7 @@
 import numpy as np
 
 from SAD_Project.optimization.joint_cascade_qraukf_optimizer import (
-    load_start, make_bp)
+    BOOL_NAMES, default_flags, load_start, make_bp)
 
 
 def test_joint_candidate_wires_controller_and_filter():
@@ -19,3 +19,15 @@ def test_joint_candidate_wires_controller_and_filter():
     assert bp.point_roll_max_deg == 90.0
     assert bp.maneuver_t0_s == 600.0
     assert abs(bp.cascade_outer_K - 3.0) < 1e-12
+
+
+def test_joint_boolean_flags_disable_filter():
+    control, k, q = load_start()
+    flags = default_flags()
+    flags['qraukf_enabled'] = False
+    bp = make_bp(control, k, q, flags)
+    assert bp.est_qraukf is False
+    assert bp.att_ukf is False
+    assert bp.ctrl_use_est is False
+    assert bp.ctrl_predict is False
+    assert bp.lqg_ordering is False
