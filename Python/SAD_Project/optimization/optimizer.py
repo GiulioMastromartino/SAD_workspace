@@ -510,8 +510,9 @@ if __name__ == '__main__':
                     help='enable magnetic-torque feedforward in the controller')
     ap.add_argument('--track-dt', type=float, default=None,
                     help='override C.TRACK_DT (e.g. 0.2)')
-    ap.add_argument('--point-error-mode', type=int, default=0, choices=(0, 1),
-                    help='0 = attitude-angle PID, 1 = distance-conditioned PID')
+    ap.add_argument('--point-error-mode', type=int, default=0, choices=(0, 1, 2),
+                    help='0 = attitude-angle PID, 1 = distance-conditioned PID, '
+                         '2 = angle->distance cascade')
     ap.add_argument('--point-cost', default='angle', choices=('angle', 'ground'),
                     help='pointing cost: angle cone (default) or ground-distance '
                          'p50+p95 from the WGS84 KPI')

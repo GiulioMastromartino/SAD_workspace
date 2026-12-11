@@ -338,6 +338,11 @@ EARTH_POINT_CONE_DEG = 1.0
 POINT_COST_MODE = 'angle'
 EARTH_POINT_GROUND_P50_LIMIT_M = 10.0
 EARTH_POINT_GROUND_LIMIT_M = 120.0  # p95
+# Cascade controller (point_error_mode == 2): outer angle PID -> ground
+# distance setpoint, inner distance loop -> track quat-PD torque.
+CASCADE_OUTER_K = 3.0
+CASCADE_OUTER_P = 0.0
+CASCADE_OUTER_KI = 0.0
 
 # ---- mounting: longest blind gap -----------------------------------------
 # A duty cycle hides a long outage: through it the filter dead-reckons and the

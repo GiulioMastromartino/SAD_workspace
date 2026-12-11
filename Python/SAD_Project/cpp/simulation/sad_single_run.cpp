@@ -1036,6 +1036,9 @@ void SingleRun::init(const ScenarioSpec& s) {
     track_gate_ang_sum_ = 0.0;
     track_gate_ang_max_ = 0.0;
     rw_momentum_.setZero();
+    cascade_prev_theta_ = 0.0;
+    cascade_prev_theta_valid_ = false;
+    cascade_theta_integral_ = 0.0;
     orbit_sum_ = 0.0;
     orbit_n_ = 0;
     stepped_ = false;
@@ -2145,6 +2148,41 @@ void SingleRun::step() {
             const double J0 = range / incidence;         // m/rad at this geometry
             const double J = go.distance_m / go.angle_rad;
             qi_.error_scale = std::min(std::max(J / J0, 0.2), 5.0);
+        }
+    }
+
+    // ---- cascade mode 2: outer angle PID -> distance setpoint, inner
+    // distance loop -> quat-PD torque.  The angle PID is deliberately on the
+    // outer loop; the inner loop maps the distance residual to an equivalent
+    // attitude error, and the existing track PD supplies the torque.
+    if (spec_.point_error_mode == 2 && spec_.point_mode == 1 &&
+        ms_.phase == MissionPhase::Track && point_vis_ &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+        const Mat3 Rbi = quat_to_dcm(qi_.q_current);
+        const Vec3 b_i = Rbi.transpose() * Vec3(1.0, 0.0, 0.0);
+        const GroundPointing gp = ground_pointing_eci(
+            t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
+            spec_.earth_target_lat_deg, spec_.point_task_floor_deg);
+        if (gp.valid && gp.angle_rad > 1e-9) {
+            const double dt_c = std::max(dt, 1e-9);
+            const double theta = gp.angle_rad;
+            const double theta_dot = cascade_prev_theta_valid_
+                ? (theta - cascade_prev_theta_) / dt_c : 0.0;
+            cascade_theta_integral_ += theta * dt_c;
+            cascade_theta_integral_ = std::min(std::max(cascade_theta_integral_, -2.0), 2.0);
+            const double J = gp.ground_distance_m / std::max(theta, 1e-9); // m/rad
+            const double d_ref = -J * (spec_.cascade_outer_K * theta
+                                       + spec_.cascade_outer_P * theta_dot
+                                       + spec_.cascade_outer_Ki * cascade_theta_integral_);
+            const double ed = gp.ground_distance_m - d_ref;
+            // Inner distance loop: convert the distance residual back to an
+            // equivalent attitude error and hand it to the quat-PD torque
+            // stage.  The inner quat-PD gains are the existing track gains.
+            const double inner_theta = ed / std::max(J, 1e-9);
+            const double scale = inner_theta / std::max(theta, 1e-9);
+            qi_.error_scale = std::min(std::max(scale, 0.2), 5.0);
+            cascade_prev_theta_ = theta;
+            cascade_prev_theta_valid_ = true;
         }
     }
 

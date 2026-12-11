@@ -658,6 +658,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_cone_deg = bp.point_cone_deg;
         spec.point_ground_cone_deg = bp.point_ground_cone_deg;
         spec.point_error_mode = bp.point_error_mode;
+        spec.cascade_outer_K  = bp.cascade_outer_K;
+        spec.cascade_outer_P  = bp.cascade_outer_P;
+        spec.cascade_outer_Ki = bp.cascade_outer_Ki;
         spec.point_axis_kpi = bp.point_axis_kpi;
         spec.point_axis_floor_deg = bp.point_axis_floor_deg;
         spec.point_controller = bp.point_controller;

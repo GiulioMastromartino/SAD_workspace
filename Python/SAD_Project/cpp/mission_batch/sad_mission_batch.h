@@ -346,6 +346,9 @@ struct BatchParams {
     double point_cone_deg = 15.0;
     double point_ground_cone_deg = 1.0;
     int point_error_mode = 0;
+    double cascade_outer_K = 3.0;
+    double cascade_outer_P = 0.0;
+    double cascade_outer_Ki = 0.0;
     bool point_axis_kpi = false;
     double point_axis_floor_deg = 1.0;
     int point_controller = 0;

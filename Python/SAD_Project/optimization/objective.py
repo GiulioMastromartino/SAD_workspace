@@ -139,6 +139,9 @@ def build_batch_params(theta, disperse=True, timing=False, estimator=None,
     bp.earth_target_lon_deg = float(getattr(C, 'EARTH_TARGET_LON_DEG', 0.0))
     bp.earth_target_lat_deg = float(getattr(C, 'EARTH_TARGET_LAT_DEG', 0.0))
     bp.point_error_mode = int(point_error_mode)
+    bp.cascade_outer_K = float(getattr(C, 'CASCADE_OUTER_K', 3.0))
+    bp.cascade_outer_P = float(getattr(C, 'CASCADE_OUTER_P', 0.0))
+    bp.cascade_outer_Ki = float(getattr(C, 'CASCADE_OUTER_KI', 0.0))
     # ---- attitude estimator (scaled UKF, Basilisk parameterisation) ----
     bp.att_ukf = bool(getattr(C, 'EST_ENABLED', False)) if estimator is None else bool(estimator)
     bp.est_track_only = bool(getattr(C, 'UKF_TRACK_ONLY', False))

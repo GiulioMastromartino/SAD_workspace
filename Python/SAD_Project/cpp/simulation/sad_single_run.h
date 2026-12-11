@@ -221,6 +221,13 @@ struct ScenarioSpec {
     // 0 = PID on the boresight angle (legacy), 1 = PID on the ground-distance
     // Jacobian: the attitude error is scaled by J/J0, J = ground_m/angle_rad.
     int point_error_mode = 0;
+    // Cascade mode 2: outer angle PID produces a ground-distance setpoint
+    // d_ref; the inner distance loop maps the residual to an equivalent
+    // attitude error, and the track quat-PD supplies the torque.  Gains are
+    // intentionally separate from the single-loop angle/distance gains.
+    double cascade_outer_K = 3.0;
+    double cascade_outer_P = 0.0;
+    double cascade_outer_Ki = 0.0;
     // Per-axis LOS KPI (Phase 1), default off so the baseline is unchanged.
     bool point_axis_kpi = false;
     double point_axis_floor_deg = 1.0;  // clip 1/sin(el) denominator
@@ -1068,6 +1075,10 @@ private:
     std::normal_distribution<double> ctrl_rate_noise_nd_{0.0, 1.0};
     Vec3         prev_ctrl_rate_ = Vec3::Zero();
     bool         prev_ctrl_rate_valid_ = false;
+    // cascade-mode outer/inner PID state (reset in init())
+    double       cascade_prev_theta_ = 0.0;
+    bool         cascade_prev_theta_valid_ = false;
+    double       cascade_theta_integral_ = 0.0;
     std::vector<double> hist_t_;
     std::vector<double> hist_r_;   // 3 per step
     std::vector<double> hist_v_;
