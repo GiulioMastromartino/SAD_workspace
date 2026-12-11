@@ -72,7 +72,11 @@ def scenario(bp):
     bp.st2_mount_cant_deg = 100.0
     bp.st2_mount_azim_deg = 180.0
     bp.qraukf_n_st_heads = 2
-    bp.est_bank_n = 4
+    # The two-head QRAUKF does not need the four-member filter bank.  A
+    # single bank member is the fast/validated operating point for this
+    # harness; the old 4-member default made each run ~2x slower.
+    bp.est_bank_n = 1
+    bp.qraukf_skip_zero_predict = True
     bp.point_roll_avoid = True
     bp.point_roll_max_deg = 90.0
     bp.point_roll_rate_deg_s = 2.0
