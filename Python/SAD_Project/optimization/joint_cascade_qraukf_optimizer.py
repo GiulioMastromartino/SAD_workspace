@@ -5,15 +5,18 @@ Unlike ``optimizer.py`` (controller only, truth feedback) and
 both parameter sets in one vector and evaluates the closed loop:
 
     controls (11) + cascade outer K (1) + QRAUKF imu parameters (7)
-    + 7 boolean filter/hand-off switches
+    + 5 boolean filter/hand-off switches
+
+The filter is always enabled and always used by the controller; this harness
+does not search truth/observer arms.  The boolean switches are the remaining
+hand-off options.
 
 The controller is the angle-seed cascade (``point_error_mode=2``), and the
 filter is QRAUKF with the two-head / 90 deg roll / 0.2 s / manoeuvre
 configuration.  The score is the WGS84 ground p50/p95 floor objective.
 
 The boolean switches are CMA dimensions in [0, 1] thresholded at 0.5:
-qraukf_enabled, ctrl_use_est, ctrl_use_est_rate, ctrl_predict,
-lqg_ordering, est_track_only, qraukf_adapt.
+ctrl_use_est_rate, ctrl_predict, lqg_ordering, est_track_only, qraukf_adapt.
 
 Usage:
     env/bin/python3.11 -m SAD_Project.optimization.joint_cascade_qraukf_optimizer \
@@ -41,10 +44,10 @@ ANGLE_FILE = os.path.join(ROOT, 'results_opt', 'opt_result_truth_angle.json')
 VARIANT = 'imu'
 CASCADE_K_BOUNDS = (0.2, 5.0)
 BOOL_NAMES = [
-    'qraukf_enabled', 'ctrl_use_est', 'ctrl_use_est_rate',
-    'ctrl_predict', 'lqg_ordering', 'est_track_only', 'qraukf_adapt',
+    'ctrl_use_est_rate', 'ctrl_predict', 'lqg_ordering',
+    'est_track_only', 'qraukf_adapt',
 ]
-BOOL_START = [0.9, 0.9, 0.1, 0.1, 0.9, 0.1, 0.9]
+BOOL_START = [0.1, 0.1, 0.9, 0.1, 0.9]
 N_CONT = len(CONTROL_NAMES) + 1 + len(space(VARIANT)[0])
 
 
@@ -86,29 +89,19 @@ def make_bp(control, cascade_k, qraukf, flags=None, record_history=False):
                                point_error_mode=2)
     bp.record_history = bool(record_history)
     scenario(bp)
-    apply_theta(bp, qraukf, VARIANT,
-                ctrl_use_est=bool(flags['ctrl_use_est']))
+    apply_theta(bp, qraukf, VARIANT, ctrl_use_est=True)
     # apply_theta resets sensor/roll defaults; restore the two-head scenario.
     scenario(bp)
     bp.cascade_outer_K = float(cascade_k)
-    if flags['qraukf_enabled']:
-        bp.est_qraukf = True
-        bp.att_ukf = True
-        bp.ctrl_use_est = bool(flags['ctrl_use_est'])
-        bp.ctrl_use_est_rate = bool(flags['ctrl_use_est_rate'])
-        bp.ctrl_predict = bool(flags['ctrl_predict'])
-        bp.lqg_ordering = bool(flags['lqg_ordering'])
-        bp.est_track_only = bool(flags['est_track_only'])
-        bp.qraukf_adapt = bool(flags['qraukf_adapt'])
-    else:
-        # No QRAUKF: truth feedback, no filter or estimate consumer.
-        bp.est_qraukf = False
-        bp.att_ukf = False
-        bp.ctrl_use_est = False
-        bp.ctrl_use_est_rate = False
-        bp.ctrl_predict = False
-        bp.lqg_ordering = False
-        bp.est_track_only = False
+    # This harness is always a closed-loop filter run.
+    bp.est_qraukf = True
+    bp.att_ukf = True
+    bp.ctrl_use_est = True
+    bp.ctrl_use_est_rate = bool(flags['ctrl_use_est_rate'])
+    bp.ctrl_predict = bool(flags['ctrl_predict'])
+    bp.lqg_ordering = bool(flags['lqg_ordering'])
+    bp.est_track_only = bool(flags['est_track_only'])
+    bp.qraukf_adapt = bool(flags['qraukf_adapt'])
     return bp
 
 

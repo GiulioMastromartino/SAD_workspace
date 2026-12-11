@@ -1,6 +1,4 @@
-"""The joint filter/controller harness must build the intended scenario."""
-import numpy as np
-
+"""The joint filter/controller harness is always closed loop."""
 from SAD_Project.optimization.joint_cascade_qraukf_optimizer import (
     BOOL_NAMES, default_flags, load_start, make_bp)
 
@@ -21,13 +19,16 @@ def test_joint_candidate_wires_controller_and_filter():
     assert abs(bp.cascade_outer_K - 3.0) < 1e-12
 
 
-def test_joint_boolean_flags_disable_filter():
+def test_joint_flags_do_not_disable_closed_loop():
     control, k, q = load_start()
     flags = default_flags()
-    flags['qraukf_enabled'] = False
+    # Even with every optional hand-off switch off, the filter/controller
+    # remain in the closed loop.
+    for name in BOOL_NAMES:
+        flags[name] = False
     bp = make_bp(control, k, q, flags)
-    assert bp.est_qraukf is False
-    assert bp.att_ukf is False
-    assert bp.ctrl_use_est is False
+    assert bp.est_qraukf is True
+    assert bp.att_ukf is True
+    assert bp.ctrl_use_est is True
     assert bp.ctrl_predict is False
     assert bp.lqg_ordering is False
