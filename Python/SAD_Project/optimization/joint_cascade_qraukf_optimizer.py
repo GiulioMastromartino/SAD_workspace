@@ -46,6 +46,10 @@ ROOT = os.path.join(os.path.dirname(__file__), '..')
 ANGLE_FILE = os.path.join(ROOT, 'results_opt', 'opt_result_truth_angle.json')
 VARIANT = 'imu'
 CASCADE_K_BOUNDS = (0.2, 5.0)
+# In ground mode the continuous floor cost can legitimately exceed 50.  A
+# failed/non-finite candidate must not rank ahead of a valid but poor one, so
+# use a penalty above any realistic ground-floor cost.
+GROUND_HARD_COST = 1.0e8
 BOOL_NAMES = [
     'ctrl_use_est_rate', 'ctrl_predict', 'lqg_ordering',
     'est_track_only', 'qraukf_adapt',
@@ -134,9 +138,14 @@ def evaluate(x, N, seed):
     bp = make_bp(control, cascade_k, qraukf, flags)
     res = sad_py.run_mission_batch(N, int(seed), bp)
     costs, rd = reduce_costs(res, floor=True)
+    costs = np.asarray(costs, float).copy()
+    # Ground-floor costs can be thousands.  Do not let the legacy 50-unit
+    # hard penalty make a failed/invalid candidate look like the best one.
+    for i, r in enumerate(rd):
+        if (r['why'] in ('failed', 'box', 'not_reached')
+                or not np.isfinite(costs[i])):
+            costs[i] = GROUND_HARD_COST
     cost = float(np.mean(costs))
-    if not np.isfinite(cost):
-        cost = 50.0  # same hard-violation cap as the optimizer
     p50 = float(np.mean([r['ground_p50_m'] for r in rd]))
     p95 = float(np.mean([r['ground_p95_m'] for r in rd]))
     return cost, p50, p95
@@ -163,7 +172,7 @@ def validate(x, N, reps, seed):
 def main(generations=20, popsize=10, N=5, workers=4, seed=42,
          val_reps=4, val_N=20, p50_limit=5.0, p95_limit=50.0,
          start_file=None, tag='', wall_budget_s=None, single_run=False,
-         random_init=False):
+         random_init=False, sigma0=0.2):
     C.POINT_COST_MODE = 'ground'
     C.EARTH_POINT_GROUND_P50_LIMIT_M = float(p50_limit)
     C.EARTH_POINT_GROUND_LIMIT_M = float(p95_limit)
@@ -221,7 +230,7 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
     pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
     history = []
     try:
-        es = cma.CMAEvolutionStrategy(list(x0), 0.2, inopts={
+        es = cma.CMAEvolutionStrategy(list(x0), float(sigma0), inopts={
             'bounds': [list(lb), list(ub)], 'popsize': int(popsize),
             'seed': int(seed), 'verbose': -9, 'tolx': 1e-5,
             'tolfun': 1e-8,
@@ -276,6 +285,7 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
         'validation_runs_per_rep': int(val_N),
         'generations': len(history),
         'popsize': int(popsize), 'N': int(N), 'seed': int(seed),
+        'sigma0': float(sigma0),
         'time_s': time.perf_counter() - timing['start'],
         'wall_budget_s': (None if wall_budget_s is None else float(wall_budget_s)),
         'history': history,
@@ -296,6 +306,8 @@ if __name__ == '__main__':
     ap.add_argument('--N', type=int, default=5)
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--sigma0', type=float, default=0.2,
+                    help='initial CMA-ES step size')
     ap.add_argument('--val-reps', type=int, default=4)
     ap.add_argument('--val-N', type=int, default=20)
     ap.add_argument('--p50-limit-m', type=float, default=5.0)
@@ -316,4 +328,4 @@ if __name__ == '__main__':
          val_N=args.val_N, p50_limit=args.p50_limit_m,
          p95_limit=args.p95_limit_m, start_file=args.start_file, tag=args.tag,
          wall_budget_s=args.wall_budget_s, single_run=args.single_run,
-         random_init=args.random_init)
+         random_init=args.random_init, sigma0=args.sigma0)
