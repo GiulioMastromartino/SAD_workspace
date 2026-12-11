@@ -21,6 +21,9 @@ ctrl_use_est_rate, ctrl_predict, lqg_ordering, est_track_only, qraukf_adapt.
 Usage:
     env/bin/python3.11 -m SAD_Project.optimization.joint_cascade_qraukf_optimizer \
         --generations 20 --popsize 10 --N 5 --workers 4
+
+Pass --single-run to evaluate each CMA population member with one mission
+instead of a Monte-Carlo batch.
 """
 import argparse
 import json
@@ -127,9 +130,12 @@ def evaluate(x, N, seed):
     bp = make_bp(control, cascade_k, qraukf, flags)
     res = sad_py.run_mission_batch(N, int(seed), bp)
     costs, rd = reduce_costs(res, floor=True)
-    return (float(np.mean(costs)),
-            float(np.mean([r['ground_p50_m'] for r in rd])),
-            float(np.mean([r['ground_p95_m'] for r in rd])))
+    cost = float(np.mean(costs))
+    if not np.isfinite(cost):
+        cost = 50.0  # same hard-violation cap as the optimizer
+    p50 = float(np.mean([r['ground_p50_m'] for r in rd]))
+    p95 = float(np.mean([r['ground_p95_m'] for r in rd]))
+    return cost, p50, p95
 
 
 def split_vector(x):
@@ -152,11 +158,15 @@ def validate(x, N, reps, seed):
 
 def main(generations=20, popsize=10, N=5, workers=4, seed=42,
          val_reps=4, val_N=20, p50_limit=5.0, p95_limit=50.0,
-         start_file=None, tag=''):
+         start_file=None, tag='', wall_budget_s=None, single_run=False,
+         random_init=False):
     C.POINT_COST_MODE = 'ground'
     C.EARTH_POINT_GROUND_P50_LIMIT_M = float(p50_limit)
     C.EARTH_POINT_GROUND_LIMIT_M = float(p95_limit)
     C.TRACK_DT = 0.2
+    if single_run:
+        N = 1
+        val_N = 1
 
     control0, k0, q0 = load_start()
     flags0 = default_flags()
@@ -177,13 +187,21 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
     lb = np.concatenate([lb_cont, np.zeros(len(BOOL_NAMES))])
     ub = np.concatenate([ub_cont, np.ones(len(BOOL_NAMES))])
     bool0 = np.array([0.9 if flags0[n] else 0.1 for n in BOOL_NAMES], float)
-    x0 = np.concatenate([
-        np.log(np.clip(np.concatenate([control0, [k0], q0]),
-                       np.exp(lb_cont), np.exp(ub_cont))),
-        bool0,
-    ])
+    if random_init:
+        rng = np.random.default_rng(int(seed) + 0x5EED)
+        cont0 = rng.uniform(lb_cont, ub_cont)
+        bool0 = rng.integers(0, 2, size=len(BOOL_NAMES)).astype(float)
+        x0 = np.concatenate([cont0, bool0])
+    else:
+        x0 = np.concatenate([
+            np.log(np.clip(np.concatenate([control0, [k0], q0]),
+                           np.exp(lb_cont), np.exp(ub_cont))),
+            bool0,
+        ])
     crn = int(seed)
     timing = {'start': time.perf_counter()}
+    deadline = (timing['start'] + float(wall_budget_s)
+                if wall_budget_s is not None and wall_budget_s > 0 else None)
 
     # Evaluate the supplied controller/filter point so a restarted run can
     # never report a result worse than its seed.
@@ -205,7 +223,8 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
             'tolfun': 1e-8,
         })
         gen = 0
-        while gen < generations and not es.stop():
+        while (gen < generations and not es.stop()
+               and (deadline is None or time.perf_counter() < deadline)):
             xs = es.ask()
             t0 = time.perf_counter()
             if pool is None:
@@ -247,9 +266,14 @@ def main(generations=20, popsize=10, N=5, workers=4, seed=42,
         'objective': {'p50_limit_m': float(p50_limit),
                       'p95_limit_m': float(p95_limit),
                       'mode': 'ground_floor'},
+        'population_mode': 'single_run' if single_run else 'monte_carlo',
+        'initialization': 'random' if random_init else 'seed',
+        'population_runs': int(N),
+        'validation_runs_per_rep': int(val_N),
         'generations': len(history),
         'popsize': int(popsize), 'N': int(N), 'seed': int(seed),
         'time_s': time.perf_counter() - timing['start'],
+        'wall_budget_s': (None if wall_budget_s is None else float(wall_budget_s)),
         'history': history,
     }
     stem = 'joint_cascade_qraukf_result' + (('_' + tag) if tag else '')
@@ -273,9 +297,19 @@ if __name__ == '__main__':
     ap.add_argument('--p50-limit-m', type=float, default=5.0)
     ap.add_argument('--p95-limit-m', type=float, default=50.0)
     ap.add_argument('--start-file', default=None)
+    ap.add_argument('--random-init', action='store_true',
+                    help='sample the initial vector log-uniformly in bounds '
+                         'instead of starting from the angle seed')
+    ap.add_argument('--single-run', action='store_true',
+                    help='evaluate each population member with one mission '
+                         '(N=1, validation N=1) instead of a Monte-Carlo batch')
+    ap.add_argument('--wall-budget-s', type=float, default=None,
+                    help='stop the search loop after this wall time [s]')
     ap.add_argument('--tag', default='')
     args = ap.parse_args()
     main(generations=args.generations, popsize=args.popsize, N=args.N,
          workers=args.workers, seed=args.seed, val_reps=args.val_reps,
          val_N=args.val_N, p50_limit=args.p50_limit_m,
-         p95_limit=args.p95_limit_m, start_file=args.start_file, tag=args.tag)
+         p95_limit=args.p95_limit_m, start_file=args.start_file, tag=args.tag,
+         wall_budget_s=args.wall_budget_s, single_run=args.single_run,
+         random_init=args.random_init)
