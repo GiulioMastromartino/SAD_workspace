@@ -1,0 +1,6014 @@
+{
+  "seed": 998500,
+  "runs": 12,
+  "summary": {
+    "0.0": {
+      "inplane_rms_arcsec": [
+        2.7972756314996925,
+        3.0473124099911266
+      ],
+      "seeds_under_2_arcsec": [
+        5,
+        0
+      ],
+      "inplane_jitter_arcsec": [
+        1.9107626109807476,
+        2.220238472420294
+      ],
+      "inplane_mean_arcsec": [
+        1.6825056739566122,
+        1.8649596329826827
+      ],
+      "pointing_inplane_rms_arcsec": [
+        2.9146914023540815,
+        3.181011964266265
+      ],
+      "coverage_pct": [
+        12.001096495746694,
+        43.540483552202254
+      ],
+      "paired_coverage_delta": [
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "pass_tb": [
+        0.20862722640973208,
+        7.080168519854763
+      ]
+    },
+    "1.5": {
+      "inplane_rms_arcsec": [
+        2.6304646632646462,
+        2.9421386393780273
+      ],
+      "seeds_under_2_arcsec": [
+        5,
+        0
+      ],
+      "inplane_jitter_arcsec": [
+        1.6558811984571677,
+        2.085679540310713
+      ],
+      "inplane_mean_arcsec": [
+        1.7070099987583618,
+        1.8648913094396147
+      ],
+      "pointing_inplane_rms_arcsec": [
+        2.79370322826972,
+        3.1619348750659797
+      ],
+      "coverage_pct": [
+        13.156379514140824,
+        44.688746074412165
+      ],
+      "paired_coverage_delta": [
+        {
+          "mean": 1.1552830183941303,
+          "paired_95_ci": [
+            -0.28464799120854933,
+            2.5952140279968097
+          ]
+        },
+        {
+          "mean": 1.1482625222099034,
+          "paired_95_ci": [
+            0.12350949186138771,
+            2.173015552558419
+          ]
+        }
+      ],
+      "pass_tb": [
+        0.20917000827720997,
+        7.082618394920839
+      ]
+    },
+    "2.5": {
+      "inplane_rms_arcsec": [
+        2.624180460574539,
+        2.91460378711465
+      ],
+      "seeds_under_2_arcsec": [
+        5,
+        1
+      ],
+      "inplane_jitter_arcsec": [
+        1.6752225774969327,
+        2.050670531119118
+      ],
+      "inplane_mean_arcsec": [
+        1.6802906896887289,
+        1.8639608938957049
+      ],
+      "pointing_inplane_rms_arcsec": [
+        2.7595056830313123,
+        3.084404617042596
+      ],
+      "coverage_pct": [
+        12.933215304407836,
+        44.818747263857034
+      ],
+      "paired_coverage_delta": [
+        {
+          "mean": 0.9321188086611442,
+          "paired_95_ci": [
+            -0.20899212860565408,
+            2.0732297459279425
+          ]
+        },
+        {
+          "mean": 1.2782637116547741,
+          "paired_95_ci": [
+            0.4240915108974397,
+            2.1324359124121086
+          ]
+        }
+      ],
+      "pass_tb": [
+        0.2093258014368726,
+        7.082902053879526
+      ]
+    }
+  },
+  "age_audit": [
+    [
+      {
+        "age_s": 1.0,
+        "transport_rms": 2.121444068208248,
+        "transport_offset": 0.10801183478111608,
+        "bias_removed_gyro_rms": 2.092134057872417
+      },
+      {
+        "age_s": 2.0,
+        "transport_rms": 3.0050846047278488,
+        "transport_offset": 0.21397126897304394,
+        "bias_removed_gyro_rms": 2.9467791557785064
+      },
+      {
+        "age_s": 5.0,
+        "transport_rms": 4.792884154975743,
+        "transport_offset": 0.5178786891844825,
+        "bias_removed_gyro_rms": 4.635994394231289
+      }
+    ],
+    [
+      {
+        "age_s": 1.0,
+        "transport_rms": 2.162305380343102,
+        "transport_offset": 0.19132290316758951,
+        "bias_removed_gyro_rms": 2.0673157247580547
+      },
+      {
+        "age_s": 2.0,
+        "transport_rms": 3.0465208302270894,
+        "transport_offset": 0.3819827835514616,
+        "bias_removed_gyro_rms": 2.916995475769238
+      },
+      {
+        "age_s": 5.0,
+        "transport_rms": 4.899690291018825,
+        "transport_offset": 0.9485779062258519,
+        "bias_removed_gyro_rms": 4.605890797816705
+      }
+    ]
+  ],
+  "per_window": {
+    "0.0": [
+      {
+        "angle_median_arcsec": [
+          5.258483784752176,
+          4.127951839797648
+        ],
+        "ground_r95_m": [
+          1935.765134457421,
+          1459.9750657870545
+        ],
+        "ground_50m_coverage_pct": [
+          12.704490080055692,
+          47.95034642032333
+        ],
+        "pass_tb": [
+          0.2051762216008381,
+          7.079761532969468
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0879128550987648,
+              0.0662294313159576,
+              0.03252438025194427
+            ],
+            "torque_gain": [
+              0.9868313316816133,
+              0.984733288446464,
+              0.9889237755134722
+            ],
+            "inertia_singular_values": [
+              0.0012190648993407212,
+              0.0005440556754116822
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08793170373388684,
+              0.0662117298366812,
+              0.03252323309609864
+            ],
+            "torque_gain": [
+              0.9873481872603175,
+              0.9825777429107198,
+              0.9858340374396315
+            ],
+            "inertia_singular_values": [
+              0.0013402454123513923,
+              0.000587615677899109
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.93091210965689,
+            "applied_rad": [
+              -8.256514977682784e-07,
+              -3.148364476227269e-06,
+              -1.0321031430221623e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.232215888080945,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.46822277914924
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2690113317991867,
+            "applied_rad": [
+              -6.179070270204777e-06,
+              -5.7883446946654365e-06,
+              -1.65091364405488e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.826962250897132,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.800352732799371
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08908042806488138,
+          0.06692384461369509,
+          0.0329075739131242
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 7.545484649916879,
+            "inplane_rms_arcsec": 1.9975475418083863,
+            "inplane_median_abs_arcsec": 1.3379144816173445,
+            "inplane_mean_arcsec": 0.14763532252039502,
+            "inplane_jitter_arcsec": 1.9920843338897645,
+            "pointing_inplane_rms_arcsec": 2.1077615047809566,
+            "pointing_inplane_mean_arcsec": -0.39211906150472847,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 18
+              },
+              {
+                "samples": 1880,
+                "within_50m": 347
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.605640351508639,
+            "qraukf_att_nees_per_dof": 0.22442843171356996
+          },
+          {
+            "attitude_rms_arcsec": 6.053057389589518,
+            "inplane_rms_arcsec": 2.8644627504644067,
+            "inplane_median_abs_arcsec": 2.0874114373503376,
+            "inplane_mean_arcsec": -1.8587215128467618,
+            "inplane_jitter_arcsec": 2.1795185675921096,
+            "pointing_inplane_rms_arcsec": 2.7617753316360916,
+            "pointing_inplane_mean_arcsec": 1.556091628358673,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 15
+              },
+              {
+                "samples": 1052,
+                "within_50m": 223
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1423
+              }
+            ],
+            "qraukf_nis": 0.6906605352679785,
+            "qraukf_att_nees_per_dof": 0.23926291628367144
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2868,
+              "transport_rms": 2.080344758380547,
+              "transport_offset": 0.1005410839936037,
+              "bias_removed_gyro_rms": 2.0615506466320337
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2863,
+              "transport_rms": 2.9480105375828436,
+              "transport_offset": 0.20199824717274473,
+              "bias_removed_gyro_rms": 2.904366073855655
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2848,
+              "transport_rms": 4.708887059440064,
+              "transport_offset": 0.5079599375412612,
+              "bias_removed_gyro_rms": 4.549336744759808
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3459,
+              "transport_rms": 2.2332985385441964,
+              "transport_offset": 0.18964641911768243,
+              "bias_removed_gyro_rms": 2.078635207538145
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3454,
+              "transport_rms": 3.08370070278462,
+              "transport_offset": 0.38207927750217424,
+              "bias_removed_gyro_rms": 2.9159751216278447
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3439,
+              "transport_rms": 4.844744389430605,
+              "transport_offset": 0.9572217849883183,
+              "bias_removed_gyro_rms": 4.608783231236458
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.474860210440275,
+          2.943366605352077
+        ],
+        "ground_r95_m": [
+          1513.6703260534355,
+          886.8326030380379
+        ],
+        "ground_50m_coverage_pct": [
+          21.56043190525949,
+          47.64654923476754
+        ],
+        "pass_tb": [
+          0.21184572970843474,
+          7.0865193768772485
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08632165361269181,
+              0.06802115040428271,
+              0.03232386264969215
+            ],
+            "torque_gain": [
+              1.0080685316530906,
+              1.0037353682325165,
+              1.011816226532012
+            ],
+            "inertia_singular_values": [
+              0.0012679543766249209,
+              0.0005603912477898527
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0863864422103322,
+              0.06806170214437583,
+              0.032218522311958646
+            ],
+            "torque_gain": [
+              1.0090010071483468,
+              1.0018462408654025,
+              1.0056460027503236
+            ],
+            "inertia_singular_values": [
+              0.001402942407808353,
+              0.0006087647738700617
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931989007443544,
+            "applied_rad": [
+              -1.0521726007804757e-05,
+              -5.635250103322533e-06,
+              -1.4560482129539784e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.8834267866937084,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.652731573446291
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.26856424039797,
+            "applied_rad": [
+              -3.932595688758624e-06,
+              -8.007537165729162e-06,
+              -1.0992694476169606e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.920124686811524,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.171660281169517
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08564528837656439,
+          0.06745418541840793,
+          0.03195372685350598
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.428045980120317,
+            "inplane_rms_arcsec": 1.8740823332436427,
+            "inplane_median_abs_arcsec": 1.2529822756941675,
+            "inplane_mean_arcsec": 0.150305498629904,
+            "inplane_jitter_arcsec": 1.868045194543631,
+            "pointing_inplane_rms_arcsec": 2.0474732363818506,
+            "pointing_inplane_mean_arcsec": -0.3857891251523266,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 50
+              },
+              {
+                "samples": 1876,
+                "within_50m": 569
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6328283625324267,
+            "qraukf_att_nees_per_dof": 0.17572020802655353
+          },
+          {
+            "attitude_rms_arcsec": 5.694489479689396,
+            "inplane_rms_arcsec": 2.5128375783284405,
+            "inplane_median_abs_arcsec": 1.8166468309137016,
+            "inplane_mean_arcsec": -0.44586966897306507,
+            "inplane_jitter_arcsec": 2.4729644019575754,
+            "pointing_inplane_rms_arcsec": 2.629649035522182,
+            "pointing_inplane_mean_arcsec": 0.09135621205420878,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 32
+              },
+              {
+                "samples": 1052,
+                "within_50m": 228
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1390
+              }
+            ],
+            "qraukf_nis": 0.7089075673744408,
+            "qraukf_att_nees_per_dof": 0.1963682332382801
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2866,
+              "transport_rms": 2.09992559028847,
+              "transport_offset": 0.11662707182063416,
+              "bias_removed_gyro_rms": 2.061019139361767
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2861,
+              "transport_rms": 2.9544285173480094,
+              "transport_offset": 0.2322172991730411,
+              "bias_removed_gyro_rms": 2.8847135941810618
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2846,
+              "transport_rms": 4.766704789836111,
+              "transport_offset": 0.5694165834079092,
+              "bias_removed_gyro_rms": 4.583812374052393
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3458,
+              "transport_rms": 2.1119703717499503,
+              "transport_offset": 0.20567682728624362,
+              "bias_removed_gyro_rms": 2.0393984684120277
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3453,
+              "transport_rms": 3.043136322722959,
+              "transport_offset": 0.41007594845400086,
+              "bias_removed_gyro_rms": 2.91810035448716
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3438,
+              "transport_rms": 5.057368037509505,
+              "transport_offset": 1.020086043589621,
+              "bias_removed_gyro_rms": 4.719439147969332
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.9173957752350477,
+          4.271319678920492
+        ],
+        "ground_r95_m": [
+          1868.319760442869,
+          2233.39304951291
+        ],
+        "ground_50m_coverage_pct": [
+          19.77027497389488,
+          34.75750577367205
+        ],
+        "pass_tb": [
+          0.21097606207837724,
+          7.070854602741887
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08712644886996994,
+              0.06544884508711503,
+              0.034091372709581715
+            ],
+            "torque_gain": [
+              0.9870975945665031,
+              0.9839413147855506,
+              0.9849745372867982
+            ],
+            "inertia_singular_values": [
+              0.0011745384413711108,
+              0.0005324610143776339
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08706220860854139,
+              0.06530287828667221,
+              0.034301579771453074
+            ],
+            "torque_gain": [
+              0.9871586886359173,
+              0.9794342881422444,
+              0.9890801826949625
+            ],
+            "inertia_singular_values": [
+              0.0012752262363060732,
+              0.0005714995719864503
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9341971074619537,
+            "applied_rad": [
+              -1.6514979965959784e-06,
+              5.13699932487012e-06,
+              -4.5999115831520854e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.117030092157512,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.101603079341569
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2707534032862315,
+            "applied_rad": [
+              2.0776427409151513e-05,
+              -3.2315404232306184e-06,
+              -4.4385324776820884e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.4325503485481805,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.3115731448467125
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08823207208441902,
+          0.06618329698242421,
+          0.03460690033059897
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 7.442968056951497,
+            "inplane_rms_arcsec": 1.9086312744519303,
+            "inplane_median_abs_arcsec": 1.33062286460154,
+            "inplane_mean_arcsec": 0.12042061772751561,
+            "inplane_jitter_arcsec": 1.9048286580798082,
+            "pointing_inplane_rms_arcsec": 2.0933026771011574,
+            "pointing_inplane_mean_arcsec": -0.3718213955298548,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 51
+              },
+              {
+                "samples": 1879,
+                "within_50m": 517
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6336274489805217,
+            "qraukf_att_nees_per_dof": 0.1769851154526615
+          },
+          {
+            "attitude_rms_arcsec": 5.417061701972829,
+            "inplane_rms_arcsec": 3.9430937105061923,
+            "inplane_median_abs_arcsec": 3.2994333607051907,
+            "inplane_mean_arcsec": 3.3128859071831203,
+            "inplane_jitter_arcsec": 2.138404773615362,
+            "pointing_inplane_rms_arcsec": 4.282655925382636,
+            "pointing_inplane_mean_arcsec": -3.6327981730145877,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 18
+              },
+              {
+                "samples": 1051,
+                "within_50m": 157
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1029
+              }
+            ],
+            "qraukf_nis": 0.7059723299547529,
+            "qraukf_att_nees_per_dof": 0.19185368182929396
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2868,
+              "transport_rms": 2.090208910275001,
+              "transport_offset": 0.09935957028010878,
+              "bias_removed_gyro_rms": 2.07122326729066
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2863,
+              "transport_rms": 2.945508446191767,
+              "transport_offset": 0.1967276443331615,
+              "bias_removed_gyro_rms": 2.905062108995607
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2848,
+              "transport_rms": 4.572965455559204,
+              "transport_offset": 0.4678540896868489,
+              "bias_removed_gyro_rms": 4.469373654204681
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3459,
+              "transport_rms": 2.104559873285051,
+              "transport_offset": 0.19279537945933106,
+              "bias_removed_gyro_rms": 2.0137428249537344
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3454,
+              "transport_rms": 2.9334193719722736,
+              "transport_offset": 0.3854909340952951,
+              "bias_removed_gyro_rms": 2.8174903757852077
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3439,
+              "transport_rms": 4.7389247451003245,
+              "transport_offset": 0.9644876493944508,
+              "bias_removed_gyro_rms": 4.502500732391129
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.060798614385583,
+          2.792731990558756
+        ],
+        "ground_r95_m": [
+          2097.6336885557225,
+          941.7513720619368
+        ],
+        "ground_50m_coverage_pct": [
+          9.522148587373561,
+          53.641618497109825
+        ],
+        "pass_tb": [
+          0.20236404426752888,
+          7.088171521360154
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0863552838564495,
+              0.06647860535688499,
+              0.033832777453332186
+            ],
+            "torque_gain": [
+              1.012388156105428,
+              1.0076711701188443,
+              1.017338083222475
+            ],
+            "inertia_singular_values": [
+              0.001239359397710265,
+              0.0005585541647523909
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08637242872500944,
+              0.06651749954968063,
+              0.033776738391976605
+            ],
+            "torque_gain": [
+              1.01255015318208,
+              1.0058948127736145,
+              1.0126002171607535
+            ],
+            "inertia_singular_values": [
+              0.0013571811063309103,
+              0.0006023473133488283
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9342028925788353,
+            "applied_rad": [
+              8.069449440801052e-06,
+              -2.657270635531845e-06,
+              6.504763813270866e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.207024306590943,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.668149650977372
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270595199991695,
+            "applied_rad": [
+              -8.608898339398199e-06,
+              2.270160540415933e-07,
+              2.5445931132958153e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.541042403734254,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.6687908320110565
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529991092348833,
+          0.06566027926379599,
+          0.03326840949416132
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.624769795362994,
+            "inplane_rms_arcsec": 2.325499594984293,
+            "inplane_median_abs_arcsec": 1.6139958379599033,
+            "inplane_mean_arcsec": 0.7315780700487037,
+            "inplane_jitter_arcsec": 2.207428796970794,
+            "pointing_inplane_rms_arcsec": 2.556461218332208,
+            "pointing_inplane_mean_arcsec": -0.959565638160126,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 29
+              },
+              {
+                "samples": 1872,
+                "within_50m": 244
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6047657019728563,
+            "qraukf_att_nees_per_dof": 0.17796935718216944
+          },
+          {
+            "attitude_rms_arcsec": 3.975362260229255,
+            "inplane_rms_arcsec": 2.1290872704505253,
+            "inplane_median_abs_arcsec": 1.4355875221209276,
+            "inplane_mean_arcsec": -0.3688194812698514,
+            "inplane_jitter_arcsec": 2.09689885197887,
+            "pointing_inplane_rms_arcsec": 2.248799039302886,
+            "pointing_inplane_mean_arcsec": 0.02093148232790649,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 32
+              },
+              {
+                "samples": 1052,
+                "within_50m": 315
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1509
+              }
+            ],
+            "qraukf_nis": 0.7213630109082354,
+            "qraukf_att_nees_per_dof": 0.20591832088571585
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2862,
+              "transport_rms": 2.1635492616186514,
+              "transport_offset": 0.1121860426455635,
+              "bias_removed_gyro_rms": 2.132223412220057
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2857,
+              "transport_rms": 3.0704335620869565,
+              "transport_offset": 0.2207988416476789,
+              "bias_removed_gyro_rms": 3.00121799387528
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2842,
+              "transport_rms": 4.9149920174837405,
+              "transport_offset": 0.5277531472944136,
+              "bias_removed_gyro_rms": 4.693903478679356
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3455,
+              "transport_rms": 2.149047768616485,
+              "transport_offset": 0.19156969922402373,
+              "bias_removed_gyro_rms": 2.0657859426035885
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3450,
+              "transport_rms": 3.0320807918622323,
+              "transport_offset": 0.38103316694659073,
+              "bias_removed_gyro_rms": 2.919052027770557
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3435,
+              "transport_rms": 4.81503551394385,
+              "transport_offset": 0.961643579269872,
+              "bias_removed_gyro_rms": 4.542602371936398
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.31261022324987,
+          4.267925014610506
+        ],
+        "ground_r95_m": [
+          2064.1706667506237,
+          1583.6080896936364
+        ],
+        "ground_50m_coverage_pct": [
+          9.965156794425086,
+          34.93210054897429
+        ],
+        "pass_tb": [
+          0.20885614491242777,
+          7.072644353459806
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08889226184155814,
+              0.06454446796395917,
+              0.033229936861149355
+            ],
+            "torque_gain": [
+              0.9898627822305075,
+              0.9884597317612899,
+              0.9930007774362752
+            ],
+            "inertia_singular_values": [
+              0.0012144824287157793,
+              0.0005496810286774523
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0890499087872969,
+              0.06429596798194186,
+              0.03332078989742792
+            ],
+            "torque_gain": [
+              0.9918935344045893,
+              0.9821893763361336,
+              0.9931553457873917
+            ],
+            "inertia_singular_values": [
+              0.00133004308000649,
+              0.0005915089033287624
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9327790620245784,
+            "applied_rad": [
+              -8.070622375921528e-06,
+              1.1411525967725702e-06,
+              1.3963169561609589e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.705734820549518,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.514780636944469
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2700738918947914,
+            "applied_rad": [
+              1.8380262231027836e-07,
+              -1.7812827464796732e-06,
+              3.671051433120313e-06
+            ],
+            "raw_mount_magnitude_arcsec": 0.8424944085650417,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.732599482274896
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08977848472147515,
+          0.06496578954853363,
+          0.033475910134952144
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.119934640034112,
+            "inplane_rms_arcsec": 3.198530188920954,
+            "inplane_median_abs_arcsec": 2.6446731421523535,
+            "inplane_mean_arcsec": -2.56844583711177,
+            "inplane_jitter_arcsec": 1.9062217476626198,
+            "pointing_inplane_rms_arcsec": 3.0817565449353403,
+            "pointing_inplane_mean_arcsec": 2.312139959558039,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 30
+              },
+              {
+                "samples": 1875,
+                "within_50m": 256
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.614585218322831,
+            "qraukf_att_nees_per_dof": 0.14746219500403787
+          },
+          {
+            "attitude_rms_arcsec": 5.588754438725404,
+            "inplane_rms_arcsec": 3.521873308682448,
+            "inplane_median_abs_arcsec": 2.796521077345915,
+            "inplane_mean_arcsec": 2.82764929280033,
+            "inplane_jitter_arcsec": 2.0995216310711466,
+            "pointing_inplane_rms_arcsec": 3.805798732224669,
+            "pointing_inplane_mean_arcsec": -3.110918720521502,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 9
+              },
+              {
+                "samples": 1052,
+                "within_50m": 171
+              },
+              {
+                "samples": 1681,
+                "within_50m": 1029
+              }
+            ],
+            "qraukf_nis": 0.7039587749698267,
+            "qraukf_att_nees_per_dof": 0.1627384165585353
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2865,
+              "transport_rms": 2.1170081344661376,
+              "transport_offset": 0.1164403839163574,
+              "bias_removed_gyro_rms": 2.08162060269242
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2860,
+              "transport_rms": 3.072923574631079,
+              "transport_offset": 0.23112920341072213,
+              "bias_removed_gyro_rms": 3.0024995886214962
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2845,
+              "transport_rms": 4.999835057389018,
+              "transport_offset": 0.5623391674634243,
+              "bias_removed_gyro_rms": 4.796148954768596
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3456,
+              "transport_rms": 2.306790232862379,
+              "transport_offset": 0.18170640561746615,
+              "bias_removed_gyro_rms": 2.0666046349906577
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3451,
+              "transport_rms": 3.192520903842986,
+              "transport_offset": 0.3626519475693758,
+              "bias_removed_gyro_rms": 2.9471661655408785
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3436,
+              "transport_rms": 4.982892141820159,
+              "transport_offset": 0.8981968232171083,
+              "bias_removed_gyro_rms": 4.61690369447959
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.438671965057021,
+          3.4252682500984193
+        ],
+        "ground_r95_m": [
+          2777.321707707904,
+          1318.4053640696332
+        ],
+        "ground_50m_coverage_pct": [
+          3.0913511635984716,
+          46.53979238754326
+        ],
+        "pass_tb": [
+          0.2099922891553465,
+          7.0851132812921165
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08706731150104473,
+              0.06668440604018698,
+              0.03291494912543497
+            ],
+            "torque_gain": [
+              1.0064303180098646,
+              1.0044708785785195,
+              1.007867042097659
+            ],
+            "inertia_singular_values": [
+              0.0012507420412982146,
+              0.0005588338285189918
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08714731796976956,
+              0.06661127913165185,
+              0.03290806956524527
+            ],
+            "torque_gain": [
+              1.007876165964826,
+              1.0004365419603907,
+              1.0045727011498766
+            ],
+            "inertia_singular_values": [
+              0.0013760284140963096,
+              0.0006043349130594793
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934174743992056,
+            "applied_rad": [
+              -2.5498525043826946e-06,
+              -1.2927445585005635e-05,
+              3.6020694972217735e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.8175765120065686,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.973507815045103
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699229692025003,
+            "applied_rad": [
+              -1.7698727507266576e-05,
+              -1.5558564930828563e-05,
+              -9.38492827927413e-07
+            ],
+            "raw_mount_magnitude_arcsec": 4.864503758848729,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.9750212896911647
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08649391800211986,
+          0.06609559108120516,
+          0.03266675364797182
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.6820427572692545,
+            "inplane_rms_arcsec": 3.941028441525527,
+            "inplane_median_abs_arcsec": 3.5554933096330266,
+            "inplane_mean_arcsec": 3.5359750233060887,
+            "inplane_jitter_arcsec": 1.7402832561018986,
+            "pointing_inplane_rms_arcsec": 4.2228687600726,
+            "pointing_inplane_mean_arcsec": -3.78006994103439,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 14
+              },
+              {
+                "samples": 1886,
+                "within_50m": 75
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6372681230255893,
+            "qraukf_att_nees_per_dof": 0.18153526739581785
+          },
+          {
+            "attitude_rms_arcsec": 5.501134427727552,
+            "inplane_rms_arcsec": 2.934653848303785,
+            "inplane_median_abs_arcsec": 2.231512483934951,
+            "inplane_mean_arcsec": -2.1126899177866796,
+            "inplane_jitter_arcsec": 2.036844255373181,
+            "pointing_inplane_rms_arcsec": 2.820310000431054,
+            "pointing_inplane_mean_arcsec": 1.7864395690110877,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 10
+              },
+              {
+                "samples": 1052,
+                "within_50m": 197
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1407
+              }
+            ],
+            "qraukf_nis": 0.7254325070087674,
+            "qraukf_att_nees_per_dof": 0.20521368590363367
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2874,
+              "transport_rms": 2.1161724237575346,
+              "transport_offset": 0.10045188031578381,
+              "bias_removed_gyro_rms": 2.0769183423625432
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2869,
+              "transport_rms": 2.9197892011879056,
+              "transport_offset": 0.20140644647142864,
+              "bias_removed_gyro_rms": 2.843046284889959
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2854,
+              "transport_rms": 4.576948714027575,
+              "transport_offset": 0.4952553808845875,
+              "bias_removed_gyro_rms": 4.395627921496662
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3463,
+              "transport_rms": 2.151529096219814,
+              "transport_offset": 0.18810143842435864,
+              "bias_removed_gyro_rms": 2.1032608423648775
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3458,
+              "transport_rms": 3.0620583270409636,
+              "transport_offset": 0.37586064853789336,
+              "bias_removed_gyro_rms": 2.9669334202719857
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3443,
+              "transport_rms": 4.933099121560088,
+              "transport_offset": 0.9187404584430788,
+              "bias_removed_gyro_rms": 4.675145827499649
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.755681984965332,
+          5.051867972076504
+        ],
+        "ground_r95_m": [
+          2991.4613319178015,
+          1747.869877916319
+        ],
+        "ground_50m_coverage_pct": [
+          4.450625869262865,
+          29.466089466089468
+        ],
+        "pass_tb": [
+          0.2065078038601157,
+          7.059848971471404
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0874200074633626,
+              0.06639645135829567,
+              0.0328502078450084
+            ],
+            "torque_gain": [
+              0.9959916717164056,
+              0.9918536325612599,
+              0.9987532181694024
+            ],
+            "inertia_singular_values": [
+              0.0012288218815984578,
+              0.0005494910123497446
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08757554334377408,
+              0.06636170549472414,
+              0.032729417828168454
+            ],
+            "torque_gain": [
+              0.9982669438281132,
+              0.989220983515809,
+              0.9920245458766209
+            ],
+            "inertia_singular_values": [
+              0.0013527358404281913,
+              0.0005931711046760244
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934170965438825,
+            "applied_rad": [
+              -1.163890368614325e-05,
+              2.0411833358979682e-05,
+              1.836283963720086e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.151053423548607,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.34080571532311
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.269716556651599,
+            "applied_rad": [
+              -2.006060187045697e-05,
+              1.7910654237556667e-05,
+              3.0158801632156714e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.334661856278379,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.041500038601308
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0877558423067947,
+          0.06662019745096474,
+          0.03290395003025858
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.832554942277557,
+            "inplane_rms_arcsec": 4.207752286387988,
+            "inplane_median_abs_arcsec": 3.7318884207779743,
+            "inplane_mean_arcsec": -3.668574638406038,
+            "inplane_jitter_arcsec": 2.0607618557337846,
+            "pointing_inplane_rms_arcsec": 4.078128688193445,
+            "pointing_inplane_mean_arcsec": 3.4257589319326724,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 16
+              },
+              {
+                "samples": 1881,
+                "within_50m": 112
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6308367347747362,
+            "qraukf_att_nees_per_dof": 0.29903661453155794
+          },
+          {
+            "attitude_rms_arcsec": 6.0095929222935744,
+            "inplane_rms_arcsec": 4.134954636100254,
+            "inplane_median_abs_arcsec": 3.3116555603170537,
+            "inplane_mean_arcsec": 3.284050879929788,
+            "inplane_jitter_arcsec": 2.5125404794031416,
+            "pointing_inplane_rms_arcsec": 4.452027152425979,
+            "pointing_inplane_mean_arcsec": -3.604875598069876,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 10
+              },
+              {
+                "samples": 1053,
+                "within_50m": 97
+              },
+              {
+                "samples": 1684,
+                "within_50m": 914
+              }
+            ],
+            "qraukf_nis": 0.6883820389676503,
+            "qraukf_att_nees_per_dof": 0.30206899652529423
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2871,
+              "transport_rms": 2.1262908261325597,
+              "transport_offset": 0.12011690596762675,
+              "bias_removed_gyro_rms": 2.102589291507988
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2866,
+              "transport_rms": 3.0285256489611108,
+              "transport_offset": 0.24071162118014122,
+              "bias_removed_gyro_rms": 2.9831391781353376
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2851,
+              "transport_rms": 4.793538872261802,
+              "transport_offset": 0.5900939708092794,
+              "bias_removed_gyro_rms": 4.694428678798747
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3460,
+              "transport_rms": 2.1574424353518533,
+              "transport_offset": 0.20992148226581678,
+              "bias_removed_gyro_rms": 2.096864764677884
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3455,
+              "transport_rms": 3.0332785486729366,
+              "transport_offset": 0.42070659555275913,
+              "bias_removed_gyro_rms": 2.9305362356865383
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3440,
+              "transport_rms": 4.899533182884365,
+              "transport_offset": 1.047017715885632,
+              "bias_removed_gyro_rms": 4.622703451892056
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.703434344448005,
+          3.343200298647147
+        ],
+        "ground_r95_m": [
+          1574.3210683427033,
+          887.2246018648152
+        ],
+        "ground_50m_coverage_pct": [
+          18.590861527729334,
+          48.20705610179294
+        ],
+        "pass_tb": [
+          0.2101069473972054,
+          7.081934003185261
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08708999426549753,
+              0.06775116847753622,
+              0.03182550392363293
+            ],
+            "torque_gain": [
+              0.9996449876495378,
+              0.994812591479648,
+              1.0001241741336104
+            ],
+            "inertia_singular_values": [
+              0.0012612509726539253,
+              0.0005553712102977334
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08712377111113821,
+              0.06767862257506665,
+              0.0318642729804618
+            ],
+            "torque_gain": [
+              1.000408919370326,
+              0.9916123597603699,
+              0.9982501089040925
+            ],
+            "inertia_singular_values": [
+              0.001396665402428988,
+              0.0006040544763758253
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9379551994487065,
+            "applied_rad": [
+              1.0468800848335523e-05,
+              -1.4969771880504465e-05,
+              2.795695539936962e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.888383648330988,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.7536614184193562
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2725407814071263,
+            "applied_rad": [
+              1.848018815963596e-05,
+              -2.060138004498837e-05,
+              3.35257763746807e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.96697404073552,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.993694677687668
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0871245420342254,
+          0.06776961221019308,
+          0.03183331575763333
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.210035042035718,
+            "inplane_rms_arcsec": 1.8991305568082721,
+            "inplane_median_abs_arcsec": 1.3868370848701361,
+            "inplane_mean_arcsec": -0.3292863871874387,
+            "inplane_jitter_arcsec": 1.8703655650743631,
+            "pointing_inplane_rms_arcsec": 2.0094268573679757,
+            "pointing_inplane_mean_arcsec": 0.08834252222706962,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 62
+              },
+              {
+                "samples": 1872,
+                "within_50m": 471
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6518990131194384,
+            "qraukf_att_nees_per_dof": 0.17187807398371555
+          },
+          {
+            "attitude_rms_arcsec": 5.775478904937026,
+            "inplane_rms_arcsec": 2.323588560335004,
+            "inplane_median_abs_arcsec": 1.6415972880574414,
+            "inplane_mean_arcsec": 0.31551765990393765,
+            "inplane_jitter_arcsec": 2.302066985126289,
+            "pointing_inplane_rms_arcsec": 2.4947686768545494,
+            "pointing_inplane_mean_arcsec": -0.6311314132092302,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 13
+              },
+              {
+                "samples": 1051,
+                "within_50m": 284
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1370
+              }
+            ],
+            "qraukf_nis": 0.7367895620776835,
+            "qraukf_att_nees_per_dof": 0.19413849821877846
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2862,
+              "transport_rms": 2.1775233640850225,
+              "transport_offset": 0.12296658527523759,
+              "bias_removed_gyro_rms": 2.1547988586714566
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2857,
+              "transport_rms": 3.112806284116829,
+              "transport_offset": 0.2400523409891499,
+              "bias_removed_gyro_rms": 3.0678923498277397
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2842,
+              "transport_rms": 5.013989538566071,
+              "transport_offset": 0.5655932038227869,
+              "bias_removed_gyro_rms": 4.912751548053908
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3453,
+              "transport_rms": 2.119897617523464,
+              "transport_offset": 0.20027966182734008,
+              "bias_removed_gyro_rms": 2.0662652278576834
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3448,
+              "transport_rms": 3.057219008865314,
+              "transport_offset": 0.3954720996824863,
+              "bias_removed_gyro_rms": 2.9475564951211686
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3433,
+              "transport_rms": 5.030016935620793,
+              "transport_offset": 0.9599783397367765,
+              "bias_removed_gyro_rms": 4.6922255000872415
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.347766779634976,
+          2.531887952065121
+        ],
+        "ground_r95_m": [
+          2317.271151860766,
+          951.0405623367287
+        ],
+        "ground_50m_coverage_pct": [
+          6.580779944289694,
+          52.07972270363952
+        ],
+        "pass_tb": [
+          0.20684155935684323,
+          7.091865023881844
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0856788318213888,
+              0.06715257226533539,
+              0.03383526257994249
+            ],
+            "torque_gain": [
+              1.0134203979414604,
+              1.0094643967496422,
+              1.010946164259394
+            ],
+            "inertia_singular_values": [
+              0.001232988519204771,
+              0.0005536717499595626
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08563135115109738,
+              0.06699354599030548,
+              0.03404176952526382
+            ],
+            "torque_gain": [
+              1.0132294928337158,
+              1.004707897938241,
+              1.0141653171795695
+            ],
+            "inertia_singular_values": [
+              0.0013459545770988265,
+              0.0005976237463041802
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934751044738932,
+            "applied_rad": [
+              -1.021785387055708e-05,
+              6.41160701804059e-06,
+              1.0748992308973409e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.332655127991956,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.9235288050572255
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270180754889532,
+            "applied_rad": [
+              -1.8056071700487678e-05,
+              2.357730263519734e-05,
+              1.2402754067388657e-06
+            ],
+            "raw_mount_magnitude_arcsec": 6.130782739394306,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.5903671582738519
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08455420299073856,
+          0.06619464522250368,
+          0.033478178601867234
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.216276688815391,
+            "inplane_rms_arcsec": 3.7732528779453864,
+            "inplane_median_abs_arcsec": 3.15243212644502,
+            "inplane_mean_arcsec": -3.181963130039115,
+            "inplane_jitter_arcsec": 2.0279417940352267,
+            "pointing_inplane_rms_arcsec": 3.6578804700037826,
+            "pointing_inplane_mean_arcsec": 2.954627755526232,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 18
+              },
+              {
+                "samples": 1877,
+                "within_50m": 171
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6360593243521802,
+            "qraukf_att_nees_per_dof": 0.19065314834117217
+          },
+          {
+            "attitude_rms_arcsec": 4.250740848183162,
+            "inplane_rms_arcsec": 2.1719909871602434,
+            "inplane_median_abs_arcsec": 1.425657224460687,
+            "inplane_mean_arcsec": 0.5096647528453464,
+            "inplane_jitter_arcsec": 2.1113471263656343,
+            "pointing_inplane_rms_arcsec": 2.478742147835255,
+            "pointing_inplane_mean_arcsec": -0.8849411745415466,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 41
+              },
+              {
+                "samples": 1052,
+                "within_50m": 276
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1486
+              }
+            ],
+            "qraukf_nis": 0.7036446073373122,
+            "qraukf_att_nees_per_dof": 0.20961546529223699
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2867,
+              "transport_rms": 2.1476408495346035,
+              "transport_offset": 0.10894587318810468,
+              "bias_removed_gyro_rms": 2.117508349672169
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2862,
+              "transport_rms": 3.068471371908666,
+              "transport_offset": 0.2140561792519199,
+              "bias_removed_gyro_rms": 3.0100249528881977
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2847,
+              "transport_rms": 4.877075038835359,
+              "transport_offset": 0.5199052859253467,
+              "bias_removed_gyro_rms": 4.713386280921425
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3457,
+              "transport_rms": 2.2279130206565467,
+              "transport_offset": 0.1940384210261332,
+              "bias_removed_gyro_rms": 2.0839621170854707
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3452,
+              "transport_rms": 3.046113180372551,
+              "transport_offset": 0.39089305231350757,
+              "bias_removed_gyro_rms": 2.878111654849179
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3437,
+              "transport_rms": 4.807967372667838,
+              "transport_offset": 0.9821641648530688,
+              "bias_removed_gyro_rms": 4.468624718681391
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.9581193078015176,
+          2.8493510074422232
+        ],
+        "ground_r95_m": [
+          1873.6073379336563,
+          1383.0931840731216
+        ],
+        "ground_50m_coverage_pct": [
+          14.196023718172304,
+          49.23388262503614
+        ],
+        "pass_tb": [
+          0.20906061622941927,
+          7.084482512579068
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08681459956220687,
+              0.06635239692387362,
+              0.03349967018058617
+            ],
+            "torque_gain": [
+              1.0201476630574942,
+              1.0155926053467963,
+              1.021085025532318
+            ],
+            "inertia_singular_values": [
+              0.0012648323608178793,
+              0.0005683111821169396
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08683697401922663,
+              0.06637810955802709,
+              0.033451583089412956
+            ],
+            "torque_gain": [
+              1.0203332147145205,
+              1.0134397105287487,
+              1.016246185632734
+            ],
+            "inertia_singular_values": [
+              0.0013870275949477524,
+              0.0006133296349542204
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9329572539386315,
+            "applied_rad": [
+              2.7697776331746602e-05,
+              -7.600267438091012e-06,
+              -1.3432867680078945e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.5401649473614425,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.0742739594661774
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699272928827186,
+            "applied_rad": [
+              2.5384704959413723e-05,
+              -8.133271714955186e-06,
+              -8.297172833068736e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.758359402725384,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.1503905451029537
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08512291978341337,
+          0.06501983979588782,
+          0.03282482863357088
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.199485712532457,
+            "inplane_rms_arcsec": 2.4698634182091626,
+            "inplane_median_abs_arcsec": 1.7281174829229615,
+            "inplane_mean_arcsec": 1.7245145211390385,
+            "inplane_jitter_arcsec": 1.7681275324445465,
+            "pointing_inplane_rms_arcsec": 2.7401489529823113,
+            "pointing_inplane_mean_arcsec": -1.957586850987779,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 34
+              },
+              {
+                "samples": 1872,
+                "within_50m": 373
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6037326598425666,
+            "qraukf_att_nees_per_dof": 0.19396738949494993
+          },
+          {
+            "attitude_rms_arcsec": 4.247180108905697,
+            "inplane_rms_arcsec": 2.7890946244503003,
+            "inplane_median_abs_arcsec": 2.084731606145209,
+            "inplane_mean_arcsec": -1.6916541541712018,
+            "inplane_jitter_arcsec": 2.2175110026362614,
+            "pointing_inplane_rms_arcsec": 2.729058829871137,
+            "pointing_inplane_mean_arcsec": 1.339184593573239,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 23
+              },
+              {
+                "samples": 1051,
+                "within_50m": 305
+              },
+              {
+                "samples": 1680,
+                "within_50m": 1375
+              }
+            ],
+            "qraukf_nis": 0.7113087548264537,
+            "qraukf_att_nees_per_dof": 0.20377471826998259
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2862,
+              "transport_rms": 2.0778233606674954,
+              "transport_offset": 0.10481400939469027,
+              "bias_removed_gyro_rms": 2.037267510680432
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2857,
+              "transport_rms": 2.9411235982062673,
+              "transport_offset": 0.2086610120800025,
+              "bias_removed_gyro_rms": 2.860139449999035
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2842,
+              "transport_rms": 4.762015800065154,
+              "transport_offset": 0.505712321731898,
+              "bias_removed_gyro_rms": 4.571516647333228
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3454,
+              "transport_rms": 2.1838136903492984,
+              "transport_offset": 0.17717696676758984,
+              "bias_removed_gyro_rms": 2.076831970578442
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3449,
+              "transport_rms": 3.0929349191825297,
+              "transport_offset": 0.3511242113852606,
+              "bias_removed_gyro_rms": 2.9505450594101776
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3434,
+              "transport_rms": 5.012878915151619,
+              "transport_offset": 0.8572412490695643,
+              "bias_removed_gyro_rms": 4.684580480136888
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.572177601446315,
+          4.284522829864803
+        ],
+        "ground_r95_m": [
+          1235.8731916262766,
+          2002.1237438574974
+        ],
+        "ground_50m_coverage_pct": [
+          22.05217391304348,
+          33.95845354875938
+        ],
+        "pass_tb": [
+          0.21371667186388738,
+          7.069820353368665
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08690602352386133,
+              0.06613258549370149,
+              0.03362805764910385
+            ],
+            "torque_gain": [
+              0.9989596489026052,
+              0.9966362141543227,
+              0.9996769012440403
+            ],
+            "inertia_singular_values": [
+              0.001214558460102326,
+              0.0005470717948112676
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08692117747981196,
+              0.066076703938761,
+              0.03366878524809373
+            ],
+            "torque_gain": [
+              0.9994436705696942,
+              0.993601171297796,
+              0.9983807029222116
+            ],
+            "inertia_singular_values": [
+              0.0013257569190870107,
+              0.0005885973575668112
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.932494514875068,
+            "applied_rad": [
+              9.665386291883409e-06,
+              -1.2746952448358983e-05,
+              1.1020038995293146e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.00677415436317,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.615033486171428
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268928823495917,
+            "applied_rad": [
+              2.7091212714856466e-05,
+              -1.7981695005576293e-05,
+              4.87532100611217e-07
+            ],
+            "raw_mount_magnitude_arcsec": 6.707612411202285,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.377724895747344
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08699626188864638,
+          0.06603487156593263,
+          0.033645627222309966
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.292567094155405,
+            "inplane_rms_arcsec": 1.8637156545649705,
+            "inplane_median_abs_arcsec": 1.257203095483341,
+            "inplane_mean_arcsec": -0.31245039370829025,
+            "inplane_jitter_arcsec": 1.8373379636153144,
+            "pointing_inplane_rms_arcsec": 1.994237133140192,
+            "pointing_inplane_mean_arcsec": 0.0608028959685341,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 64
+              },
+              {
+                "samples": 1882,
+                "within_50m": 570
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6248351242718752,
+            "qraukf_att_nees_per_dof": 0.20790963090896755
+          },
+          {
+            "attitude_rms_arcsec": 5.599256498085762,
+            "inplane_rms_arcsec": 4.018339907669934,
+            "inplane_median_abs_arcsec": 3.261117246323613,
+            "inplane_mean_arcsec": 3.3515800626292918,
+            "inplane_jitter_arcsec": 2.2167468726398707,
+            "pointing_inplane_rms_arcsec": 4.381834455185195,
+            "pointing_inplane_mean_arcsec": -3.688528214077971,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 13
+              },
+              {
+                "samples": 1052,
+                "within_50m": 64
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1100
+              }
+            ],
+            "qraukf_nis": 0.717885398659283,
+            "qraukf_att_nees_per_dof": 0.22642585382171376
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2870,
+              "transport_rms": 2.1130977279859766,
+              "transport_offset": 0.10162913779838635,
+              "bias_removed_gyro_rms": 2.096383806603672
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2865,
+              "transport_rms": 2.986330489623671,
+              "transport_offset": 0.1996220425107497,
+              "bias_removed_gyro_rms": 2.95869603487344
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2850,
+              "transport_rms": 4.821448643919345,
+              "transport_offset": 0.48406239418494756,
+              "bias_removed_gyro_rms": 4.762253767808749
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3461,
+              "transport_rms": 2.0828888783627493,
+              "transport_offset": 0.17149087013917846,
+              "bias_removed_gyro_rms": 2.0426679886849612
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3456,
+              "transport_rms": 2.9557778092528615,
+              "transport_offset": 0.3423829023640844,
+              "bias_removed_gyro_rms": 2.8678878629688125
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3441,
+              "transport_rms": 4.769409691079128,
+              "transport_offset": 0.8512862489663506,
+              "bias_removed_gyro_rms": 4.500727020693907
+            }
+          ]
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.162021481287518,
+          3.0672500861062217
+        ],
+        "ground_r95_m": [
+          3896.5421398213552,
+          1291.0986338645057
+        ],
+        "ground_50m_coverage_pct": [
+          1.5288394718554552,
+          44.07268531871935
+        ],
+        "pass_tb": [
+          0.20808262648636122,
+          7.091006705070244
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08752428176221355,
+              0.0664151078385386,
+              0.03272727706591453
+            ],
+            "torque_gain": [
+              1.0172409701313259,
+              1.0140998471365088,
+              1.014758246866789
+            ],
+            "inertia_singular_values": [
+              0.0012802491038118452,
+              0.0005713969734436234
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08751618519797652,
+              0.06628332091267328,
+              0.03286716055601689
+            ],
+            "torque_gain": [
+              1.0167926151263136,
+              1.0095692918620147,
+              1.0159843133510698
+            ],
+            "inertia_singular_values": [
+              0.0014073074951682007,
+              0.0006184433151464871
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9289635829842924,
+            "applied_rad": [
+              -8.764301461573728e-06,
+              8.373764966588181e-07,
+              2.463182297522386e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.8167100199429573,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.758366734730589
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.267701285151678,
+            "applied_rad": [
+              1.004376211039475e-05,
+              -1.0394811459662274e-05,
+              -1.8076602697242397e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.0046552502589967,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.990709535214544
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08604204003875546,
+          0.06518131651639293,
+          0.03226094609239577
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.183980897696207,
+            "inplane_rms_arcsec": 4.1082734091458,
+            "inplane_median_abs_arcsec": 3.628760749925433,
+            "inplane_mean_arcsec": 3.7189186476550526,
+            "inplane_jitter_arcsec": 1.745724633617217,
+            "pointing_inplane_rms_arcsec": 4.386850784957157,
+            "pointing_inplane_mean_arcsec": -3.96138510210959,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 6
+              },
+              {
+                "samples": 1885,
+                "within_50m": 38
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6132693007846568,
+            "qraukf_att_nees_per_dof": 0.15517920144501865
+          },
+          {
+            "attitude_rms_arcsec": 6.314342067623388,
+            "inplane_rms_arcsec": 3.2237717374419876,
+            "inplane_median_abs_arcsec": 2.487519706746357,
+            "inplane_mean_arcsec": -2.3004123054528183,
+            "inplane_jitter_arcsec": 2.258496721284089,
+            "pointing_inplane_rms_arcsec": 3.0867242445235425,
+            "pointing_inplane_mean_arcsec": 1.9662204456658827,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 29
+              },
+              {
+                "samples": 1053,
+                "within_50m": 160
+              },
+              {
+                "samples": 1686,
+                "within_50m": 1339
+              }
+            ],
+            "qraukf_nis": 0.7084050337385797,
+            "qraukf_att_nees_per_dof": 0.18070100852181012
+          }
+        ],
+        "transport_by_age": [
+          [
+            {
+              "age_s": 1.0,
+              "samples": 2873,
+              "transport_rms": 2.14774361130697,
+              "transport_offset": 0.0920634727772957,
+              "bias_removed_gyro_rms": 2.1125054667738046
+            },
+            {
+              "age_s": 2.0,
+              "samples": 2868,
+              "transport_rms": 3.012664024889083,
+              "transport_offset": 0.180274349455787,
+              "bias_removed_gyro_rms": 2.940552259199265
+            },
+            {
+              "age_s": 5.0,
+              "samples": 2853,
+              "transport_rms": 4.706208872325479,
+              "transport_offset": 0.41859878746108814,
+              "bias_removed_gyro_rms": 4.489392679897909
+            }
+          ],
+          [
+            {
+              "age_s": 1.0,
+              "samples": 3462,
+              "transport_rms": 2.118513040595431,
+              "transport_offset": 0.19347126685591057,
+              "bias_removed_gyro_rms": 2.073768707349183
+            },
+            {
+              "age_s": 2.0,
+              "samples": 3457,
+              "transport_rms": 3.026010076152846,
+              "transport_offset": 0.38602261821411177,
+              "bias_removed_gyro_rms": 2.9445909357113456
+            },
+            {
+              "age_s": 5.0,
+              "samples": 3442,
+              "transport_rms": 4.904413445457619,
+              "transport_offset": 0.96487081729638,
+              "bias_removed_gyro_rms": 4.636453396796421
+            }
+          ]
+        ]
+      }
+    ],
+    "1.5": [
+      {
+        "angle_median_arcsec": [
+          5.1350262622009675,
+          3.8693580090365067
+        ],
+        "ground_r95_m": [
+          1841.9325553540111,
+          1437.3202353763686
+        ],
+        "ground_50m_coverage_pct": [
+          15.663069961712495,
+          46.93995381062356
+        ],
+        "pass_tb": [
+          0.20543294106777096,
+          7.080378269939966
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0879128550987648,
+              0.0662294313159576,
+              0.03252438025194427
+            ],
+            "torque_gain": [
+              0.9868313316816133,
+              0.984733288446464,
+              0.9889237755134722
+            ],
+            "inertia_singular_values": [
+              0.0012190648993407212,
+              0.0005440556754116822
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08793170373384493,
+              0.06621172983666823,
+              0.03252323309615353
+            ],
+            "torque_gain": [
+              0.9873481872331614,
+              0.9825777429159042,
+              0.9858340373532883
+            ],
+            "inertia_singular_values": [
+              0.001340245413719519,
+              0.0005876156781617457
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.93091210965689,
+            "applied_rad": [
+              -8.256514977682784e-07,
+              -3.148364476227269e-06,
+              -1.0321031430221623e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.232215888080945,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.46822277914924
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2690113319116647,
+            "applied_rad": [
+              -6.179070256505241e-06,
+              -5.788344689165048e-06,
+              -1.6509136451750043e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.826962251657931,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.800352732710241
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08908042806488138,
+          0.06692384461369509,
+          0.0329075739131242
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 7.522862656273146,
+            "inplane_rms_arcsec": 1.8958313097023494,
+            "inplane_median_abs_arcsec": 1.2212756305884382,
+            "inplane_mean_arcsec": 0.18387327348409568,
+            "inplane_jitter_arcsec": 1.886893471859492,
+            "pointing_inplane_rms_arcsec": 2.061883000465584,
+            "pointing_inplane_mean_arcsec": -0.4283401587789157,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 28
+              },
+              {
+                "samples": 1880,
+                "within_50m": 422
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6140025527903278,
+            "qraukf_att_nees_per_dof": 0.22644278145933083
+          },
+          {
+            "attitude_rms_arcsec": 6.165738414733516,
+            "inplane_rms_arcsec": 2.797262653803114,
+            "inplane_median_abs_arcsec": 2.066608412159166,
+            "inplane_mean_arcsec": -1.9898123520168103,
+            "inplane_jitter_arcsec": 1.9660430204151103,
+            "pointing_inplane_rms_arcsec": 2.7765934740426337,
+            "pointing_inplane_mean_arcsec": 1.676352345452819,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 18
+              },
+              {
+                "samples": 1052,
+                "within_50m": 225
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1383
+              }
+            ],
+            "qraukf_nis": 0.6915970168387059,
+            "qraukf_att_nees_per_dof": 0.24374513301721631
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.0934589695598635,
+          2.5840041636342357
+        ],
+        "ground_r95_m": [
+          1378.804411353052,
+          905.2048241375724
+        ],
+        "ground_50m_coverage_pct": [
+          25.983977708115642,
+          50.418712099335835
+        ],
+        "pass_tb": [
+          0.21274189495272786,
+          7.089995189081821
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08632165361269181,
+              0.06802115040428271,
+              0.03232386264969215
+            ],
+            "torque_gain": [
+              1.0080685316530906,
+              1.0037353682325165,
+              1.011816226532012
+            ],
+            "inertia_singular_values": [
+              0.0012679543766249209,
+              0.0005603912477898527
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08638644221052605,
+              0.0680617021441487,
+              0.03221852231199193
+            ],
+            "torque_gain": [
+              1.0090010071892968,
+              1.001846240640748,
+              1.0056460026537932
+            ],
+            "inertia_singular_values": [
+              0.0014029424053282292,
+              0.0006087647728706538
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931989007443544,
+            "applied_rad": [
+              -1.0521726007804757e-05,
+              -5.635250103322533e-06,
+              -1.4560482129539784e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.8834267866937084,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.652731573446291
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2685642405364295,
+            "applied_rad": [
+              -3.932595718955832e-06,
+              -8.007537160972922e-06,
+              -1.0992694463851804e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.920124686014008,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.171660276222046
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08564528837656439,
+          0.06745418541840793,
+          0.03195372685350598
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.435377767542111,
+            "inplane_rms_arcsec": 1.607341282102161,
+            "inplane_median_abs_arcsec": 1.0551141824795505,
+            "inplane_mean_arcsec": 0.2170693188093696,
+            "inplane_jitter_arcsec": 1.5926163718803896,
+            "pointing_inplane_rms_arcsec": 1.8515801773990024,
+            "pointing_inplane_mean_arcsec": -0.45308393596616336,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 72
+              },
+              {
+                "samples": 1876,
+                "within_50m": 674
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6405924617824076,
+            "qraukf_att_nees_per_dof": 0.17911322716681888
+          },
+          {
+            "attitude_rms_arcsec": 5.699070111910435,
+            "inplane_rms_arcsec": 2.2928308901938803,
+            "inplane_median_abs_arcsec": 1.5928276692842387,
+            "inplane_mean_arcsec": -0.6471766390952539,
+            "inplane_jitter_arcsec": 2.1995990291043124,
+            "pointing_inplane_rms_arcsec": 2.513437820002969,
+            "pointing_inplane_mean_arcsec": 0.2770199172964732,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 40
+              },
+              {
+                "samples": 1052,
+                "within_50m": 277
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1429
+              }
+            ],
+            "qraukf_nis": 0.708124294034382,
+            "qraukf_att_nees_per_dof": 0.19532139435954984
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.8765866943765546,
+          3.5840858113943375
+        ],
+        "ground_r95_m": [
+          1517.5012635452372,
+          1983.603637861921
+        ],
+        "ground_50m_coverage_pct": [
+          22.41559345631744,
+          38.4526558891455
+        ],
+        "pass_tb": [
+          0.2114824151330599,
+          7.079797657156107
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08712644886996994,
+              0.06544884508711503,
+              0.034091372709581715
+            ],
+            "torque_gain": [
+              0.9870975945665031,
+              0.9839413147855506,
+              0.9849745372867982
+            ],
+            "inertia_singular_values": [
+              0.0011745384413711108,
+              0.0005324610143776339
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08706217999525498,
+              0.0653028936352471,
+              0.03430159303616458
+            ],
+            "torque_gain": [
+              0.9871691769672241,
+              0.9794330393556895,
+              0.9890897184329193
+            ],
+            "inertia_singular_values": [
+              0.001275274753101646,
+              0.00057154452265807
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9341971074619537,
+            "applied_rad": [
+              -1.6514979965959784e-06,
+              5.13699932487012e-06,
+              -4.5999115831520854e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.117030092157512,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.101603079341569
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2703447283018363,
+            "applied_rad": [
+              2.0590329290688983e-05,
+              -3.137841725462195e-06,
+              -2.696842430420275e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.33195708926308,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.0301398989159583
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08823207208441902,
+          0.06618329698242421,
+          0.03460690033059897
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 7.377648198384242,
+            "inplane_rms_arcsec": 1.6602548642039066,
+            "inplane_median_abs_arcsec": 1.116280049192152,
+            "inplane_mean_arcsec": 0.15865103455274118,
+            "inplane_jitter_arcsec": 1.6526572734079128,
+            "pointing_inplane_rms_arcsec": 1.9280445970759295,
+            "pointing_inplane_mean_arcsec": -0.4102547037711444,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 57
+              },
+              {
+                "samples": 1879,
+                "within_50m": 587
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6341969746139305,
+            "qraukf_att_nees_per_dof": 0.17707849370496753
+          },
+          {
+            "attitude_rms_arcsec": 5.42044260323688,
+            "inplane_rms_arcsec": 3.5836120312127817,
+            "inplane_median_abs_arcsec": 2.783041682597142,
+            "inplane_mean_arcsec": 2.866822977918626,
+            "inplane_jitter_arcsec": 2.1502560785940785,
+            "pointing_inplane_rms_arcsec": 4.035827622362225,
+            "pointing_inplane_mean_arcsec": -3.1951874527460684,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 13
+              },
+              {
+                "samples": 1051,
+                "within_50m": 117
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1202
+              }
+            ],
+            "qraukf_nis": 0.7280114939002703,
+            "qraukf_att_nees_per_dof": 0.19662312130778514
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.960418842295044,
+          2.5678998898443934
+        ],
+        "ground_r95_m": [
+          2431.7578471496513,
+          988.0095362762388
+        ],
+        "ground_50m_coverage_pct": [
+          8.440878967561911,
+          55.63583815028902
+        ],
+        "pass_tb": [
+          0.20164936328656863,
+          7.0905272022719
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0863552838564495,
+              0.06647860535688499,
+              0.033832777453332186
+            ],
+            "torque_gain": [
+              1.012388156105428,
+              1.0076711701188443,
+              1.017338083222475
+            ],
+            "inertia_singular_values": [
+              0.001239359397710265,
+              0.0005585541647523909
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08637242871867656,
+              0.06651749952791638,
+              0.03377673842007371
+            ],
+            "torque_gain": [
+              1.0125501490023692,
+              1.0058948138841075,
+              1.012600218055943
+            ],
+            "inertia_singular_values": [
+              0.0013571812487679492,
+              0.000602347321905089
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9342028925788353,
+            "applied_rad": [
+              8.069449440801052e-06,
+              -2.657270635531845e-06,
+              6.504763813270866e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.207024306590943,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.668149650977372
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2705952011772954,
+            "applied_rad": [
+              -8.608898386576084e-06,
+              2.270161182970714e-07,
+              2.544593120974868e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.541042421967981,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.6687908405029475
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529991092348833,
+          0.06566027926379599,
+          0.03326840949416132
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.6619141434281355,
+            "inplane_rms_arcsec": 2.1355471828396064,
+            "inplane_median_abs_arcsec": 1.515405494125247,
+            "inplane_mean_arcsec": 0.7918414009199614,
+            "inplane_jitter_arcsec": 1.9833176664173824,
+            "pointing_inplane_rms_arcsec": 2.4255167710783283,
+            "pointing_inplane_mean_arcsec": -1.0204313386522488,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 17
+              },
+              {
+                "samples": 1872,
+                "within_50m": 225
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.5904684086500603,
+            "qraukf_att_nees_per_dof": 0.18217095218259552
+          },
+          {
+            "attitude_rms_arcsec": 4.033186895296707,
+            "inplane_rms_arcsec": 2.0395453691310057,
+            "inplane_median_abs_arcsec": 1.4188783156570235,
+            "inplane_mean_arcsec": -0.5827816629379194,
+            "inplane_jitter_arcsec": 1.9545103852594499,
+            "pointing_inplane_rms_arcsec": 2.2422033566423427,
+            "pointing_inplane_mean_arcsec": 0.21911517234883662,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 50
+              },
+              {
+                "samples": 1052,
+                "within_50m": 354
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1521
+              }
+            ],
+            "qraukf_nis": 0.703485889507952,
+            "qraukf_att_nees_per_dof": 0.2065182533728209
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          3.024992571466831,
+          4.051074978071364
+        ],
+        "ground_r95_m": [
+          2224.940251600572,
+          1535.1126004178402
+        ],
+        "ground_50m_coverage_pct": [
+          11.32404181184669,
+          36.781277087546954
+        ],
+        "pass_tb": [
+          0.20983610818387893,
+          7.076324751441193
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08889226184155814,
+              0.06454446796395917,
+              0.033229936861149355
+            ],
+            "torque_gain": [
+              0.9898627822305075,
+              0.9884597317612899,
+              0.9930007774362752
+            ],
+            "inertia_singular_values": [
+              0.0012144824287157793,
+              0.0005496810286774523
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08904990878387721,
+              0.06429596798184291,
+              0.03332078990094656
+            ],
+            "torque_gain": [
+              0.9918935325885745,
+              0.9821893744507371,
+              0.9931553467517011
+            ],
+            "inertia_singular_values": [
+              0.0013300430315424617,
+              0.000591508897642736
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9327790620245784,
+            "applied_rad": [
+              -8.070622375921528e-06,
+              1.1411525967725702e-06,
+              1.3963169561609589e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.705734820549518,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.514780636944469
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270073896144983,
+            "applied_rad": [
+              1.8380267855061958e-07,
+              -1.7812824905342614e-06,
+              3.6710512804732875e-06
+            ],
+            "raw_mount_magnitude_arcsec": 0.8424943577655647,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.7325994340991784
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08977848472147515,
+          0.06496578954853363,
+          0.033475910134952144
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.87271874906885,
+            "inplane_rms_arcsec": 2.9991636454890016,
+            "inplane_median_abs_arcsec": 2.5426794075827965,
+            "inplane_mean_arcsec": -2.601604054117088,
+            "inplane_jitter_arcsec": 1.4921926544600088,
+            "pointing_inplane_rms_arcsec": 2.897275325918939,
+            "pointing_inplane_mean_arcsec": 2.3447645993402113,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 31
+              },
+              {
+                "samples": 1875,
+                "within_50m": 294
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6177358092302739,
+            "qraukf_att_nees_per_dof": 0.14676013696101647
+          },
+          {
+            "attitude_rms_arcsec": 5.3753669965096496,
+            "inplane_rms_arcsec": 3.2881744074992305,
+            "inplane_median_abs_arcsec": 2.6758711939659694,
+            "inplane_mean_arcsec": 2.6262351824171843,
+            "inplane_jitter_arcsec": 1.9786307641313707,
+            "pointing_inplane_rms_arcsec": 3.6465811056018294,
+            "pointing_inplane_mean_arcsec": -2.919426054013229,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 8
+              },
+              {
+                "samples": 1052,
+                "within_50m": 176
+              },
+              {
+                "samples": 1681,
+                "within_50m": 1089
+              }
+            ],
+            "qraukf_nis": 0.7079748912793444,
+            "qraukf_att_nees_per_dof": 0.16179650806836654
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.636498833718928,
+          3.52601168831973
+        ],
+        "ground_r95_m": [
+          3435.988312806935,
+          1451.1244751696477
+        ],
+        "ground_50m_coverage_pct": [
+          1.7714484195901354,
+          45.24221453287197
+        ],
+        "pass_tb": [
+          0.20929336499668355,
+          7.084835400395253
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08706731150104473,
+              0.06668440604018698,
+              0.03291494912543497
+            ],
+            "torque_gain": [
+              1.0064303180098646,
+              1.0044708785785195,
+              1.007867042097659
+            ],
+            "inertia_singular_values": [
+              0.0012507420412982146,
+              0.0005588338285189918
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08714731799380528,
+              0.06661127908364395,
+              0.032908069589217444
+            ],
+            "torque_gain": [
+              1.0078761770512792,
+              1.000436539456904,
+              1.0045727049952344
+            ],
+            "inertia_singular_values": [
+              0.0013760281850074391,
+              0.0006043349567437237
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934174743992056,
+            "applied_rad": [
+              -2.5498525043826946e-06,
+              -1.2927445585005635e-05,
+              3.6020694972217735e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.8175765120065686,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.973507815045103
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699229649170243,
+            "applied_rad": [
+              -1.7698726996016137e-05,
+              -1.5558565390186365e-05,
+              -9.384922194102074e-07
+            ],
+            "raw_mount_magnitude_arcsec": 4.864503737223059,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.9750211583840556
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08649391800211986,
+          0.06609559108120516,
+          0.03266675364797182
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.801216735008777,
+            "inplane_rms_arcsec": 4.153282908039446,
+            "inplane_median_abs_arcsec": 3.8003517332965084,
+            "inplane_mean_arcsec": 3.8105825790949868,
+            "inplane_jitter_arcsec": 1.6520349034177217,
+            "pointing_inplane_rms_arcsec": 4.461161135125013,
+            "pointing_inplane_mean_arcsec": -4.05417075039596,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 11
+              },
+              {
+                "samples": 1886,
+                "within_50m": 40
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6152822783913999,
+            "qraukf_att_nees_per_dof": 0.18462381007871967
+          },
+          {
+            "attitude_rms_arcsec": 5.551372625219941,
+            "inplane_rms_arcsec": 3.046237187275025,
+            "inplane_median_abs_arcsec": 2.415189709072874,
+            "inplane_mean_arcsec": -2.2813702063993984,
+            "inplane_jitter_arcsec": 2.018640875066792,
+            "pointing_inplane_rms_arcsec": 3.019893266699538,
+            "pointing_inplane_mean_arcsec": 1.9440240462953495,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 22
+              },
+              {
+                "samples": 1052,
+                "within_50m": 240
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1307
+              }
+            ],
+            "qraukf_nis": 0.7176556292395256,
+            "qraukf_att_nees_per_dof": 0.20407997973755768
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.387438964879442,
+          4.916252974025233
+        ],
+        "ground_r95_m": [
+          2721.688243650237,
+          1616.2675167798618
+        ],
+        "ground_50m_coverage_pct": [
+          4.137691237830319,
+          31.572871572871573
+        ],
+        "pass_tb": [
+          0.20819672909274928,
+          7.062514979305704
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0874200074633626,
+              0.06639645135829567,
+              0.0328502078450084
+            ],
+            "torque_gain": [
+              0.9959916717164056,
+              0.9918536325612599,
+              0.9987532181694024
+            ],
+            "inertia_singular_values": [
+              0.0012288218815984578,
+              0.0005494910123497446
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0875754613653381,
+              0.06636177351030051,
+              0.03272943179102807
+            ],
+            "torque_gain": [
+              0.998271853076671,
+              0.9892207913405499,
+              0.9920259949832292
+            ],
+            "inertia_singular_values": [
+              0.0013534410669494364,
+              0.0005933560337378905
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934170965438825,
+            "applied_rad": [
+              -1.163890368614325e-05,
+              2.0411833358979682e-05,
+              1.836283963720086e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.151053423548607,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.34080571532311
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270752862568886,
+            "applied_rad": [
+              -2.087895237779933e-05,
+              1.6676792209993736e-05,
+              2.9859747146756247e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.265148280956272,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.324327696618143
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0877558423067947,
+          0.06662019745096474,
+          0.03290395003025858
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.465680377112863,
+            "inplane_rms_arcsec": 3.7565110589316686,
+            "inplane_median_abs_arcsec": 3.357677861002247,
+            "inplane_mean_arcsec": -3.3924769938282093,
+            "inplane_jitter_arcsec": 1.6132188885028098,
+            "pointing_inplane_rms_arcsec": 3.6278197810756945,
+            "pointing_inplane_mean_arcsec": 3.1497521309180985,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 13
+              },
+              {
+                "samples": 1881,
+                "within_50m": 106
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.614047077428,
+            "qraukf_att_nees_per_dof": 0.28477887140298896
+          },
+          {
+            "attitude_rms_arcsec": 5.9061348667536615,
+            "inplane_rms_arcsec": 3.9591215102726274,
+            "inplane_median_abs_arcsec": 3.2593750531893844,
+            "inplane_mean_arcsec": 3.316652730692979,
+            "inplane_jitter_arcsec": 2.1620494437200586,
+            "pointing_inplane_rms_arcsec": 4.35148039313595,
+            "pointing_inplane_mean_arcsec": -3.6467320491405024,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 8
+              },
+              {
+                "samples": 1053,
+                "within_50m": 97
+              },
+              {
+                "samples": 1684,
+                "within_50m": 989
+              }
+            ],
+            "qraukf_nis": 0.681514974168671,
+            "qraukf_att_nees_per_dof": 0.3023916458487465
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.2937492631790226,
+          3.2005652323941174
+        ],
+        "ground_r95_m": [
+          1254.6739448727687,
+          913.6315575039256
+        ],
+        "ground_50m_coverage_pct": [
+          23.26473665852808,
+          49.62406015037594
+        ],
+        "pass_tb": [
+          0.2108603454290452,
+          7.08312408360485
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08708999426549753,
+              0.06775116847753622,
+              0.03182550392363293
+            ],
+            "torque_gain": [
+              0.9996449876495378,
+              0.994812591479648,
+              1.0001241741336104
+            ],
+            "inertia_singular_values": [
+              0.0012612509726539253,
+              0.0005553712102977334
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08712377111155095,
+              0.06767862257457155,
+              0.03186427298054416
+            ],
+            "torque_gain": [
+              1.0004089198524422,
+              0.9916123595532351,
+              0.9982501093135265
+            ],
+            "inertia_singular_values": [
+              0.00139666539808834,
+              0.000604054474346674
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9379551994487065,
+            "applied_rad": [
+              1.0468800848335523e-05,
+              -1.4969771880504465e-05,
+              2.795695539936962e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.888383648330988,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.7536614184193562
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.272540781205131,
+            "applied_rad": [
+              1.8480188161512954e-05,
+              -2.060138004784654e-05,
+              3.352577637370647e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.966974041024507,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.9936946781287253
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0871245420342254,
+          0.06776961221019308,
+          0.03183331575763333
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.173854492227067,
+            "inplane_rms_arcsec": 1.6835609403243958,
+            "inplane_median_abs_arcsec": 1.12980302661486,
+            "inplane_mean_arcsec": -0.270294358963475,
+            "inplane_jitter_arcsec": 1.6617215167706316,
+            "pointing_inplane_rms_arcsec": 1.8740491984263847,
+            "pointing_inplane_mean_arcsec": 0.028986713895840392,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 62
+              },
+              {
+                "samples": 1872,
+                "within_50m": 605
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6419576142218864,
+            "qraukf_att_nees_per_dof": 0.17460816915013264
+          },
+          {
+            "attitude_rms_arcsec": 5.721255485530509,
+            "inplane_rms_arcsec": 2.192083932454421,
+            "inplane_median_abs_arcsec": 1.4561060521947735,
+            "inplane_mean_arcsec": 0.11099028950868449,
+            "inplane_jitter_arcsec": 2.1892722815035177,
+            "pointing_inplane_rms_arcsec": 2.4981512674306674,
+            "pointing_inplane_mean_arcsec": -0.44028277373022773,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 33
+              },
+              {
+                "samples": 1051,
+                "within_50m": 270
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1413
+              }
+            ],
+            "qraukf_nis": 0.7321075194476409,
+            "qraukf_att_nees_per_dof": 0.193807675056854
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.317097297727107,
+          2.2772662036308504
+        ],
+        "ground_r95_m": [
+          2746.613045311746,
+          931.234976004002
+        ],
+        "ground_50m_coverage_pct": [
+          5.988857938718663,
+          52.45522819179666
+        ],
+        "pass_tb": [
+          0.2079777052826601,
+          7.093260343205086
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0856788318213888,
+              0.06715257226533539,
+              0.03383526257994249
+            ],
+            "torque_gain": [
+              1.0134203979414604,
+              1.0094643967496422,
+              1.010946164259394
+            ],
+            "inertia_singular_values": [
+              0.001232988519204771,
+              0.0005536717499595626
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08563135115215521,
+              0.06699354598812568,
+              0.034041769526385775
+            ],
+            "torque_gain": [
+              1.0132294892243936,
+              1.004707898602123,
+              1.014165318982617
+            ],
+            "inertia_singular_values": [
+              0.0013459545642601207,
+              0.000597623742784213
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934751044738932,
+            "applied_rad": [
+              -1.021785387055708e-05,
+              6.41160701804059e-06,
+              1.0748992308973409e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.332655127991956,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.9235288050572255
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.27018075667626,
+            "applied_rad": [
+              -1.805607180731961e-05,
+              2.3577302476818662e-05,
+              1.2402755096038144e-06
+            ],
+            "raw_mount_magnitude_arcsec": 6.130782727752463,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.5903671294496058
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08455420299073856,
+          0.06619464522250368,
+          0.033478178601867234
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.295099851050599,
+            "inplane_rms_arcsec": 3.6775867389945462,
+            "inplane_median_abs_arcsec": 3.333475434038712,
+            "inplane_mean_arcsec": -3.265117323469651,
+            "inplane_jitter_arcsec": 1.6922331656148686,
+            "pointing_inplane_rms_arcsec": 3.5890806167975566,
+            "pointing_inplane_mean_arcsec": 3.0369702245454056,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 9
+              },
+              {
+                "samples": 1877,
+                "within_50m": 163
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6375283055594413,
+            "qraukf_att_nees_per_dof": 0.19164537687716807
+          },
+          {
+            "attitude_rms_arcsec": 4.554480624756737,
+            "inplane_rms_arcsec": 2.1022773105796184,
+            "inplane_median_abs_arcsec": 1.3344121187146294,
+            "inplane_mean_arcsec": 0.2460855115717954,
+            "inplane_jitter_arcsec": 2.0878246601600243,
+            "pointing_inplane_rms_arcsec": 2.5035142485050432,
+            "pointing_inplane_mean_arcsec": -0.6375567209302672,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 63
+              },
+              {
+                "samples": 1052,
+                "within_50m": 283
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1470
+              }
+            ],
+            "qraukf_nis": 0.675147664518286,
+            "qraukf_att_nees_per_dof": 0.21179201099114486
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.821335183378795,
+          2.4790117018883793
+        ],
+        "ground_r95_m": [
+          1611.3792979712073,
+          1319.4957352035476
+        ],
+        "ground_50m_coverage_pct": [
+          12.731077781653296,
+          49.956634865568084
+        ],
+        "pass_tb": [
+          0.20975123273646837,
+          7.090458697805958
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08681459956220687,
+              0.06635239692387362,
+              0.03349967018058617
+            ],
+            "torque_gain": [
+              1.0201476630574942,
+              1.0155926053467963,
+              1.021085025532318
+            ],
+            "inertia_singular_values": [
+              0.0012648323608178793,
+              0.0005683111821169396
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08683697401916211,
+              0.06637810955880026,
+              0.03345158308870432
+            ],
+            "torque_gain": [
+              1.0203332147320143,
+              1.0134397105424902,
+              1.0162461856180904
+            ],
+            "inertia_singular_values": [
+              0.0013870275952908438,
+              0.0006133296350364043
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9329572539386315,
+            "applied_rad": [
+              2.7697776331746602e-05,
+              -7.600267438091012e-06,
+              -1.3432867680078945e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.5401649473614425,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.0742739594661774
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699272928756176,
+            "applied_rad": [
+              2.5384704958497833e-05,
+              -8.133271715277992e-06,
+              -8.297172833324594e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.75835940258869,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.150390544981571
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08512291978341337,
+          0.06501983979588782,
+          0.03282482863357088
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.0445356257216645,
+            "inplane_rms_arcsec": 2.2791947302720423,
+            "inplane_median_abs_arcsec": 1.767480769046504,
+            "inplane_mean_arcsec": 1.7436760687385375,
+            "inplane_jitter_arcsec": 1.4677610111351116,
+            "pointing_inplane_rms_arcsec": 2.594846723258172,
+            "pointing_inplane_mean_arcsec": -1.9768808153848705,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 36
+              },
+              {
+                "samples": 1872,
+                "within_50m": 329
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.603879989220081,
+            "qraukf_att_nees_per_dof": 0.19399218018092512
+          },
+          {
+            "attitude_rms_arcsec": 4.151236090569956,
+            "inplane_rms_arcsec": 2.6837565295728285,
+            "inplane_median_abs_arcsec": 2.0221064222698004,
+            "inplane_mean_arcsec": -1.8729200866003424,
+            "inplane_jitter_arcsec": 1.9221653048668208,
+            "pointing_inplane_rms_arcsec": 2.6544093989088333,
+            "pointing_inplane_mean_arcsec": 1.5115972265452455,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 40
+              },
+              {
+                "samples": 1051,
+                "within_50m": 294
+              },
+              {
+                "samples": 1680,
+                "within_50m": 1394
+              }
+            ],
+            "qraukf_nis": 0.6651313365091266,
+            "qraukf_att_nees_per_dof": 0.20881413614014446
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.2538497251765217,
+          4.012364357187016
+        ],
+        "ground_r95_m": [
+          1224.5574804442224,
+          1869.9177255111456
+        ],
+        "ground_50m_coverage_pct": [
+          24.869565217391305,
+          36.15118291979227
+        ],
+        "pass_tb": [
+          0.21439667644317403,
+          7.074355068413203
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08690602352386133,
+              0.06613258549370149,
+              0.03362805764910385
+            ],
+            "torque_gain": [
+              0.9989596489026052,
+              0.9966362141543227,
+              0.9996769012440403
+            ],
+            "inertia_singular_values": [
+              0.001214558460102326,
+              0.0005470717948112676
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08692117747884139,
+              0.06607670393888729,
+              0.033668785248938
+            ],
+            "torque_gain": [
+              0.9994436707092934,
+              0.9936011716067307,
+              0.998380703989006
+            ],
+            "inertia_singular_values": [
+              0.001325756886436617,
+              0.0005885973489795995
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.932494514875068,
+            "applied_rad": [
+              9.665386291883409e-06,
+              -1.2746952448358983e-05,
+              1.1020038995293146e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.00677415436317,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.615033486171428
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268928823920467,
+            "applied_rad": [
+              2.709121280716946e-05,
+              -1.7981694961820035e-05,
+              4.875319679477316e-07
+            ],
+            "raw_mount_magnitude_arcsec": 6.707612421664014,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.377724910628297
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08699626188864638,
+          0.06603487156593263,
+          0.033645627222309966
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.921200004318437,
+            "inplane_rms_arcsec": 1.6200992587299752,
+            "inplane_median_abs_arcsec": 1.059036559782908,
+            "inplane_mean_arcsec": -0.2678502515897299,
+            "inplane_jitter_arcsec": 1.5978040714870936,
+            "pointing_inplane_rms_arcsec": 1.818268986669574,
+            "pointing_inplane_mean_arcsec": 0.01666258083762321,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 83
+              },
+              {
+                "samples": 1882,
+                "within_50m": 632
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6224832532525357,
+            "qraukf_att_nees_per_dof": 0.20263288401223853
+          },
+          {
+            "attitude_rms_arcsec": 5.49107663197716,
+            "inplane_rms_arcsec": 3.7996730711684856,
+            "inplane_median_abs_arcsec": 3.066004939386512,
+            "inplane_mean_arcsec": 3.150780156563562,
+            "inplane_jitter_arcsec": 2.123699567445511,
+            "pointing_inplane_rms_arcsec": 4.240516708899977,
+            "pointing_inplane_mean_arcsec": -3.4988046887771045,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 15
+              },
+              {
+                "samples": 1052,
+                "within_50m": 82
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1156
+              }
+            ],
+            "qraukf_nis": 0.7184657082872805,
+            "qraukf_att_nees_per_dof": 0.22651471663230674
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          5.058592628407282,
+          3.0315772125673504
+        ],
+        "ground_r95_m": [
+          3521.5254647975007,
+          1694.772252515664
+        ],
+        "ground_50m_coverage_pct": [
+          1.2856150104239055,
+          43.03432362272858
+        ],
+        "pass_tb": [
+          0.20842132272173228,
+          7.0858490964290235
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08752428176221355,
+              0.0664151078385386,
+              0.03272727706591453
+            ],
+            "torque_gain": [
+              1.0172409701313259,
+              1.0140998471365088,
+              1.014758246866789
+            ],
+            "inertia_singular_values": [
+              0.0012802491038118452,
+              0.0005713969734436234
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0875161302785859,
+              0.06628335563935771,
+              0.03286718074872306
+            ],
+            "torque_gain": [
+              1.0167346464020315,
+              1.0095488975588092,
+              1.0159789758959121
+            ],
+            "inertia_singular_values": [
+              0.0014070531940654973,
+              0.0006183482660980656
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9289635829842924,
+            "applied_rad": [
+              -8.764301461573728e-06,
+              8.373764966588181e-07,
+              2.463182297522386e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.8167100199429573,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.758366734730589
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.267245765452657,
+            "applied_rad": [
+              8.429197680988358e-06,
+              -9.793624410164125e-06,
+              -6.435629609534196e-08
+            ],
+            "raw_mount_magnitude_arcsec": 2.665294049767349,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.93852375469799
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08604204003875546,
+          0.06518131651639293,
+          0.03226094609239577
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.046833536640421,
+            "inplane_rms_arcsec": 4.097202039546655,
+            "inplane_median_abs_arcsec": 3.7009245471281043,
+            "inplane_mean_arcsec": 3.7810833275324915,
+            "inplane_jitter_arcsec": 1.5781233865325892,
+            "pointing_inplane_rms_arcsec": 4.394912425946463,
+            "pointing_inplane_mean_arcsec": -4.023333053269181,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 6
+              },
+              {
+                "samples": 1885,
+                "within_50m": 31
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6119063856477974,
+            "qraukf_att_nees_per_dof": 0.1552335778839583
+          },
+          {
+            "attitude_rms_arcsec": 6.277775847090997,
+            "inplane_rms_arcsec": 3.521088779373305,
+            "inplane_median_abs_arcsec": 2.7967653470868146,
+            "inplane_mean_arcsec": -2.687067917552822,
+            "inplane_jitter_arcsec": 2.275463073461517,
+            "pointing_inplane_rms_arcsec": 3.4606098385597535,
+            "pointing_inplane_mean_arcsec": 2.336083576502034,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 16
+              },
+              {
+                "samples": 1053,
+                "within_50m": 198
+              },
+              {
+                "samples": 1686,
+                "within_50m": 1278
+              }
+            ],
+            "qraukf_nis": 0.7041297190121587,
+            "qraukf_att_nees_per_dof": 0.1771539814356086
+          }
+        ],
+        "transport_by_age": []
+      }
+    ],
+    "2.5": [
+      {
+        "angle_median_arcsec": [
+          5.167873056372961,
+          3.9841132982831207
+        ],
+        "ground_r95_m": [
+          1902.1608665835965,
+          1430.2826193588235
+        ],
+        "ground_50m_coverage_pct": [
+          14.758092586146883,
+          47.97921478060046
+        ],
+        "pass_tb": [
+          0.20546651443788677,
+          7.081338038883341
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0879128550987648,
+              0.0662294313159576,
+              0.03252438025194427
+            ],
+            "torque_gain": [
+              0.9868313316816133,
+              0.984733288446464,
+              0.9889237755134722
+            ],
+            "inertia_singular_values": [
+              0.0012190648993407212,
+              0.0005440556754116822
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0879317037340228,
+              0.06621172983658688,
+              0.032523233096057
+            ],
+            "torque_gain": [
+              0.9873481872318248,
+              0.9825777429110699,
+              0.9858340373810976
+            ],
+            "inertia_singular_values": [
+              0.0013402454138043203,
+              0.0005876156781919088
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.93091210965689,
+            "applied_rad": [
+              -8.256514977682784e-07,
+              -3.148364476227269e-06,
+              -1.0321031430221623e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.232215888080945,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.46822277914924
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.269011331898433,
+            "applied_rad": [
+              -6.17907025699962e-06,
+              -5.788344689512708e-06,
+              -1.6509136451870914e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.826962251736448,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.800352732633081
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08908042806488138,
+          0.06692384461369509,
+          0.0329075739131242
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 7.483461622247354,
+            "inplane_rms_arcsec": 1.8826565041221999,
+            "inplane_median_abs_arcsec": 1.2249741995722807,
+            "inplane_mean_arcsec": 0.17569386945765061,
+            "inplane_jitter_arcsec": 1.8744404969879997,
+            "pointing_inplane_rms_arcsec": 2.0159755752502115,
+            "pointing_inplane_mean_arcsec": -0.4199564946312004,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 22
+              },
+              {
+                "samples": 1880,
+                "within_50m": 402
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6137036119572372,
+            "qraukf_att_nees_per_dof": 0.2265140955341729
+          },
+          {
+            "attitude_rms_arcsec": 5.983178842897194,
+            "inplane_rms_arcsec": 2.8163886802551055,
+            "inplane_median_abs_arcsec": 2.0382143192274134,
+            "inplane_mean_arcsec": -1.9900429243030937,
+            "inplane_jitter_arcsec": 1.9929310970779408,
+            "pointing_inplane_rms_arcsec": 2.7345536806476063,
+            "pointing_inplane_mean_arcsec": 1.6811630110746427,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 19
+              },
+              {
+                "samples": 1052,
+                "within_50m": 232
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1411
+              }
+            ],
+            "qraukf_nis": 0.683251283386647,
+            "qraukf_att_nees_per_dof": 0.24128200118030665
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.1996199518331063,
+          2.618916379301249
+        ],
+        "ground_r95_m": [
+          1299.331623655247,
+          808.2183752223197
+        ],
+        "ground_50m_coverage_pct": [
+          24.869383490073147,
+          51.31388969101934
+        ],
+        "pass_tb": [
+          0.21263705178587672,
+          7.0902773545099125
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08632165361269181,
+              0.06802115040428271,
+              0.03232386264969215
+            ],
+            "torque_gain": [
+              1.0080685316530906,
+              1.0037353682325165,
+              1.011816226532012
+            ],
+            "inertia_singular_values": [
+              0.0012679543766249209,
+              0.0005603912477898527
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0863864422105149,
+              0.06806170214414779,
+              0.032218522312003985
+            ],
+            "torque_gain": [
+              1.0090010071910516,
+              1.0018462406406037,
+              1.0056460026532916
+            ],
+            "inertia_singular_values": [
+              0.0014029424053159636,
+              0.0006087647728563623
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931989007443544,
+            "applied_rad": [
+              -1.0521726007804757e-05,
+              -5.635250103322533e-06,
+              -1.4560482129539784e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.8834267866937084,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.652731573446291
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2685642405362274,
+            "applied_rad": [
+              -3.932595719046232e-06,
+              -8.007537161240543e-06,
+              -1.0992694463908074e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.920124686059423,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.171660276203558
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08564528837656439,
+          0.06745418541840793,
+          0.03195372685350598
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.318426011133628,
+            "inplane_rms_arcsec": 1.64673383122121,
+            "inplane_median_abs_arcsec": 1.1132341660308565,
+            "inplane_mean_arcsec": 0.196348500830186,
+            "inplane_jitter_arcsec": 1.6349861091490117,
+            "pointing_inplane_rms_arcsec": 1.850173144945712,
+            "pointing_inplane_mean_arcsec": -0.4320232115356771,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 73
+              },
+              {
+                "samples": 1876,
+                "within_50m": 641
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6405923954805479,
+            "qraukf_att_nees_per_dof": 0.17911322132717336
+          },
+          {
+            "attitude_rms_arcsec": 5.5635318181011195,
+            "inplane_rms_arcsec": 2.274235304414259,
+            "inplane_median_abs_arcsec": 1.6017865403609675,
+            "inplane_mean_arcsec": -0.5809166937068873,
+            "inplane_jitter_arcsec": 2.1987910348227446,
+            "pointing_inplane_rms_arcsec": 2.431792336723397,
+            "pointing_inplane_mean_arcsec": 0.2199714900864591,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 46
+              },
+              {
+                "samples": 1052,
+                "within_50m": 293
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1438
+              }
+            ],
+            "qraukf_nis": 0.708542284561253,
+            "qraukf_att_nees_per_dof": 0.19541823171241698
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.857910288222597,
+          3.737772530100215
+        ],
+        "ground_r95_m": [
+          1528.7119920134649,
+          2059.089693917646
+        ],
+        "ground_50m_coverage_pct": [
+          22.3807866341803,
+          37.75981524249423
+        ],
+        "pass_tb": [
+          0.2115224165284788,
+          7.080526827020793
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08712644886996994,
+              0.06544884508711503,
+              0.034091372709581715
+            ],
+            "torque_gain": [
+              0.9870975945665031,
+              0.9839413147855506,
+              0.9849745372867982
+            ],
+            "inertia_singular_values": [
+              0.0011745384413711108,
+              0.0005324610143776339
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08706217999564883,
+              0.0653028936270139,
+              0.03430159304400394
+            ],
+            "torque_gain": [
+              0.9871691769776235,
+              0.979433039230627,
+              0.9890897186593367
+            ],
+            "inertia_singular_values": [
+              0.00127527475350985,
+              0.0005715445226735849
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9341971074619537,
+            "applied_rad": [
+              -1.6514979965959784e-06,
+              5.13699932487012e-06,
+              -4.5999115831520854e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.117030092157512,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.101603079341569
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270344728300984,
+            "applied_rad": [
+              2.0590329290394056e-05,
+              -3.137841725682157e-06,
+              -2.6968424306174e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.331957089215438,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.030139898993947
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08823207208441902,
+          0.06618329698242421,
+          0.03460690033059897
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 7.300606165429581,
+            "inplane_rms_arcsec": 1.6892015870069284,
+            "inplane_median_abs_arcsec": 1.148984944232943,
+            "inplane_mean_arcsec": 0.1470669243506858,
+            "inplane_jitter_arcsec": 1.6827873666357123,
+            "pointing_inplane_rms_arcsec": 1.9137087009366838,
+            "pointing_inplane_mean_arcsec": -0.39845407664334587,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 50
+              },
+              {
+                "samples": 1879,
+                "within_50m": 593
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6333433964969406,
+            "qraukf_att_nees_per_dof": 0.1770249733337702
+          },
+          {
+            "attitude_rms_arcsec": 5.2648286226661885,
+            "inplane_rms_arcsec": 3.5722333050763857,
+            "inplane_median_abs_arcsec": 2.8539926466266703,
+            "inplane_mean_arcsec": 2.938491923283135,
+            "inplane_jitter_arcsec": 2.0312843234507416,
+            "pointing_inplane_rms_arcsec": 3.965350982834511,
+            "pointing_inplane_mean_arcsec": -3.2617321008088758,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 17
+              },
+              {
+                "samples": 1051,
+                "within_50m": 88
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1203
+              }
+            ],
+            "qraukf_nis": 0.7280110777592445,
+            "qraukf_att_nees_per_dof": 0.19662310903499228
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.969920621418136,
+          2.5771337657786075
+        ],
+        "ground_r95_m": [
+          1877.249014919127,
+          887.1768793964593
+        ],
+        "ground_50m_coverage_pct": [
+          9.382629926752703,
+          55.809248554913296
+        ],
+        "pass_tb": [
+          0.20261389228073054,
+          7.090613787617098
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0863552838564495,
+              0.06647860535688499,
+              0.033832777453332186
+            ],
+            "torque_gain": [
+              1.012388156105428,
+              1.0076711701188443,
+              1.017338083222475
+            ],
+            "inertia_singular_values": [
+              0.001239359397710265,
+              0.0005585541647523909
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08637242872307524,
+              0.06651749954714586,
+              0.03377673839644557
+            ],
+            "torque_gain": [
+              1.0125501521202163,
+              1.0058948127447744,
+              1.0126002172659807
+            ],
+            "inertia_singular_values": [
+              0.0013571811656529096,
+              0.0006023473254838159
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9342028925788353,
+            "applied_rad": [
+              8.069449440801052e-06,
+              -2.657270635531845e-06,
+              6.504763813270866e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.207024306590943,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.668149650977372
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270595200057941,
+            "applied_rad": [
+              -8.608898365874475e-06,
+              2.2701603799144407e-07,
+              2.5445931169599386e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.541042412615295,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.668790826666595
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529991092348833,
+          0.06566027926379599,
+          0.03326840949416132
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.473725566268341,
+            "inplane_rms_arcsec": 2.1084928910571428,
+            "inplane_median_abs_arcsec": 1.4595625523080642,
+            "inplane_mean_arcsec": 0.7528336947513503,
+            "inplane_jitter_arcsec": 1.969513569307289,
+            "pointing_inplane_rms_arcsec": 2.358709612798171,
+            "pointing_inplane_mean_arcsec": -0.9811896930846556,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 31
+              },
+              {
+                "samples": 1872,
+                "within_50m": 238
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.5981477982195704,
+            "qraukf_att_nees_per_dof": 0.17691589550884923
+          },
+          {
+            "attitude_rms_arcsec": 3.8775408474083806,
+            "inplane_rms_arcsec": 1.9382665612219008,
+            "inplane_median_abs_arcsec": 1.2853592765794553,
+            "inplane_mean_arcsec": -0.5009439507827066,
+            "inplane_jitter_arcsec": 1.8724135281836611,
+            "pointing_inplane_rms_arcsec": 2.092468727012816,
+            "pointing_inplane_mean_arcsec": 0.1430548956305176,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 50
+              },
+              {
+                "samples": 1052,
+                "within_50m": 347
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1534
+              }
+            ],
+            "qraukf_nis": 0.7215601334648917,
+            "qraukf_att_nees_per_dof": 0.20605925638469627
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          3.061116247833069,
+          4.123428378372681
+        ],
+        "ground_r95_m": [
+          2305.665543585934,
+          1513.3663213322436
+        ],
+        "ground_50m_coverage_pct": [
+          11.114982578397212,
+          36.290089569488586
+        ],
+        "pass_tb": [
+          0.20975907776180586,
+          7.076199644635411
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08889226184155814,
+              0.06454446796395917,
+              0.033229936861149355
+            ],
+            "torque_gain": [
+              0.9898627822305075,
+              0.9884597317612899,
+              0.9930007774362752
+            ],
+            "inertia_singular_values": [
+              0.0012144824287157793,
+              0.0005496810286774523
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.089049908783877,
+              0.06429596798177219,
+              0.03332078990101749
+            ],
+            "torque_gain": [
+              0.9918935325899481,
+              0.9821893744495855,
+              0.9931553467536343
+            ],
+            "inertia_singular_values": [
+              0.0013300430315323587,
+              0.0005915088976316108
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9327790620245784,
+            "applied_rad": [
+              -8.070622375921528e-06,
+              1.1411525967725702e-06,
+              1.3963169561609589e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.705734820549518,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.514780636944469
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2700738961453157,
+            "applied_rad": [
+              1.838026786672032e-07,
+              -1.7812824904779527e-06,
+              3.671051280330283e-06
+            ],
+            "raw_mount_magnitude_arcsec": 0.8424943577350708,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.732599434079656
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08977848472147515,
+          0.06496578954853363,
+          0.033475910134952144
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.828573954210686,
+            "inplane_rms_arcsec": 3.049935273533362,
+            "inplane_median_abs_arcsec": 2.581046533132211,
+            "inplane_mean_arcsec": -2.6271859614806994,
+            "inplane_jitter_arcsec": 1.5491930468930442,
+            "pointing_inplane_rms_arcsec": 2.9311435789513336,
+            "pointing_inplane_mean_arcsec": 2.3707665833580522,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 23
+              },
+              {
+                "samples": 1875,
+                "within_50m": 296
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6177357159038142,
+            "qraukf_att_nees_per_dof": 0.14676010884039778
+          },
+          {
+            "attitude_rms_arcsec": 5.344501429983598,
+            "inplane_rms_arcsec": 3.3156062998343794,
+            "inplane_median_abs_arcsec": 2.692076926852215,
+            "inplane_mean_arcsec": 2.700059156259945,
+            "inplane_jitter_arcsec": 1.9242987523246629,
+            "pointing_inplane_rms_arcsec": 3.630129224452733,
+            "pointing_inplane_mean_arcsec": -2.987518388014876,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 11
+              },
+              {
+                "samples": 1052,
+                "within_50m": 172
+              },
+              {
+                "samples": 1681,
+                "within_50m": 1073
+              }
+            ],
+            "qraukf_nis": 0.6978994475659958,
+            "qraukf_att_nees_per_dof": 0.16295564038477314
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.349077338802686,
+          3.4750289751507517
+        ],
+        "ground_r95_m": [
+          2601.1689596336,
+          1297.2288148519385
+        ],
+        "ground_50m_coverage_pct": [
+          1.1462313303230287,
+          46.74163783160323
+        ],
+        "pass_tb": [
+          0.2108210686393511,
+          7.086151557499055
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08706731150104473,
+              0.06668440604018698,
+              0.03291494912543497
+            ],
+            "torque_gain": [
+              1.0064303180098646,
+              1.0044708785785195,
+              1.007867042097659
+            ],
+            "inertia_singular_values": [
+              0.0012507420412982146,
+              0.0005588338285189918
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08714733663170748,
+              0.06661129885777713,
+              0.032908031177182044
+            ],
+            "torque_gain": [
+              1.0078618797915908,
+              1.0004395794680194,
+              1.00451484415828
+            ],
+            "inertia_singular_values": [
+              0.001375992006642999,
+              0.0006042620535432041
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934174743992056,
+            "applied_rad": [
+              -2.5498525043826946e-06,
+              -1.2927445585005635e-05,
+              3.6020694972217735e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.8175765120065686,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.973507815045103
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2703546958219776,
+            "applied_rad": [
+              -1.9552270863537083e-05,
+              -1.634445834248505e-05,
+              -2.3125497830367597e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.278043948153525,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.0871458022261935
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08649391800211986,
+          0.06609559108120516,
+          0.03266675364797182
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.526729755193096,
+            "inplane_rms_arcsec": 3.84189295899199,
+            "inplane_median_abs_arcsec": 3.4595313878932825,
+            "inplane_mean_arcsec": 3.513050062477539,
+            "inplane_jitter_arcsec": 1.5551915531145333,
+            "pointing_inplane_rms_arcsec": 4.13926558335552,
+            "pointing_inplane_mean_arcsec": -3.755968203995306,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 6
+              },
+              {
+                "samples": 1886,
+                "within_50m": 27
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6242973519436898,
+            "qraukf_att_nees_per_dof": 0.18170626867947806
+          },
+          {
+            "attitude_rms_arcsec": 5.732623761307984,
+            "inplane_rms_arcsec": 2.9288939544637542,
+            "inplane_median_abs_arcsec": 2.1921760121653673,
+            "inplane_mean_arcsec": -2.124473267767124,
+            "inplane_jitter_arcsec": 2.0161927316199715,
+            "pointing_inplane_rms_arcsec": 2.8695124779697645,
+            "pointing_inplane_mean_arcsec": 1.7843514745510878,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 22
+              },
+              {
+                "samples": 1052,
+                "within_50m": 222
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1377
+              }
+            ],
+            "qraukf_nis": 0.7167168720124105,
+            "qraukf_att_nees_per_dof": 0.2058218862152663
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.444242468069868,
+          5.086086905139888
+        ],
+        "ground_r95_m": [
+          2745.2069193098478,
+          1524.671142405218
+        ],
+        "ground_50m_coverage_pct": [
+          4.207232267037552,
+          29.20634920634921
+        ],
+        "pass_tb": [
+          0.20795128336426505,
+          7.060549070904931
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0874200074633626,
+              0.06639645135829567,
+              0.0328502078450084
+            ],
+            "torque_gain": [
+              0.9959916717164056,
+              0.9918536325612599,
+              0.9987532181694024
+            ],
+            "inertia_singular_values": [
+              0.0012288218815984578,
+              0.0005494910123497446
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08757546136531116,
+              0.06636177351030123,
+              0.032729431791054274
+            ],
+            "torque_gain": [
+              0.9982718530766261,
+              0.9892207913417999,
+              0.9920259949863418
+            ],
+            "inertia_singular_values": [
+              0.0013534410669434529,
+              0.000593356033732001
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934170965438825,
+            "applied_rad": [
+              -1.163890368614325e-05,
+              2.0411833358979682e-05,
+              1.836283963720086e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.151053423548607,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.34080571532311
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270752862568416,
+            "applied_rad": [
+              -2.087895237827016e-05,
+              1.667679220999139e-05,
+              2.98597471466986e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.265148280997812,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.324327696638993
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0877558423067947,
+          0.06662019745096474,
+          0.03290395003025858
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.383066204421653,
+            "inplane_rms_arcsec": 3.8107799289592905,
+            "inplane_median_abs_arcsec": 3.4480663955980573,
+            "inplane_mean_arcsec": -3.415782323249595,
+            "inplane_jitter_arcsec": 1.689519099369573,
+            "pointing_inplane_rms_arcsec": 3.6724184891982055,
+            "pointing_inplane_mean_arcsec": 3.1729868781731443,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 10
+              },
+              {
+                "samples": 1881,
+                "within_50m": 111
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.614046926046475,
+            "qraukf_att_nees_per_dof": 0.2847788757499789
+          },
+          {
+            "attitude_rms_arcsec": 5.942487200170034,
+            "inplane_rms_arcsec": 4.046610160137106,
+            "inplane_median_abs_arcsec": 3.4274103475309894,
+            "inplane_mean_arcsec": 3.389135640402071,
+            "inplane_jitter_arcsec": 2.211066122729326,
+            "pointing_inplane_rms_arcsec": 4.405457014131456,
+            "pointing_inplane_mean_arcsec": -3.715372180951749,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 16
+              },
+              {
+                "samples": 1053,
+                "within_50m": 119
+              },
+              {
+                "samples": 1684,
+                "within_50m": 877
+              }
+            ],
+            "qraukf_nis": 0.6734405501833244,
+            "qraukf_att_nees_per_dof": 0.3020056307043025
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.37132819310015,
+          3.1999046008838583
+        ],
+        "ground_r95_m": [
+          1442.7199976987029,
+          930.27501067121
+        ],
+        "ground_50m_coverage_pct": [
+          22.009068712940355,
+          50.92539039907461
+        ],
+        "pass_tb": [
+          0.2107891823598101,
+          7.083704290147035
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08708999426549753,
+              0.06775116847753622,
+              0.03182550392363293
+            ],
+            "torque_gain": [
+              0.9996449876495378,
+              0.994812591479648,
+              1.0001241741336104
+            ],
+            "inertia_singular_values": [
+              0.0012612509726539253,
+              0.0005553712102977334
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08712377111152682,
+              0.06767862257459119,
+              0.031864272980548655
+            ],
+            "torque_gain": [
+              1.0004089198345707,
+              0.9916123595672506,
+              0.9982501092883714
+            ],
+            "inertia_singular_values": [
+              0.001396665398265359,
+              0.000604054474429353
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9379551994487065,
+            "applied_rad": [
+              1.0468800848335523e-05,
+              -1.4969771880504465e-05,
+              2.795695539936962e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.888383648330988,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.7536614184193562
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2725407812154685,
+            "applied_rad": [
+              1.8480188160698972e-05,
+              -2.0601380047550052e-05,
+              3.352577637313341e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.966974040833,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.993694677916408
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0871245420342254,
+          0.06776961221019308,
+          0.03183331575763333
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 4.020033984578888,
+            "inplane_rms_arcsec": 1.7139385248151833,
+            "inplane_median_abs_arcsec": 1.1926224203647573,
+            "inplane_mean_arcsec": -0.2917272195682812,
+            "inplane_jitter_arcsec": 1.6889288014030095,
+            "pointing_inplane_rms_arcsec": 1.8583636554690959,
+            "pointing_inplane_mean_arcsec": 0.050643885733795496,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 63
+              },
+              {
+                "samples": 1872,
+                "within_50m": 568
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6417846679612265,
+            "qraukf_att_nees_per_dof": 0.1746780883074389
+          },
+          {
+            "attitude_rms_arcsec": 5.499459974098919,
+            "inplane_rms_arcsec": 2.155130389084173,
+            "inplane_median_abs_arcsec": 1.424792668706735,
+            "inplane_mean_arcsec": 0.17504172573110532,
+            "inplane_jitter_arcsec": 2.1480100996520424,
+            "pointing_inplane_rms_arcsec": 2.3833237109528027,
+            "pointing_inplane_mean_arcsec": -0.49772927850418186,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 35
+              },
+              {
+                "samples": 1051,
+                "within_50m": 304
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1422
+              }
+            ],
+            "qraukf_nis": 0.7220696304346248,
+            "qraukf_att_nees_per_dof": 0.19315686142110158
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          4.28920428234627,
+          2.288251615394639
+        ],
+        "ground_r95_m": [
+          2570.7386864255186,
+          953.2695632822521
+        ],
+        "ground_50m_coverage_pct": [
+          6.093314763231198,
+          52.599653379549395
+        ],
+        "pass_tb": [
+          0.2078146979878364,
+          7.094043959605485
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.0856788318213888,
+              0.06715257226533539,
+              0.03383526257994249
+            ],
+            "torque_gain": [
+              1.0134203979414604,
+              1.0094643967496422,
+              1.010946164259394
+            ],
+            "inertia_singular_values": [
+              0.001232988519204771,
+              0.0005536717499595626
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08563135115200178,
+              0.06699354598877816,
+              0.03404176952588673
+            ],
+            "torque_gain": [
+              1.0132294904554673,
+              1.0047078985000824,
+              1.0141653187656636
+            ],
+            "inertia_singular_values": [
+              0.0013459545693222756,
+              0.0005976237442909618
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.934751044738932,
+            "applied_rad": [
+              -1.021785387055708e-05,
+              6.41160701804059e-06,
+              1.0748992308973409e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.332655127991956,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.9235288050572255
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2701807563885703,
+            "applied_rad": [
+              -1.8056071768032985e-05,
+              2.3577302487091905e-05,
+              1.2402755054218762e-06
+            ],
+            "raw_mount_magnitude_arcsec": 6.130782724474657,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.5903671378094453
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08455420299073856,
+          0.06619464522250368,
+          0.033478178601867234
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 6.1517451093140085,
+            "inplane_rms_arcsec": 3.7039877676225066,
+            "inplane_median_abs_arcsec": 3.3400062886897928,
+            "inplane_mean_arcsec": -3.277739017425849,
+            "inplane_jitter_arcsec": 1.7250948716929713,
+            "pointing_inplane_rms_arcsec": 3.5929422791553343,
+            "pointing_inplane_mean_arcsec": 3.0501162636184223,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 19
+              },
+              {
+                "samples": 1877,
+                "within_50m": 156
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6377488575497307,
+            "qraukf_att_nees_per_dof": 0.1902034631875675
+          },
+          {
+            "attitude_rms_arcsec": 4.287347460711058,
+            "inplane_rms_arcsec": 2.0179794854296973,
+            "inplane_median_abs_arcsec": 1.3064562081984707,
+            "inplane_mean_arcsec": 0.31489804450604947,
+            "inplane_jitter_arcsec": 1.9932587451661592,
+            "pointing_inplane_rms_arcsec": 2.364332428174493,
+            "pointing_inplane_mean_arcsec": -0.698996417801615,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 49
+              },
+              {
+                "samples": 1052,
+                "within_50m": 271
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1501
+              }
+            ],
+            "qraukf_nis": 0.6753613869864841,
+            "qraukf_att_nees_per_dof": 0.21190627086531322
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.7870503215281235,
+          2.532844884954358
+        ],
+        "ground_r95_m": [
+          1688.2219401307893,
+          1231.338723968106
+        ],
+        "ground_50m_coverage_pct": [
+          13.637949075688875,
+          49.98554495518936
+        ],
+        "pass_tb": [
+          0.20966453930332485,
+          7.09031203102492
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08681459956220687,
+              0.06635239692387362,
+              0.03349967018058617
+            ],
+            "torque_gain": [
+              1.0201476630574942,
+              1.0155926053467963,
+              1.021085025532318
+            ],
+            "inertia_singular_values": [
+              0.0012648323608178793,
+              0.0005683111821169396
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0868369740192173,
+              0.06637810955803965,
+              0.03345158308940973
+            ],
+            "torque_gain": [
+              1.0203332147310522,
+              1.0134397105297577,
+              1.0162461856388296
+            ],
+            "inertia_singular_values": [
+              0.0013870275952902551,
+              0.0006133296350318889
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9329572539386315,
+            "applied_rad": [
+              2.7697776331746602e-05,
+              -7.600267438091012e-06,
+              -1.3432867680078945e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.5401649473614425,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.0742739594661774
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699272928755394,
+            "applied_rad": [
+              2.5384704958448668e-05,
+              -8.133271715477658e-06,
+              -8.297172833448567e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.7583594025990665,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.150390544932074
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08512291978341337,
+          0.06501983979588782,
+          0.03282482863357088
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 3.949921976283139,
+            "inplane_rms_arcsec": 2.3053934748991822,
+            "inplane_median_abs_arcsec": 1.759541081450919,
+            "inplane_mean_arcsec": 1.7369949697337264,
+            "inplane_jitter_arcsec": 1.5158125046414737,
+            "pointing_inplane_rms_arcsec": 2.5978230362659223,
+            "pointing_inplane_mean_arcsec": -1.9699790823357897,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 46
+              },
+              {
+                "samples": 1872,
+                "within_50m": 345
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6038799546166922,
+            "qraukf_att_nees_per_dof": 0.19399216469732428
+          },
+          {
+            "attitude_rms_arcsec": 4.0173301861720985,
+            "inplane_rms_arcsec": 2.643978318134479,
+            "inplane_median_abs_arcsec": 2.0119690596171838,
+            "inplane_mean_arcsec": -1.8133938457642067,
+            "inplane_jitter_arcsec": 1.9241164483756512,
+            "pointing_inplane_rms_arcsec": 2.5820058756357325,
+            "pointing_inplane_mean_arcsec": 1.4569427536914075,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 27
+              },
+              {
+                "samples": 1051,
+                "within_50m": 286
+              },
+              {
+                "samples": 1680,
+                "within_50m": 1416
+              }
+            ],
+            "qraukf_nis": 0.6651310984775326,
+            "qraukf_att_nees_per_dof": 0.20881411362553304
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          2.2455395014183757,
+          4.078411510706321
+        ],
+        "ground_r95_m": [
+          1170.7821628596093,
+          1910.903245610751
+        ],
+        "ground_50m_coverage_pct": [
+          24.556521739130435,
+          35.401038661281014
+        ],
+        "pass_tb": [
+          0.2144288777538028,
+          7.074067174683462
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08690602352386133,
+              0.06613258549370149,
+              0.03362805764910385
+            ],
+            "torque_gain": [
+              0.9989596489026052,
+              0.9966362141543227,
+              0.9996769012440403
+            ],
+            "inertia_singular_values": [
+              0.001214558460102326,
+              0.0005470717948112676
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08692117747890324,
+              0.06607670393877825,
+              0.03366878524898519
+            ],
+            "torque_gain": [
+              0.9994436707234947,
+              0.9936011715353129,
+              0.998380703920164
+            ],
+            "inertia_singular_values": [
+              0.0013257568866851363,
+              0.0005885973493828272
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.932494514875068,
+            "applied_rad": [
+              9.665386291883409e-06,
+              -1.2746952448358983e-05,
+              1.1020038995293146e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.00677415436317,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.615033486171428
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2689288238750938,
+            "applied_rad": [
+              2.7091212804076808e-05,
+              -1.7981694962108036e-05,
+              4.875319613295723e-07
+            ],
+            "raw_mount_magnitude_arcsec": 6.707612421144971,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.3777249120208706
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08699626188864638,
+          0.06603487156593263,
+          0.033645627222309966
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.882479498784111,
+            "inplane_rms_arcsec": 1.653520512822681,
+            "inplane_median_abs_arcsec": 1.0853167135837214,
+            "inplane_mean_arcsec": -0.2656476267838335,
+            "inplane_jitter_arcsec": 1.6320421026154621,
+            "pointing_inplane_rms_arcsec": 1.814841203849828,
+            "pointing_inplane_mean_arcsec": 0.014592731913345034,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 77
+              },
+              {
+                "samples": 1882,
+                "within_50m": 629
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6243560509887924,
+            "qraukf_att_nees_per_dof": 0.20304852864768286
+          },
+          {
+            "attitude_rms_arcsec": 5.385685423840973,
+            "inplane_rms_arcsec": 3.820478231687735,
+            "inplane_median_abs_arcsec": 3.1583051415075993,
+            "inplane_mean_arcsec": 3.2144486065524265,
+            "inplane_jitter_arcsec": 2.0647939545225817,
+            "pointing_inplane_rms_arcsec": 4.220410397334221,
+            "pointing_inplane_mean_arcsec": -3.5553355329514558,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 14
+              },
+              {
+                "samples": 1052,
+                "within_50m": 64
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1149
+              }
+            ],
+            "qraukf_nis": 0.7185226092764027,
+            "qraukf_att_nees_per_dof": 0.2265443116850077
+          }
+        ],
+        "transport_by_age": []
+      },
+      {
+        "angle_median_arcsec": [
+          5.061378568605602,
+          3.042903605833449
+        ],
+        "ground_r95_m": [
+          3637.5385554907,
+          1663.8606449044596
+        ],
+        "ground_50m_coverage_pct": [
+          1.0423905489923557,
+          43.81309489472166
+        ],
+        "pass_tb": [
+          0.20844101503930215,
+          7.087040910022882
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08752428176221355,
+              0.0664151078385386,
+              0.03272727706591453
+            ],
+            "torque_gain": [
+              1.0172409701313259,
+              1.0140998471365088,
+              1.014758246866789
+            ],
+            "inertia_singular_values": [
+              0.0012802491038118452,
+              0.0005713969734436234
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08751613027863164,
+              0.06628335563937156,
+              0.032867180748663474
+            ],
+            "torque_gain": [
+              1.0167346463283011,
+              1.0095488975584068,
+              1.015978975894529
+            ],
+            "inertia_singular_values": [
+              0.0014070531940089095,
+              0.0006183482660854471
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9289635829842924,
+            "applied_rad": [
+              -8.764301461573728e-06,
+              8.373764966588181e-07,
+              2.463182297522386e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.8167100199429573,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.758366734730589
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2672457654494824,
+            "applied_rad": [
+              8.42919768069467e-06,
+              -9.793624411952193e-06,
+              -6.435629496269596e-08
+            ],
+            "raw_mount_magnitude_arcsec": 2.6652940500062017,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.938523754641808
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08604204003875546,
+          0.06518131651639293,
+          0.03226094609239577
+        ],
+        "feedback_errors": [
+          {
+            "attitude_rms_arcsec": 5.993547739422587,
+            "inplane_rms_arcsec": 4.083632271842789,
+            "inplane_median_abs_arcsec": 3.683600153005955,
+            "inplane_mean_arcsec": 3.7634181061553504,
+            "inplane_jitter_arcsec": 1.5851614081531153,
+            "pointing_inplane_rms_arcsec": 4.368703336199733,
+            "pointing_inplane_mean_arcsec": -4.005423432406384,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 7
+              },
+              {
+                "samples": 1885,
+                "within_50m": 23
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6116078761460135,
+            "qraukf_att_nees_per_dof": 0.15521715557130555
+          },
+          {
+            "attitude_rms_arcsec": 6.1312588851464715,
+            "inplane_rms_arcsec": 3.445444755636818,
+            "inplane_median_abs_arcsec": 2.724722834076347,
+            "inplane_mean_arcsec": -2.625684947689711,
+            "inplane_jitter_arcsec": 2.2308895355039295,
+            "pointing_inplane_rms_arcsec": 3.3335185486416155,
+            "pointing_inplane_mean_arcsec": 2.2824707563831947,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 20
+              },
+              {
+                "samples": 1053,
+                "within_50m": 196
+              },
+              {
+                "samples": 1686,
+                "within_50m": 1303
+              }
+            ],
+            "qraukf_nis": 0.7041291036697557,
+            "qraukf_att_nees_per_dof": 0.17715394484794708
+          }
+        ],
+        "transport_by_age": []
+      }
+    ]
+  }
+}

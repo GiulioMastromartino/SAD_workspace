@@ -1,0 +1,3752 @@
+{
+  "selection": "shorter_prediction",
+  "settings": {
+    "raw": [
+      0.0,
+      false,
+      1.0,
+      1.0,
+      25.0,
+      10.0
+    ],
+    "five_original": [
+      5.0,
+      false,
+      1.0,
+      1.0,
+      25.0,
+      10.0
+    ],
+    "five_consistent": [
+      5.0,
+      true,
+      1.0,
+      1.0,
+      25.0,
+      10.0
+    ],
+    "tight_capture": [
+      5.0,
+      true,
+      1.0,
+      1.0,
+      5.0,
+      2.0
+    ],
+    "zero_capture": [
+      5.0,
+      true,
+      1.0,
+      1.0,
+      0.0,
+      0.0
+    ],
+    "longer_prediction": [
+      5.0,
+      true,
+      1.3,
+      0.65,
+      5.0,
+      2.0
+    ],
+    "shorter_prediction": [
+      5.0,
+      true,
+      0.75,
+      0.4,
+      5.0,
+      2.0
+    ]
+  },
+  "training_seed": 998000,
+  "validation_seed": 998100,
+  "runs": 12,
+  "training": {
+    "raw": {
+      "coverage": [
+        12.82165495941181,
+        47.96686146319282
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          3.0165912518853695,
+          18.005503284218,
+          0.0
+        ],
+        [
+          4.829480430304418,
+          26.043564356435645,
+          80.33874801901743
+        ]
+      ],
+      "estimate_rms": [
+        4.140597503577118,
+        5.6099615786503945
+      ],
+      "true_rms": [
+        2.7668593913697097,
+        2.8046978893810883
+      ],
+      "tb": [
+        0.20844867311617465,
+        7.081953061227249
+      ]
+    },
+    "five_original": {
+      "coverage": [
+        11.634568570706685,
+        44.70476509938397
+      ],
+      "coverage_delta": [
+        {
+          "mean": -1.1870863887051255,
+          "paired_95_ci": [
+            -4.635809924777076,
+            2.2616371473668258
+          ]
+        },
+        {
+          "mean": -3.2620963638088387,
+          "paired_95_ci": [
+            -4.996664428213919,
+            -1.5275282994037582
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          2.6562761856879504,
+          16.385584945854784,
+          0.0
+        ],
+        [
+          3.868162050812543,
+          23.477227722772277,
+          75.64877179080824
+        ]
+      ],
+      "estimate_rms": [
+        2.580127270995868,
+        2.4791737314780753
+      ],
+      "true_rms": [
+        3.118959930054214,
+        2.8775034236698414
+      ],
+      "tb": [
+        0.20705946538261458,
+        7.0712464657728304
+      ]
+    },
+    "five_consistent": {
+      "coverage": [
+        12.953456664974611,
+        46.38690370001916
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.13180170556280282,
+          "paired_95_ci": [
+            -1.6844185353544985,
+            1.9480219464801043
+          ]
+        },
+        {
+          "mean": -1.5799577631736559,
+          "paired_95_ci": [
+            -3.081816782680569,
+            -0.07809874366674241
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          2.9830735713088656,
+          18.227409905911593,
+          0.0
+        ],
+        [
+          4.486152437628748,
+          24.68910891089109,
+          78.08538034865293
+        ]
+      ],
+      "estimate_rms": [
+        2.5814158590313023,
+        2.5603817729460356
+      ],
+      "true_rms": [
+        2.913377327180689,
+        2.785837083515112
+      ],
+      "tb": [
+        0.20797143273523203,
+        7.075526749807666
+      ]
+    },
+    "tight_capture": {
+      "coverage": [
+        13.020177875080273,
+        48.58430364152749
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.19852291566846433,
+          "paired_95_ci": [
+            -1.5723116998559146,
+            1.969357531192843
+          ]
+        },
+        {
+          "mean": 0.6174421783346773,
+          "paired_95_ci": [
+            -0.44349438256129914,
+            1.6783787392306537
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          3.0584883526059996,
+          18.2895437599858,
+          0.0
+        ],
+        [
+          4.486152437628748,
+          25.275247524752476,
+          82.2404912836767
+        ]
+      ],
+      "estimate_rms": [
+        2.58139564711437,
+        2.5200790977356586
+      ],
+      "true_rms": [
+        2.90830395906103,
+        2.633908765897613
+      ],
+      "tb": [
+        0.20803855915985267,
+        7.083476992721629
+      ]
+    },
+    "zero_capture": {
+      "coverage": [
+        13.034640273086127,
+        48.40874173886056
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.21298531367431792,
+          "paired_95_ci": [
+            -1.5730303187882644,
+            1.9990009461369
+          ]
+        },
+        {
+          "mean": 0.4418802756677576,
+          "paired_95_ci": [
+            -0.609793653678836,
+            1.493554205014351
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          3.0752471928942517,
+          18.302858157287414,
+          0.0
+        ],
+        [
+          4.5891508354314485,
+          25.013861386138615,
+          81.99782091917591
+        ]
+      ],
+      "estimate_rms": [
+        2.5813955420131762,
+        2.514807941168301
+      ],
+      "true_rms": [
+        2.9070877645383297,
+        2.644319499037089
+      ],
+      "tb": [
+        0.20805399728856802,
+        7.083767504535415
+      ]
+    },
+    "longer_prediction": {
+      "coverage": [
+        12.852199261513677,
+        47.314148814353835
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.030544302101866243,
+          "paired_95_ci": [
+            -2.2703764708132352,
+            2.3314650750169674
+          ]
+        },
+        {
+          "mean": -0.6527126488389824,
+          "paired_95_ci": [
+            -1.7764886576655257,
+            0.47106335998756077
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          3.092006033182504,
+          18.014379549085742,
+          0.0
+        ],
+        [
+          4.737926298924239,
+          23.96831683168317,
+          80.33379556259905
+        ]
+      ],
+      "estimate_rms": [
+        2.575893467194657,
+        2.5363076112563547
+      ],
+      "true_rms": [
+        2.8610130151641227,
+        2.7052192991876205
+      ],
+      "tb": [
+        0.20792527573483133,
+        7.082569273297957
+      ]
+    },
+    "shorter_prediction": {
+      "coverage": [
+        13.588060507108949,
+        48.163426858553805
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.7664055476971385,
+          "paired_95_ci": [
+            -1.710991986557357,
+            3.243803081951634
+          ]
+        },
+        {
+          "mean": 0.19656539536099218,
+          "paired_95_ci": [
+            -0.5783605339869005,
+            0.9714913247088848
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          3.0249706720294958,
+          19.177170246760163,
+          0.0
+        ],
+        [
+          4.257267109178302,
+          24.07128712871287,
+          82.22563391442155
+        ]
+      ],
+      "estimate_rms": [
+        2.5997473356394365,
+        2.5432447694271545
+      ],
+      "true_rms": [
+        2.80716963138894,
+        2.6542523558811584
+      ],
+      "tb": [
+        0.2083578487684551,
+        7.083723608512316
+      ]
+    }
+  },
+  "validation": {
+    "raw": {
+      "coverage": [
+        12.228664955514091,
+        43.588690691366
+      ],
+      "coverage_delta": [
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          3.2279701517565185,
+          16.99450646819068,
+          0.0
+        ],
+        [
+          3.191854478892575,
+          19.96832937450515,
+          75.8189015338941
+        ]
+      ],
+      "estimate_rms": [
+        4.248318974346434,
+        5.5633820718388245
+      ],
+      "true_rms": [
+        2.8146931019448793,
+        2.9380912059696658
+      ],
+      "tb": [
+        0.2094699442776895,
+        7.070419404625388
+      ]
+    },
+    "five_original": {
+      "coverage": [
+        11.07204581838622,
+        39.27397723800852
+      ],
+      "coverage_delta": [
+        {
+          "mean": -1.156619137127869,
+          "paired_95_ci": [
+            -3.699554938306589,
+            1.3863166640508509
+          ]
+        },
+        {
+          "mean": -4.314713453357467,
+          "paired_95_ci": [
+            -5.819022224902192,
+            -2.8104046818127424
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          2.6075291355747465,
+          15.550239234449762,
+          0.0
+        ],
+        [
+          3.5579453151813296,
+          16.18368962787015,
+          69.14893617021278
+        ]
+      ],
+      "estimate_rms": [
+        2.81798738415606,
+        2.669128671462768
+      ],
+      "true_rms": [
+        3.155465971706826,
+        3.1820011084110167
+      ],
+      "tb": [
+        0.20797301602086518,
+        7.0587741887975275
+      ]
+    },
+    "five_consistent": {
+      "coverage": [
+        11.82737336212692,
+        41.44827883129745
+      ],
+      "coverage_delta": [
+        {
+          "mean": -0.40129159338717013,
+          "paired_95_ci": [
+            -1.9807227241274332,
+            1.178139537353093
+          ]
+        },
+        {
+          "mean": -2.140411860068544,
+          "paired_95_ci": [
+            -3.3076760856346024,
+            -0.9731476345024852
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          2.6494508258572984,
+          16.684387737019314,
+          0.0
+        ],
+        [
+          3.3863402356709758,
+          18.36104513064133,
+          72.33547748639288
+        ]
+      ],
+      "estimate_rms": [
+        2.8385085357774185,
+        2.6325646085710432
+      ],
+      "true_rms": [
+        2.990807869997466,
+        2.9451041526798267
+      ],
+      "tb": [
+        0.20882983816781173,
+        7.063658282809815
+      ]
+    },
+    "shorter_prediction": {
+      "coverage": [
+        11.819640953214162,
+        44.13021137777793
+      ],
+      "coverage_delta": [
+        {
+          "mean": -0.4090240022999288,
+          "paired_95_ci": [
+            -2.533314044163756,
+            1.7152660395638986
+          ]
+        },
+        {
+          "mean": 0.5415206864119458,
+          "paired_95_ci": [
+            -0.78921647580758,
+            1.8722578486314716
+          ]
+        }
+      ],
+      "coverage_elevation_pct": [
+        [
+          2.8003689108744867,
+          16.591352117667906,
+          0.0
+        ],
+        [
+          3.7981924264958242,
+          19.699129057798892,
+          76.83819891142998
+        ]
+      ],
+      "estimate_rms": [
+        2.848130536378422,
+        2.6336174870317692
+      ],
+      "true_rms": [
+        2.960929635889638,
+        2.84933871906107
+      ],
+      "tb": [
+        0.2090062242408499,
+        7.073150624642334
+      ]
+    }
+  },
+  "per_seed": {
+    "raw": [
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.68991671111046,
+            "inplane_rms_arcsec": 4.108168115994524,
+            "inplane_median_abs_arcsec": 2.3159794672321397,
+            "inplane_mean_arcsec": 1.814321173605536,
+            "inplane_jitter_arcsec": 3.685822017987389,
+            "pointing_inplane_rms_arcsec": 3.0474096843653458,
+            "pointing_inplane_mean_arcsec": -2.2516197476720787,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 16
+              },
+              {
+                "samples": 1881,
+                "within_50m": 236
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.61332739087493,
+            "qraukf_att_nees_per_dof": 0.16923703585536665
+          },
+          {
+            "attitude_rms_arcsec": 11.367795477075672,
+            "inplane_rms_arcsec": 5.244928479592909,
+            "inplane_median_abs_arcsec": 3.1320598826419235,
+            "inplane_mean_arcsec": -0.6955221696674991,
+            "inplane_jitter_arcsec": 5.198607858604628,
+            "pointing_inplane_rms_arcsec": 2.380695799605655,
+            "pointing_inplane_mean_arcsec": 0.12100383193843256,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 24
+              },
+              {
+                "samples": 1053,
+                "within_50m": 270
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1397
+              }
+            ],
+            "qraukf_nis": 0.7038276553122024,
+            "qraukf_att_nees_per_dof": 0.19666410151708205
+          }
+        ],
+        "coverage": [
+          8.765217391304347,
+          48.8023088023088
+        ],
+        "tb": [
+          0.20573103134877607,
+          7.063485847056553
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.84843629992211,
+            "inplane_rms_arcsec": 4.161614924934257,
+            "inplane_median_abs_arcsec": 2.44269997791621,
+            "inplane_mean_arcsec": -1.8294489544524966,
+            "inplane_jitter_arcsec": 3.7379346311149195,
+            "pointing_inplane_rms_arcsec": 2.2684853520615937,
+            "pointing_inplane_mean_arcsec": 1.4086300145639779,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 49
+              },
+              {
+                "samples": 1880,
+                "within_50m": 528
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6433913751398024,
+            "qraukf_att_nees_per_dof": 0.15998828740205648
+          },
+          {
+            "attitude_rms_arcsec": 11.558963039780403,
+            "inplane_rms_arcsec": 5.7470189876320665,
+            "inplane_median_abs_arcsec": 3.604597560367088,
+            "inplane_mean_arcsec": 1.4200088524133248,
+            "inplane_jitter_arcsec": 5.568824122134878,
+            "pointing_inplane_rms_arcsec": 3.201524837120466,
+            "pointing_inplane_mean_arcsec": -2.046835171766668,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 21
+              },
+              {
+                "samples": 1053,
+                "within_50m": 192
+              },
+              {
+                "samples": 1683,
+                "within_50m": 1246
+              }
+            ],
+            "qraukf_nis": 0.7160769156905966,
+            "qraukf_att_nees_per_dof": 0.1785364766393198
+          }
+        ],
+        "coverage": [
+          20.08353637312913,
+          42.118937644341806
+        ],
+        "tb": [
+          0.2118107295556758,
+          7.07845907281139
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.142423685106362,
+            "inplane_rms_arcsec": 3.7845135132341086,
+            "inplane_median_abs_arcsec": 2.167645115392342,
+            "inplane_mean_arcsec": -1.3319840980614828,
+            "inplane_jitter_arcsec": 3.542366566910166,
+            "pointing_inplane_rms_arcsec": 1.9913832228668338,
+            "pointing_inplane_mean_arcsec": 0.8781783400755279,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 73
+              },
+              {
+                "samples": 1884,
+                "within_50m": 642
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.631406023877404,
+            "qraukf_att_nees_per_dof": 0.20161187947059753
+          },
+          {
+            "attitude_rms_arcsec": 10.820559126806803,
+            "inplane_rms_arcsec": 5.4745001963171855,
+            "inplane_median_abs_arcsec": 3.3890449101906572,
+            "inplane_mean_arcsec": 1.625771130185712,
+            "inplane_jitter_arcsec": 5.227525287526745,
+            "pointing_inplane_rms_arcsec": 3.2522230369117824,
+            "pointing_inplane_mean_arcsec": -2.113379265056218,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 28
+              },
+              {
+                "samples": 1053,
+                "within_50m": 157
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1313
+              }
+            ],
+            "qraukf_nis": 0.7015131967174432,
+            "qraukf_att_nees_per_dof": 0.21622862202751159
+          }
+        ],
+        "coverage": [
+          24.843641417651146,
+          43.2198499711483
+        ],
+        "tb": [
+          0.21456110080297752,
+          7.080469043621529
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.771548348573518,
+            "inplane_rms_arcsec": 3.628302214167413,
+            "inplane_median_abs_arcsec": 2.119463654495671,
+            "inplane_mean_arcsec": -0.6471602355518395,
+            "inplane_jitter_arcsec": 3.570120528336913,
+            "pointing_inplane_rms_arcsec": 1.7308400762650646,
+            "pointing_inplane_mean_arcsec": 0.22387000972891527,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 81
+              },
+              {
+                "samples": 1886,
+                "within_50m": 620
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6129001893818673,
+            "qraukf_att_nees_per_dof": 0.16754168298248928
+          },
+          {
+            "attitude_rms_arcsec": 11.554019647627182,
+            "inplane_rms_arcsec": 5.563442527624062,
+            "inplane_median_abs_arcsec": 3.6709654697903495,
+            "inplane_mean_arcsec": -2.125580991654474,
+            "inplane_jitter_arcsec": 5.141380962941104,
+            "pointing_inplane_rms_arcsec": 2.724816203596987,
+            "pointing_inplane_mean_arcsec": 1.5486423361218464,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 6
+              },
+              {
+                "samples": 1053,
+                "within_50m": 213
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1384
+              }
+            ],
+            "qraukf_nis": 0.6836966144365435,
+            "qraukf_att_nees_per_dof": 0.18100431912269555
+          }
+        ],
+        "coverage": [
+          24.348732198680096,
+          46.22260668973472
+        ],
+        "tb": [
+          0.21625566937004162,
+          7.064398186479013
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 9.736129017088915,
+            "inplane_rms_arcsec": 3.6901439539383434,
+            "inplane_median_abs_arcsec": 2.02690753690547,
+            "inplane_mean_arcsec": -1.0207014868132653,
+            "inplane_jitter_arcsec": 3.5461712981192686,
+            "pointing_inplane_rms_arcsec": 1.8419740590507745,
+            "pointing_inplane_mean_arcsec": 0.5619146478220799,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 58
+              },
+              {
+                "samples": 1887,
+                "within_50m": 578
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6160561740520413,
+            "qraukf_att_nees_per_dof": 0.13507326375491452
+          },
+          {
+            "attitude_rms_arcsec": 10.708373520295723,
+            "inplane_rms_arcsec": 5.897844050616503,
+            "inplane_median_abs_arcsec": 3.8648227590563673,
+            "inplane_mean_arcsec": 2.867874133974801,
+            "inplane_jitter_arcsec": 5.153626140599526,
+            "pointing_inplane_rms_arcsec": 4.283818848205147,
+            "pointing_inplane_mean_arcsec": -3.4845951966903956,
+            "visible_elevation_bins": [
+              {
+                "samples": 730,
+                "within_50m": 16
+              },
+              {
+                "samples": 1053,
+                "within_50m": 73
+              },
+              {
+                "samples": 1687,
+                "within_50m": 981
+              }
+            ],
+            "qraukf_nis": 0.6961352972570659,
+            "qraukf_att_nees_per_dof": 0.1522604232381565
+          }
+        ],
+        "coverage": [
+          22.075668170774037,
+          30.835734870317005
+        ],
+        "tb": [
+          0.2134285042981273,
+          7.070367964144233
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 11.081016166464297,
+            "inplane_rms_arcsec": 4.469703368551609,
+            "inplane_median_abs_arcsec": 3.125372921754783,
+            "inplane_mean_arcsec": 2.176470535281376,
+            "inplane_jitter_arcsec": 3.9040010517280344,
+            "pointing_inplane_rms_arcsec": 3.3089275007132746,
+            "pointing_inplane_mean_arcsec": -2.600512896323429,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 1
+              },
+              {
+                "samples": 1880,
+                "within_50m": 121
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6420204955385146,
+            "qraukf_att_nees_per_dof": 0.20660765126273395
+          },
+          {
+            "attitude_rms_arcsec": 11.549692685984526,
+            "inplane_rms_arcsec": 5.536069957328907,
+            "inplane_median_abs_arcsec": 3.396928107533587,
+            "inplane_mean_arcsec": 0.16269509621997583,
+            "inplane_jitter_arcsec": 5.5336787834229835,
+            "pointing_inplane_rms_arcsec": 2.687680863516335,
+            "pointing_inplane_mean_arcsec": -0.8010599438960706,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 18
+              },
+              {
+                "samples": 1053,
+                "within_50m": 205
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1307
+              }
+            ],
+            "qraukf_nis": 0.7150839456080021,
+            "qraukf_att_nees_per_dof": 0.2220403861688904
+          }
+        ],
+        "coverage": [
+          4.244954766875435,
+          44.15584415584416
+        ],
+        "tb": [
+          0.20534569785378992,
+          7.074169720955894
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.588849544445631,
+            "inplane_rms_arcsec": 4.314278774362995,
+            "inplane_median_abs_arcsec": 2.6776447175328464,
+            "inplane_mean_arcsec": 2.1565195313462717,
+            "inplane_jitter_arcsec": 3.7366328229893178,
+            "pointing_inplane_rms_arcsec": 3.1305573980128876,
+            "pointing_inplane_mean_arcsec": -2.6003039999995754,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 26
+              },
+              {
+                "samples": 1880,
+                "within_50m": 218
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6347898352325434,
+            "qraukf_att_nees_per_dof": 0.1835889119386187
+          },
+          {
+            "attitude_rms_arcsec": 11.264750378313117,
+            "inplane_rms_arcsec": 5.648865630802433,
+            "inplane_median_abs_arcsec": 3.583840766205533,
+            "inplane_mean_arcsec": -1.4230244215725345,
+            "inplane_jitter_arcsec": 5.466688614734621,
+            "pointing_inplane_rms_arcsec": 2.6581379705397397,
+            "pointing_inplane_mean_arcsec": 0.8860525232733106,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 44
+              },
+              {
+                "samples": 1052,
+                "within_50m": 354
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1415
+              }
+            ],
+            "qraukf_nis": 0.7138945391067741,
+            "qraukf_att_nees_per_dof": 0.19798148973462523
+          }
+        ],
+        "coverage": [
+          8.48990953375087,
+          52.323232323232325
+        ],
+        "tb": [
+          0.21149209283175294,
+          7.088366510333582
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.914619618461012,
+            "inplane_rms_arcsec": 4.211265157396799,
+            "inplane_median_abs_arcsec": 2.676492482107051,
+            "inplane_mean_arcsec": 2.2245120062376262,
+            "inplane_jitter_arcsec": 3.5757936965111585,
+            "pointing_inplane_rms_arcsec": 3.164335013021509,
+            "pointing_inplane_mean_arcsec": -2.660238356829012,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 21
+              },
+              {
+                "samples": 1877,
+                "within_50m": 174
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6360633257015681,
+            "qraukf_att_nees_per_dof": 0.18225064128933155
+          },
+          {
+            "attitude_rms_arcsec": 11.868686444693003,
+            "inplane_rms_arcsec": 5.325679849053396,
+            "inplane_median_abs_arcsec": 3.274350954675932,
+            "inplane_mean_arcsec": 0.1183379008635766,
+            "inplane_jitter_arcsec": 5.324364938265653,
+            "pointing_inplane_rms_arcsec": 2.7776870824439914,
+            "pointing_inplane_mean_arcsec": -0.6484123331729762,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 15
+              },
+              {
+                "samples": 1052,
+                "within_50m": 204
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1298
+              }
+            ],
+            "qraukf_nis": 0.6970154044053269,
+            "qraukf_att_nees_per_dof": 0.19762649288758039
+          }
+        ],
+        "coverage": [
+          6.789693593314763,
+          43.805948599480224
+        ],
+        "tb": [
+          0.2104019553089036,
+          7.056429996530589
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 11.009299068111027,
+            "inplane_rms_arcsec": 4.569721710940194,
+            "inplane_median_abs_arcsec": 3.2747225624744445,
+            "inplane_mean_arcsec": -2.547951638760975,
+            "inplane_jitter_arcsec": 3.7934547528570097,
+            "pointing_inplane_rms_arcsec": 2.8138141871766873,
+            "pointing_inplane_mean_arcsec": 2.107523073932146,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 6
+              },
+              {
+                "samples": 1887,
+                "within_50m": 230
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6361820972326042,
+            "qraukf_att_nees_per_dof": 0.21863770333016017
+          },
+          {
+            "attitude_rms_arcsec": 11.788831468115898,
+            "inplane_rms_arcsec": 5.750538999852812,
+            "inplane_median_abs_arcsec": 3.5522271920702146,
+            "inplane_mean_arcsec": 0.518443837373463,
+            "inplane_jitter_arcsec": 5.7271209849555,
+            "pointing_inplane_rms_arcsec": 2.6961138119751205,
+            "pointing_inplane_mean_arcsec": -1.0724905810157317,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 18
+              },
+              {
+                "samples": 1053,
+                "within_50m": 240
+              },
+              {
+                "samples": 1688,
+                "within_50m": 1277
+              }
+            ],
+            "qraukf_nis": 0.7104332957079436,
+            "qraukf_att_nees_per_dof": 0.2356485643684334
+          }
+        ],
+        "coverage": [
+          8.194444444444445,
+          44.24906313058518
+        ],
+        "tb": [
+          0.21207171675150194,
+          7.071416243760021
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.708184080967964,
+            "inplane_rms_arcsec": 4.134417076318912,
+            "inplane_median_abs_arcsec": 2.368857396584594,
+            "inplane_mean_arcsec": 1.7307748588341778,
+            "inplane_jitter_arcsec": 3.754706772703423,
+            "pointing_inplane_rms_arcsec": 2.8867007853324025,
+            "pointing_inplane_mean_arcsec": -2.1656908421677716,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 38
+              },
+              {
+                "samples": 1880,
+                "within_50m": 348
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6036123015016036,
+            "qraukf_att_nees_per_dof": 0.15137884054436143
+          },
+          {
+            "attitude_rms_arcsec": 11.347979033999014,
+            "inplane_rms_arcsec": 5.438214166157875,
+            "inplane_median_abs_arcsec": 3.2102264025519434,
+            "inplane_mean_arcsec": 0.6936991904529012,
+            "inplane_jitter_arcsec": 5.393788534060747,
+            "pointing_inplane_rms_arcsec": 2.7901277867712704,
+            "pointing_inplane_mean_arcsec": -1.2497751779422082,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 46
+              },
+              {
+                "samples": 1052,
+                "within_50m": 245
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1323
+              }
+            ],
+            "qraukf_nis": 0.6992375761852021,
+            "qraukf_att_nees_per_dof": 0.17183261937984565
+          }
+        ],
+        "coverage": [
+          13.430758524704245,
+          46.58008658008658
+        ],
+        "tb": [
+          0.20946977931640956,
+          7.086381936246427
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 10.217195615270334,
+            "inplane_rms_arcsec": 4.031408651707119,
+            "inplane_median_abs_arcsec": 2.9053193425425405,
+            "inplane_mean_arcsec": 2.0814027176529035,
+            "inplane_jitter_arcsec": 3.452537971406849,
+            "pointing_inplane_rms_arcsec": 3.174755102307564,
+            "pointing_inplane_mean_arcsec": -2.5097854229279015,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 16
+              },
+              {
+                "samples": 1871,
+                "within_50m": 134
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6060193321900874,
+            "qraukf_att_nees_per_dof": 0.1877536600080121
+          },
+          {
+            "attitude_rms_arcsec": 10.67237467517765,
+            "inplane_rms_arcsec": 5.153697701370832,
+            "inplane_median_abs_arcsec": 3.1248112309481186,
+            "inplane_mean_arcsec": -0.1488526029802943,
+            "inplane_jitter_arcsec": 5.151547621802694,
+            "pointing_inplane_rms_arcsec": 2.672642723143171,
+            "pointing_inplane_mean_arcsec": -0.40649937796506885,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 38
+              },
+              {
+                "samples": 1051,
+                "within_50m": 282
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1337
+              }
+            ],
+            "qraukf_nis": 0.6768621069896196,
+            "qraukf_att_nees_per_dof": 0.20898144459961673
+          }
+        ],
+        "coverage": [
+          5.2337752965806,
+          47.91787160208213
+        ],
+        "tb": [
+          0.20505052625058534,
+          7.072865466234424
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 12.597970396461116,
+            "inplane_rms_arcsec": 5.876290230610941,
+            "inplane_median_abs_arcsec": 4.803032872957102,
+            "inplane_mean_arcsec": -4.2710015240421075,
+            "inplane_jitter_arcsec": 4.0360045659047,
+            "pointing_inplane_rms_arcsec": 4.417134842164616,
+            "pointing_inplane_mean_arcsec": 3.8526017105332167,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 0
+              },
+              {
+                "samples": 1879,
+                "within_50m": 7
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.631607263430676,
+            "qraukf_att_nees_per_dof": 0.22186716658512476
+          },
+          {
+            "attitude_rms_arcsec": 12.946226254705563,
+            "inplane_rms_arcsec": 5.979784315716912,
+            "inplane_median_abs_arcsec": 3.795228271050114,
+            "inplane_mean_arcsec": 1.2892443039591719,
+            "inplane_jitter_arcsec": 5.8391497315279395,
+            "pointing_inplane_rms_arcsec": 3.1316255078063238,
+            "pointing_inplane_mean_arcsec": -1.8002479290819453,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 5
+              },
+              {
+                "samples": 1052,
+                "within_50m": 87
+              },
+              {
+                "samples": 1683,
+                "within_50m": 1045
+              }
+            ],
+            "qraukf_nis": 0.7355569841724977,
+            "qraukf_att_nees_per_dof": 0.2373986482662037
+          }
+        ],
+        "coverage": [
+          0.24364775495997215,
+          32.83280392723073
+        ],
+        "tb": [
+          0.1980205276437325,
+          7.0382228673309974
+        ],
+        "status": [
+          0,
+          1
+        ]
+      }
+    ],
+    "five_original": [
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 6.508142922350392,
+            "inplane_rms_arcsec": 2.7432056200899635,
+            "inplane_median_abs_arcsec": 1.9502922250218682,
+            "inplane_mean_arcsec": 1.7264471699921644,
+            "inplane_jitter_arcsec": 2.1317967171658765,
+            "pointing_inplane_rms_arcsec": 3.2798868427973984,
+            "pointing_inplane_mean_arcsec": -2.1584466246658365,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 8
+              },
+              {
+                "samples": 1881,
+                "within_50m": 172
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.5981490404024948,
+            "qraukf_att_nees_per_dof": 0.16811228432851613
+          },
+          {
+            "attitude_rms_arcsec": 5.725542467503995,
+            "inplane_rms_arcsec": 2.2365688468599694,
+            "inplane_median_abs_arcsec": 1.5958755003134024,
+            "inplane_mean_arcsec": -0.43715704721182447,
+            "inplane_jitter_arcsec": 2.193429716862971,
+            "pointing_inplane_rms_arcsec": 2.524564008035415,
+            "pointing_inplane_mean_arcsec": -0.0984251329611243,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 13
+              },
+              {
+                "samples": 1053,
+                "within_50m": 207
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1234
+              }
+            ],
+            "qraukf_nis": 0.6952209992719949,
+            "qraukf_att_nees_per_dof": 0.19522366527019494
+          }
+        ],
+        "coverage": [
+          6.260869565217392,
+          41.96248196248196
+        ],
+        "tb": [
+          0.20391382965705554,
+          7.050986773945351
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.143617223454848,
+            "inplane_rms_arcsec": 2.6039252457551623,
+            "inplane_median_abs_arcsec": 1.9069170247706386,
+            "inplane_mean_arcsec": -1.9416311673420896,
+            "inplane_jitter_arcsec": 1.735077835570173,
+            "pointing_inplane_rms_arcsec": 2.643472091167686,
+            "pointing_inplane_mean_arcsec": 1.5187713509692895,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 50
+              },
+              {
+                "samples": 1880,
+                "within_50m": 378
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6428383527337435,
+            "qraukf_att_nees_per_dof": 0.16079212262015238
+          },
+          {
+            "attitude_rms_arcsec": 5.036231675007219,
+            "inplane_rms_arcsec": 3.056852577415546,
+            "inplane_median_abs_arcsec": 2.2296090596782188,
+            "inplane_mean_arcsec": 2.2206606839995437,
+            "inplane_jitter_arcsec": 2.100717450441812,
+            "pointing_inplane_rms_arcsec": 3.824317249440745,
+            "pointing_inplane_mean_arcsec": -2.791317862964057,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 25
+              },
+              {
+                "samples": 1053,
+                "within_50m": 103
+              },
+              {
+                "samples": 1683,
+                "within_50m": 1040
+              }
+            ],
+            "qraukf_nis": 0.7176584880343517,
+            "qraukf_att_nees_per_dof": 0.17785026071374177
+          }
+        ],
+        "coverage": [
+          14.897319874695441,
+          33.71824480369515
+        ],
+        "tb": [
+          0.20993611169709894,
+          7.060819813432039
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.40639501112103,
+            "inplane_rms_arcsec": 2.3007880036675843,
+            "inplane_median_abs_arcsec": 1.6158313845751227,
+            "inplane_mean_arcsec": -1.4047468268692254,
+            "inplane_jitter_arcsec": 1.822172272377535,
+            "pointing_inplane_rms_arcsec": 2.4579450999596664,
+            "pointing_inplane_mean_arcsec": 0.9543480274868842,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 41
+              },
+              {
+                "samples": 1884,
+                "within_50m": 459
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6318467474759878,
+            "qraukf_att_nees_per_dof": 0.20370634823574293
+          },
+          {
+            "attitude_rms_arcsec": 4.420723476391105,
+            "inplane_rms_arcsec": 2.8296119609530943,
+            "inplane_median_abs_arcsec": 2.0591248640143487,
+            "inplane_mean_arcsec": 1.8952705331387376,
+            "inplane_jitter_arcsec": 2.101107673534324,
+            "pointing_inplane_rms_arcsec": 3.466716908793699,
+            "pointing_inplane_mean_arcsec": -2.35687342504697,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 29
+              },
+              {
+                "samples": 1053,
+                "within_50m": 185
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1132
+              }
+            ],
+            "qraukf_nis": 0.7031566156137776,
+            "qraukf_att_nees_per_dof": 0.21522727198374536
+          }
+        ],
+        "coverage": [
+          17.373175816539263,
+          38.83439122908251
+        ],
+        "tb": [
+          0.21292339102892666,
+          7.0694214555290555
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.982596326179724,
+            "inplane_rms_arcsec": 1.9935093339806893,
+            "inplane_median_abs_arcsec": 1.3538557811604433,
+            "inplane_mean_arcsec": -0.6586283423823818,
+            "inplane_jitter_arcsec": 1.8815653513175588,
+            "pointing_inplane_rms_arcsec": 2.2679706565768214,
+            "pointing_inplane_mean_arcsec": 0.23341870178149998,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 43
+              },
+              {
+                "samples": 1886,
+                "within_50m": 490
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6069540477568756,
+            "qraukf_att_nees_per_dof": 0.16504495083401607
+          },
+          {
+            "attitude_rms_arcsec": 6.334248479284998,
+            "inplane_rms_arcsec": 2.8859074966729548,
+            "inplane_median_abs_arcsec": 2.07270800747498,
+            "inplane_mean_arcsec": -1.5807112488711161,
+            "inplane_jitter_arcsec": 2.414500782158804,
+            "pointing_inplane_rms_arcsec": 2.7703977480214053,
+            "pointing_inplane_mean_arcsec": 1.0386686568186898,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 20
+              },
+              {
+                "samples": 1053,
+                "within_50m": 107
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1221
+              }
+            ],
+            "qraukf_nis": 0.6997125425259964,
+            "qraukf_att_nees_per_dof": 0.18741279512539535
+          }
+        ],
+        "coverage": [
+          18.513372698853768,
+          38.86966551326413
+        ],
+        "tb": [
+          0.21491774725149368,
+          7.052730363735081
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.356403531188991,
+            "inplane_rms_arcsec": 2.206698240804932,
+            "inplane_median_abs_arcsec": 1.5301473063297495,
+            "inplane_mean_arcsec": -1.135836224873852,
+            "inplane_jitter_arcsec": 1.891928433169684,
+            "pointing_inplane_rms_arcsec": 2.4506292161528758,
+            "pointing_inplane_mean_arcsec": 0.6818110371044879,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 35
+              },
+              {
+                "samples": 1887,
+                "within_50m": 448
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6078785357713191,
+            "qraukf_att_nees_per_dof": 0.1360797945677419
+          },
+          {
+            "attitude_rms_arcsec": 5.26685301755124,
+            "inplane_rms_arcsec": 4.035790054768443,
+            "inplane_median_abs_arcsec": 3.443035011099618,
+            "inplane_mean_arcsec": 3.4497745647543328,
+            "inplane_jitter_arcsec": 2.0944347252998647,
+            "pointing_inplane_rms_arcsec": 4.813297223789741,
+            "pointing_inplane_mean_arcsec": -4.016720553402467,
+            "visible_elevation_bins": [
+              {
+                "samples": 730,
+                "within_50m": 6
+              },
+              {
+                "samples": 1053,
+                "within_50m": 73
+              },
+              {
+                "samples": 1687,
+                "within_50m": 895
+              }
+            ],
+            "qraukf_nis": 0.6494152104278078,
+            "qraukf_att_nees_per_dof": 0.15088099896423773
+          }
+        ],
+        "coverage": [
+          16.765012148559528,
+          28.069164265129682
+        ],
+        "tb": [
+          0.2120273090998186,
+          7.053133322911415
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.654461348726026,
+            "inplane_rms_arcsec": 2.8103857049988377,
+            "inplane_median_abs_arcsec": 2.0825208999516027,
+            "inplane_mean_arcsec": 1.9457264218374666,
+            "inplane_jitter_arcsec": 2.0279093920156748,
+            "pointing_inplane_rms_arcsec": 3.424262068213673,
+            "pointing_inplane_mean_arcsec": -2.3597994211265716,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 11
+              },
+              {
+                "samples": 1880,
+                "within_50m": 249
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6230469895292324,
+            "qraukf_att_nees_per_dof": 0.20745761589333392
+          },
+          {
+            "attitude_rms_arcsec": 4.773491176542635,
+            "inplane_rms_arcsec": 2.081422932036918,
+            "inplane_median_abs_arcsec": 1.413741886839784,
+            "inplane_mean_arcsec": 0.11254417453351619,
+            "inplane_jitter_arcsec": 2.0783780288455063,
+            "pointing_inplane_rms_arcsec": 2.739084302367546,
+            "pointing_inplane_mean_arcsec": -0.6772970798490894,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 28
+              },
+              {
+                "samples": 1053,
+                "within_50m": 202
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1298
+              }
+            ],
+            "qraukf_nis": 0.7100409257832222,
+            "qraukf_att_nees_per_dof": 0.22012390998977074
+          }
+        ],
+        "coverage": [
+          9.046624913013222,
+          44.098124098124096
+        ],
+        "tb": [
+          0.20457844879937606,
+          7.070298172614054
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.636759320415393,
+            "inplane_rms_arcsec": 2.6885578760441855,
+            "inplane_median_abs_arcsec": 2.075625625959268,
+            "inplane_mean_arcsec": 2.073540420886556,
+            "inplane_jitter_arcsec": 1.7113659970295148,
+            "pointing_inplane_rms_arcsec": 3.296526078546205,
+            "pointing_inplane_mean_arcsec": -2.5079954290390263,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 23
+              },
+              {
+                "samples": 1880,
+                "within_50m": 285
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6160298155266275,
+            "qraukf_att_nees_per_dof": 0.17602598735461453
+          },
+          {
+            "attitude_rms_arcsec": 4.125637195354713,
+            "inplane_rms_arcsec": 2.302749840663091,
+            "inplane_median_abs_arcsec": 1.4887396300347002,
+            "inplane_mean_arcsec": -0.8543583888264691,
+            "inplane_jitter_arcsec": 2.138393923512628,
+            "pointing_inplane_rms_arcsec": 2.6256332897578107,
+            "pointing_inplane_mean_arcsec": 0.3710143069008808,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 44
+              },
+              {
+                "samples": 1052,
+                "within_50m": 279
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1362
+              }
+            ],
+            "qraukf_nis": 0.711471389798679,
+            "qraukf_att_nees_per_dof": 0.19642982579137602
+          }
+        ],
+        "coverage": [
+          10.716771050800277,
+          48.62914862914863
+        ],
+        "tb": [
+          0.2107698973921287,
+          7.082019541907061
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.938539999251334,
+            "inplane_rms_arcsec": 2.645553686876653,
+            "inplane_median_abs_arcsec": 2.0273630222914147,
+            "inplane_mean_arcsec": 1.9455521464403744,
+            "inplane_jitter_arcsec": 1.7927021937923495,
+            "pointing_inplane_rms_arcsec": 3.285499299392432,
+            "pointing_inplane_mean_arcsec": -2.371747153247921,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 31
+              },
+              {
+                "samples": 1877,
+                "within_50m": 244
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6385640360402542,
+            "qraukf_att_nees_per_dof": 0.18059079098385347
+          },
+          {
+            "attitude_rms_arcsec": 6.111460417050465,
+            "inplane_rms_arcsec": 2.17564145849573,
+            "inplane_median_abs_arcsec": 1.4651221389557814,
+            "inplane_mean_arcsec": 0.2895278856121926,
+            "inplane_jitter_arcsec": 2.156290648168368,
+            "pointing_inplane_rms_arcsec": 2.9164562060557526,
+            "pointing_inplane_mean_arcsec": -0.7684562490492224,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 25
+              },
+              {
+                "samples": 1052,
+                "within_50m": 183
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1204
+              }
+            ],
+            "qraukf_nis": 0.6867030266059347,
+            "qraukf_att_nees_per_dof": 0.2016294594841027
+          }
+        ],
+        "coverage": [
+          9.575208913649025,
+          40.77389546635865
+        ],
+        "tb": [
+          0.20966882389474853,
+          7.051370786779324
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.885937987420094,
+            "inplane_rms_arcsec": 3.3102669422088753,
+            "inplane_median_abs_arcsec": 2.689036645694946,
+            "inplane_mean_arcsec": -2.664576950916594,
+            "inplane_jitter_arcsec": 1.964152972994956,
+            "pointing_inplane_rms_arcsec": 3.225881362742973,
+            "pointing_inplane_mean_arcsec": 2.224688718004065,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 15
+              },
+              {
+                "samples": 1887,
+                "within_50m": 244
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6433133246180402,
+            "qraukf_att_nees_per_dof": 0.2215932557093897
+          },
+          {
+            "attitude_rms_arcsec": 5.61833998912798,
+            "inplane_rms_arcsec": 2.5272616478477343,
+            "inplane_median_abs_arcsec": 1.7188139154950288,
+            "inplane_mean_arcsec": 0.9079141972317747,
+            "inplane_jitter_arcsec": 2.3585468507424285,
+            "pointing_inplane_rms_arcsec": 2.88168099641064,
+            "pointing_inplane_mean_arcsec": -1.4125255994491006,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 24
+              },
+              {
+                "samples": 1053,
+                "within_50m": 213
+              },
+              {
+                "samples": 1688,
+                "within_50m": 1204
+              }
+            ],
+            "qraukf_nis": 0.6851204343820215,
+            "qraukf_att_nees_per_dof": 0.23727352635507837
+          }
+        ],
+        "coverage": [
+          8.993055555555555,
+          41.53934851542231
+        ],
+        "tb": [
+          0.21016392647339263,
+          7.062651343699551
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.6202156372584975,
+            "inplane_rms_arcsec": 2.6271802433538367,
+            "inplane_median_abs_arcsec": 1.8246950756788864,
+            "inplane_mean_arcsec": 1.6573703947229526,
+            "inplane_jitter_arcsec": 2.038430623240489,
+            "pointing_inplane_rms_arcsec": 3.2343376562814963,
+            "pointing_inplane_mean_arcsec": -2.0937344767250097,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 36
+              },
+              {
+                "samples": 1880,
+                "within_50m": 330
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6113020063104876,
+            "qraukf_att_nees_per_dof": 0.1518796298442481
+          },
+          {
+            "attitude_rms_arcsec": 4.911444705938382,
+            "inplane_rms_arcsec": 2.3859510449054144,
+            "inplane_median_abs_arcsec": 1.6082069481268504,
+            "inplane_mean_arcsec": 1.1121774331781615,
+            "inplane_jitter_arcsec": 2.1108822197873747,
+            "pointing_inplane_rms_arcsec": 3.033748168679918,
+            "pointing_inplane_mean_arcsec": -1.6212645814971953,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 69
+              },
+              {
+                "samples": 1052,
+                "within_50m": 217
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1238
+              }
+            ],
+            "qraukf_nis": 0.6956188564553595,
+            "qraukf_att_nees_per_dof": 0.16869108478763262
+          }
+        ],
+        "coverage": [
+          12.734864300626306,
+          43.98268398268399
+        ],
+        "tb": [
+          0.20721610129207468,
+          7.077660397416779
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.186902786012715,
+            "inplane_rms_arcsec": 2.799592670697077,
+            "inplane_median_abs_arcsec": 2.078489166105128,
+            "inplane_mean_arcsec": 1.9547715639110619,
+            "inplane_jitter_arcsec": 2.00414252356101,
+            "pointing_inplane_rms_arcsec": 3.4279599369298226,
+            "pointing_inplane_mean_arcsec": -2.3757801511883545,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 18
+              },
+              {
+                "samples": 1871,
+                "within_50m": 188
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6064077094340571,
+            "qraukf_att_nees_per_dof": 0.18522553518190113
+          },
+          {
+            "attitude_rms_arcsec": 4.595495818883206,
+            "inplane_rms_arcsec": 2.241976330133211,
+            "inplane_median_abs_arcsec": 1.4819074734471993,
+            "inplane_mean_arcsec": 0.4532128156290116,
+            "inplane_jitter_arcsec": 2.195690326213422,
+            "pointing_inplane_rms_arcsec": 2.8819699617604737,
+            "pointing_inplane_mean_arcsec": -0.9913559861895573,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 20
+              },
+              {
+                "samples": 1051,
+                "within_50m": 185
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1296
+              }
+            ],
+            "qraukf_nis": 0.6781319277460546,
+            "qraukf_att_nees_per_dof": 0.21231598912309435
+          }
+        ],
+        "coverage": [
+          7.18771807397069,
+          43.40659340659341
+        ],
+        "tb": [
+          0.20397798246763507,
+          7.061483883336056
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 8.367655696592012,
+            "inplane_rms_arcsec": 5.086185041394918,
+            "inplane_median_abs_arcsec": 4.761408639921475,
+            "inplane_mean_arcsec": -4.496930781341035,
+            "inplane_jitter_arcsec": 2.37631896494072,
+            "pointing_inplane_rms_arcsec": 4.87122135172086,
+            "pointing_inplane_mean_arcsec": 4.084821099168364,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 0
+              },
+              {
+                "samples": 1879,
+                "within_50m": 23
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6528905761049636,
+            "qraukf_att_nees_per_dof": 0.22736409838095498
+          },
+          {
+            "attitude_rms_arcsec": 7.50371535457657,
+            "inplane_rms_arcsec": 3.2698098668011113,
+            "inplane_median_abs_arcsec": 2.3159941037503664,
+            "inplane_mean_arcsec": 2.116634363281294,
+            "inplane_jitter_arcsec": 2.4922912223908935,
+            "pointing_inplane_rms_arcsec": 3.706147237819054,
+            "pointing_inplane_mean_arcsec": -2.609729210691233,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 8
+              },
+              {
+                "samples": 1052,
+                "within_50m": 90
+              },
+              {
+                "samples": 1683,
+                "within_50m": 851
+              }
+            ],
+            "qraukf_nis": 0.7377643299943032,
+            "qraukf_att_nees_per_dof": 0.2417714088837621
+          }
+        ],
+        "coverage": [
+          0.8005569091541943,
+          27.40398498411782
+        ],
+        "tb": [
+          0.19558262319663344,
+          7.012714410264567
+        ],
+        "status": [
+          0,
+          1
+        ]
+      }
+    ],
+    "five_consistent": [
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 6.574375559989462,
+            "inplane_rms_arcsec": 2.839306350118452,
+            "inplane_median_abs_arcsec": 1.9826823715831667,
+            "inplane_mean_arcsec": 1.7801795393424578,
+            "inplane_jitter_arcsec": 2.21192706876367,
+            "pointing_inplane_rms_arcsec": 3.210362914527385,
+            "pointing_inplane_mean_arcsec": -2.2486825914076327,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 10
+              },
+              {
+                "samples": 1881,
+                "within_50m": 170
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6117837004094119,
+            "qraukf_att_nees_per_dof": 0.17031876710499916
+          },
+          {
+            "attitude_rms_arcsec": 5.733639843658303,
+            "inplane_rms_arcsec": 2.3303989477799076,
+            "inplane_median_abs_arcsec": 1.6422000161996648,
+            "inplane_mean_arcsec": -0.36770695324603314,
+            "inplane_jitter_arcsec": 2.3012063906456155,
+            "pointing_inplane_rms_arcsec": 2.394873634458893,
+            "pointing_inplane_mean_arcsec": -0.025631424036199665,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 14
+              },
+              {
+                "samples": 1053,
+                "within_50m": 256
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1316
+              }
+            ],
+            "qraukf_nis": 0.6950577004930383,
+            "qraukf_att_nees_per_dof": 0.19565373563435953
+          }
+        ],
+        "coverage": [
+          6.260869565217392,
+          45.77200577200577
+        ],
+        "tb": [
+          0.2046327559090171,
+          7.056090012743158
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.1321967436723,
+            "inplane_rms_arcsec": 2.6165908723908493,
+            "inplane_median_abs_arcsec": 1.9392449050771379,
+            "inplane_mean_arcsec": -1.9551834930242233,
+            "inplane_jitter_arcsec": 1.7389092276725377,
+            "pointing_inplane_rms_arcsec": 2.43085667159552,
+            "pointing_inplane_mean_arcsec": 1.4648838372836654,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 47
+              },
+              {
+                "samples": 1880,
+                "within_50m": 507
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.637053200269558,
+            "qraukf_att_nees_per_dof": 0.16177542693413136
+          },
+          {
+            "attitude_rms_arcsec": 5.186431331477145,
+            "inplane_rms_arcsec": 3.082919693691525,
+            "inplane_median_abs_arcsec": 2.2490668961013616,
+            "inplane_mean_arcsec": 2.2347354557894796,
+            "inplane_jitter_arcsec": 2.1237587622864402,
+            "pointing_inplane_rms_arcsec": 3.592907988896284,
+            "pointing_inplane_mean_arcsec": -2.6115568869840278,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 17
+              },
+              {
+                "samples": 1053,
+                "within_50m": 104
+              },
+              {
+                "samples": 1683,
+                "within_50m": 1102
+              }
+            ],
+            "qraukf_nis": 0.721432397857085,
+            "qraukf_att_nees_per_dof": 0.1779323942463921
+          }
+        ],
+        "coverage": [
+          19.28297946397494,
+          35.30600461893764
+        ],
+        "tb": [
+          0.21092761596049506,
+          7.06737219363454
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.4054447051325765,
+            "inplane_rms_arcsec": 2.300857713621378,
+            "inplane_median_abs_arcsec": 1.6174413530284644,
+            "inplane_mean_arcsec": -1.4049090767027637,
+            "inplane_jitter_arcsec": 1.822135204788378,
+            "pointing_inplane_rms_arcsec": 2.2121336478691767,
+            "pointing_inplane_mean_arcsec": 0.9079095389636881,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 32
+              },
+              {
+                "samples": 1884,
+                "within_50m": 512
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6326345484712363,
+            "qraukf_att_nees_per_dof": 0.20361211801919474
+          },
+          {
+            "attitude_rms_arcsec": 4.42426756154973,
+            "inplane_rms_arcsec": 2.828461956730547,
+            "inplane_median_abs_arcsec": 2.0565971168148556,
+            "inplane_mean_arcsec": 1.8962096769467696,
+            "inplane_jitter_arcsec": 2.098710533095363,
+            "pointing_inplane_rms_arcsec": 3.3015938415411417,
+            "pointing_inplane_mean_arcsec": -2.209403190607763,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 32
+              },
+              {
+                "samples": 1053,
+                "within_50m": 190
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1162
+              }
+            ],
+            "qraukf_nis": 0.70229291055232,
+            "qraukf_att_nees_per_dof": 0.2147805390029872
+          }
+        ],
+        "coverage": [
+          18.90201528839472,
+          39.93075591459896
+        ],
+        "tb": [
+          0.2137760751647138,
+          7.074402371974576
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.966630599537113,
+            "inplane_rms_arcsec": 1.9635617247152504,
+            "inplane_median_abs_arcsec": 1.3286384127596962,
+            "inplane_mean_arcsec": -0.7107616589660177,
+            "inplane_jitter_arcsec": 1.830407744441277,
+            "pointing_inplane_rms_arcsec": 2.000611250901572,
+            "pointing_inplane_mean_arcsec": 0.22976272357285327,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 60
+              },
+              {
+                "samples": 1886,
+                "within_50m": 562
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6092292569530927,
+            "qraukf_att_nees_per_dof": 0.16559174968750803
+          },
+          {
+            "attitude_rms_arcsec": 6.344000780810073,
+            "inplane_rms_arcsec": 2.787058397125558,
+            "inplane_median_abs_arcsec": 1.9788885026543577,
+            "inplane_mean_arcsec": -1.5916683677593586,
+            "inplane_jitter_arcsec": 2.287856270848836,
+            "pointing_inplane_rms_arcsec": 2.540225273780718,
+            "pointing_inplane_mean_arcsec": 1.2322974326512726,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 24
+              },
+              {
+                "samples": 1053,
+                "within_50m": 179
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1335
+              }
+            ],
+            "qraukf_nis": 0.7098910676508638,
+            "qraukf_att_nees_per_dof": 0.18396669166663224
+          }
+        ],
+        "coverage": [
+          21.60472386245224,
+          44.34832756632064
+        ],
+        "tb": [
+          0.2156680671223441,
+          7.058193643726051
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.355974750997416,
+            "inplane_rms_arcsec": 2.2033436553481724,
+            "inplane_median_abs_arcsec": 1.5338263645226966,
+            "inplane_mean_arcsec": -1.1337991226583441,
+            "inplane_jitter_arcsec": 1.8892386860908323,
+            "pointing_inplane_rms_arcsec": 2.2071697202308274,
+            "pointing_inplane_mean_arcsec": 0.652789970281323,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 38
+              },
+              {
+                "samples": 1887,
+                "within_50m": 552
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6081648066282145,
+            "qraukf_att_nees_per_dof": 0.1368950195232004
+          },
+          {
+            "attitude_rms_arcsec": 5.267452837426262,
+            "inplane_rms_arcsec": 4.035950894560193,
+            "inplane_median_abs_arcsec": 3.441815674218501,
+            "inplane_mean_arcsec": 3.450094661835131,
+            "inplane_jitter_arcsec": 2.0942173830999393,
+            "pointing_inplane_rms_arcsec": 4.559886044238101,
+            "pointing_inplane_mean_arcsec": -3.846192402228616,
+            "visible_elevation_bins": [
+              {
+                "samples": 730,
+                "within_50m": 0
+              },
+              {
+                "samples": 1053,
+                "within_50m": 79
+              },
+              {
+                "samples": 1687,
+                "within_50m": 903
+              }
+            ],
+            "qraukf_nis": 0.6493941330249924,
+            "qraukf_att_nees_per_dof": 0.1508548598760287
+          }
+        ],
+        "coverage": [
+          20.4790003471017,
+          28.299711815561963
+        ],
+        "tb": [
+          0.21291949515710687,
+          7.059309589636709
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.649619761516937,
+            "inplane_rms_arcsec": 2.940839517125281,
+            "inplane_median_abs_arcsec": 2.2354389099436744,
+            "inplane_mean_arcsec": 1.9894130363650824,
+            "inplane_jitter_arcsec": 2.165819206726711,
+            "pointing_inplane_rms_arcsec": 3.44847763490363,
+            "pointing_inplane_mean_arcsec": -2.465007136239276,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 10
+              },
+              {
+                "samples": 1880,
+                "within_50m": 181
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6341057171171195,
+            "qraukf_att_nees_per_dof": 0.2070360780334892
+          },
+          {
+            "attitude_rms_arcsec": 5.058896869074753,
+            "inplane_rms_arcsec": 2.1884896827419085,
+            "inplane_median_abs_arcsec": 1.4636645589953363,
+            "inplane_mean_arcsec": 0.2654707580343996,
+            "inplane_jitter_arcsec": 2.1723287891330862,
+            "pointing_inplane_rms_arcsec": 2.6724733255954427,
+            "pointing_inplane_mean_arcsec": -0.6832860409717285,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 31
+              },
+              {
+                "samples": 1053,
+                "within_50m": 223
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1296
+              }
+            ],
+            "qraukf_nis": 0.7136835487058565,
+            "qraukf_att_nees_per_dof": 0.22773934223244938
+          }
+        ],
+        "coverage": [
+          6.645789839944329,
+          44.733044733044736
+        ],
+        "tb": [
+          0.20505201163210898,
+          7.071818762997101
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.6216603326142,
+            "inplane_rms_arcsec": 2.682915954522129,
+            "inplane_median_abs_arcsec": 2.089167292809992,
+            "inplane_mean_arcsec": 2.0207357533974197,
+            "inplane_jitter_arcsec": 1.764841362267654,
+            "pointing_inplane_rms_arcsec": 3.177610536589816,
+            "pointing_inplane_mean_arcsec": -2.5204498131962203,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 11
+              },
+              {
+                "samples": 1880,
+                "within_50m": 260
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6233148391280744,
+            "qraukf_att_nees_per_dof": 0.17794721099542263
+          },
+          {
+            "attitude_rms_arcsec": 4.169049991273682,
+            "inplane_rms_arcsec": 2.2695546340467945,
+            "inplane_median_abs_arcsec": 1.5937030055127406,
+            "inplane_mean_arcsec": -0.72832819108158,
+            "inplane_jitter_arcsec": 2.149515360028654,
+            "pointing_inplane_rms_arcsec": 2.4552764364658324,
+            "pointing_inplane_mean_arcsec": 0.4211453609147707,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 33
+              },
+              {
+                "samples": 1052,
+                "within_50m": 340
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1407
+              }
+            ],
+            "qraukf_nis": 0.6914404724533538,
+            "qraukf_att_nees_per_dof": 0.19398661450410215
+          }
+        ],
+        "coverage": [
+          9.429366736256089,
+          51.37085137085137
+        ],
+        "tb": [
+          0.21114502218434547,
+          7.085447030539132
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.899562975045112,
+            "inplane_rms_arcsec": 2.641955947655118,
+            "inplane_median_abs_arcsec": 2.038110073459686,
+            "inplane_mean_arcsec": 1.9516468819641617,
+            "inplane_jitter_arcsec": 1.7807317814510475,
+            "pointing_inplane_rms_arcsec": 3.1284963127126337,
+            "pointing_inplane_mean_arcsec": -2.4491113876719095,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 30
+              },
+              {
+                "samples": 1877,
+                "within_50m": 249
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6404326700246008,
+            "qraukf_att_nees_per_dof": 0.1797893328128496
+          },
+          {
+            "attitude_rms_arcsec": 6.11141719449334,
+            "inplane_rms_arcsec": 2.1753803322856133,
+            "inplane_median_abs_arcsec": 1.4667130599397378,
+            "inplane_mean_arcsec": 0.2895200890860571,
+            "inplane_jitter_arcsec": 2.156028225258349,
+            "pointing_inplane_rms_arcsec": 2.7708280824262617,
+            "pointing_inplane_mean_arcsec": -0.6053774212972806,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 26
+              },
+              {
+                "samples": 1052,
+                "within_50m": 189
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1260
+              }
+            ],
+            "qraukf_nis": 0.6867019463511452,
+            "qraukf_att_nees_per_dof": 0.20162989635080797
+          }
+        ],
+        "coverage": [
+          9.71448467966574,
+          42.59312734623159
+        ],
+        "tb": [
+          0.21017743466144093,
+          7.054822368804321
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.892682240771378,
+            "inplane_rms_arcsec": 3.3100447342443293,
+            "inplane_median_abs_arcsec": 2.6892280319971595,
+            "inplane_mean_arcsec": -2.664385512614138,
+            "inplane_jitter_arcsec": 1.9640381826406814,
+            "pointing_inplane_rms_arcsec": 3.004966996273673,
+            "pointing_inplane_mean_arcsec": 2.192315820389045,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 11
+              },
+              {
+                "samples": 1887,
+                "within_50m": 252
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6440511047444744,
+            "qraukf_att_nees_per_dof": 0.22169700405205853
+          },
+          {
+            "attitude_rms_arcsec": 5.668816966170747,
+            "inplane_rms_arcsec": 2.490591390125841,
+            "inplane_median_abs_arcsec": 1.6979204378662294,
+            "inplane_mean_arcsec": 0.9404940440868397,
+            "inplane_jitter_arcsec": 2.3061908909728506,
+            "pointing_inplane_rms_arcsec": 2.6353494346174706,
+            "pointing_inplane_mean_arcsec": -1.306227053840278,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 19
+              },
+              {
+                "samples": 1053,
+                "within_50m": 236
+              },
+              {
+                "samples": 1688,
+                "within_50m": 1236
+              }
+            ],
+            "qraukf_nis": 0.6830644313801276,
+            "qraukf_att_nees_per_dof": 0.23332055654109687
+          }
+        ],
+        "coverage": [
+          9.131944444444445,
+          42.980686076679156
+        ],
+        "tb": [
+          0.2112367100750612,
+          7.066507909573982
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.620086568328562,
+            "inplane_rms_arcsec": 2.627166317683238,
+            "inplane_median_abs_arcsec": 1.8249304090544738,
+            "inplane_mean_arcsec": 1.657372804441778,
+            "inplane_jitter_arcsec": 2.038410716187025,
+            "pointing_inplane_rms_arcsec": 3.0180154817942997,
+            "pointing_inplane_mean_arcsec": -2.127965881723837,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 44
+              },
+              {
+                "samples": 1880,
+                "within_50m": 341
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6113022697479253,
+            "qraukf_att_nees_per_dof": 0.15187960744321347
+          },
+          {
+            "attitude_rms_arcsec": 4.917548558681624,
+            "inplane_rms_arcsec": 2.371676795839935,
+            "inplane_median_abs_arcsec": 1.6092244022565987,
+            "inplane_mean_arcsec": 1.123368415312412,
+            "inplane_jitter_arcsec": 2.08875422857838,
+            "pointing_inplane_rms_arcsec": 2.8264117062965193,
+            "pointing_inplane_mean_arcsec": -1.519958317576236,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 59
+              },
+              {
+                "samples": 1052,
+                "within_50m": 223
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1299
+              }
+            ],
+            "qraukf_nis": 0.7019151571056339,
+            "qraukf_att_nees_per_dof": 0.1720747685477796
+          }
+        ],
+        "coverage": [
+          13.395963813500348,
+          45.62770562770563
+        ],
+        "tb": [
+          0.20831795076267098,
+          7.081807099808804
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.244791587805944,
+            "inplane_rms_arcsec": 2.862635071635702,
+            "inplane_median_abs_arcsec": 2.2229699341503544,
+            "inplane_mean_arcsec": 2.071319395522527,
+            "inplane_jitter_arcsec": 1.9759340867273207,
+            "pointing_inplane_rms_arcsec": 3.365205178572637,
+            "pointing_inplane_mean_arcsec": -2.554260170349094,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 20
+              },
+              {
+                "samples": 1871,
+                "within_50m": 163
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6305063082064206,
+            "qraukf_att_nees_per_dof": 0.19149289404096528
+          },
+          {
+            "attitude_rms_arcsec": 4.74323207435202,
+            "inplane_rms_arcsec": 2.1274843760920708,
+            "inplane_median_abs_arcsec": 1.3726329577777143,
+            "inplane_mean_arcsec": 0.45606223987780004,
+            "inplane_jitter_arcsec": 2.0780271903595278,
+            "pointing_inplane_rms_arcsec": 2.5436130145768328,
+            "pointing_inplane_mean_arcsec": -0.7872978948535813,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 31
+              },
+              {
+                "samples": 1051,
+                "within_50m": 229
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1348
+              }
+            ],
+            "qraukf_nis": 0.7026764361038461,
+            "qraukf_att_nees_per_dof": 0.21657853904765134
+          }
+        ],
+        "coverage": [
+          6.385205861828331,
+          46.500867553499134
+        ],
+        "tb": [
+          0.20504587575334138,
+          7.066150870254225
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 8.397218021520011,
+            "inplane_rms_arcsec": 5.07288457026913,
+            "inplane_median_abs_arcsec": 4.736387471086501,
+            "inplane_mean_arcsec": -4.4962535617033,
+            "inplane_jitter_arcsec": 2.349012935712573,
+            "pointing_inplane_rms_arcsec": 4.685788093998412,
+            "pointing_inplane_mean_arcsec": 4.006373583151048,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 3
+              },
+              {
+                "samples": 1879,
+                "within_50m": 17
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6550507881093293,
+            "qraukf_att_nees_per_dof": 0.22566208310198554
+          },
+          {
+            "attitude_rms_arcsec": 7.345432473474343,
+            "inplane_rms_arcsec": 2.9028082018326233,
+            "inplane_median_abs_arcsec": 2.0413922884510254,
+            "inplane_mean_arcsec": 1.5312448098031863,
+            "inplane_jitter_arcsec": 2.4660869386697524,
+            "pointing_inplane_rms_arcsec": 3.04781104926442,
+            "pointing_inplane_mean_arcsec": -1.8670494846001349,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 10
+              },
+              {
+                "samples": 1052,
+                "within_50m": 71
+              },
+              {
+                "samples": 1683,
+                "within_50m": 955
+              }
+            ],
+            "qraukf_nis": 0.7309328881460101,
+            "qraukf_att_nees_per_dof": 0.23850314098503675
+          }
+        ],
+        "coverage": [
+          0.6961364427427775,
+          29.916257580132832
+        ],
+        "tb": [
+          0.19705904363109467,
+          7.021977540025172
+        ],
+        "status": [
+          0,
+          1
+        ]
+      }
+    ],
+    "shorter_prediction": [
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 6.575147674484027,
+            "inplane_rms_arcsec": 2.842733946535828,
+            "inplane_median_abs_arcsec": 1.9945150600721777,
+            "inplane_mean_arcsec": 1.7703865517790305,
+            "inplane_jitter_arcsec": 2.224155513462833,
+            "pointing_inplane_rms_arcsec": 3.0611994287095694,
+            "pointing_inplane_mean_arcsec": -2.010019782855366,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 10
+              },
+              {
+                "samples": 1881,
+                "within_50m": 191
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6206624504405678,
+            "qraukf_att_nees_per_dof": 0.17203497036811774
+          },
+          {
+            "attitude_rms_arcsec": 5.706329201074612,
+            "inplane_rms_arcsec": 2.2189515215720874,
+            "inplane_median_abs_arcsec": 1.5692575465145846,
+            "inplane_mean_arcsec": -0.41240082072897416,
+            "inplane_jitter_arcsec": 2.1802915901661297,
+            "pointing_inplane_rms_arcsec": 2.3444314406285414,
+            "pointing_inplane_mean_arcsec": 0.061354026933246104,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 20
+              },
+              {
+                "samples": 1053,
+                "within_50m": 227
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1412
+              }
+            ],
+            "qraukf_nis": 0.6931108751240226,
+            "qraukf_att_nees_per_dof": 0.1947504496916885
+          }
+        ],
+        "coverage": [
+          6.991304347826087,
+          47.878787878787875
+        ],
+        "tb": [
+          0.2046173863319611,
+          7.066052236633973
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.800644018569967,
+            "inplane_rms_arcsec": 2.5893279750322558,
+            "inplane_median_abs_arcsec": 1.9343703895670348,
+            "inplane_mean_arcsec": -1.9394173923012177,
+            "inplane_jitter_arcsec": 1.7155988868975713,
+            "pointing_inplane_rms_arcsec": 2.5325348611678096,
+            "pointing_inplane_mean_arcsec": 1.6971429854434692,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 46
+              },
+              {
+                "samples": 1880,
+                "within_50m": 422
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6435333426588219,
+            "qraukf_att_nees_per_dof": 0.1577667623721322
+          },
+          {
+            "attitude_rms_arcsec": 4.992654817308349,
+            "inplane_rms_arcsec": 3.0265336353655923,
+            "inplane_median_abs_arcsec": 2.2786014370552774,
+            "inplane_mean_arcsec": 2.1858099116751815,
+            "inplane_jitter_arcsec": 2.093356366226688,
+            "pointing_inplane_rms_arcsec": 3.3991858893529323,
+            "pointing_inplane_mean_arcsec": -2.5284497786826563,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 28
+              },
+              {
+                "samples": 1053,
+                "within_50m": 172
+              },
+              {
+                "samples": 1683,
+                "within_50m": 1173
+              }
+            ],
+            "qraukf_nis": 0.7013598625631123,
+            "qraukf_att_nees_per_dof": 0.17701587333822347
+          }
+        ],
+        "coverage": [
+          16.289592760180994,
+          39.63625866050808
+        ],
+        "tb": [
+          0.21099913713493543,
+          7.0805500715631835
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.40731196641667,
+            "inplane_rms_arcsec": 2.299767361294733,
+            "inplane_median_abs_arcsec": 1.6176015629611995,
+            "inplane_mean_arcsec": -1.397303612176282,
+            "inplane_jitter_arcsec": 1.8266013608545386,
+            "pointing_inplane_rms_arcsec": 2.293814699336715,
+            "pointing_inplane_mean_arcsec": 1.1473566361429346,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 40
+              },
+              {
+                "samples": 1884,
+                "within_50m": 488
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.63271702311999,
+            "qraukf_att_nees_per_dof": 0.2029038459735668
+          },
+          {
+            "attitude_rms_arcsec": 4.424640624889134,
+            "inplane_rms_arcsec": 2.8327345280503597,
+            "inplane_median_abs_arcsec": 2.059789546430996,
+            "inplane_mean_arcsec": 1.899070417366041,
+            "inplane_jitter_arcsec": 2.1018840254147855,
+            "pointing_inplane_rms_arcsec": 3.1393833589688263,
+            "pointing_inplane_mean_arcsec": -2.204533690527775,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 37
+              },
+              {
+                "samples": 1053,
+                "within_50m": 228
+              },
+              {
+                "samples": 1685,
+                "within_50m": 1239
+              }
+            ],
+            "qraukf_nis": 0.7025820981316143,
+            "qraukf_att_nees_per_dof": 0.21495343063816977
+          }
+        ],
+        "coverage": [
+          18.34607366226546,
+          43.39296018465089
+        ],
+        "tb": [
+          0.2139225890712539,
+          7.0835705327588325
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.916164542528653,
+            "inplane_rms_arcsec": 1.9087156287483236,
+            "inplane_median_abs_arcsec": 1.3110796022620572,
+            "inplane_mean_arcsec": -0.655690944050124,
+            "inplane_jitter_arcsec": 1.7925581545151514,
+            "pointing_inplane_rms_arcsec": 1.9829899769246573,
+            "pointing_inplane_mean_arcsec": 0.41440656880920135,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 58
+              },
+              {
+                "samples": 1886,
+                "within_50m": 569
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6096477970426633,
+            "qraukf_att_nees_per_dof": 0.16788568448589106
+          },
+          {
+            "attitude_rms_arcsec": 6.158002244110682,
+            "inplane_rms_arcsec": 2.8034332412064074,
+            "inplane_median_abs_arcsec": 2.032263189678376,
+            "inplane_mean_arcsec": -1.5977893636835696,
+            "inplane_jitter_arcsec": 2.3035422911682604,
+            "pointing_inplane_rms_arcsec": 2.661914750675525,
+            "pointing_inplane_mean_arcsec": 1.2714041515672758,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 21
+              },
+              {
+                "samples": 1053,
+                "within_50m": 157
+              },
+              {
+                "samples": 1687,
+                "within_50m": 1368
+              }
+            ],
+            "qraukf_nis": 0.6963045546255392,
+            "qraukf_att_nees_per_dof": 0.18217011850300255
+          }
+        ],
+        "coverage": [
+          21.778395276137548,
+          44.57900807381776
+        ],
+        "tb": [
+          0.21578367306188834,
+          7.066847462750738
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.357409221741176,
+            "inplane_rms_arcsec": 2.1889046863873767,
+            "inplane_median_abs_arcsec": 1.5340109875104946,
+            "inplane_mean_arcsec": -1.0961753107819714,
+            "inplane_jitter_arcsec": 1.8946512645129894,
+            "pointing_inplane_rms_arcsec": 2.2184435522005392,
+            "pointing_inplane_mean_arcsec": 0.856662481008271,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 43
+              },
+              {
+                "samples": 1887,
+                "within_50m": 502
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6298569908399301,
+            "qraukf_att_nees_per_dof": 0.13762234777862406
+          },
+          {
+            "attitude_rms_arcsec": 5.280837697637404,
+            "inplane_rms_arcsec": 4.056677459991038,
+            "inplane_median_abs_arcsec": 3.4681861601588873,
+            "inplane_mean_arcsec": 3.470416649649003,
+            "inplane_jitter_arcsec": 2.100676151204256,
+            "pointing_inplane_rms_arcsec": 4.4539423730808005,
+            "pointing_inplane_mean_arcsec": -3.8223874908302746,
+            "visible_elevation_bins": [
+              {
+                "samples": 730,
+                "within_50m": 4
+              },
+              {
+                "samples": 1053,
+                "within_50m": 99
+              },
+              {
+                "samples": 1687,
+                "within_50m": 948
+              }
+            ],
+            "qraukf_nis": 0.6492880912187199,
+            "qraukf_att_nees_per_dof": 0.15086763192148198
+          }
+        ],
+        "coverage": [
+          18.9170426935092,
+          30.288184438040343
+        ],
+        "tb": [
+          0.21329123757139698,
+          7.0717237311665295
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.67577171965099,
+            "inplane_rms_arcsec": 2.927127878966709,
+            "inplane_median_abs_arcsec": 2.232517661393895,
+            "inplane_mean_arcsec": 1.975376851193837,
+            "inplane_jitter_arcsec": 2.1600842380776872,
+            "pointing_inplane_rms_arcsec": 3.2139126797710857,
+            "pointing_inplane_mean_arcsec": -2.211194850867857,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 10
+              },
+              {
+                "samples": 1880,
+                "within_50m": 223
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6328383182550067,
+            "qraukf_att_nees_per_dof": 0.2090725792719551
+          },
+          {
+            "attitude_rms_arcsec": 5.0340625246848605,
+            "inplane_rms_arcsec": 2.162496350245643,
+            "inplane_median_abs_arcsec": 1.4187941653757532,
+            "inplane_mean_arcsec": 0.23428982769455103,
+            "inplane_jitter_arcsec": 2.1497671365672573,
+            "pointing_inplane_rms_arcsec": 2.391156256446551,
+            "pointing_inplane_mean_arcsec": -0.5938399790756,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 35
+              },
+              {
+                "samples": 1053,
+                "within_50m": 259
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1386
+              }
+            ],
+            "qraukf_nis": 0.7121744884386393,
+            "qraukf_att_nees_per_dof": 0.2283494185007989
+          }
+        ],
+        "coverage": [
+          8.107167710508003,
+          48.484848484848484
+        ],
+        "tb": [
+          0.20570169273309924,
+          7.0807595865992825
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 4.665444715145679,
+            "inplane_rms_arcsec": 2.7193056170063583,
+            "inplane_median_abs_arcsec": 2.1000182197455466,
+            "inplane_mean_arcsec": 2.0954768430729485,
+            "inplane_jitter_arcsec": 1.733089679972552,
+            "pointing_inplane_rms_arcsec": 3.0174299929338098,
+            "pointing_inplane_mean_arcsec": -2.343852615685265,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 34
+              },
+              {
+                "samples": 1880,
+                "within_50m": 287
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6112103380779746,
+            "qraukf_att_nees_per_dof": 0.17645642795696637
+          },
+          {
+            "attitude_rms_arcsec": 4.115658024360073,
+            "inplane_rms_arcsec": 2.3013463583719576,
+            "inplane_median_abs_arcsec": 1.4657385101754044,
+            "inplane_mean_arcsec": -0.8430042880099861,
+            "inplane_jitter_arcsec": 2.1413871279123367,
+            "pointing_inplane_rms_arcsec": 2.3568099776392204,
+            "pointing_inplane_mean_arcsec": 0.5506076418551011,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 49
+              },
+              {
+                "samples": 1052,
+                "within_50m": 278
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1462
+              }
+            ],
+            "qraukf_nis": 0.7084865139091648,
+            "qraukf_att_nees_per_dof": 0.1952507327137961
+          }
+        ],
+        "coverage": [
+          11.169102296450939,
+          51.630591630591624
+        ],
+        "tb": [
+          0.21147018137693244,
+          7.092076163230927
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.906680759490293,
+            "inplane_rms_arcsec": 2.64550186928411,
+            "inplane_median_abs_arcsec": 2.039829822782243,
+            "inplane_mean_arcsec": 1.948278785042995,
+            "inplane_jitter_arcsec": 1.7896619558277234,
+            "pointing_inplane_rms_arcsec": 2.931077329153217,
+            "pointing_inplane_mean_arcsec": -2.1993063263057655,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 37
+              },
+              {
+                "samples": 1877,
+                "within_50m": 280
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6348658401186191,
+            "qraukf_att_nees_per_dof": 0.17914468662976415
+          },
+          {
+            "attitude_rms_arcsec": 6.113260964662305,
+            "inplane_rms_arcsec": 2.1755296192004403,
+            "inplane_median_abs_arcsec": 1.467659906837596,
+            "inplane_mean_arcsec": 0.28727214556952446,
+            "inplane_jitter_arcsec": 2.1564795010382767,
+            "pointing_inplane_rms_arcsec": 2.424298063153646,
+            "pointing_inplane_mean_arcsec": -0.5956009281017463,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 27
+              },
+              {
+                "samples": 1052,
+                "within_50m": 196
+              },
+              {
+                "samples": 1682,
+                "within_50m": 1401
+              }
+            ],
+            "qraukf_nis": 0.6863504407923878,
+            "qraukf_att_nees_per_dof": 0.2017044110724462
+          }
+        ],
+        "coverage": [
+          11.037604456824512,
+          46.89575512561363
+        ],
+        "tb": [
+          0.21047023914261717,
+          7.062302938171371
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.883020278016532,
+            "inplane_rms_arcsec": 3.317963102059191,
+            "inplane_median_abs_arcsec": 2.693799260430838,
+            "inplane_mean_arcsec": -2.6561731723590922,
+            "inplane_jitter_arcsec": 1.9883720036919867,
+            "pointing_inplane_rms_arcsec": 3.196884222768687,
+            "pointing_inplane_mean_arcsec": 2.4182296446602445,
+            "visible_elevation_bins": [
+              {
+                "samples": 993,
+                "within_50m": 10
+              },
+              {
+                "samples": 1887,
+                "within_50m": 210
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6401179229995241,
+            "qraukf_att_nees_per_dof": 0.22131081952495543
+          },
+          {
+            "attitude_rms_arcsec": 5.605633360950071,
+            "inplane_rms_arcsec": 2.5336132306116914,
+            "inplane_median_abs_arcsec": 1.6880105466302864,
+            "inplane_mean_arcsec": 0.9150967262756218,
+            "inplane_jitter_arcsec": 2.3625820586574875,
+            "pointing_inplane_rms_arcsec": 2.757820303016456,
+            "pointing_inplane_mean_arcsec": -1.2510112060184106,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 22
+              },
+              {
+                "samples": 1053,
+                "within_50m": 233
+              },
+              {
+                "samples": 1688,
+                "within_50m": 1363
+              }
+            ],
+            "qraukf_nis": 0.6984283362214709,
+            "qraukf_att_nees_per_dof": 0.23680619942742884
+          }
+        ],
+        "coverage": [
+          7.638888888888889,
+          46.641683482271546
+        ],
+        "tb": [
+          0.21079306783739116,
+          7.07580282945598
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.594964213916831,
+            "inplane_rms_arcsec": 2.6633483806925704,
+            "inplane_median_abs_arcsec": 1.8604777157102643,
+            "inplane_mean_arcsec": 1.6728418204105386,
+            "inplane_jitter_arcsec": 2.0724441707373673,
+            "pointing_inplane_rms_arcsec": 2.893638269579662,
+            "pointing_inplane_mean_arcsec": -1.9101699296016112,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 33
+              },
+              {
+                "samples": 1880,
+                "within_50m": 342
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6017668915492375,
+            "qraukf_att_nees_per_dof": 0.15127263439396157
+          },
+          {
+            "attitude_rms_arcsec": 5.059788055512527,
+            "inplane_rms_arcsec": 2.505396622787156,
+            "inplane_median_abs_arcsec": 1.647674923237829,
+            "inplane_mean_arcsec": 1.041560099909521,
+            "inplane_jitter_arcsec": 2.2786322203790927,
+            "pointing_inplane_rms_arcsec": 2.804283617394729,
+            "pointing_inplane_mean_arcsec": -1.388060353106687,
+            "visible_elevation_bins": [
+              {
+                "samples": 729,
+                "within_50m": 46
+              },
+              {
+                "samples": 1052,
+                "within_50m": 281
+              },
+              {
+                "samples": 1684,
+                "within_50m": 1328
+              }
+            ],
+            "qraukf_nis": 0.6997691659765473,
+            "qraukf_att_nees_per_dof": 0.17874516851678005
+          }
+        ],
+        "coverage": [
+          13.048016701461378,
+          47.76334776334777
+        ],
+        "tb": [
+          0.20857915306578947,
+          7.089547263782395
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 5.210749612204203,
+            "inplane_rms_arcsec": 2.8582928895818083,
+            "inplane_median_abs_arcsec": 2.2306716955002743,
+            "inplane_mean_arcsec": 2.071276992711497,
+            "inplane_jitter_arcsec": 1.9696826805599776,
+            "pointing_inplane_rms_arcsec": 3.1548939838925434,
+            "pointing_inplane_mean_arcsec": -2.3114007136491352,
+            "visible_elevation_bins": [
+              {
+                "samples": 995,
+                "within_50m": 13
+              },
+              {
+                "samples": 1871,
+                "within_50m": 218
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6292590886954378,
+            "qraukf_att_nees_per_dof": 0.19156599367154592
+          },
+          {
+            "attitude_rms_arcsec": 4.6855345904484444,
+            "inplane_rms_arcsec": 2.0841728934805994,
+            "inplane_median_abs_arcsec": 1.3731359588545164,
+            "inplane_mean_arcsec": 0.4559481285903895,
+            "inplane_jitter_arcsec": 2.0336882637105953,
+            "pointing_inplane_rms_arcsec": 2.3212229013525274,
+            "pointing_inplane_mean_arcsec": -0.7716381288768377,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 40
+              },
+              {
+                "samples": 1051,
+                "within_50m": 253
+              },
+              {
+                "samples": 1679,
+                "within_50m": 1444
+              }
+            ],
+            "qraukf_nis": 0.7295603635610933,
+            "qraukf_att_nees_per_dof": 0.2223674321340674
+          }
+        ],
+        "coverage": [
+          8.060013956734124,
+          50.23134759976865
+        ],
+        "tb": [
+          0.2056370171265803,
+          7.074956039249599
+        ],
+        "status": [
+          0,
+          1
+        ]
+      },
+      {
+        "metrics": [
+          {
+            "attitude_rms_arcsec": 8.303097835336171,
+            "inplane_rms_arcsec": 5.216577100951794,
+            "inplane_median_abs_arcsec": 4.904498633474818,
+            "inplane_mean_arcsec": -4.6330797026359765,
+            "inplane_jitter_arcsec": 2.397342094736825,
+            "pointing_inplane_rms_arcsec": 5.034336634237365,
+            "pointing_inplane_mean_arcsec": 4.3864166841133905,
+            "visible_elevation_bins": [
+              {
+                "samples": 994,
+                "within_50m": 0
+              },
+              {
+                "samples": 1879,
+                "within_50m": 13
+              },
+              {
+                "samples": 0,
+                "within_50m": 0
+              }
+            ],
+            "qraukf_nis": 0.6325048007338671,
+            "qraukf_att_nees_per_dof": 0.22813082160945156
+          },
+          {
+            "attitude_rms_arcsec": 7.397219655667292,
+            "inplane_rms_arcsec": 2.90252438349826,
+            "inplane_median_abs_arcsec": 2.0239328926854916,
+            "inplane_mean_arcsec": 1.5029252375374422,
+            "inplane_jitter_arcsec": 2.4831156894464215,
+            "pointing_inplane_rms_arcsec": 3.1376156970230946,
+            "pointing_inplane_mean_arcsec": -1.8200865700490652,
+            "visible_elevation_bins": [
+              {
+                "samples": 728,
+                "within_50m": 3
+              },
+              {
+                "samples": 1052,
+                "within_50m": 105
+              },
+              {
+                "samples": 1683,
+                "within_50m": 1005
+              }
+            ],
+            "qraukf_nis": 0.7327680429228794,
+            "qraukf_att_nees_per_dof": 0.23904162659460093
+          }
+        ],
+        "coverage": [
+          0.4524886877828055,
+          32.13976321108865
+        ],
+        "tb": [
+          0.19680931643635322,
+          7.033618640345191
+        ],
+        "status": [
+          0,
+          1
+        ]
+      }
+    ]
+  }
+}

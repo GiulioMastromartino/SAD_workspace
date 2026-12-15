@@ -67,12 +67,13 @@ layout, the quaternion exponential/logarithm maps, the sigma-point construction,
 the per-head measurement model, the two-head joint update, the differential and
 common modes, the gauge projection, the predict step, the robustness and
 adaptation layers, the dropout coast, and the interaction with the filter bank.
-It is not a performance report.  Every branch of the filter was read; the final
-sections give a function-by-function code map and an audit log of the 19
+The final mission section records the selected pointing law, calibration and optical score.
+The filter sections give a function-by-function code map, a measured section on the
+cost of the 12-state variant and on the operating range of the on-line \(R\)
+estimator (which noise multipliers it can absorb), and an audit log of the 19
 findings and their resolutions, including the lone second-head frame, the
 common-bias gauge, and the covariance/gauge interaction.  This is the
-post-audit revision: the findings were fixed on branch
-\code{filter/audit-fixes} (19 finding commits plus one NumPy parity sync); the
+post-audit revision: the audit fixes are recorded in Git history. The
 commit map is in \code{filter\_audit\_fixes\_summary.html}.  The two-head
 design point (12 states, IMU rate source, two star-tracker heads, 0.2\,s) is
 the reference configuration; the 9-state single-head filter is the leading
@@ -134,14 +135,37 @@ the rotation vector \(r\), i.e.\ the quaternion exponential of \(r/2\).
 \begin{align}
 \frac{\sin(a/2)}{a} &= \frac12-\frac{a^2}{48}+\frac{a^4}{3840}, &
 \cos(a/2) &= 1-\frac{a^2}{8}+\frac{a^4}{384}, && a^2<2.5\times10^{-3},\\
-\frac{\operatorname{ang}(v)}{|v|} &= 2\left(1+\frac{|v|^2}{3}+\frac{|v|^4}{5}\right), &&& |v|^2<10^{-4},
+\frac{\operatorname{ang}(v)}{|v|} &=
+2\left(1+\frac{|v|^2}{6}+\frac{3|v|^4}{40}\right), &&& |v|^2<10^{-4},
 \label{eq:series}
 \end{align}
-exact to \(10^{-13}\) for \(|\theta|<0.05\)\,rad and \(10^{-15}\) for
-\(|v|<0.01\)\,rad.  Larger rotations (the settle slew) use
+where \(a=|r|\) and \(\operatorname{ang}(v)=2\arctan(|v|/w)\) is the rotation
+angle of the quaternion.  The half-angle series is exact to
+\(3.4\times10^{-13}\) for \(a\le0.05\)\,rad (the cosine term dominates), i.e.\
+below \(10^{-12}\).  Larger rotations (the settle slew) use
 \code{sin}/\code{cos}/\code{atan2}.  This is the only intentional approximation
 in the filter; it is confined to \code{quat\_from\_rotvec} (lines 42--57) and
 \code{quat\_to\_rotvec\_impl} (lines 59--74).
+
+\paragraph{Implemented coefficient of the \(\Log\) series.}
+The kernel writes the quadratic and quartic coefficients as
+\begin{equation}
+\frac{\operatorname{ang}(v)}{|v|} \leftarrow
+2+\frac{2}{3}|v|^2+\frac{2}{5}|v|^4 ,
+\label{eq:logseries-impl}
+\end{equation}
+which is twice the exact \(|v|^2\) coefficient of~\eqref{eq:series}.  The
+truncation error is therefore \(|v|^3/3\), not the \(|v|^5\) term: measured,
+\(3.3\times10^{-13}\)\,rad at \(|v|=10^{-4}\), \(3.3\times10^{-10}\)\,rad at
+\(|v|=10^{-3}\) and \(3.3\times10^{-7}\)\,rad (0.07\,arcsec) at the
+\(|v|=0.01\) switch-over.  The values actually met in the recursion are the
+per-sigma attitude deviations and the star-tracker residual, \(|v|\lesssim
+10^{-3}\), where the deviation is at most \(3.3\times10^{-10}\)\,rad
+(\(7\times10^{-5}\)\,arcsec), more than four orders below the 10\,arcsec
+tracker noise and invisible in the mission statistics; but the code comment's
+``exact to \(10^{-15}\)'' claim does not hold above \(|v|\approx10^{-3}\).
+The correct coefficients are \(1/3\) and \(3/20\); changing them is a
+two-constant edit with no effect on the recursion.
 
 \subsection{Frames and the star-tracker sign convention}
 
@@ -243,15 +267,18 @@ The initial covariance is diagonal:
 P_{\theta\theta}(0)=p_{0,\rm att}I,\qquad
 P_{gg}(0)=
 \begin{cases}
-p_{0,\rm bias}I & \text{IMU source}\\
-p_{0,\rm rate}I & \text{actuator/hybrid source}
+p_{0,\rm bias}I & \text{Imu source}\\
+p_{0,\rm rate}I & \text{Actuator source}\\
+p_{0,\rm bias}I & \text{ImuAndActuator (hybrid)}
 \end{cases},
 \qquad
 P_{st,r st,r}(0)=p_{0,st}I .
 \label{eq:P0}
 \end{equation}
-The code sets these in \code{qraukf\_init} (lines 1194--1247) and again in the
-first-measurement branch of \code{step\_impl} (lines 871--890).  The
+The hybrid source uses the rate-error state but keeps the gyro-bias prior
+\(p_{0,\rm bias}\); only the pure actuator source selects \(p_{0,\rm rate}\).
+The code sets these in \code{qraukf\_init} (lines 1206--1261) and again in the
+first-measurement branch of \code{step\_impl} (lines 877--896).  The
 tracker-bias variance is the sensor specification
 \((10\,\mathrm{arcsec})^2=2.350443\times10^{-9}\,\mathrm{rad}^2\), not a guess.
 
@@ -426,22 +453,26 @@ Parameter group & Blocks affected \\
 
 \subsection{\code{qraukf\_init}}
 
-\code{qraukf\_init} (lines 1194--1247) copies the parameters, normalizes
+\code{qraukf\_init} (lines 1206--1261) copies the parameters, clamps
+\code{n\_st\_heads} to \([1,2]\), normalizes
 \code{q0}, zeros the biases, builds the diagonal \(P_0\) of
 Equation~\eqref{eq:P0}, sets \code{r\_diag = q\_obs}, resets the adaptation
-window indices, \code{q\_factor=1}, the coast counter, the NEES snapshot and the
-counters.  It does \emph{not} set \code{initialized}; the first measurement does.
+window indices and sample counter, sets \code{q\_factor=1}, the coast counter,
+the NEES snapshot and the counters.  It does \emph{not} set \code{initialized};
+the first measurement does.  It also does not zero the three window arrays:
+with \code{r\_win\_n = 0} they are never read before the first write, so the
+stale contents are harmless, but only the divergence reset clears them.
 
 \subsection{First valid frame}
 
-The first-measurement branch of \code{step\_impl} (lines 871--890) sets
+The first-measurement branch of \code{step\_impl} (lines 877--896) sets
 \begin{equation}
 q\leftarrow \code{normalize}(q_{\rm meas}),\qquad
 b_g\leftarrow0,\qquad b_{st,r}\leftarrow0,
 \end{equation}
-rebuilds the diagonal \(P_0\), sets \code{r\_diag = r\_base}, clears
-\code{q\_factor}, marks \code{initialized}, counts one measurement and sets
-\code{y.updated}.  If only the second head is valid, the code uses
+rebuilds the diagonal \(P_0\), sets \code{r\_diag = r\_base}, sets
+\code{q\_factor} back to one, marks \code{initialized}, counts one measurement
+and sets \code{y.updated}.  If only the second head is valid, the code uses
 \code{q\_meas2}; if both are valid, it uses the primary only.  There is no
 Markley average of the two first frames, and no bias state is initialized from
 the differential; the second head's first update is deferred to the next call.
@@ -471,9 +502,11 @@ fails, the code rebuilds the factor from a clamped eigendecomposition
 \code{psd\_clamp} (lines 101--119): eigenvalues below \(10^{-18}\) are raised to
 the floor, then a second LLT is attempted; if that also fails, the factor is
 built from \(10^{-12}I\).  A negative eigenvalue can occur because the central
-weight \(w_m^{(0)}=\lambda/c\) is negative when \(\alpha<1\); the covariance
-itself can still be positive semidefinite, but the symmetrized matrix passed to
-the LLT may have a tiny negative mode.
+\emph{covariance} weight \(w_c^{(0)}=\lambda/c+1-\alpha^2+\beta\) is large and
+negative when \(\alpha\ll1\) (for \(\alpha=0.02\), \(n=12\):
+\(\lambda/c=-2499\), \(w_c^{(0)}=-2496\)); the covariance itself can still be
+positive semidefinite, but the symmetrized matrix passed to the LLT may have a
+tiny negative mode.
 
 \subsection{Sigma points}
 
@@ -503,10 +536,18 @@ w_c^{(0)}=\frac{\lambda}{c}+1-\alpha^2+\beta,\qquad
 w_m^{(i)}=w_c^{(i)}=\frac{1}{2c}\quad(i>0).
 \label{eq:weights}
 \end{equation}
-The central mean weight can be negative; the central covariance weight is
-positive for the usual \(\alpha<1,\beta=2\) tuning.  The spread
-\(\sqrt c\) scales the columns; \(\alpha\) controls the spread and \(\beta\)
-the prior.
+With the flight tuning \(\alpha=0.02,\beta=2,\kappa=0\) and \(n=12\),
+\(\lambda/c=-2499\), so the central \emph{mean} weight is \(-2499\) and the
+central \emph{covariance} weight is \(-2496\): both are negative, and the
+\(w_c^{(0)}\) term subtracts a large multiple of the central outer product
+from \(\bar P\).  This is the scaled-UKF design, not a sign error; the
+\(D\,W\,D^\top\) sum is therefore not positive definite in general, and the
+LLT fallback above is what absorbs the resulting negative mode.  The central
+covariance weight is positive only for a large spread: with
+\(\beta=2,\kappa=0\), \(w_c^{(0)}=4-\alpha^2-\alpha^{-2}\), which is positive
+only for \(0.518<\alpha<1.932\); the flight \(\alpha=0.02\) is far outside.
+The spread \(\sqrt c\) scales the columns; \(\alpha\) controls the spread and
+\(\beta\) the prior.
 
 \subsection{Tangent mean}
 
@@ -571,7 +612,9 @@ non-zero \code{sun\_dir\_b} (the Terma path).  The second head has an optional
 disables the filter-level check and leaves the sensor's own boresight
 exclusion authoritative.  The catalogue and v3 paths pass zero for the primary
 and rely on the sensor validity.  The rate bands are the Terma T1 values
-\(2.8/8.1/29\,\mu\)rad at \(0.5/1.5\)\,deg/s; \code{st\_rate2} selects the
+\(2.8/8.1/29\,\mu\)rad at \(0.5/1.5\)\,deg/s, with the lowest band floored at
+\(3.5\,\mu\)rad (the \(2.8\,\mu\)rad value is below the datasheet floor the
+filter uses); \code{st\_rate2} selects the
 same bands for the second head, and \code{r\_base2} falls back to
 \code{r\_base} when it is zero.  \(\sigma_{\rm meas}\) and
 \(\sigma_{\rm meas2}\) take precedence over the bands.
@@ -594,7 +637,7 @@ For the single path
 \end{cases}
 \label{eq:headselect}
 \end{equation}
-(lines 224--260).  The two-head path requires \(h_1\ne h_2\); if they are equal,
+(lines 223--261).  The two-head path requires \(h_1\ne h_2\); if they are equal,
 \code{step\_impl} falls back to the single-head path instead of forming a
 singular joint \(S\).
 
@@ -648,7 +691,7 @@ d=\frac{z_1-z_2}{\sqrt2},\qquad c=\frac{z_1+z_2}{\sqrt2},
 \end{equation}
 \begin{equation}
 S_{dd}=\tfrac12(S_{11}+S_{22}-S_{12}-S_{21}),\qquad
-S_{cc}=\tfrac12(S_{11}+S_{22}+S_{12}-S_{21}),
+S_{cc}=\tfrac12(S_{11}+S_{22}+S_{12}+S_{21}),
 \label{eq:modecov}
 \end{equation}
 and stores
@@ -656,7 +699,12 @@ and stores
 NIS_d=d^\top S_{dd}^{-1}d,\qquad NIS_c=c^\top S_{cc}^{-1}c,
 \label{eq:modenis}
 \end{equation}
-each 3-dof.  The differential mode cancels the common attitude error, so
+each 3-dof.  With \(S_{11}=P_\theta+R_1\), \(S_{22}=P_\theta+R_2\) and
+\(S_{12}=S_{21}=P_\theta\) (the attitude error is common to both heads to first
+order), these reduce to
+\(S_{dd}=\tfrac12(R_1+R_2)\) and
+\(S_{cc}=2P_\theta+\tfrac12(R_1+R_2)\), which is the form the header quotes.
+The differential mode cancels the common attitude error, so
 \(S_{dd}\) depends on \(R\) but not on \(P\); the common mode contains \(P\).
 The two statistics are diagnostics; they do not affect the update, which uses
 the full 6-D \(z,S\).
@@ -691,8 +739,9 @@ P\leftarrow\operatorname{diag}(p_{0,\rm att},p_{0,\rm slow},p_{0,st},\ldots),
 \end{equation}
 \begin{sloppypar}
 The reset clears the adaptation window arrays and indices, the coast counter,
-\code{omega\_nom}/\code{omega\_prev}, and then clears \code{hard\_reject} so
-the triggering frame is fused against the rebuilt \(P_0\) by the normal update.
+\code{omega\_nom}/\code{omega\_prev}. The triggering frame is retried once
+with new sigma points, innovation, and gain computed from the reset prior.
+The retry bypasses the hard gate to prevent another reset on the same frame.
 The JAE chi-square sets \code{jae\_fault} and increments the reject counter,
 but does not by itself abort the update.
 \end{sloppypar}
@@ -741,22 +790,29 @@ the update.
 \subsection{Bias gate}
 
 If \code{gate\_bias\_sigma>0} and the post-Huber NIS exceeds its square, the
-code zeroes the gyro-bias/rate-error part of \(\delta x\):
+code zeroes the gyro-bias/rate-error rows of the applied gain \(K_a\):
 \begin{equation}
-\delta x_{b}\leftarrow0,
+K_{a,b}\leftarrow0.
 \label{eq:biasgate}
 \end{equation}
-marks the measurement rejected and sets \code{bias\_gated}.  The attitude and
-the tracker-bias blocks are still updated, and the covariance update still
-uses the full \(K\); only the bias correction is suppressed.  \code{bias\_gated}
-also suppresses the \(R\) adaptation for this sample.  The purpose is to stop a
+The attitude and participating tracker-bias blocks still update. On a
+single-head frame, the other tracker-bias rows of \(K_a\) are also zero.
+The covariance uses the gain that was applied,
+\begin{equation}
+P^+=P-K_aP_{xz}^{\mathsf T}-P_{xz}K_a^{\mathsf T}
+    +K_aS_{\rm eff}K_a^{\mathsf T}.
+\end{equation}
+When all gain rows are used, this reduces to the usual compact downdate.
+\code{bias\_gated} also suppresses the \(R\) adaptation for this sample.  The purpose is to stop a
 manoeuvre model error from being absorbed as a bias (EST-001 \S4.2).
 
 \subsection{Adaptation}
+\label{sec:adapt}
 
-The adaptation runs only if \code{adapt} is true, the sample was not bias-gated,
-and the freeze limit has not been reached.  For two heads, the differential
-estimator uses
+The adaptation runs only when the frame was not hard-rejected, \code{adapt} is
+true, the sample was not bias-gated, and the freeze limit has not been reached.
+The Huber weight does not gate it: the weight protects the state update, not
+the noise estimate.  For two heads, the differential estimator uses
 \begin{equation}
 d=z_1-z_2,\qquad \operatorname{var}(d)=2R
 \end{equation}
@@ -774,7 +830,9 @@ R_k\leftarrow(1-\rho)R_k+\rho\,\tfrac12\bar v,
 R_k\in[\code{r\_min},\code{r\_max}],
 \label{eq:radapt}
 \end{equation}
-with the target clamped to \([0.0625,16]\sigma_{\rm nom}^2\).  For one head the
+with the target clamped to \([0.0625,16]\sigma_{\rm nom}^2\) before the
+smoothing, i.e.\ the adapted \(1\sigma\) per axis is held in
+\([\tfrac14,4]\,\sigma_{\rm nom}\).  For one head the
 estimator uses the innovation window and subtracts the predicted attitude
 variance \(S_0\):
 \begin{equation}
@@ -784,9 +842,13 @@ with the target clamped to \([0.09,9]\sigma_{\rm nom}^2\).  The single-head
 branch is only compiled for \(N=1\); a 12-state filter with only one valid
 frame this step does not fall back to it.  \code{adapt\_freeze\_after} stops
 updating after that many accepted samples; \code{r\_adapt\_updates} counts them.
-The window arrays are cleared by a reset and by \code{qraukf\_init}.  When
+The window arrays are cleared by the divergence reset; \code{qraukf\_init}
+resets only the ring index and the sample count, which is enough because the
+window is never read with \code{r\_win\_n = 0}.  When
 adaptation is off, \code{r\_diag} is refreshed from the current primary sigma
 and \code{r\_diag2} tracks the second head, so the diagnostics do not go stale.
+The measured convergence range of this estimator (the noise multiplier it can
+absorb) is in Section~\ref{sec:radapt-range}.
 
 \subsection{Non-finite path}
 
@@ -820,7 +882,7 @@ one head valid & \(q,b_g,b_{st,h}\) & full \(n\times n\) & used, updated \\
 two heads valid & \(q,b_g,b_{st,h_1},b_{st,h_2}\) & full \(6\times6\) innovation & used, updated \\
 lone head 2 & measurement from head 2 & full \(n\times n\) & used, updated; bias in block \(h_2\) \\
 hard reject & unchanged, or reset+fuse if the streak triggers & unchanged, or reset & hard\_reject++, streak++ \\
-bias gate & \(q,b_{st}\) updated, \(b_g\) frozen & full \(K\) & rejected, bias\_gated++ \\
+bias gate & \(q,b_{st}\) updated, \(b_g\) frozen & masked \(K_a\) & rejected, bias\_gated++ \\
 JAE fault & still updated & full & jae\_fault++, rejected++ and updated \\
 non-finite & unchanged & unchanged & hard\_reject++; no predict \\
 coast & predict only & attitude+gyro inflated & coasting, coast++ \\
@@ -875,7 +937,7 @@ q\leftarrow q\otimes\Exp(-c),\qquad
 b_{st,r}\leftarrow b_{st,r}-c .
 \label{eq:gaugeproj}
 \end{equation}
-This is applied in \code{step\_impl} (lines 922--930) after the measurement
+This is applied in \code{step\_impl} (lines 928--935) after the measurement
 update and before the rate measurement and predict.  It is skipped for
 \(N=1\) and when \code{disable\_gauge} is set.
 
@@ -907,6 +969,7 @@ the gauge does not corrupt it.
 % ---------------------------------------------------------------------------
 
 \subsection{Rate sources}
+\label{sec:ratesrc}
 
 The rate source decides what the slow block means and how the sigma points are
 propagated.
@@ -948,10 +1011,26 @@ K_\omega=P_{b\cdot}S_\omega^{-1},\qquad
 \delta b=+K_\omega(z_\omega-b),
 \label{eq:rateupdate}
 \end{equation}
-updating \(b\) and \(P\) (lines 932--961).  The optional
+updating \(b\) and \(P\) (lines 937--967).  The optional
 \code{gate\_rate\_sigma} rejects the rate measurement when its NIS exceeds the
 threshold.  The three sources are selected by \code{est\_variant}
 (0/1$\to$Imu, 2$\to$Actuator, 3$\to$hybrid).
+
+\paragraph{Open finding: the hybrid gain uses the wrong columns of \(P\).}
+Equation~\eqref{eq:rateupdate} is the correct algebra and it is what
+\code{sad\_att\_ukf.cpp} does (\code{P.rightCols<3>()} for the cross-covariance,
+\code{P.bottomRightCorner<3,3>()} for \(S_\omega\)).  The QRAUKF kernel builds
+\code{Pbb} from \code{P.topLeftCorner<kN,3>()}, i.e.\ the \emph{attitude}
+columns, while \(S_\omega\) is still taken from the bias block.  The bias
+therefore receives \(P_{b\theta}S_\omega^{-1}(z_\omega-b)\) instead of
+\(P_{bb}S_\omega^{-1}(z_\omega-b)\), and the covariance update subtracts
+\(P_{\cdot\theta}S_\omega^{-1}P_{\cdot\theta}^\top\): the rate measurement
+deflates the attitude block although it observes only the bias.  The defect is
+confined to \code{ImuAndActuator} (\code{est\_variant} 3); the other two
+sources never enter this branch.  The fix is the single expression
+\code{P.middleCols<3>(3)}.  It is recorded here as an open finding rather than
+applied, because it changes the hybrid variant's numbers and the mission
+results were produced with the current kernel.
 
 \subsection{Exact sigma-point propagation}
 
@@ -963,7 +1042,7 @@ q_i^+=q_i\otimes\Exp(w_i\Delta t),\qquad b_i^+=b_i,\qquad b_{st,i}^+=b_{st,i},
 computes the tangent mean~\eqref{eq:tangentmean}, and forms
 \begin{equation}
 \bar P=D\,W\,D^\top,\qquad
-D=[d_1-\bar d,\ldots,d_{2n}-\bar d],\quad W=\operatorname{diag}(w_c).
+D=[d_0-\bar d,\ldots,d_{2n}-\bar d],\quad W=\operatorname{diag}(w_c).
 \label{eq:Pbar}
 \end{equation}
 \begin{sloppypar}
@@ -977,7 +1056,7 @@ Q_{gg}&=\gamma\,q_{\rm bias}\,\Delta t\,q_f,\\
 Q_{st,r st,r}&=q_{st}\,\Delta t\,q_f,
 \label{eq:Q}
 \end{align}
-with \(q_{\rm gyro}/q_{\rm att}\) selected by the rate source and \(q_f\) the
+with \(q_{\rm gyro}/q_{\rm att}\) and \(q_{\rm bias}/q_{\rm rate}\) selected by the rate source (\(q_{\rm bias}\) for Imu, \(q_{\rm rate}\) for both actuator sources) and \(q_f\) the
 (unadapted) \code{q\_factor}.  The tracker-bias term is deliberately not
 multiplied by \(\gamma\): it is the bias stability of the sensor, not the
 attitude process scale.  The covariance is symmetrized and, if non-finite,
@@ -997,7 +1076,7 @@ diagonal blocks and \code{q\_factor} is fixed at one in the C++ kernel.}
 
 \subsection{The tangent predict alternative}
 
-\code{tangent\_predict} (lines 657--781) keeps the sigma-point build but
+\code{tangent\_predict} (lines 659--787) keeps the sigma-point build but
 replaces the per-point propagation and logarithms with
 \begin{equation}
 d\theta_i^+=d\theta_i+\operatorname{sgn}(b_i-b_0)\Delta t,
@@ -1028,7 +1107,7 @@ the four-member two-head bank has \(2.43\) per step.
 \subsection{Dropout coast}
 
 If no effective frame is available from either head and the filter is
-initialized, the coast block (lines 1123--1152) increments
+initialized, the coast block (lines 1133--1161) increments
 \code{coast\_steps} up to \code{coast\_cap} and multiplies the attitude and
 gyro-bias diagonal blocks by \code{coast\_inflate}:
 \begin{equation}
@@ -1074,7 +1153,8 @@ variables, not phase names:
 \label{eq:bankband}
 \end{equation}
 \code{coast\_enter}/\code{coast\_exit} provide hysteresis; \code{idx\_low/mid/high/coast}
-can pin a band to a member, and \code{resolve} clamps to the last member when
+can pin a band to a member. A fresh valid frame from either tracker resets
+the observation age. \code{resolve} clamps to the last member when
 the band index exceeds \code{n\_total-1}.
 
 \subsection{Step order}
@@ -1110,6 +1190,265 @@ with \code{dt=0}, \code{st\_head=1}, \code{q\_meas=q\_meas2} and
 NEES is a property of the primary), and for the fused-pair members the sensor
 sigma is passed to both heads so \(R>0\) does not let the bias state absorb the
 frame noise.  The primary keeps its own path and its own \code{q\_obs} tuning.
+
+% ---------------------------------------------------------------------------
+\section{Performance of the two-head variant}
+\label{sec:perf}
+% ---------------------------------------------------------------------------
+
+Everything in this section is measured, not derived; the cost and the
+consistency numbers are the ones recorded in
+\code{docs/QRAUKF\_PERF\_PLAN.md} and \code{docs/R\_ADAPT\_PROPOSAL.md} for the
+code paths described above.  The reference configuration is the two-head
+design point: 12 states, one 12-state member and three 9-state members in the
+bank, 0.2\,s frame cadence, v3 star-tracker replica.
+
+\subsection{Cost per step}
+
+Kernel microbenchmark, one call per step, adaptation on:
+
+\begin{center}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Variant & before [\us/step] & after [\us/step] & speed-up \\
+\midrule
+9 states (one head), \(n=9\), \(k_{SP}=19\) & 6.43 & 2.24 & \(2.87\times\) \\
+12 states (two heads), \(n=12\), \(k_{SP}=25\) & 9.58 & 3.98 & \(2.41\times\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The 12-state call is \(3.98/2.24=1.78\) times the 9-state call.  The extra head
+costs one more \(3\times3\) bias block, six more sigma points
+(\(19\to25\)) and three more measurement rows (\(3\to6\)); it is not a second
+filter, and there is no second Cholesky of a \(12\times12\) matrix beyond the
+one the recursion already does.
+
+At the mission design point (four members, 6.48 filter calls per mission step)
+\code{qraukf\_step} costs \code{874.8}\,ms/run, 84.5\,\% of the
+\code{1034.8}\,ms/run estimator kernel:
+
+\begin{center}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Component & ms/run & \% of step & ns/call \\
+\midrule
+predict (sigma propagation, tangent mean, \(\bar P\)) & 189.4 & 19.5 & 511 \\
+measurement solve (gate, NIS, LDLT gain, update) & 219.6 & 22.7 & 624 \\
+sigma build, predict (LLT) & 152.8 & 15.8 & 413 \\
+sigma build, update (LLT) & 146.1 & 15.1 & 415 \\
+measurement model (per-sigma residuals) & 68.2 & 7.0 & 194 \\
+measurement covariance (\(z,S,P_{xz},R_0\)) & 49.0 & 5.1 & 139 \\
+process noise and symmetrisation & 38.7 & 4.0 & 105 \\
+\(R\) adaptation window & 7.7 & 0.8 & 23 \\
+gauge projection & 1.9 & 0.2 & 34 \\
+dropout coast & 1.0 & 0.1 & 49 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+One call per step, the 12-state member costs 222.6\,ms/run against
+134.2\,ms/run for a 9-state member (\(1.66\times\)); the two
+\code{build\_sigma} calls are 27.6\,\% of the 12-state step after the
+\(D\,W\,D^\top\) rewrite, and the dominant single block is the measurement
+solve.  The zero-step predict of the bank's sequential second-head calls costs
+2.43 calls per mission step at 1.07\,\us{} each, 15.4\,\% of the filter; the
+zero-step skip removes it when \code{skip\_zero\_predict} is set.  The same
+rewrite that wins in the predict loses in the update: a fixed-size GEMM for
+\(S,P_{xz}\) measured 139\,ms/run against 49\,ms/run for the rank-one loop, so
+the update keeps the loop (Figure~\ref{fig:measurement}).
+
+\subsection{R-adaptation range: which noise multiplier it can absorb}
+\label{sec:radapt-range}
+
+The two-head estimator is the P-free differential form of
+Section~\ref{sec:adapt}.  Its operating range is set by four constants and can be stated
+in closed form:
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Quantity & Value & Consequence \\
+\midrule
+window \(W\) & \(256\) (first estimate at 64) & \(\approx18\,\%\) per-axis scatter, 3 axes averaged \\
+forgetting factor \(\rho\) & 0.1 & \(\approx10\)-update time constant on top of the window \\
+target clamp & \([0.0625,16]\,\sigma_{\rm nom}^2\) & adaptive \(\sigma\in[\tfrac14,4]\,\sigma_{\rm nom}\) \\
+absolute clamp & \code{r\_min}\(=10^{-12}\), \code{r\_max}\(=10^{-5}\) & \(\sigma\in[0.2'',0.18^\circ]\) overall \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{The number.}
+Because the target is clipped at \(16\,\sigma_{\rm nom}^2=(4\sigma_{\rm nom})^2\),
+the estimator can absorb a measurement-noise misreport of up to
+\(4\times\) the reported sigma, and down to \(0.25\times\).  With the
+catalogue tracker reporting \(19.9\)\,arcsec per axis, that is
+\(5.0\)--\(79.6\)\,arcsec, i.e.\ \(R\in[5.8\times10^{-10},1.5\times10^{-7}]\).
+Beyond \(4\times\) the target saturates on the upper clamp, the estimate pins
+at \((4\sigma_{\rm nom})^2\) and the differential NIS settles at
+\(NIS_d/3\approx(m/4)^2\) for a true multiplier \(m\) (so \(m=6\) reads
+\(\approx2.25\)); below \(0.25\times\) it pins on the lower clamp.  The
+absolute \code{r\_max} \(=10^{-5}\) (sigma \(0.18^\circ\); the kernel comment rounds it to \(0.1^\circ\)) is not reached at the
+catalogue point; it binds only for very noisy reported sigmas.
+
+\paragraph{Measured convergence.}
+Kernel, synthetic joint feed, 1500 frames, 50 seeds, reported sigma held
+fixed at \(19.9''\), \(\rho=0.1\) (Figure~\ref{fig:perf-mc50}c):
+
+\begin{center}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Multiplier \(m\) & True \(\sigma\) & Converged \(\hat\sigma_R/\sigma_{\rm rep}\) & p16--p84 \\
+\midrule
+\(0.5\times\) & \(10.0''\)  & 0.499 & 0.485--0.512 \\
+\(1\times\)   & \(19.9''\)  & 0.996 & 0.971--1.023 \\
+\(2\times\)   & \(39.8''\)  & 1.992 & 1.941--2.046 \\
+\(4\times\)   & \(79.6''\)  & 3.984 & 3.882--4.000 \\
+\(8\times\)   & \(159''\)   & 4.000 & pinned on the clamp \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The estimator reads \(0.996\times\) the truth at \(1\times\) and tracks the
+multiplier to the top of the clamp; the \(8\times\) row pins on
+\((4\sigma_{\rm nom})^2\) to three digits, which is the saturation predicted
+above, not a failure of the estimator.  Every in-range row has reached its
+final value by sample 300 (\(0.498/0.994/1.986/3.970\)), and the seed-to-seed
+spread is \(2\)--\(3\,\%\).  The same sweep read per axis on 12 seeds gives
+\(8.97/8.84/8.97''\) at \(1\times\), i.e.\ the three axes agree to
+\(1.5\,\%\).  The two claims that matter are both in the table: the estimate is
+unbiased whatever the sensor reports (the differential \(d=(z_1-z_2)\) has
+variance \(2R\) by construction), and the range over which it stays unbiased
+is the clamp.
+
+The winsorisation at \(3\sigma_d\) keeps a single outlier from teaching \(R\),
+and because it uses every non-hard-rejected sample (the Huber weight guards the
+state, not the noise estimate) a \(4\times\) bad start is recovered in
+\(\approx300\) samples from either side; the earlier version that admitted only
+\(w>0.999\) samples settled at \(10.9''\) for an \(18''\) truth, i.e.\ it
+learned the censored tail.
+
+\paragraph{Closed loop at the design point.}
+Six seeds, track phase.  The $1\times/2\times$ label is the campaign's noise
+scale on top of the nominal \(8.8''\) frame noise, not a multiplier of the
+report: the sensor keeps reporting \(19.9''\) in every row, so the actual
+misreport is \(8.8/19.9=0.44\times\) at \(1\times\) and \(0.88\times\) at
+\(2\times\).  ``True \(\sigma\)'' is the actual per-axis frame noise:
+
+\begin{center}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Case & \(\hat\sigma\) used & True \(\sigma\) & \(NIS_d/3\) & \(NIS_c/3\) & quiet p50 / track \\
+\midrule
+\(1\times\), adaptation off & \(20.0''\) & \(8.8''\) & 0.20 & 0.10 & \(17.3''\) / \(20''\) \\
+\(1\times\), adaptation on  & \(9.7''\)  & \(8.8''\) & 1.01 & 0.11 & \(17.4''\) / \(20''\) \\
+\(2\times\), adaptation off & \(20.0''\) & \(17.6''\) & 0.82 & 0.21 & \(21.9''\) / \(27''\) \\
+\(2\times\), adaptation on  & \(18.1''\) & \(17.6''\) & 1.05 & 0.21 & \(21.9''\) / \(26''\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+All sigma columns and the quiet/track columns are in arcsec; \(NIS_d\) and
+\(NIS_c\) are per degree of freedom.
+
+On the 50-run Monte Carlo of Section~\ref{sec:mc50} the same design point reads
+20.6\(''\) with adaptation off and 21.0\(''\) with it on (p50 of the per-run
+track RMS); the paired difference is \(+0.3''\) median with a 95\,\% interval
+of \([-0.2,+1.6]''\), so the two rows below are one measurement.
+
+So the closed loop recovers the \(0.44\times\) under-report and still follows
+the \(2\times\) noise level (\(17.6''\) actual, \(0.88\times\) of the report),
+and the differential NIS becomes calibrated
+(\(1.01/1.05\)) exactly when \(R\) follows the noise; at the reported value it
+reads \(0.20\)--\(0.82\).  The common mode stays at \(0.10\)--\(0.21\)
+\emph{independently of \(R\)}: that is \(P\), and \(P\) is 5--10 times
+over-conservative for the innovation it produces.  The adaptation itself is
+cheap (0.8\,\% of the step, 23\,ns/call) and it buys nothing in pointing
+(Section~\ref{sec:mc50}), which is why the production configuration keeps
+\code{adapt = false} and treats \(R\) and \(NIS_d\) as the read-out.  Two limits are structural.  The estimator needs both frames in the
+same joint update (the differential cancels the common attitude error); a
+12-state member that sees only one valid head this step does not fall back to
+the single-head form.  And the estimator observes the \emph{common} noise of
+the pair: it cannot separate a per-head bias drift from a per-head noise
+increase, which is why the 256-sample window is the shortest that keeps the
+bias-difference drift out of the variance.
+
+\subsection{One 50-run Monte Carlo}
+\label{sec:mc50}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{Figures/fig_qraukf_perf_mc50.pdf}
+\caption{Performance of the 12-state two-head variant, measured.
+(a) Per-run RMS of the track-phase attitude-estimate error over one 50-run
+Monte Carlo, with the same seed and the same dispersion fields in all three
+columns, so the runs pair: one head (the second head's frames discarded), two
+heads, and two heads with the \(R\) adaptation on.
+(b) The same runs on the consistency plane: every run moves from
+\(NIS_d\approx0.2\) to \(\approx1\) when \(R\) is adapted, while the common mode
+stays at \(NIS_c\approx0.1\) whatever \(R\) is.
+(c) The \(R\) estimator against a known true noise, 50 seeds of 1500 joint
+frames each, reported sigma fixed at \(19.9''\); the curve label is the true
+noise divided by the reported sigma, the dashed lines are the target clamp and
+the dotted line is the 64-frame first estimate.  A curve that settles on its
+label is unbiased; the \(8\times\) curve pins on the clamp.
+Data: \code{diagnostics/perf\_mc50.py} \(\rightarrow\)
+\code{results\_diagnostics/perf\_mc50.json}.}
+\label{fig:perf-mc50}
+\end{figure}
+
+Figure~\ref{fig:perf-mc50} is the variant measured end to end: one seed, 50
+dispersed runs of the full mission per configuration, the same 50 dispersion
+fields everywhere, at the closed-loop design point of
+Section~\ref{sec:radapt-range} (single 12-state member, 0.2\,s frames,
+catalogue tracker, control on the estimate).  All 50 runs reached track in
+every configuration and none failed.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Configuration & p50 [arcsec] & p90 [arcsec] & mean \(\pm\) SEM & paired \(\Delta\) vs one head \\
+\midrule
+one head                & 153.7 & 154.0 & \(151.4\pm0.9\)  & --- \\
+two heads               & 20.60 & 21.10 & \(20.60\pm0.06\) & \(-133.0\;[-134.1,-108.8]\) \\
+two heads, \(R\) adapt  & 21.02 & 21.90 & \(21.06\pm0.10\) & \(-132.4\;[-133.9,-108.5]\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The one-head column is the \emph{same} two-head geometry with the second
+head's frames discarded, so it is a coverage A/B, not the flight single-head
+configuration: the primary is sun-blind outside its cone, the filter coasts
+through those arcs, and the RMS is set by where the pass falls, which is why
+the spread is \(0.3''\) wide around a \(153.7''\) median while the two-head
+column spreads by \(0.5''\) around \(20.6''\).  The second head is a coverage
+sensor first; the 12-state filter is what turns its frames into an attitude.
+The per-run worst error (acquisition transient included) is \(1889''\) against
+\(398''\), p50.
+
+Panel (b) is the \(R\) read-out of the same runs.  With adaptation off every
+run sits at \(NIS_d=0.20\), i.e.\ the filter is five times over-confident in
+the differential mode when it trusts the reported \(19.9''\); with adaptation
+on the cloud moves onto \(NIS_d=1.05\), calibrated to \(5\,\%\).  The common
+mode stays at \(NIS_c=0.10\)--\(0.12\) in both cases: that statistic is \(P\),
+not \(R\), and it is the 5--10 times conservative \(P\) of
+Section~\ref{sec:radapt-range}.  Adaptation costs \(+0.3''\) median on the
+paired runs (\(95\,\%\) interval \([-0.2,+1.6]''\)) and buys no accuracy, which
+is why production leaves \code{adapt = false}.
+
+\paragraph{What the two heads deliver.}
+With adaptation off and the reported \(19.9''\), the filter is 2.7 times
+better than the normalised two-head average on the quiet-sample metric
+(\(17.1''\) p50 against \(46.5''\), p90 \(28.5''\) against \(55''\); the
+per-run track RMS of Figure~\ref{fig:perf-mc50}a is a different statistic and
+reads \(20.6''\)).  The gain is the per-head bias
+states, not the fusion: the raw average is bias-limited, and the differential
+state removes the part of the bias the attitude cannot absorb.
 
 % ---------------------------------------------------------------------------
 \section{Diagnostics and consistency}
@@ -1179,12 +1518,12 @@ Parameter & Default & Role and interaction \\
 \code{q\_obs} & \(10^{-8}\) & initial measurement variance and fallback \(r_{\rm base}\) \\
 \code{q\_gyro} & \(10^{-8}\) & attitude process noise, IMU source \\
 \code{q\_bias} & \(10^{-10}\) & gyro-bias process noise, IMU source \\
-\code{q\_rate} & \(10^{-6}\) & rate-error process noise, actuator source \\
+\code{q\_rate} & \(10^{-6}\) & rate-error process noise, actuator and hybrid sources \\
 \code{q\_att} & \(10^{-8}\) & attitude process noise, actuator source \\
 \code{q\_st} & \(1.63\times10^{-15}\) & tracker-bias stability; not scaled by \(\gamma\) \\
 \code{p0\_att} & \(10^{-8}\) & initial attitude variance \\
 \code{p0\_bias} & \(10^{-8}\) & initial gyro-bias variance \\
-\code{p0\_rate} & \(2.5\times10^{-3}\) & initial rate-error variance \\
+\code{p0\_rate} & \(2.5\times10^{-3}\) & initial rate-error variance; Actuator source only (hybrid uses \code{p0\_bias}) \\
 \code{p0\_st} & \(2.350443\times10^{-9}\) & initial tracker-bias variance (10\,arcsec) \\
 \code{n\_st\_heads} & 1 & 1 = 9-state, 2 = 12-state; selects \code{step\_impl<1/2>} \\
 \code{rate\_source} & Imu & Imu, Actuator, ImuAndActuator; changes the meaning of \code{bias} \\
@@ -1235,23 +1574,23 @@ Function / region & Lines & What it does \\
 \code{build\_sigma} & 122--166 & LLT, fallback, \(\pm\) points, pair-shared quaternions \\
 \code{mean\_tangent} & 173--189 & weighted tangent mean relative to the central point \\
 \code{measurement\_update} & 209--634 & gate, NIS, Huber, gain, update, adaptation \\
-\quad validity/head select & 224--260 & \(h_1,h_2\), \(q_{\rm meas}\), \(\sigma\), sun2, prior snapshots \\
-\quad sigma build & 262--269 & measurement sigma points \\
-\quad measurement model & 270--283 & \(z_{r,i}=\Log(\tilde q\otimes q_i^{-1})\) \\
+\quad validity/head select & 223--261 & \(h_1,h_2\), \(q_{\rm meas}\), \(\sigma\), sun2, prior snapshots \\
+\quad sigma build & 265--268 & measurement sigma points \\
+\quad measurement model & 270--285 & \(z_{r,i}=\Log(\tilde q\otimes q_i^{-1})\) \\
 \quad innovation statistics & 285--318 & \(z,S,P_{xz},R_0\) (per-head sigma when adapt off) \\
 \quad mode NIS & 320--340 & \(d,c,S_{dd},S_{cc}\) \\
-\quad finite check & 344--350 & reject and return on non-finite \\
-\quad gate/JAE/reset & 352--451 & raw NIS, gate, JAE, reset/fuse, counters \\
-\quad Huber & 453--492 & \(w\), \(R_{\rm eff}\), \(S_{\rm eff}\), factor reuse \\
-\quad gain/update & 493--542 & \(K\), \(\delta x\), \(q\), biases, \(P\) \\
-\quad adaptation & 545--630 & differential/single-head windows, clamps, freeze \\
-\code{time\_update\_tangent} & 657--781 & first-order predict, still sigma + \(DWD^\top\) \\
-\code{step\_impl} & 787--1192 & full cycle: init, update, gauge, rate, posterior, predict, coast, nominal rate \\
-\code{qraukf\_init} & 1194--1247 & parameters, clamp \(n_{\rm heads}\), \(P_0\), counters, window reset \\
-\code{qraukf\_reset} & 1249--1251 & re-initialize \\
-\code{qraukf\_step} & 1253--1260 & dispatch to \code{step\_impl<2>} or \code{<1>} \\
-\code{qraukf\_nees} & 1262--1282 & 6-D attitude+slow NEES \\
-\code{qraukf\_nees\_att} & 1284--1293 & 3-D attitude NEES \\
+\quad finite check & 349--355 & reject and return on non-finite \\
+\quad gate/JAE/reset & 356--452 & raw NIS, gate, JAE, reset/fuse, counters \\
+\quad Huber & 455--494 & \(w\), \(R_{\rm eff}\), \(S_{\rm eff}\), factor reuse \\
+\quad gain/update & 495--546 & \(K\), \(\delta x\), \(q\), biases, \(P\) \\
+\quad adaptation & 547--633 & differential/single-head windows, clamps, freeze \\
+\code{time\_update\_tangent} & 659--787 & first-order predict, still sigma + \(DWD^\top\) \\
+\code{step\_impl} & 793--1202 & full cycle: init, update, gauge, rate, posterior, predict, coast, nominal rate \\
+\code{qraukf\_init} & 1206--1261 & parameters, clamp \(n_{\rm heads}\), \(P_0\), counters, window reset \\
+\code{qraukf\_reset} & 1263--1265 & re-initialize \\
+\code{qraukf\_step} & 1267--1274 & dispatch to \code{step\_impl<2>} or \code{<1>} \\
+\code{qraukf\_nees} & 1276--1296 & 6-D attitude+slow NEES \\
+\code{qraukf\_nees\_att} & 1298--1307 & 3-D attitude NEES \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1402,6 +1741,215 @@ guards; read them as an audit log, not as open defects.
 \end{enumerate}
 
 % ---------------------------------------------------------------------------
+\section{Final mission controller and estimator configuration}
+\label{sec:mission-final}
+
+The selected mission profile uses the two-head QRAUKF bank from
+\path{bank_result_bank4_twohead_v2.json}, a 0.2 s tracking step,
+the DMU41 IMU model and the catalogue tracker pair at cant/azimuth
+\((53.5^\circ,145^\circ)\) and \((100^\circ,180^\circ)\).
+The roll-avoidance limit is \(90^\circ\) at \(2^\circ/\mathrm{s}\).
+The nominal-orbit validation uses an acquisition lead of 60 s on each
+pass. The mission profiles in this section are distinct from the isolated
+filter benchmarks earlier in the report.
+
+\subsection{Attitude and rate presented to the controller}
+
+The bank publishes its attitude and gyro bias estimate. At each controller
+epoch, apply the latest accepted common mounting correction as a right
+rotation of the published quaternion. During target visibility, store these
+corrected attitudes for \(W=5\,\mathrm{s}\). Write \(G_i\) for the cumulative
+rotation from the bias-corrected rate, integrated at the tracking cadence
+with the commanded-torque midpoint model. The window operates in the
+gyro-aligned frame
+\begin{align*}
+ C_i &=q_i\otimes G_i^{-1}, & w_i&=\exp[-(t-t_i)/(2.5\,\mathrm{s})],\\
+ \bar C&=\operatorname{normalize}\!\left(\sum_i s_iw_iC_i\right),&
+ q_{\rm fb}&=\bar C\otimes G(t).
+\end{align*}
+The signs \(s_i\) align quaternion hemispheres. The history resets on a
+bank handover, an applied mounting correction, or departure from the
+window's visible tracking regime. Incremental changes of \(\bar C\) are
+converted to a rotation rate and expressed in the current body frame.
+That term is added to the existing time-aligned rate feedback to keep
+the attitude and rate inputs consistent. This controller-side average
+leaves the QRAUKF recursion and its NIS/NEES definitions unchanged.
+
+The operational profile uses commanded torque and the nominal rigid-body
+model, with the staged inertia and fine-command gain corrections
+described below. Direct disturbance cancellation, the dynamic lag/deadband
+predictor, the NIS correction gate and the experimental raw-tracker
+sliding fit are outside this profile. Plant truth remains available for
+simulation scoring and for the explicitly labeled truth-feedback benchmark.
+
+\subsection{Quaternion PID and low-elevation direct intercept}
+
+The controller uses the shortest-path quaternion error vector
+\(e_q\), the body angular rate error
+\(e_\omega=\omega_{\rm fb}-\omega_{\rm ref}\), and the clamped
+integral \(z\) of the attitude error. The tracking gains are
+\[
+ K=9.138817887,\qquad P=7.229520795,\qquad K_i=6.002511933\times10^{-7}.
+\]
+With the implicit step correction, axis \(i\) uses
+\[
+ D_i=1+\frac{P\Delta t}{I_i}+\frac{K\Delta t^2}{2I_i},\qquad
+ \tau_{{\rm PID},i}=
+ -\frac{K e_{q,i}+(P+K\Delta t/2)e_{\omega,i}+K_i z_i}{D_i}.
+\]
+The line of sight is from the spacecraft to the Earth-rotating WGS84
+target. During acquisition and tracking, the mission guidance supplies
+the desired attitude and rate. Near acquisition, the intercept branches
+are gated until the requested and estimated boresights lie within
+\(0.25^\circ\) of the target line. These branches preserve the PID roll
+command and cap each transverse intercept command at 25\% of the configured
+axis torque limit before blending. The final command goes through the
+existing saturation and allocator.
+
+The direct branch predicts position with a second-order central-gravity
+step and propagates the boresight with the estimated rate. Let
+\(g_h\in\mathbb R^2\) be the forecast WGS84 intercept error in the cross-LOS
+and in-plane directions, and let \(J_h\) map a small inertial rotation
+to ground displacement. For capture radius \(r_c\), the radial correction
+outside the capture disk and the damped small rotation are
+\[
+ d_h=-\max(0,1-r_c/\lVert g_h\rVert)g_h,\qquad
+ \delta\theta=J_h^\top(J_hJ_h^\top+\lambda I)^{-1}d_h,
+\]
+where \(\lambda=\max(\lambda_{\rm rel}\operatorname{tr}(J_hJ_h^\top)/2,
+10^{-12})\), with \(\lambda_{\rm rel}=0.002\) for the direct branch and
+\(10^{-6}\) for the grazing branch. Zero miss gives zero correction.
+The requested angular acceleration
+is \(2\delta\theta/h^2\) after rotation into body axes. The torque
+includes the Euler term \(\omega\times I\omega\). The direct branch blends
+in over \(5^\circ\) to \(15^\circ\) elevation.
+
+The grazing branch adds an angular-acceleration feedforward computed from
+the moving line of sight. It uses an intercept correction where the
+forecast ray has a well-conditioned surface hit and falls back to
+\(\hat b_h\times\hat\ell_h\) near tangency or a missed intersection.
+Its blend is full below \(5^\circ\) and falls to zero at \(10^\circ\).
+The shorter horizons and tighter capture radii selected for the output
+window are:
+\[
+\begin{array}{lrr}
+\toprule
+\text{Branch} & h\;[\mathrm{s}] & r_c\;[\mathrm{m}]\\
+\midrule
+\text{Direct intercept} & 0.75 & 5\\
+\text{Grazing-elevation intercept} & 0.40 & 2\\
+\bottomrule
+\end{array}
+\]
+
+\subsection{Separated inertia and tracker-mount calibration}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Episode & Pulse/coast starts [s] & Mount-calibration window [s]\\
+\midrule
+Before pass 1 & 380, 450, 520 & 600--1170\\
+Before pass 2 & 6620, 6690, 6760 & 6840--7410\\
+\bottomrule
+\end{tabular}
+\end{center}
+Each inertia experiment uses a 2 s multiaxis torque pulse and a 10 s
+uncommanded coast. The fit discards the first second of coast and keeps
+environmental torque and the original actuator dynamics in the simulator.
+For gyro rate \(\omega\) and diagonal inertia \(I\), fit the centered
+coast residual
+\[
+ I(\omega_b-\omega_a)+\int_a^b\omega\times I\omega\,dt .
+\]
+The nominal inertia trace fixes the unobservable absolute scale, and a
+prior regularizes the ratios. The subsequent powered fit uses the same
+angular-momentum balance against the commanded impulse. It estimates
+an effective diagonal gain using fine-command windows up to
+\(5\times10^{-4}\,\mathrm{N\,m}\). The gain is an input to the prediction
+model. The physical actuator still receives the controller command.
+
+The mount maneuver holds for 30 s, executes six 60 s smoothstep turns
+with 30 s holds, and returns to its captured attitude. The forward
+signed axes are \(+X,-Y,+Z\) with \(90^\circ\) excursions. The reverse
+sequence undoes those turns. The final inertia coast ends 68 s before
+the mount window starts. Both heads contribute to a sparse fit over
+attitude knots, two mounting rotations, and a gyro offset per maneuver.
+The first fit uses the first window available at 1170 s. The second uses
+both windows available at 7410 s. Only the fitted common correction is
+fed to the final controller. The fit rejects common corrections above
+30 arcsec or with posterior standard deviation above the prior
+common-mode scale. In the 12-seed separation test, all 24 mount fits
+were accepted with separated maneuvers and none with overlapping
+maneuvers. Inertia error stayed near 1.1\% RMS.
+
+\subsection{Optical link score and tuning criteria}
+
+The throughput metric uses a relative optical margin at each visible
+sample. Let \(R\) be the actual slant range to the WGS84 station,
+\(e\) its elevation, \(\theta\) the true payload-axis to target angle,
+and \(\Theta\) the full beam FWHM. The reference model is
+\begin{align}
+ M &= M_0+20\log_{10}\!\frac{R_0}{R}
+ -4.343\tau_z\left(\frac{1}{\sin e}-\frac{1}{\sin e_0}\right)
+ -c_{\rm turb}\log_{10}\!\frac{\sin e_0}{\sin e}
+ -12.04\left(\frac{\theta}{\Theta}\right)^2,\\
+ B &= 200\,\Phi(M/\sigma_M)\ \mathrm{Gbit/s},\qquad
+ V_{\rm pass}=\frac{1}{8000}\sum_k B_k\Delta t_k\ \mathrm{TB}.
+\end{align}
+Here \(e_0=25^\circ\), \(R_0=1030\,\mathrm{km}\), \(M_0=3.3\,\mathrm{dB}\),
+\(\tau_z=0.058386\), \(c_{\rm turb}=6\,\mathrm{dB}\) per decade,
+\(\Theta=380\,\mu\mathrm{rad}\), and \(\sigma_M=2.41894\,\mathrm{dB}\).
+The normal CDF \(\Phi\) approximates the expected rate under a fading
+model. Throughput is zero outside access. This is a modeled data rate,
+with assumed atmosphere, coupling and rate response. It should be read
+as a relative design score and simulated delivery volume. The
+truth angle is used for scoring only. Time-series quantile plots pool
+one-second bins across matched seeds and include zero-rate intervals.
+
+The throughput CMA-ES sweep varied tracking PID gains against total
+modeled data delivered. The 1000-seed paired test found a mean change
+of \(-0.028\,\mathrm{GB}\) per mission with a 95\% interval of
+\([-0.449,+0.393]\,\mathrm{GB}\), so the baseline PID gains were retained.
+For the final 5 s output window, the intercept horizons and capture
+radii were selected on a 12-seed sweep and evaluated on 12 separate
+seeds. A later 12-seed window test favored the 2.5 s decay, which
+reduced the contribution of older frames whose gyro transport
+accumulated more noise. The 2 arcsec in-plane RMS and 90\% within 50 m
+targets remain unmet under estimated feedback in the reported validations.
+
+\subsection{Final matched-seed ground comparison and reproducibility}
+
+For the six-seed ground maps (base seed 999030, offsets 0--5), the
+metric is the fraction of \emph{all visible} tracking samples whose
+true WGS84 ground intercept lies within 50 m. The truth-feedback
+comparisons use true attitude and angular rate in the controller.
+The estimated comparison holds the estimator settings and calibration
+schedule common across controllers. Lab~10 uses the original
+Lyapunov pointing and detumbling laws and their original gains.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Controller and feedback & Pass 1 within 50 m & Pass 2 within 50 m\\
+\midrule
+Low-elevation intercept, estimated & 10.03\% & 45.58\%\\
+Lab 10, estimated & 8.90\% & 18.62\%\\
+Low-elevation intercept, truth & 98.27\% & 99.05\%\\
+Lab 10, truth & 0.21\% & 28.76\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+From the Python workspace, the entry point is
+\path{SAD_Project.diagnostics.current_ground_log_map}; use
+\code{--lab10} for estimated-feedback comparison and
+\code{--lab10 --truth} for truth feedback. The pointing maps are
+\path{fig_pointing_map_ground_log_current_best_vs_lab10.png}
+and its \code{\_truth} companion in \code{Report/Figures}. The scoring
+implementation is \code{diagnostics/score\_optical\_link.py} and the
+window transport implementation is in \code{sad\_single\_run.cpp}.
+
 \section{Summary}
 % ---------------------------------------------------------------------------
 
@@ -1419,12 +1967,28 @@ adaptation layer is a truth-free \(R\) estimator that uses the differential mode
 when two heads are present.  The code map and the audit log in the last two
 sections tie each equation to the branch that implements it.
 
+\paragraph{Measured behaviour of the variant.}
+Section~\ref{sec:perf} puts numbers on the 12-state recursion: the isolated
+step is \(1.78\times\) the 9-state step (3.98 against 2.24\,\us); a 50-run
+Monte Carlo puts the two-head design point at \(20.6''\) per-run track RMS with
+no failed run, against \(153.7''\) when the second head's frames are discarded;
+the differential \(R\) estimator is unbiased to \(0.996\times\) the true noise
+over the whole \(0.25\)--\(4\times\) range of its clamp and pins on it outside;
+and the adaptation costs 0.8\,\% of the step and \(0.3''\) of accuracy, which is
+why production leaves \code{adapt = false}.
+
 \paragraph{Post-audit state.}
-The 19 audit findings are fixed on branch \code{filter/audit-fixes} in 19
+The 19 audit findings were resolved in 19
 finding commits plus one NumPy parity sync; the per-finding commit map is in
 \code{filter\_audit\_fixes\_summary.html}.  The four invariant findings (gauge
 covariance, fixed Q, hard-reject propagation, differential-only adaptation) are
 documented rather than behaviour-changed because the existing behaviour is the
 mathematically correct one.
+
+One finding is new and open: the hybrid rate gain reads the attitude columns of
+\(P\) instead of the bias columns (Section~\ref{sec:ratesrc}).  It affects only
+\code{est\_variant} 3, is a one-expression fix, and was left in place so the
+existing hybrid numbers stay reproducible; it is not a finding of the original
+19, which were all in the star-tracker path.
 
 \end{document}

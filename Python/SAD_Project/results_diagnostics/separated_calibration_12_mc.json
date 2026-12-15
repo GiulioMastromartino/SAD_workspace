@@ -1,0 +1,3684 @@
+{
+  "seed": 998000,
+  "runs": 12,
+  "summary": {
+    "Mount only, original schedule": {
+      "accepted_mount_fits": [
+        12,
+        12
+      ],
+      "median_residual_mount_arcsec": [
+        3.7297595912907484,
+        3.149120122752816
+      ],
+      "mean_coverage_pct": [
+        11.382604354283997,
+        41.537584711343506
+      ],
+      "coverage_delta_vs_overlap": [
+        {
+          "mean": 1.1771787692640634,
+          "paired_95_ci": [
+            -4.906740271560889,
+            7.261097810089017
+          ]
+        },
+        {
+          "mean": 8.030216351145095,
+          "paired_95_ci": [
+            0.6282322742149686,
+            15.43220042807522
+          ]
+        }
+      ],
+      "mean_pass_tb": [
+        0.20724561222248986,
+        7.073438940315718
+      ],
+      "tracked": 12
+    },
+    "Overlapping, both corrections": {
+      "accepted_mount_fits": [
+        0,
+        0
+      ],
+      "median_residual_mount_arcsec": [
+        6.435765182545198,
+        6.435765182545198
+      ],
+      "mean_coverage_pct": [
+        10.205425585019933,
+        33.50736836019841
+      ],
+      "coverage_delta_vs_overlap": [
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "mean": 0.0,
+          "paired_95_ci": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "mean_pass_tb": [
+        0.20417271001419787,
+        7.047394266398104
+      ],
+      "tracked": 12,
+      "inertia_relative_rmse_pct": [
+        1.0869087525718075,
+        1.0861903216015358
+      ]
+    },
+    "Separated, mount correction only": {
+      "accepted_mount_fits": [
+        12,
+        12
+      ],
+      "median_residual_mount_arcsec": [
+        4.387768645447592,
+        2.854328712626277
+      ],
+      "mean_coverage_pct": [
+        12.693829026292866,
+        47.13315587406055
+      ],
+      "coverage_delta_vs_overlap": [
+        {
+          "mean": 2.488403441272933,
+          "paired_95_ci": [
+            -6.126919274883624,
+            11.10372615742949
+          ]
+        },
+        {
+          "mean": 13.62578751386213,
+          "paired_95_ci": [
+            5.433248422686075,
+            21.818326605038187
+          ]
+        }
+      ],
+      "mean_pass_tb": [
+        0.2085583840481251,
+        7.081375217400697
+      ],
+      "tracked": 12
+    },
+    "Separated, both corrections": {
+      "accepted_mount_fits": [
+        12,
+        12
+      ],
+      "median_residual_mount_arcsec": [
+        4.387768645447592,
+        2.6417534800611446
+      ],
+      "mean_coverage_pct": [
+        12.775100559994675,
+        47.07371173334153
+      ],
+      "coverage_delta_vs_overlap": [
+        {
+          "mean": 2.5696749749747423,
+          "paired_95_ci": [
+            -6.028256272654424,
+            11.167606222603908
+          ]
+        },
+        {
+          "mean": 13.566343373143122,
+          "paired_95_ci": [
+            5.0643793142769375,
+            22.068307432009306
+          ]
+        }
+      ],
+      "mean_pass_tb": [
+        0.20853955898429025,
+        7.081448803674053
+      ],
+      "tracked": 12,
+      "inertia_relative_rmse_pct": [
+        1.0879548276210669,
+        1.0947655400869383
+      ]
+    }
+  },
+  "per_seed": {
+    "Mount only, original schedule": [
+      {
+        "angle_median_arcsec": [
+          6.91629437365153,
+          6.532356566514592
+        ],
+        "ground_r95_m": [
+          3096.076470036367,
+          2581.122149535754
+        ],
+        "ground_50m_coverage_pct": [
+          1.9805420430854759,
+          21.82814302191465
+        ],
+        "pass_tb": [
+          0.1988645130380595,
+          7.026532827605861
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9325852966458825,
+            "applied_rad": [
+              -1.7730201061612995e-05,
+              2.0252944187504794e-05,
+              -1.1050548064039004e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.001761434327067,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.603124512175761
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699139343058437,
+            "applied_rad": [
+              -1.6757249736386416e-05,
+              1.4920428238858252e-05,
+              -5.963210696197072e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.788651841760901,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.59527092268843
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08753169528757153,
+          0.06596694846975078,
+          0.033427361346929536
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.7001675336141533,
+          3.380333590358326
+        ],
+        "ground_r95_m": [
+          1614.8770421949873,
+          1221.322339418132
+        ],
+        "ground_50m_coverage_pct": [
+          22.315202231520225,
+          44.04624277456647
+        ],
+        "pass_tb": [
+          0.21029372262362114,
+          7.080873950945465
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9338287204654674,
+            "applied_rad": [
+              1.959423319228582e-05,
+              3.5729151418772986e-06,
+              -1.501491358801321e-07
+            ],
+            "raw_mount_magnitude_arcsec": 4.108359202440755,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.16388267358003
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.269441574780303,
+            "applied_rad": [
+              2.8616551373298203e-05,
+              1.3954915923864004e-06,
+              -2.454812430684385e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.93125385186413,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.580543497998427
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08667227665876688,
+          0.06617001394492837,
+          0.033021747004909494
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.7080164588290656,
+          3.440393591385581
+        ],
+        "ground_r95_m": [
+          2531.7493813219385,
+          1804.665117394384
+        ],
+        "ground_50m_coverage_pct": [
+          5.298013245033113,
+          47.03842819994221
+        ],
+        "pass_tb": [
+          0.20796324843739072,
+          7.085119774943197
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9330656184995467,
+            "applied_rad": [
+              -8.118274627541602e-06,
+              4.451074890805767e-06,
+              2.7424211309717927e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.9703091327965945,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.4086472690555887
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2703040119021622,
+            "applied_rad": [
+              -1.1512935933551183e-05,
+              3.4742858900159037e-06,
+              2.8457244991237335e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.372324603292779,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.0459698014092766
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0858732358634131,
+          0.06726577085547773,
+          0.03331249229451593
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.7195254192345777,
+          3.4470406624946355
+        ],
+        "ground_r95_m": [
+          1661.3401295164624,
+          1249.5935378814384
+        ],
+        "ground_50m_coverage_pct": [
+          23.406478578892372,
+          45.92720970537262
+        ],
+        "pass_tb": [
+          0.2118003112582419,
+          7.079750538630888
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9364262790635904,
+            "applied_rad": [
+              -7.522357479219921e-06,
+              5.99453441450603e-07,
+              1.672319241942108e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.7843289451242565,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.5900255206271363
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2706796939788445,
+            "applied_rad": [
+              -3.731021702593281e-06,
+              4.157337919457429e-06,
+              1.4519814313374594e-05
+            ],
+            "raw_mount_magnitude_arcsec": 3.2089195319964503,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.8738893661409735
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08565783494418167,
+          0.06760467970669204,
+          0.03330539656484561
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.687828869632674,
+          5.271559603581704
+        ],
+        "ground_r95_m": [
+          4180.518169354441,
+          1998.4858028628307
+        ],
+        "ground_50m_coverage_pct": [
+          1.3598326359832638,
+          21.971668112171148
+        ],
+        "pass_tb": [
+          0.20589192915549348,
+          7.047855162303438
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9327944687882916,
+            "applied_rad": [
+              -6.964068320262632e-07,
+              2.141186462444119e-07,
+              -1.327893732217279e-05
+            ],
+            "raw_mount_magnitude_arcsec": 2.7430970827256207,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.399480866004026
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2702290097281765,
+            "applied_rad": [
+              -1.3218202500129108e-05,
+              4.542811889613655e-06,
+              -3.002597378572658e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.83143657130531,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.518261689937206
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529905827403515,
+          0.06710010091746657,
+          0.03310252490542303
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.312277904430691,
+          2.903245571512399
+        ],
+        "ground_r95_m": [
+          1418.1020088170276,
+          1099.4610869419287
+        ],
+        "ground_50m_coverage_pct": [
+          25.487465181058493,
+          49.971114962449455
+        ],
+        "pass_tb": [
+          0.21218302691859348,
+          7.089297524291126
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.930220143463065,
+            "applied_rad": [
+              -9.056902822390092e-06,
+              3.2021573857977127e-06,
+              -2.6652870033215267e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.843729071860122,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.6812697307818493
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2684213015434134,
+            "applied_rad": [
+              -5.332284564828074e-07,
+              4.4254332891230645e-06,
+              -2.8929234264735073e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.037499440734955,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.3636917833841586
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08948031267411073,
+          0.06833634936633833,
+          0.03367123858832747
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.7062836157296326,
+          3.9022936861826083
+        ],
+        "ground_r95_m": [
+          3091.433078712359,
+          1310.5735220038614
+        ],
+        "ground_50m_coverage_pct": [
+          6.617903169627308,
+          44.945118428653956
+        ],
+        "pass_tb": [
+          0.20869115705744037,
+          7.077054445828346
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9306439067827457,
+            "applied_rad": [
+              7.280264665291889e-06,
+              1.0986789762357048e-05,
+              -1.1214548318385916e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.728388834971413,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.7729139174232946
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2682655406812433,
+            "applied_rad": [
+              2.9746588418383332e-06,
+              1.1316336510563914e-05,
+              -1.7140302079248003e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.4392151345683795,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.252270444096355
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08397545896303071,
+          0.06638204015191454,
+          0.033019664658224895
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          8.431055495909288,
+          5.7955106562277905
+        ],
+        "ground_r95_m": [
+          4858.686467469614,
+          1806.7398958827214
+        ],
+        "ground_50m_coverage_pct": [
+          0.0,
+          32.38177623990773
+        ],
+        "pass_tb": [
+          0.19148190108703403,
+          7.059012982518169
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9301863152708294,
+            "applied_rad": [
+              -1.1676529215542424e-05,
+              1.8879126069776877e-06,
+              4.362032355347431e-07
+            ],
+            "raw_mount_magnitude_arcsec": 2.4413931670415376,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 7.692117573602792
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268772275725646,
+            "applied_rad": [
+              -1.9542703906288235e-05,
+              -7.9024378769469e-06,
+              9.644902584256253e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.781563214859289,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.12883049037894
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08628304369216634,
+          0.06712237085425993,
+          0.032499471350814206
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.119958288752787,
+          2.8339604937486538
+        ],
+        "ground_r95_m": [
+          2384.7961822471657,
+          1399.215564763571
+        ],
+        "ground_50m_coverage_pct": [
+          10.07994438651373,
+          52.81222959330834
+        ],
+        "pass_tb": [
+          0.20977716361300017,
+          7.095344434695538
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9308553490617495,
+            "applied_rad": [
+              -2.149847103598228e-05,
+              -1.4846395295419284e-06,
+              2.444215026701477e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.721217507904936,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.6866052651582017
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268961566406943,
+            "applied_rad": [
+              -2.8084471171985004e-05,
+              -7.311707412256987e-06,
+              3.4989659688046126e-05
+            ],
+            "raw_mount_magnitude_arcsec": 9.37648789875438,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.1867371926896615
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08666182135031882,
+          0.06609880991324678,
+          0.032591191534002355
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.966753265934694,
+          4.120121086143965
+        ],
+        "ground_r95_m": [
+          2273.2000378727384,
+          1249.6198467113068
+        ],
+        "ground_50m_coverage_pct": [
+          22.191304347826087,
+          46.320346320346324
+        ],
+        "pass_tb": [
+          0.2130075935735387,
+          7.076203036461655
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9345561730860847,
+            "applied_rad": [
+              6.498668748685079e-06,
+              4.653659791796533e-06,
+              -5.121002972862516e-07
+            ],
+            "raw_mount_magnitude_arcsec": 1.6520702582418205,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.6052555589414754
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.271093550139625,
+            "applied_rad": [
+              5.669478840170075e-06,
+              2.080964502963494e-06,
+              5.207506195791087e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.6448441364846094,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.8365660542926725
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.088655363059486,
+          0.06700060542790778,
+          0.033623306868131544
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.0320835487425053,
+          2.7122033385019404
+        ],
+        "ground_r95_m": [
+          1797.208192208486,
+          1157.5496792107112
+        ],
+        "ground_50m_coverage_pct": [
+          14.956521739130435,
+          53.62193362193363
+        ],
+        "pass_tb": [
+          0.21317815583835867,
+          7.092587996223099
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9306662329704776,
+            "applied_rad": [
+              -1.5882901567197893e-05,
+              1.1012864592371932e-05,
+              -7.1875175578935e-07
+            ],
+            "raw_mount_magnitude_arcsec": 3.989325341752391,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.414372071158106
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2692637411824945,
+            "applied_rad": [
+              -2.9905602104689683e-05,
+              8.261665684253796e-06,
+              6.990912087535964e-06
+            ],
+            "raw_mount_magnitude_arcsec": 6.5599764797772675,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.7616899929476273
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08624275899816479,
+          0.06542596116399878,
+          0.033544656976851155
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.867244278319697,
+          3.6830181953827354
+        ],
+        "ground_r95_m": [
+          3141.6340724201978,
+          1765.24021840729
+        ],
+        "ground_50m_coverage_pct": [
+          2.89804469273743,
+          37.58680555555556
+        ],
+        "pass_tb": [
+          0.20381462406910675,
+          7.071634609341825
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.93342289395088,
+            "applied_rad": [
+              2.4421431172126634e-05,
+              4.2661115968815206e-06,
+              1.0933296763875772e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.588760005066947,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.7940658257515345
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270291010329047,
+            "applied_rad": [
+              8.358562397230613e-06,
+              1.1389730752536579e-05,
+              -7.192243661069501e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.269930883094398,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.032360583628585
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08597000173262376,
+          0.06693098271288182,
+          0.03239577183695608
+        ]
+      }
+    ],
+    "Overlapping, both corrections": [
+      {
+        "angle_median_arcsec": [
+          5.900409250275503,
+          6.64505525587634
+        ],
+        "ground_r95_m": [
+          3603.4490569446148,
+          3089.9239561918985
+        ],
+        "ground_50m_coverage_pct": [
+          3.161917998610146,
+          16.37831603229527
+        ],
+        "pass_tb": [
+          0.2032882180291094,
+          7.020938347211781
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08755234435408489,
+              0.06584668616172398,
+              0.0332676361508578
+            ],
+            "torque_gain": [
+              1.0001353671112008,
+              0.9936969746178678,
+              0.9949370953958241
+            ],
+            "inertia_singular_values": [
+              0.001826023022222794,
+              0.0008182346158192303
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08752439862544184,
+              0.06583799456228845,
+              0.03330427347893637
+            ],
+            "torque_gain": [
+              0.9999053767605264,
+              0.9906197815666548,
+              0.993445178967707
+            ],
+            "inertia_singular_values": [
+              0.001708788371972113,
+              0.0004961221254179125
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6221726900590876,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 141.9293046550805,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 6.482586775405858
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9672867888211691,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 159.9973187485493,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 6.482586775405858
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08753169528757153,
+          0.06596694846975078,
+          0.033427361346929536
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.4492742062936514,
+          2.9575731479306295
+        ],
+        "ground_r95_m": [
+          1551.5538313630325,
+          1133.7901925272215
+        ],
+        "ground_50m_coverage_pct": [
+          27.266387726638776,
+          48.64161849710983
+        ],
+        "pass_tb": [
+          0.21062778004986538,
+          7.085477333016556
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08715972300253418,
+              0.06641213384929667,
+              0.033094809814835806
+            ],
+            "torque_gain": [
+              1.0051395929418958,
+              0.9992171500964687,
+              1.002419309477095
+            ],
+            "inertia_singular_values": [
+              0.0018491979689512514,
+              0.0008253940095857077
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08716519285805881,
+              0.06633453761243524,
+              0.03316693619617261
+            ],
+            "torque_gain": [
+              1.0069025311978832,
+              0.9959240020419748,
+              1.0020769970398387
+            ],
+            "inertia_singular_values": [
+              0.001731625383915604,
+              0.0005003729724402254
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.624356237222732,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 146.16870782998805,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 8.079602272331606
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.96932709696462,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 160.12081295268771,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 8.079602272331606
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08667227665876688,
+          0.06617001394492837,
+          0.033021747004909494
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.312663218072846,
+          5.658626315980792
+        ],
+        "ground_r95_m": [
+          2769.168667687591,
+          1777.2748474568382
+        ],
+        "ground_50m_coverage_pct": [
+          4.531195538515162,
+          36.0878358855822
+        ],
+        "pass_tb": [
+          0.2018830693503662,
+          7.048174907089947
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08606139112497561,
+              0.06736615734846912,
+              0.03323911819322194
+            ],
+            "torque_gain": [
+              1.0020496488330508,
+              0.9973870583372195,
+              0.998106774047998
+            ],
+            "inertia_singular_values": [
+              0.001827140786676686,
+              0.0008129876476143947
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08606191669543328,
+              0.06735149839855802,
+              0.03325325157267536
+            ],
+            "torque_gain": [
+              1.0024913368052732,
+              0.9942484872246573,
+              0.9951590388859204
+            ],
+            "inertia_singular_values": [
+              0.0017045874875224224,
+              0.0004910426558616118
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6273720787363244,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 151.40936215146894,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 5.76997604795595
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9713259775326588,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 169.42335717266803,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 5.76997604795595
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0858732358634131,
+          0.06726577085547773,
+          0.03331249229451593
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.138765937423849,
+          5.653857068790341
+        ],
+        "ground_r95_m": [
+          2809.825054167329,
+          2257.398858088335
+        ],
+        "ground_50m_coverage_pct": [
+          10.344827586206897,
+          28.74061236279607
+        ],
+        "pass_tb": [
+          0.20414542642180802,
+          7.042320083794215
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08580904542798501,
+              0.06763650131454485,
+              0.03322111992413681
+            ],
+            "torque_gain": [
+              1.0016303031349334,
+              0.9957851052329768,
+              0.9976813855798018
+            ],
+            "inertia_singular_values": [
+              0.001825209108394076,
+              0.0008109192766965896
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08581328886941669,
+              0.06757806348579692,
+              0.033275314311453065
+            ],
+            "torque_gain": [
+              1.0020860357272805,
+              0.992870539602795,
+              0.9955886515594948
+            ],
+            "inertia_singular_values": [
+              0.001699674695223764,
+              0.0004900366892325482
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6244254625043,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 149.78530832460757,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 4.556117332797867
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9691810146036253,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 172.31359445812154,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 4.556117332797867
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08565783494418167,
+          0.06760467970669204,
+          0.03330539656484561
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          6.106912376489503,
+          6.259620789276713
+        ],
+        "ground_r95_m": [
+          3918.077774870609,
+          1205.7420972091147
+        ],
+        "ground_50m_coverage_pct": [
+          0.3138075313807531,
+          32.755131540907776
+        ],
+        "pass_tb": [
+          0.20088426616167684,
+          7.029396517944968
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08591423626276153,
+              0.0675124765692737,
+              0.03323995383463144
+            ],
+            "torque_gain": [
+              1.0075683047267339,
+              1.0020647580914492,
+              1.0044626374456214
+            ],
+            "inertia_singular_values": [
+              0.0018427498188356127,
+              0.0008195306092949688
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08598286047537687,
+              0.06747965536766595,
+              0.03320415082362385
+            ],
+            "torque_gain": [
+              1.0087295746372513,
+              0.9986192057736689,
+              1.000767857233359
+            ],
+            "inertia_singular_values": [
+              0.0017201534825864292,
+              0.0004963231549897153
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6201711758531987,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 146.28087124861844,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 7.552677667945942
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9665399495249234,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 185.7394440378097,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 7.552677667945942
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529905827403515,
+          0.06710010091746657,
+          0.03310252490542303
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.6802440603998825,
+          5.6694154222424
+        ],
+        "ground_r95_m": [
+          2243.4793603650287,
+          2160.3466883162964
+        ],
+        "ground_50m_coverage_pct": [
+          8.07799442896936,
+          33.39110340843443
+        ],
+        "pass_tb": [
+          0.20275360181789,
+          7.042849912843436
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08733015323645497,
+              0.06660528782841689,
+              0.032731225601794804
+            ],
+            "torque_gain": [
+              0.9759936612301819,
+              0.9702704683981662,
+              0.9722573980790018
+            ],
+            "inertia_singular_values": [
+              0.0017769449199074793,
+              0.0007899064571996313
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08735126948315687,
+              0.06656068807207371,
+              0.03275470911143608
+            ],
+            "torque_gain": [
+              0.9766561061285707,
+              0.9675391042883813,
+              0.9702546963474828
+            ],
+            "inertia_singular_values": [
+              0.0016599175420359447,
+              0.00046934140874755053
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6319094399585548,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 137.2705918211848,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 6.244468832688644
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9730957339496042,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 160.5322980902254,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 6.244468832688644
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08948031267411073,
+          0.06833634936633833,
+          0.03367123858832747
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.564162224181975,
+          3.0475389691703487
+        ],
+        "ground_r95_m": [
+          2098.0179738514366,
+          1243.2764936107676
+        ],
+        "ground_50m_coverage_pct": [
+          23.371647509578544,
+          50.14442518775274
+        ],
+        "pass_tb": [
+          0.21113937339310332,
+          7.0892520367965295
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08559621653291884,
+              0.06751633274579785,
+              0.03355411738795
+            ],
+            "torque_gain": [
+              1.0194513485974839,
+              1.0123229009721837,
+              1.016985110197002
+            ],
+            "inertia_singular_values": [
+              0.0018624855580348014,
+              0.0008305312004230858
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08558764654043242,
+              0.06754435000451042,
+              0.03353467012172383
+            ],
+            "torque_gain": [
+              1.019594546767555,
+              1.010591361975731,
+              1.0127584199863484
+            ],
+            "inertia_singular_values": [
+              0.0017378543722626548,
+              0.0005077429438953215
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6195895555410575,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 150.93041232758495,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 1.4011263913358096
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9648664154962132,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 178.59850534184045,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 1.4011263913358096
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08397545896303071,
+          0.06638204015191454,
+          0.033019664658224895
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          8.138860336083901,
+          7.878152096977674
+        ],
+        "ground_r95_m": [
+          4455.605778389755,
+          1725.3441051610025
+        ],
+        "ground_50m_coverage_pct": [
+          0.0,
+          18.48327566320646
+        ],
+        "pass_tb": [
+          0.19373137311009145,
+          7.009760275255485
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08672609358335077,
+              0.06739161965971757,
+              0.03254895342359833
+            ],
+            "torque_gain": [
+              1.0047127262296127,
+              0.9994625050651206,
+              1.0017433000087614
+            ],
+            "inertia_singular_values": [
+              0.0018713455569316635,
+              0.0008275409623963458
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.0867029452672271,
+              0.06732293192089031,
+              0.03264078947854926
+            ],
+            "torque_gain": [
+              1.0046257845252786,
+              0.9961615093461202,
+              1.0016556519556796
+            ],
+            "inertia_singular_values": [
+              0.0017498041917696078,
+              0.0004980090821250625
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.613280574593212,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 139.24200554131502,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 8.061396019467947
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9594094852334032,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 157.29603985573172,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 8.061396019467947
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08628304369216634,
+          0.06712237085425993,
+          0.032499471350814206
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          8.10883233352577,
+          8.330827041239676
+        ],
+        "ground_r95_m": [
+          3573.2727540105093,
+          2333.720974900981
+        ],
+        "ground_50m_coverage_pct": [
+          0.1737921445950643,
+          21.228728006922413
+        ],
+        "pass_tb": [
+          0.19063761229478698,
+          6.993809034458503
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08742125271115862,
+              0.06655390845121922,
+              0.032691505504288836
+            ],
+            "torque_gain": [
+              1.0088586239085635,
+              1.00232286013305,
+              1.0038616030952685
+            ],
+            "inertia_singular_values": [
+              0.0018758120208976856,
+              0.0008335369368905142
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08735146244195259,
+              0.06649828096388663,
+              0.032816923260827455
+            ],
+            "torque_gain": [
+              1.008407060324279,
+              0.9992761814328248,
+              1.0049554879603049
+            ],
+            "inertia_singular_values": [
+              0.0017569780355021212,
+              0.0005046055577828863
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6145382058743034,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 143.83708783500728,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 10.102483416251987
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.963722502729166,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 152.8207279513552,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 10.102483416251987
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08666182135031882,
+          0.06609880991324678,
+          0.032591191534002355
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.4366365420744702,
+          3.867131991598751
+        ],
+        "ground_r95_m": [
+          1867.8315547217048,
+          1331.3723615231888
+        ],
+        "ground_50m_coverage_pct": [
+          17.599999999999998,
+          44.24242424242424
+        ],
+        "pass_tb": [
+          0.21229392548037593,
+          7.07711183059335
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08753524623346623,
+              0.06606035801442664,
+              0.0330710624187738
+            ],
+            "torque_gain": [
+              0.9875403985559985,
+              0.9816438437347403,
+              0.9838715286302044
+            ],
+            "inertia_singular_values": [
+              0.0017994083689073634,
+              0.000803965417984141
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08754295522541757,
+              0.06596418591473152,
+              0.033159525526517596
+            ],
+            "torque_gain": [
+              0.9874258072013915,
+              0.9782332774394896,
+              0.9839065742206283
+            ],
+            "inertia_singular_values": [
+              0.00167889382706467,
+              0.0004830332388732745
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6344029018928805,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 147.7283631387762,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 3.8121663551371845
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.972434957377545,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 181.0972511360027,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 3.8121663551371845
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.088655363059486,
+          0.06700060542790778,
+          0.033623306868131544
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.3325797774597596,
+          3.265874753664694
+        ],
+        "ground_r95_m": [
+          1522.5022958674056,
+          1373.8540820539667
+        ],
+        "ground_50m_coverage_pct": [
+          26.017391304347825,
+          42.82828282828282
+        ],
+        "pass_tb": [
+          0.21422733605802036,
+          7.084427942102022
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08700299938390661,
+              0.06592966302988629,
+              0.03373400425287379
+            ],
+            "torque_gain": [
+              1.0091332034777964,
+              1.0034855074343247,
+              1.0052357211661571
+            ],
+            "inertia_singular_values": [
+              0.0018314520764301345,
+              0.0008239339364320412
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08699066352708548,
+              0.06594300393758465,
+              0.033732999201996544
+            ],
+            "torque_gain": [
+              1.008636425468617,
+              1.0011082218879261,
+              1.003133909723758
+            ],
+            "inertia_singular_values": [
+              0.001711797864178018,
+              0.0005039555182818722
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.628639100569356,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 150.1067385301227,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 6.388943589684537
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9716150749640682,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 168.46253967101126,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 6.388943589684537
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08624275899816479,
+          0.06542596116399878,
+          0.033544656976851155
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.669010992787549,
+          5.339095358038579
+        ],
+        "ground_r95_m": [
+          3591.5719142974963,
+          1573.138388796223
+        ],
+        "ground_50m_coverage_pct": [
+          1.606145251396648,
+          29.166666666666668
+        ],
+        "pass_tb": [
+          0.20446053800328087,
+          7.045212975670455
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08671603623726418,
+              0.06737876125107523,
+              0.03257186917832727
+            ],
+            "torque_gain": [
+              1.0085455152883411,
+              1.002158455722337,
+              1.005537229833112
+            ],
+            "inertia_singular_values": [
+              0.0018806018523943465,
+              0.0008319932398027122
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          },
+          {
+            "inertia_kg_m2": [
+              0.08673516444331356,
+              0.06721272685992541,
+              0.0327187753634277
+            ],
+            "torque_gain": [
+              1.008729412386815,
+              0.997408300869459,
+              1.0068792360993848
+            ],
+            "inertia_singular_values": [
+              0.0017629353039066847,
+              0.000501984956961649
+            ],
+            "coast_windows": 12,
+            "powered_windows": 218
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": false,
+            "sigma_arcsec": 2.6138675119410824,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 152.0622050158908,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 7.68918570355539
+          },
+          {
+            "accepted": false,
+            "sigma_arcsec": 1.9633367631296545,
+            "applied_rad": null,
+            "raw_mount_magnitude_arcsec": 161.31938223371736,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": true,
+            "residual_arcsec": 7.68918570355539
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08597000173262376,
+          0.06693098271288182,
+          0.03239577183695608
+        ]
+      }
+    ],
+    "Separated, mount correction only": [
+      {
+        "angle_median_arcsec": [
+          4.680442932982183,
+          3.064893725881455
+        ],
+        "ground_r95_m": [
+          2787.763270953801,
+          1209.0496891850887
+        ],
+        "ground_50m_coverage_pct": [
+          6.011118832522585,
+          51.75893886966551
+        ],
+        "pass_tb": [
+          0.2093840521758706,
+          7.092131260904438
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9287990263562214,
+            "applied_rad": [
+              -5.737607198478597e-06,
+              2.948709799351008e-05,
+              6.306423135207844e-06
+            ],
+            "raw_mount_magnitude_arcsec": 6.33128825621989,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.066687488037407
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2670574829357744,
+            "applied_rad": [
+              -8.48501682134201e-06,
+              2.725921810645412e-05,
+              2.1389766420554467e-05
+            ],
+            "raw_mount_magnitude_arcsec": 7.3581412732591245,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.071088356044353
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08753169528757153,
+          0.06596694846975078,
+          0.033427361346929536
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.46998543742294,
+          4.026593950229946
+        ],
+        "ground_r95_m": [
+          3194.017514361031,
+          1450.6350605567152
+        ],
+        "ground_50m_coverage_pct": [
+          1.2552301255230125,
+          47.05202312138728
+        ],
+        "pass_tb": [
+          0.20161706378007482,
+          7.077159995155109
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9349463210739524,
+            "applied_rad": [
+              3.428439246426895e-05,
+              1.6924201812441527e-05,
+              -1.01073404248072e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.157261983105634,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.708849802857776
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.271740814967747,
+            "applied_rad": [
+              4.381906137428425e-05,
+              1.4499392797732411e-05,
+              2.081216745185993e-06
+            ],
+            "raw_mount_magnitude_arcsec": 9.529956380650296,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.193436424501704
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08667227665876688,
+          0.06617001394492837,
+          0.033021747004909494
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.409071238068893,
+          2.8866462880378982
+        ],
+        "ground_r95_m": [
+          1812.875936951001,
+          1023.6460420917113
+        ],
+        "ground_50m_coverage_pct": [
+          22.41199024050192,
+          48.91649812193008
+        ],
+        "pass_tb": [
+          0.2113901374640386,
+          7.085687667918731
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9332079117392977,
+            "applied_rad": [
+              -9.386916595697782e-06,
+              -6.162344015029279e-06,
+              1.747004800691311e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.283615328995041,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.6973580043548382
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2696484984801217,
+            "applied_rad": [
+              -1.2345251714490337e-05,
+              -1.1742202089962517e-05,
+              2.277112665428804e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.866081007395407,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.1763793379708576
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0858732358634131,
+          0.06726577085547773,
+          0.03331249229451593
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.5261697829327185,
+          2.996389223114787
+        ],
+        "ground_r95_m": [
+          2465.03281131339,
+          1173.9613765858871
+        ],
+        "ground_50m_coverage_pct": [
+          7.59317311041449,
+          51.848642403235125
+        ],
+        "pass_tb": [
+          0.20986553027692884,
+          7.086839101776463
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.929412224692054,
+            "applied_rad": [
+              3.437916690487554e-07,
+              1.097702558816177e-05,
+              2.753603143615416e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.114790753088499,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.7206947758092075
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.267965931161516,
+            "applied_rad": [
+              4.503343755708284e-06,
+              5.3742513760619284e-06,
+              2.1889102820136398e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.740930523790984,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.8491459973513438
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08565783494418167,
+          0.06760467970669204,
+          0.03330539656484561
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.336409753890244,
+          4.455100942803103
+        ],
+        "ground_r95_m": [
+          2667.8945628152755,
+          928.1156048825983
+        ],
+        "ground_50m_coverage_pct": [
+          6.485355648535565,
+          42.90257299797629
+        ],
+        "pass_tb": [
+          0.2070556768259069,
+          7.065409320819219
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.930821552076155,
+            "applied_rad": [
+              6.177073876472417e-06,
+              7.793503719233112e-06,
+              -5.340406199585248e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.328280004532745,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 7.188917120526674
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2684076074527977,
+            "applied_rad": [
+              -1.1881943216819436e-05,
+              7.885905079417955e-06,
+              -7.0497599709692455e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.281278205201321,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.354707703976656
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529905827403515,
+          0.06710010091746657,
+          0.03310252490542303
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.6167861105882873,
+          3.428200849968867
+        ],
+        "ground_r95_m": [
+          1385.4270188483742,
+          1701.0262263981394
+        ],
+        "ground_50m_coverage_pct": [
+          26.42757660167131,
+          46.2738301559792
+        ],
+        "pass_tb": [
+          0.2118502806433473,
+          7.085608816163863
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9298418575081873,
+            "applied_rad": [
+              -8.778348425034843e-06,
+              5.2825368406861344e-06,
+              -1.762023497548398e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.204146727115007,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.1283476108402537
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2682445498764046,
+            "applied_rad": [
+              2.4733956798518903e-06,
+              1.1816002989414016e-05,
+              -1.7610010035786532e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.403877111104684,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.878769748648328
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08948031267411073,
+          0.06833634936633833,
+          0.03367123858832747
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.2892783362578664,
+          2.9163892767959236
+        ],
+        "ground_r95_m": [
+          1760.9650943408817,
+          1275.9781372787456
+        ],
+        "ground_50m_coverage_pct": [
+          25.705329153605017,
+          51.097631426920856
+        ],
+        "pass_tb": [
+          0.21215608364325708,
+          7.089056535228366
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.933159498908467,
+            "applied_rad": [
+              -5.976140511948309e-06,
+              4.525642500369105e-07,
+              3.850727718776145e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.4693696439803494,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.3875093436675203
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270674856962851,
+            "applied_rad": [
+              -9.190896082133823e-06,
+              9.044136056707903e-07,
+              1.0557545633542844e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.9173215499512721,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.7435734180686896
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08397545896303071,
+          0.06638204015191454,
+          0.033019664658224895
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.614381330962846,
+          5.116199739753469
+        ],
+        "ground_r95_m": [
+          3536.94760010863,
+          1427.9493359662329
+        ],
+        "ground_50m_coverage_pct": [
+          1.18137595552467,
+          43.627450980392155
+        ],
+        "pass_tb": [
+          0.20613965468889542,
+          7.066577686298611
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9318831062105146,
+            "applied_rad": [
+              -7.765323813612245e-06,
+              -1.4279870375730344e-05,
+              2.412405010253313e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.3894940864512884,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.872595952809227
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268147455357871,
+            "applied_rad": [
+              -1.048596806984225e-05,
+              -1.6137611220008e-05,
+              4.702254652554725e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.08638235481148,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.131692817425549
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08628304369216634,
+          0.06712237085425993,
+          0.032499471350814206
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.51304706839502,
+          3.597036252775589
+        ],
+        "ground_r95_m": [
+          2797.2714289108358,
+          1372.8343485443163
+        ],
+        "ground_50m_coverage_pct": [
+          4.310045185957595,
+          48.48572252668013
+        ],
+        "pass_tb": [
+          0.204060121212228,
+          7.086829051571132
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9353423644232257,
+            "applied_rad": [
+              -1.8943456513509423e-05,
+              -2.1191132075334545e-06,
+              1.3451402073920296e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.812142471882732,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.5398224441068935
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2711953181429054,
+            "applied_rad": [
+              -2.405385894202518e-05,
+              3.9555103573930445e-07,
+              3.2892695506919746e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.405573061429793,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.9365465036056313
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08666182135031882,
+          0.06609880991324678,
+          0.032591191534002355
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.2289895202837635,
+          3.1070282040325194
+        ],
+        "ground_r95_m": [
+          1937.9870985897999,
+          1477.466207358966
+        ],
+        "ground_50m_coverage_pct": [
+          13.252173913043478,
+          47.849927849927845
+        ],
+        "pass_tb": [
+          0.21135733040718171,
+          7.090030445338438
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9319492789769495,
+            "applied_rad": [
+              6.336131461347111e-06,
+              1.593488379027175e-05,
+              -2.570232392752994e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.576617334219707,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.810359402931635
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.269333424051955,
+            "applied_rad": [
+              7.802333750678162e-06,
+              1.5160013523762734e-05,
+              -4.433870210044135e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.6337842912983613,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.3346855720024164
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.088655363059486,
+          0.06700060542790778,
+          0.033623306868131544
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.340200404581555,
+          3.8558440854956424
+        ],
+        "ground_r95_m": [
+          2072.9880927439676,
+          1545.9343380639032
+        ],
+        "ground_50m_coverage_pct": [
+          13.495652173913046,
+          36.479076479076475
+        ],
+        "pass_tb": [
+          0.20807422094704403,
+          7.072026361916461
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931841265392626,
+            "applied_rad": [
+              -1.647740649596857e-05,
+              6.1863322204907946e-06,
+              -1.3144834477508713e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.531081044124484,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.728075866199119
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2685221690010646,
+            "applied_rad": [
+              -2.6100027076227207e-05,
+              -3.9342429865323765e-06,
+              -3.944959471183059e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.504806906413162,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.772110921646922
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08624275899816479,
+          0.06542596116399878,
+          0.033544656976851155
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.3008386659697697,
+          3.3202530428839516
+        ],
+        "ground_r95_m": [
+          1578.5666051287315,
+          1220.3787596153265
+        ],
+        "ground_50m_coverage_pct": [
+          24.196927374301676,
+          49.30555555555556
+        ],
+        "pass_tb": [
+          0.20975045651272828,
+          7.079146365717531
+        ],
+        "fits": [],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931505120408225,
+            "applied_rad": [
+              -1.478033990791875e-06,
+              2.5204674362241746e-05,
+              2.413397904819788e-07
+            ],
+            "raw_mount_magnitude_arcsec": 5.208006389930356,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.576574526833069
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270160947903074,
+            "applied_rad": [
+              5.144495550966345e-06,
+              1.4909660638155657e-05,
+              5.415566504146886e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.439691695422359,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.618951644431538
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08597000173262376,
+          0.06693098271288182,
+          0.03239577183695608
+        ]
+      }
+    ],
+    "Separated, both corrections": [
+      {
+        "angle_median_arcsec": [
+          4.680431146638975,
+          3.11464065668961
+        ],
+        "ground_r95_m": [
+          2784.2580409094803,
+          1142.9742443923224
+        ],
+        "ground_50m_coverage_pct": [
+          5.9763724808895065,
+          50.576701268742795
+        ],
+        "pass_tb": [
+          0.2093856188039222,
+          7.091927853558811
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08735471008447457,
+              0.06589768663684337,
+              0.03341426994534873
+            ],
+            "torque_gain": [
+              0.9980174230816086,
+              0.9942082963721449,
+              1.0000011593301428
+            ],
+            "inertia_singular_values": [
+              0.0012196955026051125,
+              0.0005489605910462069
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08729163119263009,
+              0.06592905828992043,
+              0.03344597718411615
+            ],
+            "torque_gain": [
+              0.9978280689125708,
+              0.9919937106030808,
+              0.9986010708310816
+            ],
+            "inertia_singular_values": [
+              0.001333406953607763,
+              0.0005913087268082024
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9287990263562214,
+            "applied_rad": [
+              -5.737607198478597e-06,
+              2.948709799351008e-05,
+              6.306423135207844e-06
+            ],
+            "raw_mount_magnitude_arcsec": 6.33128825621989,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.066687488037407
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.267867794938739,
+            "applied_rad": [
+              -8.170012214439292e-06,
+              2.7123040305343994e-05,
+              2.1319184959562274e-05
+            ],
+            "raw_mount_magnitude_arcsec": 7.312708658204194,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.084426403744839
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08753169528757153,
+          0.06596694846975078,
+          0.033427361346929536
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.46579741670541,
+          4.261554317199193
+        ],
+        "ground_r95_m": [
+          3190.6632343426827,
+          1510.7985962868395
+        ],
+        "ground_50m_coverage_pct": [
+          1.2552301255230125,
+          46.15606936416185
+        ],
+        "pass_tb": [
+          0.2016337989903047,
+          7.075709924539643
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08697651012716075,
+              0.06651818642996346,
+              0.03317197010954247
+            ],
+            "torque_gain": [
+              1.0031938006773389,
+              1.0004174686787053,
+              1.0047448310907348
+            ],
+            "inertia_singular_values": [
+              0.0012361372785063215,
+              0.0005538858343977401
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08700726331430214,
+              0.06643701940479485,
+              0.033222383947569684
+            ],
+            "torque_gain": [
+              1.0037120479354624,
+              0.9968468911590022,
+              1.0034827733630054
+            ],
+            "inertia_singular_values": [
+              0.001356673248157499,
+              0.0005982554031821327
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9349463210739524,
+            "applied_rad": [
+              3.428439246426895e-05,
+              1.6924201812441527e-05,
+              -1.01073404248072e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.157261983105634,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.708849802857776
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.272226202390574,
+            "applied_rad": [
+              4.380376034877845e-05,
+              1.5757798731403878e-05,
+              2.514668939503857e-06
+            ],
+            "raw_mount_magnitude_arcsec": 9.616013947401186,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 3.4245088347418564
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08667227665876688,
+          0.06617001394492837,
+          0.033021747004909494
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.4113014808074156,
+          2.80252990807606
+        ],
+        "ground_r95_m": [
+          1814.2803786980053,
+          1156.5025442993244
+        ],
+        "ground_50m_coverage_pct": [
+          22.342279539909377,
+          50.79456804391794
+        ],
+        "pass_tb": [
+          0.21138744710462978,
+          7.088880867804602
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08596016256689425,
+              0.06732062332974988,
+              0.033385880770022545
+            ],
+            "torque_gain": [
+              1.0011026666652196,
+              0.9962238197341139,
+              1.002816970078611
+            ],
+            "inertia_singular_values": [
+              0.0012189164464539888,
+              0.0005448691933149651
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0858967248125822,
+              0.06741534324443978,
+              0.0333545986096447
+            ],
+            "torque_gain": [
+              1.0003966002044402,
+              0.9954375898915059,
+              0.9990454749710652
+            ],
+            "inertia_singular_values": [
+              0.0013368022186999123,
+              0.0005890070743861693
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9332079117392977,
+            "applied_rad": [
+              -9.386916595697782e-06,
+              -6.162344015029279e-06,
+              1.747004800691311e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.283615328995041,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.6973580043548382
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.270634405615991,
+            "applied_rad": [
+              -1.221902090740446e-05,
+              -9.85504340460172e-06,
+              2.1989498326941468e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.572832246257546,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.9650381570222442
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.0858732358634131,
+          0.06726577085547773,
+          0.03331249229451593
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.530361406698082,
+          3.0293498137086305
+        ],
+        "ground_r95_m": [
+          2472.058975883413,
+          1256.1562407540616
+        ],
+        "ground_50m_coverage_pct": [
+          7.59317311041449,
+          52.28191796649335
+        ],
+        "pass_tb": [
+          0.2098491266871925,
+          7.086572629026013
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08560230952545628,
+              0.06769007028653656,
+              0.033374286854673835
+            ],
+            "torque_gain": [
+              0.9995058042988938,
+              0.9966949590307717,
+              1.0025058848044917
+            ],
+            "inertia_singular_values": [
+              0.0012171422919400603,
+              0.0005436479238052213
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08567746512341677,
+              0.06769650438297357,
+              0.03329269716027634
+            ],
+            "torque_gain": [
+              1.000675147185086,
+              0.9948623836749428,
+              0.9972541200468205
+            ],
+            "inertia_singular_values": [
+              0.0013364567574482042,
+              0.000587373513435851
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.929412224692054,
+            "applied_rad": [
+              3.437916690487554e-07,
+              1.097702558816177e-05,
+              2.753603143615416e-05
+            ],
+            "raw_mount_magnitude_arcsec": 6.114790753088499,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.7206947758092075
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268234253298408,
+            "applied_rad": [
+              4.136825118260799e-06,
+              6.015521603633628e-06,
+              2.3879820793831634e-05
+            ],
+            "raw_mount_magnitude_arcsec": 5.150617092682633,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 1.930076230377587
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08565783494418167,
+          0.06760467970669204,
+          0.03330539656484561
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.334499380277236,
+          4.130094488732532
+        ],
+        "ground_r95_m": [
+          2664.5156622851177,
+          1064.808021067163
+        ],
+        "ground_50m_coverage_pct": [
+          6.5550906555090656,
+          46.14050303555941
+        ],
+        "pass_tb": [
+          0.2070573556327865,
+          7.0695777773847
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08580906398853193,
+              0.0674655142078598,
+              0.03339208847027494
+            ],
+            "torque_gain": [
+              1.0058006018426338,
+              1.0006585610337484,
+              1.0090408061642187
+            ],
+            "inertia_singular_values": [
+              0.0012323048119722783,
+              0.0005507417404088935
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08585369361637724,
+              0.06740194930875809,
+              0.033411023741531355
+            ],
+            "torque_gain": [
+              1.00660338353731,
+              0.9974478926488274,
+              1.0067615733995696
+            ],
+            "inertia_singular_values": [
+              0.001350823523904908,
+              0.0005948242692218384
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.930821552076155,
+            "applied_rad": [
+              6.177073876472417e-06,
+              7.793503719233112e-06,
+              -5.340406199585248e-06
+            ],
+            "raw_mount_magnitude_arcsec": 2.328280004532745,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 7.188917120526674
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.26853693015509,
+            "applied_rad": [
+              -1.0870453463991465e-05,
+              9.107845849173475e-06,
+              -7.946985600978646e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.353146375719018,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.211221626183985
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08529905827403515,
+          0.06710010091746657,
+          0.03310252490542303
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.612111580081904,
+          3.4911244659594143
+        ],
+        "ground_r95_m": [
+          1386.2316341436228,
+          1982.7041963984163
+        ],
+        "ground_50m_coverage_pct": [
+          26.218662952646238,
+          43.84748700173311
+        ],
+        "pass_tb": [
+          0.21185073752627903,
+          7.084008960629079
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.087202661139039,
+              0.0666648773789764,
+              0.03279912814865127
+            ],
+            "torque_gain": [
+              0.9743873331878232,
+              0.9708136908050604,
+              0.9741755830911084
+            ],
+            "inertia_singular_values": [
+              0.0011771579980788375,
+              0.0005252397510075489
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0872353398104824,
+              0.06663214242192901,
+              0.03279918443425526
+            ],
+            "torque_gain": [
+              0.9750058212863647,
+              0.9683855132906952,
+              0.9717586658681138
+            ],
+            "inertia_singular_values": [
+              0.0012903555448512067,
+              0.0005661582238600309
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9298418575081873,
+            "applied_rad": [
+              -8.778348425034843e-06,
+              5.2825368406861344e-06,
+              -1.762023497548398e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.204146727115007,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.1283476108402537
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2680811714232947,
+            "applied_rad": [
+              4.0097715217768415e-06,
+              1.3120271043515226e-05,
+              -1.7396422708057445e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.56984928140513,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.250389409472822
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08948031267411073,
+          0.06833634936633833,
+          0.03367123858832747
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.3191070510538507,
+          2.889866814218982
+        ],
+        "ground_r95_m": [
+          1486.2986787447398,
+          1082.2923956406296
+        ],
+        "ground_50m_coverage_pct": [
+          26.750261233019856,
+          49.30675909878683
+        ],
+        "pass_tb": [
+          0.2118724655558282,
+          7.087701937782623
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08549828269496632,
+              0.0675577734357093,
+              0.03361061053599105
+            ],
+            "torque_gain": [
+              1.0178458324239625,
+              1.0128884351618086,
+              1.01820435198169
+            ],
+            "inertia_singular_values": [
+              0.0012508919698796248,
+              0.0005596967119559782
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0854701861785035,
+              0.06764403651131112,
+              0.033552443976852066
+            ],
+            "torque_gain": [
+              1.0176115427485133,
+              1.011505081608727,
+              1.013548408501359
+            ],
+            "inertia_singular_values": [
+              0.001372002731381886,
+              0.0006045950290816275
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.933159498908467,
+            "applied_rad": [
+              -5.976140511948309e-06,
+              4.525642500369105e-07,
+              3.850727718776145e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.4693696439803494,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.3875093436675203
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2691347810274536,
+            "applied_rad": [
+              -7.810899586297272e-06,
+              -2.596484374409085e-07,
+              3.4094092408798936e-06
+            ],
+            "raw_mount_magnitude_arcsec": 1.758722177728634,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 0.38425744794917427
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08397545896303071,
+          0.06638204015191454,
+          0.033019664658224895
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.606622806370831,
+          5.1482213134778
+        ],
+        "ground_r95_m": [
+          3541.790134673271,
+          1107.7777237792707
+        ],
+        "ground_50m_coverage_pct": [
+          1.2161223071577485,
+          42.416378316032294
+        ],
+        "pass_tb": [
+          0.2061611034618577,
+          7.062960592165864
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08660781551870804,
+              0.06746231878173399,
+              0.03259653236622465
+            ],
+            "torque_gain": [
+              1.003781846717686,
+              1.0005323946561675,
+              1.0030966760927185
+            ],
+            "inertia_singular_values": [
+              0.001249259161525409,
+              0.0005539461080679865
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08655934657464597,
+              0.06745806865111798,
+              0.03264925144090273
+            ],
+            "torque_gain": [
+              1.0034331015158784,
+              0.9977510388355385,
+              1.0021523541799637
+            ],
+            "inertia_singular_values": [
+              0.0013742326853682899,
+              0.0006004853811923164
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9318831062105146,
+            "applied_rad": [
+              -7.765323813612245e-06,
+              -1.4279870375730344e-05,
+              2.412405010253313e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.3894940864512884,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.872595952809227
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2699568585441208,
+            "applied_rad": [
+              -1.1333214839719152e-05,
+              -1.544234102852656e-05,
+              3.847573843237091e-06
+            ],
+            "raw_mount_magnitude_arcsec": 4.029885842096814,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.295368165396141
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08628304369216634,
+          0.06712237085425993,
+          0.032499471350814206
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          5.49403061962241,
+          3.2836104066933207
+        ],
+        "ground_r95_m": [
+          2768.3017356300184,
+          1118.5964642216097
+        ],
+        "ground_50m_coverage_pct": [
+          4.37956204379562,
+          50.50475915777329
+        ],
+        "pass_tb": [
+          0.20410911646684712,
+          7.08948531830802
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08731906276451261,
+              0.0666184920602664,
+              0.03272911184188767
+            ],
+            "torque_gain": [
+              1.0077695935859006,
+              1.0028686951451025,
+              1.0046270376545734
+            ],
+            "inertia_singular_values": [
+              0.0012546342106288127,
+              0.0005593738505338311
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08719069286446171,
+              0.06657374619823009,
+              0.03290222760397486
+            ],
+            "torque_gain": [
+              1.0061712123001676,
+              0.9999527117895565,
+              1.0068807692292965
+            ],
+            "inertia_singular_values": [
+              0.0013761210069118395,
+              0.0006051008148490649
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9353423644232257,
+            "applied_rad": [
+              -1.8943456513509423e-05,
+              -2.1191132075334545e-06,
+              1.3451402073920296e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.812142471882732,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.5398224441068935
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.2705752667774735,
+            "applied_rad": [
+              -2.4478875871935274e-05,
+              -1.8414627164131671e-06,
+              3.175290529177324e-05
+            ],
+            "raw_mount_magnitude_arcsec": 8.278528239686505,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.5797341407182603
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08666182135031882,
+          0.06609880991324678,
+          0.032591191534002355
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          3.2268999229051327,
+          3.1508070555066507
+        ],
+        "ground_r95_m": [
+          1939.4529456895923,
+          1486.1531461019038
+        ],
+        "ground_50m_coverage_pct": [
+          13.182608695652172,
+          45.51226551226551
+        ],
+        "pass_tb": [
+          0.2113558040574207,
+          7.086121671107093
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08739046423871431,
+              0.06623651652046716,
+              0.03303968590748519
+            ],
+            "torque_gain": [
+              0.9855711479880953,
+              0.9838799656212817,
+              0.982854474264796
+            ],
+            "inertia_singular_values": [
+              0.0011971971649279152,
+              0.000536545934750812
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08745688078143739,
+              0.0660451164624759,
+              0.03316466942275337
+            ],
+            "torque_gain": [
+              0.9868536520415944,
+              0.9787842619068267,
+              0.9839734388055097
+            ],
+            "inertia_singular_values": [
+              0.0013101324206757762,
+              0.0005781007718909596
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.9319492789769495,
+            "applied_rad": [
+              6.336131461347111e-06,
+              1.593488379027175e-05,
+              -2.570232392752994e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.576617334219707,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.810359402931635
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.269284521200516,
+            "applied_rad": [
+              8.755881038155385e-06,
+              1.4664350436679086e-05,
+              -3.358057028828563e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.5903420176169387,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.3325574290614393
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.088655363059486,
+          0.06700060542790778,
+          0.033623306868131544
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          4.340821782382669,
+          3.6625336120745953
+        ],
+        "ground_r95_m": [
+          2054.9805580321836,
+          1501.4837496006355
+        ],
+        "ground_50m_coverage_pct": [
+          13.600000000000001,
+          36.479076479076475
+        ],
+        "pass_tb": [
+          0.2080669500380353,
+          7.075004030741732
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.08692649488614364,
+              0.06599148179958991,
+              0.03374868998093314
+            ],
+            "torque_gain": [
+              1.0073441215722536,
+              1.0035406638533135,
+              1.0066437461431532
+            ],
+            "inertia_singular_values": [
+              0.0012297346266622465,
+              0.0005547028581988011
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.08687101988813387,
+              0.06602306018958391,
+              0.03377258658894889
+            ],
+            "torque_gain": [
+              1.0071801623352377,
+              1.001914742090373,
+              1.0042632822253081
+            ],
+            "inertia_singular_values": [
+              0.0013422116471460753,
+              0.0005966151316633672
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931841265392626,
+            "applied_rad": [
+              -1.647740649596857e-05,
+              6.1863322204907946e-06,
+              -1.3144834477508713e-05
+            ],
+            "raw_mount_magnitude_arcsec": 4.531081044124484,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 4.728075866199119
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.268265238143955,
+            "applied_rad": [
+              -2.48543744192347e-05,
+              -4.7500816101169935e-06,
+              -1.7434576304628613e-06
+            ],
+            "raw_mount_magnitude_arcsec": 5.231742635991516,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 2.703772819404029
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08624275899816479,
+          0.06542596116399878,
+          0.033544656976851155
+        ]
+      },
+      {
+        "angle_median_arcsec": [
+          2.302397236439024,
+          3.2833717305744683
+        ],
+        "ground_r95_m": [
+          1578.5952980306117,
+          1319.7927947978144
+        ],
+        "ground_50m_coverage_pct": [
+          24.231843575418992,
+          50.86805555555556
+        ],
+        "pass_tb": [
+          0.20974518348637938,
+          7.079434081040439
+        ],
+        "fits": [
+          {
+            "inertia_kg_m2": [
+              0.086609813660115,
+              0.06741655769963606,
+              0.03264029530691561
+            ],
+            "torque_gain": [
+              1.0071083065289734,
+              1.0026023422722121,
+              1.0080701406560446
+            ],
+            "inertia_singular_values": [
+              0.0012574791176797684,
+              0.0005583047918422985
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          },
+          {
+            "inertia_kg_m2": [
+              0.0865752392718558,
+              0.06730122458262275,
+              0.032790202812188134
+            ],
+            "torque_gain": [
+              1.0072726611784903,
+              0.9985639438562351,
+              1.0092807855094852
+            ],
+            "inertia_singular_values": [
+              0.0013827534027553903,
+              0.0006047375582556649
+            ],
+            "coast_windows": 12,
+            "powered_windows": 284
+          }
+        ],
+        "mount_fits": [
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.931505120408225,
+            "applied_rad": [
+              -1.478033990791875e-06,
+              2.5204674362241746e-05,
+              2.413397904819788e-07
+            ],
+            "raw_mount_magnitude_arcsec": 5.208006389930356,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 6.576574526833069
+          },
+          {
+            "accepted": true,
+            "sigma_arcsec": 2.269017774813161,
+            "applied_rad": [
+              7.323492080434143e-06,
+              1.567780030791674e-05,
+              5.687704104652226e-06
+            ],
+            "raw_mount_magnitude_arcsec": 3.757060855706014,
+            "uncertainty_rejected": false,
+            "magnitude_rejected": false,
+            "residual_arcsec": 5.1897424620976045
+          }
+        ],
+        "status": [
+          0,
+          1
+        ],
+        "truth_inertia_kg_m2": [
+          0.08597000173262376,
+          0.06693098271288182,
+          0.03239577183695608
+        ]
+      }
+    ]
+  },
+  "mount_windows": [
+    [
+      600.0,
+      1170.0
+    ],
+    [
+      6840.0,
+      7410.0
+    ]
+  ],
+  "inertia_windows": [
+    [
+      [
+        380.0,
+        392.0
+      ],
+      [
+        450.0,
+        462.0
+      ],
+      [
+        520.0,
+        532.0
+      ]
+    ],
+    [
+      [
+        6620.0,
+        6632.0
+      ],
+      [
+        6690.0,
+        6702.0
+      ],
+      [
+        6760.0,
+        6772.0
+      ]
+    ]
+  ]
+}
