@@ -354,6 +354,7 @@ struct QraUkfInput {
     // torque represents a manoeuvre (the same condition the torque terms in
     // QraUkfParams describe), so quiet tracking is untouched.
     bool torque_midpoint = false;
+    bool rigid_body_midpoint = false;
     // --- Terma T1 star tracker coupling (complex failure modes) ---
     // Body rate magnitude [rad/s] used to select the rate-dependent
     // measurement covariance band (0 => fall back to q_obs).

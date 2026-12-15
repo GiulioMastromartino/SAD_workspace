@@ -362,3 +362,35 @@ def test_tracker_bias_state_does_not_degrade_a_no_bias_run():
     quiet_9 = run(_params().p0_st, _params().q_st)
     quiet_6 = run(0.0, 0.0)
     assert quiet_9 <= 1.15 * quiet_6 + 1e-12
+
+
+def test_bias_gate_preserves_frozen_bias_covariance():
+    st = sad_py.QraUkfState()
+    sad_py.qraukf_init(st, _params(gate_sigma=0., gate_bias_sigma=.01, huber_delta=0.))
+    q = np.array([0., 0., 0., 1.])
+    _step(st, q, q, np.zeros(3), 0.)
+    prior = np.array(st.P)
+    prior[:3, 3:6] = prior[3:6, :3] = 0.4 * np.sqrt(
+        prior[0, 0] * prior[3, 3]) * np.eye(3)
+    st.P = prior
+    qm = _qnorm([1e-4, 0., 0., 1.])
+    out = _step(st, q, qm, np.zeros(3), 0.)
+    assert out.updated and st.measurements_bias_gated == 1
+    np.testing.assert_allclose(st.bias, np.zeros(3), rtol=0., atol=1e-18)
+    np.testing.assert_allclose(np.array(st.P)[3:6, 3:6], prior[3:6, 3:6],
+                               rtol=0., atol=1e-20)
+    assert np.linalg.eigvalsh(np.array(st.P)[:9, :9]).min() >= -1e-20
+
+
+def test_reacquisition_recomputes_innovation_at_reset_state():
+    st = sad_py.QraUkfState()
+    sad_py.qraukf_init(st, _params(gate_sigma=2., gate_bias_sigma=0.))
+    q = np.array([0., 0., 0., 1.])
+    _step(st, q, q, np.zeros(3), 0.)
+    st.reset_after = 0
+    qm = _qnorm([.25, 0., 0., 1.])
+    out = _step(st, q, qm, np.zeros(3), 0.)
+    assert out.updated and st.measurements_hard_reject == 1
+    assert _qerr(out.q_hat, qm) < 1e-10
+    assert np.linalg.norm(out.innov) < 1e-10
+    assert np.linalg.eigvalsh(np.array(st.P)[:9, :9]).min() >= -1e-20

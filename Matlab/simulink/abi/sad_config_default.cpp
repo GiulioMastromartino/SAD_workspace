@@ -103,6 +103,12 @@ void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[]) {
     add_int(m, "implicit_track_only", cfg.implicit_track_only);
     add_double(m, "tau_max", cfg.tau_max);
 
+    /* Lab 10 controllers */
+    add_vec(m, "lab_detumble_K", cfg.lab_detumble_K, 3);
+    add_double(m, "lab_point_k1", cfg.lab_point_k1);
+    add_double(m, "lab_point_k2", cfg.lab_point_k2);
+    add_vec(m, "lab_point_inertia", cfg.lab_point_inertia, 3);
+
     add_double(m, "detumble_rate_tol", cfg.detumble_rate_tol);
     add_double(m, "detumble_time_min", cfg.detumble_time_min);
     add_double(m, "slew_angle_tol", cfg.slew_angle_tol);

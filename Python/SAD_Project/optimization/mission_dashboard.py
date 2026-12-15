@@ -54,8 +54,16 @@ def theta(path):
 ROLL = dict(avoid=None, max_deg=None, rate=None)
 
 
-def one_run(th, two_heads, dt, seed, ctrl_est=False, ctrl_predict_truth=False):
-    bp = B._bp(th, 4, True)
+def dashboard_batch_params(th, two_heads, dt, ctrl_est=False,
+                           ctrl_predict_truth=False, lab10=False, release_rate=False):
+    if lab10:
+        from SAD_Project.diagnostics.mc_bank2 import make_bp
+        bp = make_bp(theta=th)
+        bp.ctrl_use_est = ctrl_est
+        bp.st_secondary = 2 if two_heads else 0
+        bp.qraukf_n_st_heads = 2 if two_heads else 1
+    else:
+        bp = B._bp(th, 4, True)
     bp.track_dt = float(dt)
     if ctrl_predict_truth:
         bp.ctrl_predict_truth = True
@@ -67,12 +75,25 @@ def one_run(th, two_heads, dt, seed, ctrl_est=False, ctrl_predict_truth=False):
         bp.point_roll_rate_deg_s = float(ROLL['rate'])
     if ctrl_est:
         bp.ctrl_use_est = True
-    if two_heads:
+    if two_heads and not lab10:
         bp.st_secondary = 2
         bp.st2_mount_cant_deg = 100.0
         bp.st2_mount_azim_deg = 180.0
         bp.qraukf_n_st_heads = 2
+    if lab10:
+        bp.lab10_detumble = True
+        bp.lab10_pointing = True
+    if release_rate:
+        bp.initial_body_rate = np.deg2rad([3.0, -2.0, 4.0])
+    return bp
+
+
+def one_run(th, two_heads, dt, seed, ctrl_est=False, ctrl_predict_truth=False,
+            lab10=False, release_rate=False, run_offset=0):
+    bp = dashboard_batch_params(th, two_heads, dt, ctrl_est, ctrl_predict_truth,
+                                lab10=lab10, release_rate=release_rate)
     bp.record_history = True
+    bp.run_offset = run_offset
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
     e = np.array(r['hist_est_err_deg'], float) * 3600.0      # deg -> arcsec
@@ -85,7 +106,42 @@ def one_run(th, two_heads, dt, seed, ctrl_est=False, ctrl_predict_truth=False):
     # the raw angle for exactly that reason.
     pt = np.array(r['hist_point_raw_ang_deg'], float)
     vis = np.array(r['hist_point_vis'], float) > 0.5
-    return t, e, st, wn, pt, vis
+    trace = (t, e, st, wn, pt, vis)
+    if lab10:
+        completed = not r['failed'][0] and bool(r['reached_track'][0])
+        return trace, completed, float(r['slew_settle'][0]), np.asarray(r['hist_st_valid']) > 0.5
+    return trace
+
+
+def align_lab10_runs(results, dt):
+    """Align the surviving trajectories on common absolute mission times."""
+    counts = np.sum([[case[1] for case in seed] for seed in results], axis=0)
+    if not np.all(counts):
+        raise ValueError(f'No completed Lab 10 dashboard runs in arm(s) {np.flatnonzero(counts == 0)}')
+    end = max(case[0][0][-1] for seed in results for case in seed if case[1])
+    time = np.arange(0.0, end, dt)
+    aligned = []
+    tracker = []
+    for seed in results:
+        traces = []
+        for arm, (trace, completed, _, st_valid) in enumerate(seed):
+            if not completed:
+                missing = np.full(time.shape, np.nan)
+                traces.append((time, missing, missing, missing, missing,
+                               np.zeros(time.shape, dtype=bool)))
+                continue
+            t, e, st, wn, pt, vis = trace
+            idx = np.clip(np.searchsorted(t, time, side='right') - 1, 0, len(t) - 1)
+            live = (time >= t[0]) & (time <= t[-1])
+            err, rate, pointing = (np.interp(time, t, v, left=np.nan, right=np.nan)
+                                   for v in (e, wn, pt))
+            traces.append((time, err, np.where(live, st[idx], np.nan),
+                           rate, pointing, live & vis[idx]))
+            if arm == 0:
+                tracker.append(np.where(live, st_valid[idx], np.nan))
+        aligned.append(traces)
+    track_entry = np.median([seed[0][2] for seed in results if seed[0][1]])
+    return aligned, counts, track_entry, np.vstack(tracker)
 
 
 def track_start(t, wn):
@@ -179,6 +235,8 @@ def main():
                     help='roll about +X to keep the tracker off the Earth limb')
     ap.add_argument('--roll-max', type=float, default=None, help='roll clamp [deg]')
     ap.add_argument('--roll-rate', type=float, default=None, help='bias slew [deg/s]')
+    ap.add_argument('--lab10', action='store_true',
+                    help='use Lab 10 controllers and the dispersed Lab 10 release rate')
     ap.add_argument('--out', default=os.path.join(here, '..', 'results_opt',
                                                   'fig_mission_dashboard.png'))
     a = ap.parse_args()
@@ -201,20 +259,24 @@ def main():
     t2_ref = None
     tf_ref = None
     def one_seed(sd):
+        case = dict(lab10=a.lab10, release_rate=a.lab10)
+        if a.lab10:
+            case['run_offset'] = sd - a.seed
+            sd = a.seed
         # Fair baseline: same vector and cadence as the two-head design point.
-        r1 = one_run(th2, False, a.dt_two_head, sd)
-        r2 = one_run(th2, True, a.dt_two_head, sd)
+        r1 = one_run(th2, False, a.dt_two_head, sd, **case)
+        r2 = one_run(th2, True, a.dt_two_head, sd, **case)
         # the estimate-closed loop: the only one with a run-to-run pointing
         # spread, and the only one where the head count changes the pointing
-        r3 = one_run(th2, False, a.dt_two_head, sd, ctrl_est=True)
-        r4 = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True)
+        r3 = one_run(th2, False, a.dt_two_head, sd, ctrl_est=True, **case)
+        r4 = one_run(th2, True, a.dt_two_head, sd, ctrl_est=True, **case)
         # The floor: the same attitude loop closed on the truth, integrated and
         # control-updated at a roll-free fine step, so it does not carry the
         # one-step hold that the 1 s truth loop has.  Head count is irrelevant
         # here -- with the loop on the truth the estimator never enters -- so
         # one run serves both panels.  --floor-no-predict drops the prediction.
         r5 = one_run(th1, False, a.dt_floor, sd,
-                     ctrl_predict_truth=a.floor_predict)
+                     ctrl_predict_truth=a.floor_predict, **case)
         return r1, r2, r3, r4, r5
 
     workers = max(1, int(a.workers))
@@ -224,6 +286,11 @@ def main():
             results = list(pool.map(one_seed, seeds))
     else:
         results = [one_seed(sd) for sd in seeds]
+    if a.lab10:
+        results, counts, lab_track_entry, tracker = align_lab10_runs(results, a.dt_two_head)
+        print(f'Lab 10 completed out of {a.runs} per arm '
+              f'(truth 1/2 heads, estimate 1/2 heads, truth floor): {counts.tolist()}',
+              flush=True)
     for i, (r1, r2, r3, r4, r5) in enumerate(results):
         t, e, st, wn, pt, vis = r1
         if t_ref is None:
@@ -265,7 +332,7 @@ def main():
         VF = np.vstack([np.interp(t, tf_ref, r.astype(float)) for r in VF])
     if t2_ref is not None and len(t2_ref) != len(t):
         PE2 = np.vstack([np.interp(t, t2_ref, r) for r in PE2])
-    t0 = track_start(t, np.nanmedian(W1, axis=0))
+    t0 = lab_track_entry if a.lab10 else track_start(t, np.nanmedian(W1, axis=0))
     edges = np.linspace(t0, t[-1], 3)
     ps = [(edges[k], edges[k + 1]) for k in range(2)]
 
@@ -288,7 +355,9 @@ def main():
         ax.annotate('pass %d\nmedian %.0f"' % (k + 1, med),
                     ((a0 + b0) / 2, 3.2e4), ha='center', va='top', fontsize=9,
                     color='#33506b')
-    sf = np.nanpercentile(S1, 50, axis=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        sf = np.nanmedian(S1, axis=0)
     ax.plot(t, sf, '.', ms=1.4, color='#9fb0c0', alpha=0.45, label='one frame (median)')
     draw_bands(ax, t, E1, '#c2302b', 'one head, %.1f s' % a.dt_two_head)
     draw_bands(ax, t, E2, '#1e7f4f', 'two heads fused, %.1f s' % a.dt_two_head)
@@ -306,8 +375,10 @@ def main():
     # width, the coast between passes is squeezed into 10 %.  The plotted bands
     # are the full run-to-run distribution at each of those instants -- no
     # median-only curve and no per-sample masking.
-    vis_major = np.mean(V1, axis=0) > 0.5
-    keep = vis_major & (np.nanmedian(P1, axis=0) <= a.cone)
+    vis_major = np.mean(V1[np.isfinite(W1).any(axis=1)], axis=0) > 0.5
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        keep = vis_major & (np.nanmedian(P1, axis=0) <= a.cone)
     xc, keep_s = compressed_time_axis(t, keep)
     for sub, (Pk, col, lbl) in enumerate((
             (PE1, '#4a6d8c', 'one head, %.1f s' % a.dt_two_head),
@@ -325,7 +396,8 @@ def main():
         # samples out, which otherwise drag the curve up at the pass edges
         keep_floor = keep_s & (np.nanmean(VF, axis=0) > 0.5)
         truth = np.where(keep_floor[None, :], 3600.0 * PF, np.nan)
-        tmed, tq = np.nanmedian(truth, axis=0), percentile_bands(truth)
+        tq = percentile_bands(truth)
+        tmed = tq[0]
         lo, hi = tq[1], tq[2]
         ax.fill_between(xc, lo, hi, color='#111111', alpha=0.16, lw=0,
                         label='floor, truth loop @ %.2f s (68.3 %%)' % a.dt_floor,
@@ -338,13 +410,10 @@ def main():
         # the median inverts on purpose: the estimate loop forward-predicts the
         # filter state by one step (ctrl_predict), which cancels most of the
         # zero-order-hold lag the truth loop carries, and pays for it in the tail
-        def _stat(stack):
-            v = stack[np.isfinite(stack)]
-            return np.median(v), np.sqrt(np.mean(v ** 2)), np.percentile(v, 99)
-        me = _stat(shown)[0]
+        me = np.nanmedian(shown)
         print('B%d %s: in-pass median %.0f"'
               % (sub + 1, lbl, me), flush=True)
-        mt = _stat(truth)[0]
+        mt = np.nanmedian(truth)
         ax.annotate('median:  estimate loop %.0f"   floor %.1f"   (x%.0f)'
                     % (me, mt, me / max(mt, 1e-9)),
                     (0.03, 0.34), xycoords='axes fraction', fontsize=7.5,
@@ -381,7 +450,7 @@ def main():
                         'one head, %.1f s' % a.dt_two_head if sub == 0
                         else 'two heads fused, %.1f s' % a.dt_two_head,
                         a.dt_floor,
-                        100.0 * np.nanmean(Pk <= a.cone)), fontsize=9.5)
+                        100.0 * np.nanmean(np.where(np.isfinite(Pk), Pk <= a.cone, np.nan))), fontsize=9.5)
 
         ax.set_yscale('log')
         flo = np.nanmedian(np.where(keep_s[None, :], 3600.0 * PF, np.nan))
@@ -406,12 +475,15 @@ def main():
 
     # ---- C ---------------------------------------------------------------
     ax = fig.add_subplot(gs[1, 4:6])
-    gap = np.nanmedian(W1, axis=0) * 0 + (np.nanmean(W1 > 0, axis=0) < 0.5)
     for a0, b0 in ps:
         ax.axvspan(a0, b0, color='#eef3f8', lw=0, zorder=0)
     # where the tracker is invalid for the majority of the runs
-    inv = np.nanmean((W1 > 0) & (np.abs(W1) >= 0), axis=0) * 0  # placeholder shape
-    inv_frac = np.nanmean(~np.isfinite(E1) | (E1 > 1e3), axis=0)
+    if a.lab10:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)
+            inv_frac = 1.0 - np.nanmean(tracker, axis=0)
+    else:
+        inv_frac = np.nanmean(~np.isfinite(E1) | (E1 > 1e3), axis=0)
     ax.fill_between(t, 1e-4, 1e3, where=inv_frac > 0.5, color='#f4b942', alpha=0.35,
                     lw=0, label='tracker invalid (majority of runs)')
     draw_bands(ax, t, np.maximum(W1, 1e-4), '#444444', 'body rate')
@@ -471,10 +543,16 @@ def main():
     ax.legend(fontsize=8); ax.grid(alpha=0.22)
 
     roll_txt = (' — roll about +X to %.0f deg' % a.roll_max
-                if a.roll_avoid else '')
+                if a.roll_avoid and a.roll_max is not None else '')
     fig.suptitle('Mission dashboard — canonical SSO, catalogue star tracker, %d runs, '
                  'percentile bands 68.3/95.5/99.7 %%%s' % (a.runs, roll_txt),
                  fontsize=12)
+    if a.lab10:
+        fig.suptitle(
+            f'Lab 10 mission dashboard — retuned QRAUKF bank · {a.runs} held-out seeds{roll_txt}\n'
+            f'Completed: truth 1/2 heads {counts[0]}/{counts[1]}, '
+            f'estimate 1/2 heads {counts[2]}/{counts[3]}, truth floor {counts[4]} '
+            f'(out of {a.runs} each)', fontsize=12)
     fig.savefig(a.out, dpi=140, bbox_inches='tight')
     print('wrote %s' % a.out)
     for k, (a0, b0) in enumerate(ps):

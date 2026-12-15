@@ -16,6 +16,8 @@ function make_library(varargin)
 %   SAD Plant                 body wrench -> orbital state
 %   SAD Quaternion Error      two quaternions -> ZYX Euler difference [arcsec]
 %   SAD IMU                   truth rate -> gyro measurement + bias
+%   SAD Lab 10 Detumbling      rate error and proportional torque command
+%   SAD Lab 10 Pointing        tracking errors and Lyapunov torque command
 %
 % Every block is built the same way:
 %
@@ -106,13 +108,12 @@ function h = build_block(mdl, kind, fields, defaults, ins, outs, y, verbose)
     delete_block([blk '/In1']);
     delete_block([blk '/Out1']);
 
-    % Wired with an empty parameter (the preset) and only pointed at the mask
-    % workspace afterwards: an unresolvable 'cfg' makes Simulink unable to
-    % answer port queries, and add_line then fails on port 2.
+    % Use a literal kind while wiring, before the mask workspace exists.
+    % This exposes the correct port count during add_line.
     sf = [blk '/S-Function'];
     add_block('simulink/User-Defined Functions/S-Function', sf, ...
               'FunctionName', 'sfun_sad_block', ...
-              'Parameters', '', ...
+              'Parameters', sprintf('struct(''block_kind'', %d)', kind.kind), ...
               'Position', [140 10 250 inner - 10]);
 
     for i = 1:n_in
@@ -156,12 +157,15 @@ function h = build_block(mdl, kind, fields, defaults, ins, outs, y, verbose)
     elseif strcmp(kind.key, 'imu')
         midLine = 'text(0.5, 0.40, ''gyro model'', ''horizontalAlignment'', ''center'');\n';
         lowLine = 'text(0.5, 0.14, ''w -> omega_meas, bias'', ''horizontalAlignment'', ''center'');';
+    elseif strcmp(kind.key, 'lab_detumble')
+        midLine = sprintf('text(0.5, 0.40, sprintf(''dt = %%g s'', dt), ''horizontalAlignment'', ''center'');\n');
+        lowLine = 'text(0.5, 0.14, ''rate damping'', ''horizontalAlignment'', ''center'');';
     elseif hasDt
         midLine = sprintf('text(0.5, 0.40, sprintf(''ABI %d, dt = %%g s'', dt), ''horizontalAlignment'', ''center'');\n', abi);
     else
         midLine = sprintf('text(0.5, 0.40, ''ABI %d'', ''horizontalAlignment'', ''center'');\n', abi);
     end
-    if ~strcmp(kind.key, 'quaterr') && ~strcmp(kind.key, 'imu')
+    if ~any(strcmp(kind.key, {'quaterr', 'imu', 'lab_detumble'}))
         if hasQuat
             lowLine = 'text(0.5, 0.14, ''q: b<-i, scalar last'', ''horizontalAlignment'', ''center'');';
         else

@@ -225,6 +225,35 @@ static const PortSpec kQeOut[] = {
 };
 static const int kQeOutN = (int)(sizeof(kQeOut) / sizeof(kQeOut[0]));
 
+static const PortSpec kLdetIn[] = {
+    {"omega_hat", 3, SAD_SL_LDET_U_W},
+    {"omega_d", 3, SAD_SL_LDET_U_W_REF},
+};
+static const int kLdetInN = (int)(sizeof(kLdetIn) / sizeof(kLdetIn[0]));
+
+static const PortSpec kLdetOut[] = {
+    {"u_id", 3, SAD_SL_LDET_Y_TAU},
+    {"omega_e", 3, SAD_SL_LDET_Y_W_E},
+};
+static const int kLdetOutN = (int)(sizeof(kLdetOut) / sizeof(kLdetOut[0]));
+
+static const PortSpec kLptIn[] = {
+    {"q_hat", 4, SAD_SL_LPT_U_Q},
+    {"omega_hat", 3, SAD_SL_LPT_U_W},
+    {"q_d", 4, SAD_SL_LPT_U_Q_D},
+    {"omega_d", 3, SAD_SL_LPT_U_W_D},
+    {"omega_d_dot", 3, SAD_SL_LPT_U_W_D_DOT},
+    {"mode", 1, SAD_SL_LPT_U_MODE},
+};
+static const int kLptInN = (int)(sizeof(kLptIn) / sizeof(kLptIn[0]));
+
+static const PortSpec kLptOut[] = {
+    {"u_id", 3, SAD_SL_LPT_Y_TAU},
+    {"q_e", 4, SAD_SL_LPT_Y_Q_E},
+    {"omega_e", 3, SAD_SL_LPT_Y_W_E},
+};
+static const int kLptOutN = (int)(sizeof(kLptOut) / sizeof(kLptOut[0]));
+
 static const PortSpec kImuIn[] = {
     {"w", 3, SAD_SL_IMU_U_W},
 };
@@ -425,6 +454,10 @@ static int read_config(SimStruct* S, sad_sl_config* cfg, int* codec_mode, char* 
     if (!read_int(p, "implicit_pd", &cfg->implicit_pd, err)) return 0;
     if (!read_int(p, "implicit_track_only", &cfg->implicit_track_only, err)) return 0;
     if (!read_double(p, "tau_max", &cfg->tau_max, err)) return 0;
+    if (!read_vec(p, "lab_detumble_K", cfg->lab_detumble_K, 3, err)) return 0;
+    if (!read_double(p, "lab_point_k1", &cfg->lab_point_k1, err)) return 0;
+    if (!read_double(p, "lab_point_k2", &cfg->lab_point_k2, err)) return 0;
+    if (!read_vec(p, "lab_point_inertia", cfg->lab_point_inertia, 3, err)) return 0;
 
     if (!read_double(p, "detumble_rate_tol", &cfg->detumble_rate_tol, err)) return 0;
     if (!read_double(p, "detumble_time_min", &cfg->detumble_time_min, err)) return 0;
@@ -581,6 +614,8 @@ static const PortSpec* in_ports(int kind, int* n) {
         case SAD_SL_BLOCK_SUN:         *n = kSunInN;   return kSunIn;
         case SAD_SL_BLOCK_ESTIMATOR:   *n = kEstInN;   return kEstIn;
         case SAD_SL_BLOCK_QUAT_ERR:    *n = kQeInN;    return kQeIn;
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE: *n = kLdetInN; return kLdetIn;
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: *n = kLptInN; return kLptIn;
         case SAD_SL_BLOCK_IMU:         *n = kImuInN;   return kImuIn;
         default:                       *n = kAcsInN;   return kAcsIn;
     }
@@ -597,6 +632,8 @@ static const PortSpec* out_ports(int kind, int* n) {
         case SAD_SL_BLOCK_SUN:         *n = kSunOutN;   return kSunOut;
         case SAD_SL_BLOCK_ESTIMATOR:   *n = kEstOutN;   return kEstOut;
         case SAD_SL_BLOCK_QUAT_ERR:    *n = kQeOutN;    return kQeOut;
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE: *n = kLdetOutN; return kLdetOut;
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: *n = kLptOutN; return kLptOut;
         case SAD_SL_BLOCK_IMU:         *n = kImuOutN;   return kImuOut;
         default:                       *n = kAcsOutN;   return kAcsOut;
     }
@@ -622,11 +659,11 @@ static void mdlInitializeSizes(SimStruct* S) {
     if (!read_config(S, &cfg, NULL, err)) { set_error(S, err); return; }
     kind = cfg.block_kind;
 
-    if (kind < SAD_SL_BLOCK_PLANT_ACS || kind > SAD_SL_BLOCK_IMU) {
+    if (kind < SAD_SL_BLOCK_PLANT_ACS || kind > SAD_SL_BLOCK_CONTROLLER_POINTING) {
         snprintf(err, sizeof(err),
                  "block_kind = %d is not a SAD block kind (1 = PLANT_ACS, 2 = PLANT, "
                  "3 = THRUSTER, 4 = STARTRACKER, 5 = CONTROLLER, 6 = SEQUENCER, "
-                 "7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR, 10 = QUAT_ERR, 11 = IMU)", kind);
+                 "7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR, 10 = QUAT_ERR, 11 = IMU, 12 = CONTROLLER_DETUMBLE, 13 = CONTROLLER_POINTING)", kind);
         set_error(S, err);
         return;
     }

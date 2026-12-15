@@ -103,7 +103,9 @@ BatchParams complete_batch_params() {
 
 static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
                                    BatchResult &out, const TunerHook &hook,
-                                   const EnvironmentProvider &env) {
+                                   const EnvironmentProvider &env,
+                                   const std::vector<double>& calibration_epochs = {},
+                                   const CalibrationHook& calibration = {}) {
     out.final_rate.assign(N, 0.0);
     out.fuel_used.assign(N, 0.0);
     out.detumble_settle.assign(N, 0.0);
@@ -120,6 +122,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     out.point_ground_p50_m.assign(N, std::nan("1"));
     out.point_ground_p68_m.assign(N, std::nan("1"));
     out.point_ground_p95_m.assign(N, std::nan("1"));
+    out.ground_pass_r95_m.resize(N);
+    out.ground_pass_coverage.resize(N);
+    out.ground_pass_visible.resize(N);
     out.point_axis_cross_p50_m.assign(N, std::nan("1"));
     out.point_axis_cross_p95_m.assign(N, std::nan("1"));
     out.point_axis_inplane_p50_m.assign(N, std::nan("1"));
@@ -308,7 +313,7 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
     const double v_p = std::sqrt(bp.MU * (2.0 / rp - 1.0 / bp.R_ORBIT));
     const double nom_r[3] = {rp, 0.0, 0.0};
     const double nom_v[3] = {0.0, v_p, 0.0};
-    const double nom_w[3] = {0.017, 0.0087, -0.0087};
+    const double* nom_w = bp.initial_body_rate.data();
     const double nom_q[4] = {0.0, 0.0, 0.0, 1.0};
 
     for (int run = 0; run < N; ++run) {
@@ -442,8 +447,13 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.qraukf_seed_truth_t2_s = bp.qraukf_seed_truth_t2_s;
         spec.maneuver_t0_s = bp.maneuver_t0_s;
         spec.maneuver_t2_s = bp.maneuver_t2_s;
+        spec.maneuver_starts_s = bp.maneuver_starts_s;
+        spec.common_bias_update_epochs_s = bp.common_bias_update_epochs_s;
+        for (const auto& bias : bp.common_bias_updates)
+            spec.common_bias_updates.emplace_back(bias.data());
         spec.maneuver_hold_s = bp.maneuver_hold_s;
         spec.maneuver_slew_s = bp.maneuver_slew_s;
+        spec.maneuver_axes = bp.maneuver_axes;
         spec.maneuver_angle_deg = bp.maneuver_angle_deg;
         spec.est_track_only     = bp.est_track_only;
         spec.ctrl_use_est      = bp.ctrl_use_est;
@@ -451,8 +461,29 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.ctrl_predict_true_rate = bp.ctrl_predict_true_rate;
         spec.ctrl_use_imu_rate = bp.ctrl_use_imu_rate;
         spec.ctrl_predict_truth = bp.ctrl_predict_truth;
+        spec.est_primary_sigma_scale = bp.est_primary_sigma_scale;
+        spec.est_command_midpoint = bp.est_command_midpoint;
+        spec.inertia_coast_start_s = bp.inertia_coast_start_s;
+        spec.est_command_torque_gain = bp.est_command_torque_gain;
+        spec.est_command_torque_gain_epoch_s = bp.est_command_torque_gain_epoch_s;
+        spec.est_disturbance_observer_tau_s = bp.est_disturbance_observer_tau_s;
+        spec.est_disturbance_observer_epoch_s = bp.est_disturbance_observer_epoch_s;
+        spec.est_disturbance_observer_rate = bp.est_disturbance_observer_rate;
+        spec.est_disturbance_observer_attitude = bp.est_disturbance_observer_attitude;
+        spec.est_rigid_body_midpoint = bp.est_rigid_body_midpoint;
+        spec.ctrl_disturbance_rejection = bp.ctrl_disturbance_rejection;
+        spec.diagnostic_truth_net_torque = bp.diagnostic_truth_net_torque;
+        spec.ctrl_disturbance_rejection_gain = bp.ctrl_disturbance_rejection_gain;
         spec.lqg_ordering     = bp.lqg_ordering;
         spec.ctrl_use_est_rate = bp.ctrl_use_est_rate;
+        spec.ctrl_attitude_window_s = bp.ctrl_attitude_window_s;
+        spec.ctrl_attitude_tracker_fit = bp.ctrl_attitude_tracker_fit;
+        spec.tracker_fit_pair_sigma_arcsec = bp.tracker_fit_pair_sigma_arcsec;
+        spec.tracker_fit_drift_sigma_arcsec_s = bp.tracker_fit_drift_sigma_arcsec_s;
+        spec.ctrl_attitude_window_rate = bp.ctrl_attitude_window_rate;
+        spec.ctrl_attitude_window_linear = bp.ctrl_attitude_window_linear;
+        spec.ctrl_transport_rate_tau_s = bp.ctrl_transport_rate_tau_s;
+        spec.ctrl_attitude_weight_tau_s = bp.ctrl_attitude_weight_tau_s;
         spec.ctrl_delay        = bp.ctrl_delay;
         spec.est_decimate       = bp.est_decimate;
         spec.est_ideal_rate     = bp.est_ideal_rate;
@@ -559,6 +590,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
 
 
         // orbit radius hold (REQ-001 option b)
+        spec.phase_semimajor_offset_m = bp.phase_semimajor_offset_m;
+        spec.phase_start_s = bp.phase_start_s;
+        spec.phase_end_s = bp.phase_end_s;
         spec.orbit_hold.enabled    = bp.orbit_hold;
         spec.orbit_hold.r_ref      = bp.R_ORBIT;
         spec.orbit_hold.deadband   = bp.orbit_hold_deadband_m;
@@ -658,12 +692,23 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.point_cone_deg = bp.point_cone_deg;
         spec.point_ground_cone_deg = bp.point_ground_cone_deg;
         spec.point_error_mode = bp.point_error_mode;
+        spec.ground_outer_gain = bp.ground_outer_gain;
+        spec.ground_prediction_s = bp.ground_prediction_s;
+        spec.ground_pass2_weight = bp.ground_pass2_weight;
+        spec.ground_requirement_m = bp.ground_requirement_m;
         spec.cascade_outer_K  = bp.cascade_outer_K;
         spec.cascade_outer_P  = bp.cascade_outer_P;
         spec.cascade_outer_Ki = bp.cascade_outer_Ki;
         spec.point_axis_kpi = bp.point_axis_kpi;
         spec.point_axis_floor_deg = bp.point_axis_floor_deg;
+        spec.lab10_detumble = bp.lab10_detumble;
+        spec.lab10_pointing = bp.lab10_pointing;
         spec.point_controller = bp.point_controller;
+        spec.intercept_horizon_s = bp.intercept_horizon_s;
+        spec.intercept_capture_m = bp.intercept_capture_m;
+        spec.intercept_low_horizon_s = bp.intercept_low_horizon_s;
+        spec.intercept_low_capture_m = bp.intercept_low_capture_m;
+        spec.intercept_torque_fraction = bp.intercept_torque_fraction;
         spec.point_task_lambda = bp.point_task_lambda;
         spec.point_task_floor_deg = bp.point_task_floor_deg;
         spec.point_task_kp_cross = bp.point_task_kp_cross;
@@ -727,16 +772,21 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         spec.track_entry_hold_s   = bp.track_entry_hold_s;
         spec.track_entry_rate_tol = bp.track_entry_rate_tol;
         spec.t_settle_budget = bp.TS;
-        spec.t_track         = 0.0;    // 0 => two orbital periods
+        spec.t_track         = bp.track_duration_s;
         spec.t_timeout_extra = 60.0;
         spec.stop_at_track_start = bp.track_embedded;
         spec.record_history = bp.record_history;
+        spec.record_torque_diag = bp.record_torque_diag;
         spec.record_filter_diag = bp.record_filter_diag;
         spec.ctrl_noise_sigma_deg = bp.ctrl_noise_sigma_deg;
         spec.ctrl_rate_noise_sigma_deg_s = bp.ctrl_rate_noise_sigma_deg_s;
         spec.ctrl_rate_delay_steps = bp.ctrl_rate_delay_steps;
         spec.ctrl_rate_extrap_steps = bp.ctrl_rate_extrap_steps;
         spec.ctrl_lead_ref_steps = bp.ctrl_lead_ref_steps;
+        spec.ctrl_st_common_bias = Vec3(bp.ctrl_st_common_bias.data());
+        spec.ctrl_st_common_bias_epoch_s = bp.ctrl_st_common_bias_epoch_s;
+        spec.ctrl_st_common_bias_second = Vec3(bp.ctrl_st_common_bias_second.data());
+        spec.ctrl_st_common_bias_second_epoch_s = bp.ctrl_st_common_bias_second_epoch_s;
         spec.ctrl_est_shift_steps = bp.ctrl_est_shift_steps;
 
         SingleRun sim;
@@ -764,7 +814,13 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         }
 
         // ---------------- one mission, one clock ----------------
+        std::size_t calibration_index = 0;
         while (!sim.done()) {
+            while (calibration && calibration_index < calibration_epochs.size() &&
+                   sim.t() >= calibration_epochs[calibration_index]) {
+                calibration(calibration_index, sim);
+                ++calibration_index;
+            }
             double _iter_t0 = timing ? sad_now_ns() : 0.0;
             sim.step();
             if (timing) g_timing.add(TLoopOverhead, sad_now_ns() - _iter_t0);
@@ -926,6 +982,9 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
         out.point_ground_p50_m[run] = rs.point_ground_p50_m;
         out.point_ground_p68_m[run] = rs.point_ground_p68_m;
         out.point_ground_p95_m[run] = rs.point_ground_p95_m;
+        out.ground_pass_r95_m[run] = rs.ground_pass_r95_m;
+        out.ground_pass_coverage[run] = rs.ground_pass_coverage;
+        out.ground_pass_visible[run] = rs.ground_pass_visible;
         out.point_axis_cross_p50_m[run] = rs.point_axis_cross_p50_m;
         out.point_axis_cross_p95_m[run] = rs.point_axis_cross_p95_m;
         out.point_axis_inplane_p50_m[run] = rs.point_axis_inplane_p50_m;
@@ -1041,6 +1100,17 @@ static void run_mission_batch_impl(int N, unsigned seed, const BatchParams &bp,
             append(sim.hist_thr(), out.hist_thr);
             append(sim.hist_qhat(), out.hist_qhat);
             append(sim.hist_tau_cmd(), out.hist_tau_cmd);
+            if (bp.record_torque_diag) {
+                append(sim.hist_actuator_tau(), out.hist_actuator_tau);
+                append(sim.hist_model_tau(), out.hist_model_tau);
+                append(sim.hist_net_tau(), out.hist_net_tau);
+                append(sim.hist_feedback_rate(), out.hist_feedback_rate);
+                append(sim.hist_feedback_q(), out.hist_feedback_q);
+                append(sim.hist_window_raw_q(), out.hist_window_raw_q);
+                append(sim.hist_window_samples(), out.hist_window_samples);
+                append(sim.hist_window_gyro_q(), out.hist_window_gyro_q);
+                out.plant_inertia_diag = sim.plant_inertia_diag();
+            }
             append(sim.hist_bias_hat(), out.hist_bias_hat);
             append(sim.hist_st_bias_hat(), out.hist_st_bias_hat);
             out.hist_est_valid.insert(out.hist_est_valid.end(),
@@ -1128,8 +1198,10 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
 }
 
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
-                       const TunerHook &hook, const EnvironmentProvider &env) {
-    run_mission_batch_impl(N, seed, bp, out, hook, env);
+                       const TunerHook &hook, const EnvironmentProvider &env,
+                       const std::vector<double>& calibration_epochs,
+                       const CalibrationHook& calibration) {
+    run_mission_batch_impl(N, seed, bp, out, hook, env, calibration_epochs, calibration);
 }
 
 bool heyoka_available() {

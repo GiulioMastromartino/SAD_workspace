@@ -332,7 +332,7 @@ class NumpyQraUkf:
 
     # -- one filter step --------------------------------------------------
     def step(self, q_meas, omega_meas, torque_cmd, q_valid, dt,
-             st_rate=0.0, meas_sigma=0.0, st_head=0):
+             st_rate=0.0, meas_sigma=0.0, st_head=0, *, _retry_after_reset=False):
         p = self.p
         h = int(st_head)
         if h < 0 or h >= self.n_st_heads:
@@ -441,7 +441,7 @@ class NumpyQraUkf:
             out['nis'] = nis_raw
 
             hard_reject = False
-            if p['gate_sigma'] > 0.0 and nis_raw > p['gate_sigma'] ** 2:
+            if not _retry_after_reset and p['gate_sigma'] > 0.0 and nis_raw > p['gate_sigma'] ** 2:
                 hard_reject = True
                 self.measurements_rejected += 1
                 self.reject_streak += 1
@@ -462,6 +462,15 @@ class NumpyQraUkf:
                     self.r_diag = np.full(3, r_base)
                     self.q_factor = 1.0
                     self.reject_streak = 0
+                    self.r_win_n = self.r_win_i = 0
+                    self.r_dz.fill(0.0)
+                    self.r_pzz.fill(0.0)
+                    self.coast_steps = 0
+                    self.omega_nom.fill(0.0)
+                    self.omega_prev.fill(0.0)
+                    self.have_prev = False
+                    return self.step(q_meas, omega_meas, torque_cmd, q_valid, dt,
+                                     st_rate, meas_sigma, st_head, _retry_after_reset=True)
 
             if not hard_reject:
                 self.reject_streak = 0
@@ -478,20 +487,27 @@ class NumpyQraUkf:
                 Seff = S0 + Reff
                 nis = float(innov @ np.linalg.solve(Seff, innov))
                 K = Pxz @ np.linalg.inv(Seff)
-                dx = -K @ innov
-
                 bias_gated = False
                 if (p['gate_bias_sigma'] > 0.0
                         and nis > p['gate_bias_sigma'] ** 2):
-                    dx[3:6] = 0.0
+                    K[3:6] = 0.0
                     bias_gated = True
                     self.measurements_rejected += 1
                     out['rejected'] = True
 
+                if self.n_st_heads == 2:
+                    other = 1 - h
+                    K[6 + 3 * other:9 + 3 * other] = 0.0
+                dx = -K @ innov
+
                 self.q = qnormalize(qmul(self.q, q_from_rotvec(dx[:3])))
                 self.bias = self.bias + dx[3:6]
                 self.st_bias[h] = self.st_bias[h] + dx[6 + 3 * h:9 + 3 * h]
-                self.P = self.P - K @ Seff @ K.T
+                if bias_gated or self.n_st_heads == 2:
+                    cross = K @ Pxz.T
+                    self.P += K @ Seff @ K.T - cross - cross.T
+                else:
+                    self.P -= K @ Seff @ K.T
                 self.P = 0.5 * (self.P + self.P.T)
                 self.measurements_used += 1
                 out['updated'] = True

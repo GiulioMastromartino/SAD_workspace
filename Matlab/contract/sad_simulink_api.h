@@ -1,9 +1,10 @@
 /*
  * sad_simulink_api.h — the only interface between the SAD C++ library and
- * Simulink (or any other C consumer).  ABI version 7: the IMU is its own
- * component block (SAD_SL_BLOCK_IMU = 11), the attitude filter takes the
- * measured rate instead of owning the gyro, and the filter publishes its
- * bias-corrected rate estimate (`omega_hat`).
+ * Simulink (or any other C consumer).  ABI version 11: the Lab 10 controllers
+ * are their own component blocks (SAD_SL_BLOCK_CONTROLLER_DETUMBLE = 12 and
+ * SAD_SL_BLOCK_CONTROLLER_POINTING = 13).  ABI 10 had the IMU as its own
+ * component block (SAD_SL_BLOCK_IMU = 11), with the filter taking the measured
+ * rate and publishing its bias-corrected `omega_hat`.
  *
  * Contract rules (see ../contract/BLOCKS.md for the prose version):
  *   - C99, no C++, no Eigen, no STL, no variable-length arrays.
@@ -27,14 +28,15 @@
 extern "C" {
 #endif
 
-#define SAD_SL_ABI_VERSION 10
+#define SAD_SL_ABI_VERSION 11
 #define SAD_SL_ERR_LEN     512
 #define SAD_SL_MAX_THRUSTERS 12
 
 /* Largest flat input/output vector over all block kinds.  A consumer may size
  * its staging buffers with these two constants instead of switching on kind.
- * 13 = the star tracker, which takes q, w, r_i and sun_n. */
-#define SAD_SL_MAX_INPUTS  13
+ * 18 = the Lab 10 pointing controller, which takes q, w, q_d, omega_d,
+ * omega_d_dot and the mode flag. */
+#define SAD_SL_MAX_INPUTS  18
 #define SAD_SL_MAX_OUTPUTS 39
 
 /* ------------------------------------------------------------------ */
@@ -69,7 +71,9 @@ enum sad_sl_block_kind {
     SAD_SL_BLOCK_ORBIT_HOLD  = 8,  /* state in, commanded body force out       */
     SAD_SL_BLOCK_ESTIMATOR   = 9,  /* tracker + measured rate in, estimate out */
     SAD_SL_BLOCK_QUAT_ERR    = 10, /* two attitudes in, Euler difference out    */
-    SAD_SL_BLOCK_IMU         = 11  /* truth rate in, gyro measurement + bias    */
+    SAD_SL_BLOCK_IMU         = 11, /* truth rate in, gyro measurement + bias    */
+    SAD_SL_BLOCK_CONTROLLER_DETUMBLE = 12, /* Lab 10 Task 1: u = -K (w - w_d)    */
+    SAD_SL_BLOCK_CONTROLLER_POINTING = 13  /* Lab 10 Task 2: Lyapunov pointing  */
 };
 
 /* Mission phase encoding used by the `phase` output. */
@@ -231,6 +235,49 @@ enum sad_sl_imu_output {
     SAD_SL_IMU_Y_COUNT      = 6
 };
 
+/* Lab 10 Task 1: proportional detumbling law, u = -K (omega_hat - omega_d).
+ * `K` is a diagonal gain (cfg.lab_detumble_K); `omega_d` is zero in the lab but
+ * is an input so the block matches the reference Sum.  The torque is not
+ * saturated: the actuator chain owns tau_max and the reference u_id is unsat. */
+enum sad_sl_lab_detumble_input {
+    SAD_SL_LDET_U_W       = 0,   /* [0..2]  measured/true body rate [rad/s] */
+    SAD_SL_LDET_U_W_REF   = 3,   /* [3..5]  reference body rate     [rad/s] */
+    SAD_SL_LDET_U_COUNT   = 6
+};
+
+enum sad_sl_lab_detumble_output {
+    SAD_SL_LDET_Y_TAU     = 0,   /* [0..2]  commanded body torque   [N m]   */
+    SAD_SL_LDET_Y_W_E     = 3,   /* [3..5]  rate error              [rad/s] */
+    SAD_SL_LDET_Y_COUNT   = 6
+};
+
+/* Lab 10 Task 2: Lyapunov pointing / tracking law.
+ *
+ *   q_e = conj(q_d) (x) q_hat,  A_e = A(q_e),  omega_e = omega_hat - A_e omega_d
+ *   u   = -k1 omega_e - 2 k2 q4e q_e,v + omega_hat x (J omega_hat)
+ *         + J (A_e omega_d_dot - omega_e x (A_e omega_d))
+ *
+ * `mode` is the lab's mode logic: 1 = pointing (the law above), 0 = rate
+ * damping only (u = -k1 omega_hat, used before the attitude estimate is
+ * initialised).  `q_e` and `omega_e` are published for parity with the
+ * reference `Attitude_error` subsystem.  Again, no saturation in the block. */
+enum sad_sl_lab_pointing_input {
+    SAD_SL_LPT_U_Q        = 0,   /* [0..3]  attitude estimate, scalar-last    */
+    SAD_SL_LPT_U_W        = 4,   /* [4..6]  body rate                [rad/s]  */
+    SAD_SL_LPT_U_Q_D      = 7,   /* [7..10] reference attitude, scalar-last   */
+    SAD_SL_LPT_U_W_D      = 11,  /* [11..13] reference rate, reference axes   */
+    SAD_SL_LPT_U_W_D_DOT  = 14,  /* [14..16] reference angular acceleration   */
+    SAD_SL_LPT_U_MODE     = 17,  /* [17]    >0.5 pointing, else rate damping        */
+    SAD_SL_LPT_U_COUNT    = 18
+};
+
+enum sad_sl_lab_pointing_output {
+    SAD_SL_LPT_Y_TAU      = 0,   /* [0..2]  commanded body torque     [N m]  */
+    SAD_SL_LPT_Y_Q_E      = 3,   /* [3..6]  error quaternion, scalar-last     */
+    SAD_SL_LPT_Y_W_E      = 7,   /* [7..9]  body-frame rate error     [rad/s] */
+    SAD_SL_LPT_Y_COUNT    = 10
+};
+
 /* CONTROLLER: quaternion PD, gain set chosen by `mode` (0 detumble, 1 slew,
  * 2 track).  The torque is saturated at cfg.tau_max, exactly like the ACS. */
 enum sad_sl_controller_input {
@@ -369,6 +416,14 @@ typedef struct sad_sl_config {
     int    implicit_pd;
     int    implicit_track_only;
     double tau_max;                         /* [N m]                       */
+
+    /* ---- Lab 10 controllers -------------------------------------- */
+    /* Task 1: diagonal gain of u = -K (omega_hat - omega_d) [N m s]. */
+    double lab_detumble_K[3];
+    /* Task 2: Lyapunov gains and the diagonal inertia J of the law. */
+    double lab_point_k1;                    /* [N m s/rad]                 */
+    double lab_point_k2;                    /* [N m/rad]                   */
+    double lab_point_inertia[3];            /* diag J [kg m^2]             */
 
     /* ---- mission ------------------------------------------------- */
     double detumble_rate_tol;               /* [rad/s]                     */

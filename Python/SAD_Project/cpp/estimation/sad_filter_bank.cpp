@@ -41,6 +41,7 @@ void step_member(BankMemberState& m, const BankInput& in) {
         i.r_orbit_i = in.r_orbit_i;
         i.disturbance_enabled = in.disturbance_enabled;
         i.torque_midpoint = in.torque_midpoint;
+        i.rigid_body_midpoint = in.rigid_body_midpoint;
         m.qs.params.store_nees = false;   // only the primary reports NEES
         // Fusion.  The PER-HEAD filter (n_st_heads >= 2) takes both frames in
         // one joint update: that is the correct 6-d fusion, and the only form
@@ -127,7 +128,7 @@ FilterBankSelection filter_bank_step(const BankInput& in, FilterBankState& s) {
 
     // ---- the schedule, on physical variables only -------------------------
     // Data age first (with hysteresis), then the rate band.
-    if (in.q_valid) s.t_since_valid = 0.0;
+    if (in.q_valid || in.q_valid2) s.t_since_valid = 0.0;
     else s.t_since_valid += in.dt;
     if (s.coast) {
         if (s.t_since_valid <= s.params.coast_exit) s.coast = false;
@@ -190,7 +191,7 @@ void filter_bank_run(const BankInput& in, FilterBankState& s,
                      bool* pub_init) {
     // One filter: the published estimate is the primary, unchanged.
     if (s.n_extra <= 0) {
-        s.t_since_valid = in.q_valid ? 0.0 : s.t_since_valid + in.dt;
+        s.t_since_valid = (in.q_valid || in.q_valid2) ? 0.0 : s.t_since_valid + in.dt;
         if (pub_q) *pub_q = prim_q(prim);
         if (pub_bias) *pub_bias = prim_bias(prim);
         if (pub_omega) *pub_omega = prim_omega(prim);

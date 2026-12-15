@@ -1,11 +1,7 @@
-# SAD Simulink block contract — ABI 6
+# SAD Simulink block contract — ABI 11
 
-Status: **frozen for ABI 5** (P7 added the in-flight orbit hold, the attitude
-estimator and the 100 Hz settle phase; MC-001 added the plant's initial
-orbital state). Everything downstream — the S-function, the masks, the golden
-traces, the tests — is written against this document and
-`sad_simulink_api.h`. If a change is needed, bump `SAD_SL_ABI_VERSION` and edit
-both files in the same commit.
+The C header `sad_simulink_api.h` defines the ABI. Update both files when
+changing `SAD_SL_ABI_VERSION`.
 
 ABI history:
 - version 1 (P0–P4): two kinds, one 11-in/34-out block.
@@ -29,10 +25,8 @@ ABI history:
   behaviour is unchanged.  No port changed: the ORBIT_HOLD kind, the PLANT_ACS
   and the Tier B components keep their ports exactly as in ABI 4.
 
-**`sad_sl_config` is unchanged** in both revisions: it was already the union of
-every module's parameters, and the blocks differ only in which subset they read
-and which ports they expose. The Sun block stops reading `sun_roll_ref` from the
-configuration once it is stepped; the signal replaces it.
+- version 11 (Lab 10): adds detumbling and pointing controller kinds and
+  their mask parameters. The maximum flat input width grows to 18.
 
 Companion files:
 - `sad_simulink_api.h` — the normative machine-readable contract
@@ -42,7 +36,7 @@ Companion files:
 
 ---
 
-## 1. Nine block kinds, one binary
+## 1. Block kinds
 
 | Kind | Value | Inputs | Outputs | Use |
 |---|---|---:|---:|---|
@@ -54,7 +48,11 @@ Companion files:
 | `SAD_SL_BLOCK_SEQUENCER` | 6 | 12 | 6 | Mission phase logic: detumble → slew → track |
 | `SAD_SL_BLOCK_SUN` | 7 | 4 | 7 | Sun direction and pointing attitude as a function of (time, roll reference) |
 | `SAD_SL_BLOCK_ORBIT_HOLD` | 8 | 10 | 5 | In-flight orbit radius hold: state in, commanded body force out |
-| `SAD_SL_BLOCK_ESTIMATOR` | 9 | 11 | 8 | Star-tracker + IMU attitude filter (EST-001): measurement + truth rate in, estimate out |
+| `SAD_SL_BLOCK_ESTIMATOR` | 9 | 11 | 12 | Star-tracker + IMU attitude filter (EST-001): tracker measurement and measured rate in, estimate out |
+| `SAD_SL_BLOCK_QUAT_ERR` | 10 | 8 | 3 | Quaternion difference as ZYX Euler angles |
+| `SAD_SL_BLOCK_IMU` | 11 | 3 | 6 | Body rate in, measured rate and bias out |
+| `SAD_SL_BLOCK_CONTROLLER_DETUMBLE` | 12 | 6 | 6 | Lab 10 detumbling |
+| `SAD_SL_BLOCK_CONTROLLER_POINTING` | 13 | 18 | 10 | Lab 10 pointing and startup damping |
 
 The kind is a `sad_sl_config` field. `sad_sl_input_width()` /
 `sad_sl_output_width()` return the widths for a given configuration; the
@@ -844,3 +842,21 @@ set in `sad_mask_spec.m` (`kinds` column), and a golden case. Adding a
 *configuration* field means editing the struct, the default, `read_config` in the
 gateway, `add_*` in `abi/sad_config_default.cpp` and the table in §6.2 — the four
 places are listed here on purpose because they are the only ones that can drift.
+
+## Lab 10 controllers
+
+- **SAD Lab 10 Detumbling** takes measured body rate and reference rate in
+  rad/s. It returns commanded body torque in N·m and rate error in rad/s.
+  Set `lab_detumble_K` to the three diagonal rate gains.
+- **SAD Lab 10 Pointing** takes scalar-last measured and reference attitudes,
+  measured body rate, reference rate and reference angular acceleration,
+  and a mode input. It returns commanded body torque, the scalar-last error
+  quaternion and body-frame rate error. Set `lab_point_k1`, `lab_point_k2`
+  and the diagonal `lab_point_inertia`. Mode 1 tracks the reference and mode 0
+  damps the measured body rate during estimator startup.
+
+Both blocks are discrete and direct feedthrough. Their torque output is the
+Lab 10 command `u_id` before actuator saturation. Use the Lab 10 caller's
+controller sample time and gains to reproduce its cases. After building the
+MEX and regenerating the library, run `test_lab10_controllers(referenceDir)`
+with the Lab 10 `codes` directory containing `task_1` and `task_2`.

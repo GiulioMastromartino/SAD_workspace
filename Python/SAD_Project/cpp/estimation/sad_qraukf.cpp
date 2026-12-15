@@ -209,7 +209,8 @@ template <int NST, int NZ>
 static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                                const QraUkfParams& p, const QraUkfInput& u,
                                bool q_valid_eff, int h, double r_base, double r_base2,
-                               double c, const double* wM, const double* wC) {
+                               double c, const double* wM, const double* wC,
+                               bool retry_after_reset = false) {
     using D = Dim<NST>;
     using VecN = Eigen::Matrix<double, NZ, 1>;
     using MatN = Eigen::Matrix<double, NZ, NZ>;
@@ -341,7 +342,6 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
 
     bool hard_reject = false;
     bool bias_gated = false;
-    bool reset_applied = false;
     {
     SAD_TIME(TQraMeasSolve);
     const bool _tm = g_timing.enabled;
@@ -384,7 +384,7 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
     // (and the gauge/rate/hybrid path still runs) so the filter keeps a
     // current prior for the next frame.  Only the non-finite covariance path
     // returns before the time update.
-    if (p.gate_sigma > 0.0 && nis_raw > gate2) {
+    if (!retry_after_reset && p.gate_sigma > 0.0 && nis_raw > gate2) {
         hard_reject = true;
         s.measurements_rejected++;
         s.measurements_hard_reject++;
@@ -441,13 +441,12 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
             s.reject_streak = 0;
             s.consistent_rejects = 0;
             s.prev_reject_innov.setZero();
-            // The reset frame is the new seed: let the normal update below
-            // fuse it against the rebuilt P0 instead of leaving the filter at
-            // a re-seed that never used the measurement.  The innovation is
-            // now ~0, so the gate/Huber path is well behaved.
-            hard_reject = false;
-            reset_applied = true;
+            // Recompute sigma points and innovation statistics from the
+            // reset prior before fusing the triggering frame. Retry once.
             y.rejected = false;
+            if (_tm) g_timing.add(TQraSolveGate, sad_now_ns() - _t);
+            return measurement_update<NST, NZ>(s, y, p, u, q_valid_eff, h,
+                                                r_base, r_base2, c, wM, wC, true);
         }
     }
     if (_tm) g_timing.add(TQraSolveGate, sad_now_ns() - _t);
@@ -478,13 +477,6 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         else ldlt_eff = Seff.ldlt();
         const double nis = innov.dot(ldlt_eff.solve(innov));
         y.jae_beta = nis;
-        if (reset_applied) {
-            // The output NIS and the state's last_nis described the frame
-            // that triggered the reset.  After the reset the same frame is
-            // fused against the rebuilt prior, so report its new NIS.
-            y.nis = nis;
-            s.last_nis = nis;
-        }
         y.jae_fault = false;
         if (p.jae_fault_detect && nis > p.jae_chi2_threshold) {
             y.jae_fault = true;
@@ -494,19 +486,26 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
         if (_tm) g_timing.add(TQraSolveFactor, sad_now_ns() - _t);
         const MatN I = MatN::Identity();
         _t = _tm ? sad_now_ns() : 0.0;
-        const MatKN K = Pxz * ldlt_eff.solve(I);
-        Eigen::Matrix<double, kN, 1> dx = -K * innov;
+        MatKN K = Pxz * ldlt_eff.solve(I);
+        bool gain_masked = false;
 
         // The gyro-bias/rate-error state has its own gate: during a manoeuvre
         // the model error must not be absorbed as a bias.
         if (p.gate_bias_sigma > 0.0 &&
             nis > p.gate_bias_sigma * p.gate_bias_sigma) {
-            dx.template segment<3>(3).setZero();
+            K.template middleRows<3>(3).setZero();
+            gain_masked = true;
             bias_gated = true;
             s.measurements_rejected++;
             s.measurements_bias_gated++;
             y.rejected = true;
         }
+        if constexpr (NST == 2 && !TWO) {
+            // Preserve the unobserved head's state and marginal covariance.
+            K.template middleRows<3>(6 + 3 * (1 - hm[0])).setZero();
+            gain_masked = true;
+        }
+        const Eigen::Matrix<double, kN, 1> dx = -K * innov;
         if (_tm) g_timing.add(TQraSolveGain, sad_now_ns() - _t);
         _t = _tm ? sad_now_ns() : 0.0;
 
@@ -536,8 +535,15 @@ static bool measurement_update(QraUkfState& s, QraUkfOutput& y,
                     u.st_rate);
             }
         }
-        P = P - K * Seff * K.transpose();
-        P = 0.5 * (P + P.transpose());
+        if (gain_masked) {
+            // The compact covariance downdate assumes the unconstrained
+            // Kalman gain. Account for the gain actually applied instead.
+            const typename D::Mat cross = K * Pxz.transpose();
+            P += K * Seff * K.transpose() - cross - cross.transpose();
+        } else {
+            P -= K * Seff * K.transpose();
+        }
+        P = 0.5 * (P + P.transpose()).eval();
         s.measurements_used++;
         s.measurements_st_used++;
         y.updated = true;
@@ -712,6 +718,10 @@ static void time_update_tangent(QraUkfState& s, const QraUkfParams& p,
                 Vec3 tau_ff = u.torque_cmd;
                 if (p.torque_lead != 0.0 && s.have_tau_prev)
                     tau_ff += p.torque_lead * (u.torque_cmd - s.tau_prev);
+                if (u.rigid_body_midpoint) {
+                    const Vec3 rate = u.omega_meas - b;
+                    tau_ff -= rate.cross(p.inertia.cwiseProduct(rate));
+                }
                 w += 0.5 * p.torque_scale *
                      p.inertia.cwiseInverse().cwiseProduct(tau_ff) * dt;
             }
@@ -1058,6 +1068,10 @@ typename D::Vec xpred[D::kSP];
                         Vec3 tau_ff = u.torque_cmd;
                         if (p.torque_lead != 0.0 && s.have_tau_prev)
                             tau_ff += p.torque_lead * (u.torque_cmd - s.tau_prev);
+                        if (u.rigid_body_midpoint) {
+                            const Vec3 rate = u.omega_meas - b_i;
+                            tau_ff -= rate.cross(p.inertia.cwiseProduct(rate));
+                        }
                         w += 0.5 * p.torque_scale *
                              p.inertia.cwiseInverse().cwiseProduct(tau_ff) * dt;
                     }

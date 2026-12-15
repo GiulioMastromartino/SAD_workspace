@@ -19,6 +19,8 @@
 #include "sad_simulink_api.h"
 #include "sad_single_run.h"
 #include "sad_qraukf.h"
+#include "sad_controller_lab_detumble.h"
+#include "sad_controller_lab_pointing.h"
 #include "external_environment/sad_external_environment.h"
 
 #include <Eigen/Dense>
@@ -177,6 +179,44 @@ int check_control(const sad_sl_config& c, char* err, std::size_t errlen) {
     return ok(err, errlen);
 }
 
+/* Lab 10 Task 1: the diagonal gain of the rate damper.  No saturation, so the
+ * only failure mode is a negative or all-zero gain (an open loop). */
+int check_lab_detumble(const sad_sl_config& c, char* err, std::size_t errlen) {
+    bool any = false;
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(c.lab_detumble_K[i]) || !(c.lab_detumble_K[i] >= 0.0))
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "lab_detumble_K[%d] = %.17g must be finite and >= 0 "
+                        "(it is a diagonal torque gain)", i, c.lab_detumble_K[i]);
+        any = any || (c.lab_detumble_K[i] > 0.0);
+    }
+    if (!any)
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "lab_detumble_K is all zero: the detumbling law would be open loop");
+    return ok(err, errlen);
+}
+
+/* Lab 10 Task 2: the Lyapunov gains and the diagonal inertia the law uses. */
+int check_lab_pointing(const sad_sl_config& c, char* err, std::size_t errlen) {
+    if (!std::isfinite(c.lab_point_k1) || !(c.lab_point_k1 >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "lab_point_k1 = %.17g must be finite and >= 0", c.lab_point_k1);
+    if (!std::isfinite(c.lab_point_k2) || !(c.lab_point_k2 >= 0.0))
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "lab_point_k2 = %.17g must be finite and >= 0", c.lab_point_k2);
+    if (c.lab_point_k1 == 0.0 && c.lab_point_k2 == 0.0)
+        return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                    "lab_point_k1 and lab_point_k2 are both zero: the pointing law "
+                    "would be open loop");
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(c.lab_point_inertia[i]) || !(c.lab_point_inertia[i] > 0.0))
+            return errf(SAD_SL_ERR_CONFIG, err, errlen,
+                        "lab_point_inertia[%d] = %.17g must be finite and > 0",
+                        i, c.lab_point_inertia[i]);
+    }
+    return ok(err, errlen);
+}
+
 int check_mission(const sad_sl_config& c, char* err, std::size_t errlen) {
     if (!(c.detumble_rate_tol > 0.0))
         return errf(SAD_SL_ERR_CONFIG, err, errlen,
@@ -296,12 +336,14 @@ int check_config(const sad_sl_config& c, char* err, std::size_t errlen) {
                     "Rebuild the block with sad_build.",
                     c.abi_version, SAD_SL_ABI_VERSION);
 
-    if (c.block_kind < SAD_SL_BLOCK_PLANT_ACS || c.block_kind > SAD_SL_BLOCK_IMU)
+    if (c.block_kind < SAD_SL_BLOCK_PLANT_ACS ||
+        c.block_kind > SAD_SL_BLOCK_CONTROLLER_POINTING)
         return errf(SAD_SL_ERR_CONFIG, err, errlen,
                     "block_kind = %d is not a block kind (1 = PLANT_ACS, 2 = PLANT, "
                     "3 = THRUSTER, 4 = STARTRACKER, 5 = CONTROLLER, "
                     "6 = SEQUENCER, 7 = SUN, 8 = ORBIT_HOLD, 9 = ESTIMATOR, "
-                    "10 = QUAT_ERR, 11 = IMU)",
+                    "10 = QUAT_ERR, 11 = IMU, 12 = CONTROLLER_DETUMBLE, "
+                    "13 = CONTROLLER_POINTING)",
                     c.block_kind);
 
     // A block validates only what it consumes: closing your own loop around the
@@ -314,6 +356,8 @@ int check_config(const sad_sl_config& c, char* err, std::size_t errlen) {
     const bool needs_thruster = acs || c.block_kind == SAD_SL_BLOCK_THRUSTER;
     const bool needs_star     = acs || c.block_kind == SAD_SL_BLOCK_STARTRACKER;
     const bool needs_sun      = acs || c.block_kind == SAD_SL_BLOCK_SUN;
+    const bool needs_ldet     = c.block_kind == SAD_SL_BLOCK_CONTROLLER_DETUMBLE;
+    const bool needs_lpt      = c.block_kind == SAD_SL_BLOCK_CONTROLLER_POINTING;
 
     if (!(c.dt > 0.0 && c.dt <= 10.0))
         return errf(SAD_SL_ERR_CONFIG, err, errlen,
@@ -329,6 +373,8 @@ int check_config(const sad_sl_config& c, char* err, std::size_t errlen) {
     if (needs_thruster && (rc = check_thrusters(c, err, errlen))   != SAD_SL_OK) return rc;
     if (needs_star     && (rc = check_star(c, err, errlen))        != SAD_SL_OK) return rc;
     if (needs_sun      && (rc = check_sun(c, err, errlen))         != SAD_SL_OK) return rc;
+    if (needs_ldet     && (rc = check_lab_detumble(c, err, errlen)) != SAD_SL_OK) return rc;
+    if (needs_lpt      && (rc = check_lab_pointing(c, err, errlen)) != SAD_SL_OK) return rc;
 
     // The gyro model is selected by the ACS kernel and by the IMU block.
     if ((acs || c.block_kind == SAD_SL_BLOCK_IMU) &&
@@ -705,6 +751,8 @@ int kind_input_width(int kind) {
         case SAD_SL_BLOCK_ORBIT_HOLD:  return SAD_SL_OH_U_COUNT;
         case SAD_SL_BLOCK_ESTIMATOR:   return SAD_SL_EST_U_COUNT;
         case SAD_SL_BLOCK_QUAT_ERR:    return SAD_SL_QE_U_COUNT;
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE: return SAD_SL_LDET_U_COUNT;
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: return SAD_SL_LPT_U_COUNT;
         case SAD_SL_BLOCK_IMU:         return SAD_SL_IMU_U_COUNT;
         default:                       return 0;
     }
@@ -722,6 +770,8 @@ int kind_output_width(int kind) {
         case SAD_SL_BLOCK_ORBIT_HOLD:  return SAD_SL_OH_Y_COUNT;
         case SAD_SL_BLOCK_ESTIMATOR:   return SAD_SL_EST_Y_COUNT;
         case SAD_SL_BLOCK_QUAT_ERR:    return SAD_SL_QE_Y_COUNT;
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE: return SAD_SL_LDET_Y_COUNT;
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: return SAD_SL_LPT_Y_COUNT;
         case SAD_SL_BLOCK_IMU:         return SAD_SL_IMU_Y_COUNT;
         default:                       return 0;
     }
@@ -775,6 +825,8 @@ struct BinSnapshot {
 
     // QUAT_ERR
     double qe_out[3] = {0, 0, 0};
+
+    double lab_out[SAD_SL_LPT_Y_COUNT] = {};
 
     // ESTIMATOR: the filter state, the gyro's bias and its RNG stream.  The
     // published outputs are derived from these, so they are not duplicated.
@@ -913,6 +965,11 @@ struct sad_sl_handle {
     double qe_out[3] = {0.0, 0.0, 0.0};
     double qe_t = 0.0;
 
+    sad::LabDetumbleState lab_detumble;
+    sad::LabPointingState lab_pointing;
+    double lab_out[SAD_SL_LPT_Y_COUNT] = {};
+    double lab_t = 0.0;
+
     // Last output, so that mdlOutputs is idempotent and needs no step.
     double y[SAD_SL_MAX_OUTPUTS] = {};
 
@@ -992,6 +1049,11 @@ struct sad_sl_handle {
                 for (int i = 0; i < 3; ++i) out[SAD_SL_IMU_Y_BIAS + i] = bias[i];
                 return;
             }
+
+            case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+            case SAD_SL_BLOCK_CONTROLLER_POINTING:
+                std::copy_n(lab_out, kind_output_width(kind), out);
+                return;
 
             case SAD_SL_BLOCK_QUAT_ERR:
                 out[SAD_SL_QE_Y_YAW]   = qe_out[0];
@@ -1080,6 +1142,12 @@ extern "C" void sad_sl_config_default(sad_sl_config* cfg) {
     cfg->implicit_pd         = s.pd.implicit_dt ? 1 : 0;
     cfg->implicit_track_only = s.pd.implicit_track_only ? 1 : 0;
     cfg->tau_max             = s.tau_max;
+
+    const sad::LabPointingParams lab = sad::lab10_pointing_params();
+    std::fill_n(cfg->lab_detumble_K, 3, lab.inertia.maxCoeff() / 60.0);
+    std::copy_n(lab.inertia.data(), 3, cfg->lab_point_inertia);
+    cfg->lab_point_k2 = lab.k2;
+    cfg->lab_point_k1 = lab.k1;
 
     cfg->detumble_rate_tol = s.mission.detumble_rate_tol;
     cfg->detumble_time_min = s.mission.detumble_time_min;
@@ -1252,6 +1320,8 @@ double clock_of(const sad_sl_handle& h) {
         case SAD_SL_BLOCK_ORBIT_HOLD:  return h.oh_t;
         case SAD_SL_BLOCK_ESTIMATOR:   return h.est_t;
         case SAD_SL_BLOCK_QUAT_ERR:    return h.qe_t;
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: return h.lab_t;
         case SAD_SL_BLOCK_IMU:         return h.imu_t;
         default:                       return h.run.t();
     }
@@ -1269,6 +1339,8 @@ const char* kind_name(int kind) {
         case SAD_SL_BLOCK_ORBIT_HOLD:  return "ORBIT_HOLD";
         case SAD_SL_BLOCK_ESTIMATOR:   return "ESTIMATOR";
         case SAD_SL_BLOCK_QUAT_ERR:    return "QUAT_ERR";
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE: return "CONTROLLER_DETUMBLE";
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: return "CONTROLLER_POINTING";
         case SAD_SL_BLOCK_IMU:         return "IMU";
         default:                       return "unknown";
     }
@@ -1460,6 +1532,20 @@ void init_kind(sad_sl_handle& h, const sad_sl_config& c) {
             sad::sun_step(h.sun_in, h.sun_state, h.sun_out, 0.0);
             break;
 
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+            sad::lab_detumble_init(h.lab_detumble, {vec3_of(c.lab_detumble_K)});
+            std::fill_n(h.lab_out, SAD_SL_LDET_Y_COUNT, 0.0);
+            h.lab_t = 0.0;
+            break;
+
+        case SAD_SL_BLOCK_CONTROLLER_POINTING:
+            sad::lab_pointing_init(h.lab_pointing, {c.lab_point_k1, c.lab_point_k2,
+                                                    vec3_of(c.lab_point_inertia)});
+            std::fill_n(h.lab_out, SAD_SL_LPT_Y_COUNT, 0.0);
+            h.lab_out[SAD_SL_LPT_Y_Q_E + 3] = 1.0;
+            h.lab_t = 0.0;
+            break;
+
         case SAD_SL_BLOCK_QUAT_ERR:
             // Memoryless: the identity difference (zero angles) is the only
             // meaningful t = 0 output.
@@ -1562,6 +1648,13 @@ void reset_kind(sad_sl_handle& h) {
             h.sun_out = sad::SunOutput();
             h.sun_t = 0.0;
             sad::sun_step(h.sun_in, h.sun_state, h.sun_out, 0.0);
+            break;
+
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING:
+            std::fill_n(h.lab_out, kind_output_width(h.kind), 0.0);
+            if (h.kind == SAD_SL_BLOCK_CONTROLLER_POINTING) h.lab_out[SAD_SL_LPT_Y_Q_E + 3] = 1.0;
+            h.lab_t = 0.0;
             break;
 
         case SAD_SL_BLOCK_QUAT_ERR:
@@ -1808,6 +1901,33 @@ int step_kind(sad_sl_handle& h, const double* u, char* err, std::size_t errlen) 
             break;
         }
 
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE: {
+            const sad::LabDetumbleInput in{vec3_of(u + SAD_SL_LDET_U_W),
+                                            vec3_of(u + SAD_SL_LDET_U_W_REF)};
+            sad::LabDetumbleOutput out;
+            sad::lab_detumble_step(in, h.lab_detumble, out, h.dt);
+            std::copy_n(out.torque_b.data(), 3, h.lab_out + SAD_SL_LDET_Y_TAU);
+            std::copy_n(out.omega_e.data(), 3, h.lab_out + SAD_SL_LDET_Y_W_E);
+            h.lab_t += h.dt;
+            return SAD_SL_OK;
+        }
+
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: {
+            const sad::LabPointingInput in{vec4_of(u + SAD_SL_LPT_U_Q),
+                                            vec3_of(u + SAD_SL_LPT_U_W),
+                                            vec4_of(u + SAD_SL_LPT_U_Q_D),
+                                            vec3_of(u + SAD_SL_LPT_U_W_D),
+                                            vec3_of(u + SAD_SL_LPT_U_W_D_DOT),
+                                            u[SAD_SL_LPT_U_MODE] > 0.5};
+            sad::LabPointingOutput out;
+            sad::lab_pointing_step(in, h.lab_pointing, out, h.dt);
+            std::copy_n(out.torque_b.data(), 3, h.lab_out + SAD_SL_LPT_Y_TAU);
+            std::copy_n(out.q_e.data(), 4, h.lab_out + SAD_SL_LPT_Y_Q_E);
+            std::copy_n(out.omega_e.data(), 3, h.lab_out + SAD_SL_LPT_Y_W_E);
+            h.lab_t += h.dt;
+            return SAD_SL_OK;
+        }
+
         case SAD_SL_BLOCK_QUAT_ERR: {
             const Vec4 q_ref = vec4_of(u + SAD_SL_QE_U_Q_REF);
             const Vec4 q     = vec4_of(u + SAD_SL_QE_U_Q);
@@ -2023,6 +2143,16 @@ std::string save_kind(const sad_sl_handle& h) {
             os << "sad_sl_sun 1\nclock " << h.sun_t << ' ' << h.dt << "\nstate";
             for (int i = 0; i < 3; ++i) os << ' ' << h.sun_out.sun_n[i];
             for (int i = 0; i < 4; ++i) os << ' ' << h.sun_out.q_sun_pointing[i];
+            os << "\n";
+            return os.str();
+        }
+
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: {
+            std::ostringstream os;
+            os << std::setprecision(17);
+            os << kind_name(h.kind) << " 1\nclock " << h.lab_t << ' ' << h.dt << "\nstate";
+            for (int i = 0; i < kind_output_width(h.kind); ++i) os << ' ' << h.lab_out[i];
             os << "\n";
             return os.str();
         }
@@ -2366,6 +2496,20 @@ int restore_kind(sad_sl_handle& h, const char* buf, char* err, std::size_t errle
             return SAD_SL_OK;
         }
 
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING: {
+            if (version != 1 || blob_tag != kind_name(h.kind) || !(is >> tag) || tag != "state")
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "invalid Lab 10 controller snapshot");
+            double out[SAD_SL_LPT_Y_COUNT];
+            const int n = kind_output_width(h.kind);
+            for (int i = 0; i < n; ++i) is >> out[i];
+            if (is.fail())
+                return errf(SAD_SL_ERR_ARGUMENT, err, errlen, "Lab 10 controller snapshot truncated");
+            std::copy_n(out, n, h.lab_out);
+            h.lab_t = t;
+            return SAD_SL_OK;
+        }
+
         case SAD_SL_BLOCK_QUAT_ERR: {
             if (version != 1 || blob_tag != "sad_sl_quaterr")
                 return errf(SAD_SL_ERR_ARGUMENT, err, errlen,
@@ -2439,6 +2583,13 @@ void snapshot_kind(const sad_sl_handle& h, BinSnapshot& s) {
             s.dt = h.dt;
             for (int i = 0; i < 3; ++i) s.sun_n[i] = h.sun_out.sun_n[i];
             for (int i = 0; i < 4; ++i) s.q_sun[i] = h.sun_out.q_sun_pointing[i];
+            break;
+
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING:
+            s.t = h.lab_t;
+            s.dt = h.dt;
+            std::copy_n(h.lab_out, kind_output_width(h.kind), s.lab_out);
             break;
 
         case SAD_SL_BLOCK_QUAT_ERR:
@@ -2572,6 +2723,12 @@ int apply_kind(sad_sl_handle& h, const BinSnapshot& s, char* err, std::size_t er
             h.sun_t = s.t;
             for (int i = 0; i < 3; ++i) h.sun_out.sun_n[i] = s.sun_n[i];
             for (int i = 0; i < 4; ++i) h.sun_out.q_sun_pointing[i] = s.q_sun[i];
+            return SAD_SL_OK;
+
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING:
+            h.lab_t = s.t;
+            std::copy_n(s.lab_out, kind_output_width(h.kind), h.lab_out);
             return SAD_SL_OK;
 
         case SAD_SL_BLOCK_QUAT_ERR:
@@ -2760,6 +2917,8 @@ extern "C" int sad_sl_kind_feedthrough(int kind) {
         case SAD_SL_BLOCK_SUN:
         case SAD_SL_BLOCK_ORBIT_HOLD:
         case SAD_SL_BLOCK_ESTIMATOR:
+        case SAD_SL_BLOCK_CONTROLLER_DETUMBLE:
+        case SAD_SL_BLOCK_CONTROLLER_POINTING:
         case SAD_SL_BLOCK_QUAT_ERR:
         case SAD_SL_BLOCK_IMU:
             return 1;

@@ -183,6 +183,36 @@ def sad_py_run(N, seed, bp):
     return sad_py.run_mission_batch(N, seed, bp)
 
 
+def bounded_cma_rounds(evaluate, x0, lower, upper, *, generations, popsize,
+                       sigma0, seed, workers, perturb=None):
+    """Run the bounded log-space CMA search with the caller's mission score."""
+    es = cma.CMAEvolutionStrategy(list(x0), float(sigma0), inopts={
+        "bounds": [list(lower), list(upper)],
+        "popsize": int(popsize), "seed": int(seed), "verbose": -9,
+        "tolx": 1e-4, "tolfun": 1e-8,
+    })
+    pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
+    try:
+        for generation in range(1, generations + 1):
+            if es.stop():
+                break
+            xs = es.ask()
+            vectors = [np.exp(np.clip(x, lower, upper)) for x in xs]
+            if pool is None:
+                results = [evaluate(vector) for vector in vectors]
+            else:
+                futures = {pool.submit(evaluate, vector): i for i, vector in enumerate(vectors)}
+                results = [None] * len(vectors)
+                for future in as_completed(futures):
+                    results[futures[future]] = future.result()
+            costs = [r[0] + (perturb() if perturb is not None else 0.) for r in results]
+            es.tell(xs, costs)
+            yield generation, vectors, results, costs, float(es.sigma)
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True)
+
+
 def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
          sigma_e=0.0, val_reps=8, val_N=50, crn_seed=None, variant='imu',
          score='both', tag='', ctrl_use_est=False, init_theta=None,
@@ -208,44 +238,19 @@ def main(generations=30, popsize=10, sigma0=0.4, seed=42, N=5, workers=1,
                                           ctrl_cost=ctrl_cost)
         return cost, err, bias, time.perf_counter() - t
 
-    best_cost, best_theta = 1e18, theta0_log.copy()
+    best_cost, theta_opt = 1e18, np.exp(theta0_log)
     history = []
-    pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
-    try:
-        es = cma.CMAEvolutionStrategy(list(theta0_log), float(sigma0), inopts={
-            "bounds": [list(lb_log), list(ub_log)],
-            "popsize": int(popsize), "seed": int(seed), "verbose": -9,
-            "tolx": 1e-4, "tolfun": 1e-8,
-        })
-        gen = 0
-        while gen < generations and not es.stop():
-            xs = es.ask()
-            thetas = [np.exp(np.clip(x, lb_log, ub_log)) for x in xs]
-            if pool is None:
-                res = [eval_one(t) for t in thetas]
-            else:
-                futs = {pool.submit(eval_one, t): i for i, t in enumerate(thetas)}
-                res = [None] * len(thetas)
-                for fut in as_completed(futs):
-                    res[futs[fut]] = fut.result()
-            vals = [r[0] + noise.perturb() for r in res]
-            errs = [r[1] for r in res]
-            for x, v in zip(xs, vals):
-                if v < best_cost:
-                    best_cost, best_theta = float(v), x.copy()
-            es.tell(xs, vals)
-            gen += 1
-            print(f"gen {gen}: best_err={min(errs):.6f} deg  "
-                  f"mean_err={np.mean(errs):.6f} deg  sigma={es.sigma:.4f}",
-                  flush=True)
-            history.append({'gen': gen, 'best_err_deg': float(min(errs)),
-                            'mean_err_deg': float(np.mean(errs)),
-                            'sigma': float(es.sigma)})
-    finally:
-        if pool is not None:
-            pool.shutdown(wait=True)
-
-    theta_opt = np.exp(np.clip(best_theta, lb_log, ub_log))
+    for gen, vectors, res, vals, sigma in bounded_cma_rounds(
+            eval_one, theta0_log, lb_log, ub_log, generations=generations,
+            popsize=popsize, sigma0=sigma0, seed=seed, workers=workers, perturb=noise.perturb):
+        errs = [r[1] for r in res]
+        for vector, value in zip(vectors, vals):
+            if value < best_cost:
+                best_cost, theta_opt = float(value), vector.copy()
+        print(f"gen {gen}: best_err={min(errs):.6f} deg  "
+              f"mean_err={np.mean(errs):.6f} deg  sigma={sigma:.4f}", flush=True)
+        history.append({'gen': gen, 'best_err_deg': float(min(errs)),
+                        'mean_err_deg': float(np.mean(errs)), 'sigma': sigma})
 
     # ---- held-out validation (seeds never used in the search) --------------
     val_tracks = []

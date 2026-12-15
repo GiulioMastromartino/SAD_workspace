@@ -86,6 +86,7 @@ struct BankInput {
     bool q_valid2 = false;
     double meas_sigma2 = 0.0;
     bool   torque_midpoint = false;   // manoeuvre interval: mean-rate predict
+    bool   rigid_body_midpoint = false;
 };
 
 struct FilterBankState {

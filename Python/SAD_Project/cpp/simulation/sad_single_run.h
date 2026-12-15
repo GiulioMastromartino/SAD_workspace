@@ -26,6 +26,8 @@
 #include "sad_sensor_safran_imu.h"
 #include "sad_env_sun.h"
 #include "sad_controller_quat_pd.h"
+#include "sad_controller_lab_detumble.h"
+#include "sad_controller_lab_pointing.h"
 #include "sad_mission_sequencer.h"
 #include "sad_orbit_hold.h"
 #include "sad_sensor_imu.h"
@@ -35,6 +37,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <string>
 #include <utility>
@@ -132,6 +135,9 @@ struct ScenarioSpec {
 
     // orbit radius hold (REQ-001 option b): gives the thrusters a translation
     // duty so the radius requirement can be enforced in flight
+    double phase_semimajor_offset_m = 0.0;
+    double phase_start_s = 0.0;
+    double phase_end_s = 0.0;
     OrbitHoldParams orbit_hold;
 
     // attitude filter bank (Lab 2 Task 6 architecture applied to the
@@ -171,6 +177,7 @@ struct ScenarioSpec {
     double st_reacq_time        = 0.0;  // reacquisition time [s]
     double st_reacq_time_sigma  = 0.0;  // reacquisition time jitter [s], 3-sigma
     bool record_history = false;
+    bool record_torque_diag = false;  // offline-only plant/model comparison
     // DIAGNOSTIC: record the filter's innovation, the R it used and the
     // innovation covariance S per fused sample (3+3+9 doubles per sample),
     // off by default -- it is only for the R-adaptation analysis.
@@ -191,6 +198,10 @@ struct ScenarioSpec {
     // DIAGNOSTIC: shift the published estimate by N control steps along the
     // body rate before the controller consumes it (+1 = propagate forward).
     // Isolates the epoch of the hand-off from the filter itself.
+    Vec3 ctrl_st_common_bias = Vec3::Zero();
+    double ctrl_st_common_bias_epoch_s = 0.0;
+    Vec3 ctrl_st_common_bias_second = Vec3::Zero();
+    double ctrl_st_common_bias_second_epoch_s = 0.0;
     int ctrl_est_shift_steps = 0;
     // DIAGNOSTIC: fractional control-step delay on the D rate (epoch test).
     // 0.5 = the average of the current and previous rate (a half-step hold).
@@ -220,7 +231,11 @@ struct ScenarioSpec {
     double point_ground_cone_deg = 1.0;
     // 0 = PID on the boresight angle (legacy), 1 = PID on the ground-distance
     // Jacobian: the attitude error is scaled by J/J0, J = ground_m/angle_rad.
-    int point_error_mode = 0;
+    int point_error_mode = 0;    // 3 = ground-error correction, 4 = rotating valley, 5 = geometry lead, 6 = PID rollout, 7 = distance-weighted rollout
+    double ground_outer_gain = 0.35;
+    double ground_prediction_s = 1.6;
+    double ground_pass2_weight = 1.0;
+    double ground_requirement_m = 0.0;  // positive enables per-orbit coverage and r95
     // Cascade mode 2: outer angle PID produces a ground-distance setpoint
     // d_ref; the inner distance loop maps the residual to an equivalent
     // attitude error, and the track quat-PD supplies the torque.  Gains are
@@ -232,7 +247,14 @@ struct ScenarioSpec {
     bool point_axis_kpi = false;
     double point_axis_floor_deg = 1.0;  // clip 1/sin(el) denominator
     // Phase 3 task-space controller, default off.  0 = legacy scalar PID.
-    int point_controller = 0;
+    bool lab10_detumble = false;
+    bool lab10_pointing = false;
+    int point_controller = 0;  // 0 = PID, 1 = task PD, 2 = direct intercept, 3 = direct with low-elevation control
+    double intercept_horizon_s = 1.0;
+    double intercept_capture_m = 25.0;
+    double intercept_low_horizon_s = 0.5;
+    double intercept_low_capture_m = 10.0;
+    double intercept_torque_fraction = 0.25;
     double point_task_lambda = 1e-6;   // relative Tikhonov multiplier
     double point_task_floor_deg = 1.0; // ground Jacobian 1/sin floor
     double point_task_kp_cross = 0.5;  // torque/rad, target cross axis
@@ -320,8 +342,13 @@ struct ScenarioSpec {
     // second pass); each block captures its own start attitude.
     double maneuver_t0_s = 0.0;
     double maneuver_t2_s = 0.0;
+    std::vector<double> inertia_coast_start_s;  // 2 s excitation, then 10 s torque-free coast
+    std::vector<double> maneuver_starts_s;
+    std::vector<double> common_bias_update_epochs_s;
+    std::vector<Vec3> common_bias_updates;
     double maneuver_hold_s = 30.0;         // still hold between slews [s]
     double maneuver_slew_s = 60.0;         // per 90 deg slew [s]
+    std::array<int, 3> maneuver_axes{{1, -2, 3}}; // signed body axes, then reversed
     double maneuver_angle_deg = 90.0;      // slew size [deg]
     // The estimator's rate source.  With RateSource::Actuator there is *no
     // IMU* in the loop: the star tracker is the only sensor and the rate
@@ -359,7 +386,27 @@ struct ScenarioSpec {
     // Proper LQG ordering: run filter predict+measure before controller.
     bool   lqg_ordering = false;
     // When true, the controller uses the estimator's omega_hat for rate.
+    double est_primary_sigma_scale = 1.0; // assumed tracker noise, not sensor noise
+    bool   est_command_midpoint = false;  // use commanded torque and nominal inertia for IMU propagation
+    Vec3 est_command_torque_gain = Vec3::Ones();
+    double est_command_torque_gain_epoch_s = 0.0;
+    double est_disturbance_observer_tau_s = 0.0;  // 0 disables the gyro residual observer
+    double est_disturbance_observer_epoch_s = 0.0;
+    bool est_disturbance_observer_rate = false;
+    bool est_disturbance_observer_attitude = true;
+    bool est_rigid_body_midpoint = false;
+    bool ctrl_disturbance_rejection = false;
+    bool diagnostic_truth_net_torque = false;  // simulator oracle only
+    double ctrl_disturbance_rejection_gain = 1.0;
     bool   ctrl_use_est_rate = false;
+    double ctrl_attitude_window_s = 0.0;  // 0 publishes the raw QRAUKF attitude
+    bool ctrl_attitude_tracker_fit = false;
+    double tracker_fit_pair_sigma_arcsec = 6.5;
+    double tracker_fit_drift_sigma_arcsec_s = 0.;
+    bool ctrl_attitude_window_rate = false;  // differentiate the transported mean correction
+    bool ctrl_attitude_window_linear = false;  // fit transport drift at the current epoch
+    double ctrl_transport_rate_tau_s = 0.;
+    double ctrl_attitude_weight_tau_s = 0.;  // 0 uses uniform window weights
     // Magnetic-torque feedforward: subtract the expected magnetic torque from
     // the controller command before actuation.
     bool   feedforward_mag = false;
@@ -552,6 +599,9 @@ struct RunSummary {
     double point_ground_p50_m   = std::nan("1");
     double point_ground_p68_m   = std::nan("1");
     double point_ground_p95_m   = std::nan("1");
+    std::array<double, 2> ground_pass_r95_m{{NAN, NAN}};
+    std::array<double, 2> ground_pass_coverage{{0.0, 0.0}};
+    std::array<long long, 2> ground_pass_visible{{0, 0}};
     double point_axis_cross_p50_m = std::nan("1");
     double point_axis_cross_p95_m = std::nan("1");
     double point_axis_inplane_p50_m = std::nan("1");
@@ -816,6 +866,58 @@ public:
     // Orbital period implied by the spec; useful for t_track defaults.
     double orbital_period() const;
 
+    // Scale only the commanded torque seen by the estimator.
+    Vec3 modeled_command_torque(const Vec3& command) const {
+        if (spec_.est_command_midpoint && t_ >= spec_.est_command_torque_gain_epoch_s) {
+            if (command_model_dynamic_) return command_model_mean_;
+            return spec_.est_command_torque_gain.cwiseProduct(command);
+        }
+        return command;
+    }
+
+    Vec3 estimator_command_torque(const Vec3& command) const {
+        if (spec_.diagnostic_truth_net_torque && t_ >= spec_.est_disturbance_observer_epoch_s)
+            return diagnostic_net_torque_;
+        if (spec_.est_disturbance_observer_attitude && spec_.est_disturbance_observer_tau_s > 0.)
+            return modeled_command_torque(command) + disturbance_observer_torque_;
+        return modeled_command_torque(command);
+    }
+
+    // Change the estimator's rigid-body model, independent of plant inertia.
+    void apply_command_model_calibration(const Vec3& inertia, const Vec3& torque_gain,
+                                         const Vec3& lag, const Vec3& deadband) {
+        if (!command_model_dynamic_) {
+            command_model_end_ = torque_gain.cwiseProduct(last_tau_);
+            command_model_mean_ = command_model_end_;
+        }
+        command_model_dynamic_ = lag.maxCoeff() > 0.0 || deadband.maxCoeff() > 0.0;
+        command_model_lag_ = lag;
+        command_model_deadband_ = deadband;
+        qraukf_.params.inertia = inertia;
+        ukf_.params.inertia = inertia;
+        for (int i = 0; i < bank_.n_extra; ++i) {
+            auto& member = bank_.extra[i];
+            member.qs.params.inertia = inertia;
+            member.as.params.inertia = inertia;
+        }
+        spec_.est_command_torque_gain = torque_gain;
+        spec_.est_command_torque_gain_epoch_s = t_;
+    }
+
+    // Apply an onboard calibration result to subsequent controller samples.
+    void apply_head_mount_calibration(const Vec3& first, const Vec3& second) {
+        tracker_mount_corrections_[0] = first;
+        tracker_mount_corrections_[1] = second;
+        tracker_fit_calibrated_ = true;
+        tracker_fit_history_.clear();
+        ctrl_attitude_mean_t_ = -1.;
+    }
+
+    void apply_common_bias_calibration(const Vec3& bias) {
+        spec_.ctrl_st_common_bias = bias;
+        spec_.ctrl_st_common_bias_epoch_s = t_;
+    }
+
     // ---- history accessors (public, for pybind / batch kernel) ---------
     const std::vector<double>& hist_t()    const { return hist_t_; }
     const std::vector<double>& hist_r()    const { return hist_r_; }
@@ -854,6 +956,15 @@ public:
     const std::vector<double>& hist_point_raw_dir() const { return hist_point_raw_dir_; }
     const std::vector<double>& hist_kpi_q() const { return hist_kpi_q_; }
     const std::vector<double>& hist_tau_cmd() const { return hist_tau_cmd_; }
+    const std::vector<double>& hist_actuator_tau() const { return hist_actuator_tau_; }
+    const std::vector<double>& hist_model_tau() const { return hist_model_tau_; }
+    const std::vector<double>& hist_net_tau() const { return hist_net_tau_; }
+    const std::vector<double>& hist_feedback_rate() const { return hist_feedback_rate_; }
+    const std::vector<double>& hist_feedback_q() const { return hist_feedback_q_; }
+    const std::vector<double>& hist_window_raw_q() const { return hist_window_raw_q_; }
+    const std::vector<double>& hist_window_samples() const { return hist_window_samples_; }
+    const std::vector<double>& hist_window_gyro_q() const { return hist_window_gyro_q_; }
+    Vec3 plant_inertia_diag() const { return dyn_.params.inertia.diagonal(); }
     const std::vector<double>& hist_bias_hat() const { return hist_bias_hat_; }
     const std::vector<double>& hist_st_bias_hat() const { return hist_st_bias_hat_; }
     const std::vector<double>& hist_st_avg_err_deg() const { return hist_st_avg_err_deg_; }
@@ -930,6 +1041,25 @@ private:
     bool truth_seeded_ = false;
     bool truth_seeded2_ = false;   // qraukf_seed_truth_t_s applied once
     int  est_pub_member_ = 0;
+    struct TransportedAttitude {
+        double time;
+        Vec4 gyro_aligned;
+    };
+    std::deque<TransportedAttitude> ctrl_attitude_history_;
+    std::deque<TransportedAttitude> tracker_fit_history_;
+    std::array<Vec3,2> tracker_mount_corrections_{Vec3::Zero(), Vec3::Zero()};
+    bool tracker_fit_calibrated_ = false;
+    void collect_tracker_fit_sample_();
+    Vec4 tracker_fit_mean_(const Vec4& reference);
+    Vec4 ctrl_attitude_gyro_ = Vec4(0., 0., 0., 1.);
+    Vec3 ctrl_transport_rate_ = Vec3::Zero();
+    bool ctrl_transport_rate_valid_ = false;
+    Vec3 ctrl_attitude_bias_ = Vec3::Zero();
+    int ctrl_attitude_member_ = -1;
+    Vec4 ctrl_attitude_mean_ = Vec4(0., 0., 0., 1.);
+    double ctrl_attitude_mean_t_ = -1.;
+    Vec3 ctrl_attitude_rate_delta_ = Vec3::Zero();
+    Vec4 smooth_controller_attitude_(const Vec4& q, const Vec3& mount_bias);
     CatalogueStarTrackerInput catalogue_in_;
     CatalogueStarTrackerOutput catalogue_out_;
     // second head (spec_.st_secondary)
@@ -958,6 +1088,17 @@ private:
     AttUkfState       ukf_;
     QraUkfState       qraukf_;
     QuatPDState       pd_;
+    LabDetumbleState lab_detumble_;
+    LabPointingState lab_pointing_;
+    Vec3 ground_outer_i_ = Vec3::Zero();
+    std::array<std::vector<double>, 2> ground_pass_samples_;
+    std::array<long long, 2> ground_pass_in_requirement_{{0, 0}};
+    double ground_pass_boundary_s_ = 0.0;
+    Vec4 lab_ref_q_ = Vec4(0, 0, 0, 1);
+    Vec3 lab_ref_rate_i_ = Vec3::Zero();
+    double lab_ref_t_ = -1.0;
+    bool lab_ref_rate_valid_ = false;
+    CtrlMode lab_ref_mode_ = CtrlMode::Detumble;
     MissionState      ms_;
 
     // hoisted scratch: the step must not allocate
@@ -1003,6 +1144,19 @@ private:
     RunTelemetry tel_;
     RunSummary   sum_;
     Vec3         last_tau_ = Vec3::Zero();
+    bool command_model_dynamic_ = false;
+    Vec3 command_model_lag_ = Vec3::Zero();
+    Vec3 command_model_deadband_ = Vec3::Zero();
+    Vec3 command_model_end_ = Vec3::Zero();
+    Vec3 command_model_mean_ = Vec3::Zero();
+    void advance_command_model_(const Vec3& command, double dt);
+    double disturbance_observer_prev_t_ = -1.;
+    Vec3 disturbance_observer_prev_gyro_ = Vec3::Zero();
+    Vec3 disturbance_observer_prev_command_ = Vec3::Zero();
+    Vec3 disturbance_observer_torque_ = Vec3::Zero();
+    Vec3 diagnostic_net_torque_ = Vec3::Zero();
+    void update_disturbance_observer_(const Vec3& gyro, const Vec3& command, double dt);
+
 
     // online tuning buffer (QRAUKF-002); empty unless enabled
     OnlineTuneCfg      tune_cfg_{};
@@ -1120,6 +1274,12 @@ private:
     std::vector<double> hist_kpi_q_;             // 4 per step: dyn_.q at the KPI
     std::vector<double> hist_point_roll_deg_;    // 1 per step: roll bias about +X (deg)
     std::vector<double> hist_tau_cmd_;      // 1 per step: commanded torque (3 per step)
+    std::vector<double> hist_actuator_tau_, hist_model_tau_, hist_net_tau_;
+    std::vector<double> hist_feedback_rate_, hist_feedback_q_;
+    std::vector<double> hist_window_raw_q_, hist_window_samples_;
+    std::vector<double> hist_window_gyro_q_;
+    Vec4 window_gyro_q_ = Vec4(0.,0.,0.,1.);
+    Vec4 window_raw_q_ = Vec4(0.,0.,0.,1.);
     std::vector<double> hist_bias_hat_;     // 1 per step: estimated rate error (3 per step)
     std::vector<double> hist_st_bias_hat_;  // 3 per step: tracker-bias estimate
     // Filter diagnostics for the R-adaptation analysis (record_filter_diag):

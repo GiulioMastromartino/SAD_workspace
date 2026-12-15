@@ -38,18 +38,25 @@ KEYS = ('est_att_rms_track', 'est_att_max', 'est_att_rms_quiet',
         'fuel_used', 'failed', 'reached_track')
 
 
-def make_bp(sensor='v3', skip=True):
-    import sad_py
+def select_low_and_coast(bp):
+    bp.est_bank_n = 2
+    for field in FIELDS:
+        setattr(bp.bank1, field, getattr(bp.bank3, field))
+
+
+def make_bp(sensor='v3', skip=True, theta=None):
     import SAD_Project.optimization.bank_optimizer as B
     import SAD_Project.optimization.bank_params as BP
     import SAD_Project.optimization.st_performance as SP
-    J = json.load(open(VECTOR))
-    names, _, _ = BP.space(4)
-    th = np.array([J['params'][x] for x in names], float)
+    if theta is None:
+        with open(VECTOR) as stream:
+            params = json.load(stream)['params']
+        names, _, _ = BP.space(4)
+        theta = np.array([params[x] for x in names], float)
     if sensor == 'v3':
-        bp = B._bp(th, 4, True, two_head=True, st_performance=SP.load())
+        bp = B._bp(theta, 4, True, two_head=True, st_performance=SP.load())
     else:
-        bp = B._bp(th, 4, True, two_head=True)
+        bp = B._bp(theta, 4, True, two_head=True)
     bp.track_dt = 0.2
     bp.imu_model = 2
     bp.st_secondary = 2
@@ -58,9 +65,7 @@ def make_bp(sensor='v3', skip=True):
     # two_head block (the roll-aware CMA, results_opt/st_pair_result_roll.json)
     bp.ctrl_use_est = True
     bp.qraukf_skip_zero_predict = bool(skip)
-    bp.est_bank_n = 2
-    for f in FIELDS:
-        setattr(bp.bank1, f, getattr(bp.bank3, f))
+    select_low_and_coast(bp)
     bp.record_history = False
     return bp
 

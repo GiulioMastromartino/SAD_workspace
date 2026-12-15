@@ -1034,6 +1034,7 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("disturbance", &BatchParams::disturbance)
         .def_readwrite("cached_alloc", &BatchParams::cached_alloc)
         .def_readwrite("track_dt", &BatchParams::track_dt)
+        .def_readwrite("track_duration_s", &BatchParams::track_duration_s)
         .def_readwrite("settle_substeps", &BatchParams::settle_substeps)
         .def_readwrite("track_ref_rate_max", &BatchParams::track_ref_rate_max)
         .def_readwrite("point_blend_rate", &BatchParams::point_blend_rate)
@@ -1104,6 +1105,10 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("ctrl_rate_delay_steps", &BatchParams::ctrl_rate_delay_steps)
   .def_readwrite("ctrl_rate_extrap_steps", &BatchParams::ctrl_rate_extrap_steps)
   .def_readwrite("ctrl_lead_ref_steps", &BatchParams::ctrl_lead_ref_steps)
+  .def_readwrite("ctrl_st_common_bias", &BatchParams::ctrl_st_common_bias)
+  .def_readwrite("ctrl_st_common_bias_epoch_s", &BatchParams::ctrl_st_common_bias_epoch_s)
+  .def_readwrite("ctrl_st_common_bias_second", &BatchParams::ctrl_st_common_bias_second)
+  .def_readwrite("ctrl_st_common_bias_second_epoch_s", &BatchParams::ctrl_st_common_bias_second_epoch_s)
   .def_readwrite("ctrl_est_shift_steps", &BatchParams::ctrl_est_shift_steps)
   .def_readwrite("st_bias_max", &BatchParams::st_bias_max)
   .def_readwrite("st_mount_cant_deg", &BatchParams::st_mount_cant_deg)
@@ -1116,12 +1121,24 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("earth_target_lat_deg", &BatchParams::earth_target_lat_deg)
   .def_readwrite("point_cone_deg", &BatchParams::point_cone_deg)
   .def_readwrite("point_ground_cone_deg", &BatchParams::point_ground_cone_deg)
-  .def_readwrite("point_error_mode", &BatchParams::point_error_mode)
+        .def_readwrite("point_error_mode", &BatchParams::point_error_mode)
+        .def_readwrite("ground_outer_gain", &BatchParams::ground_outer_gain)
+        .def_readwrite("ground_prediction_s", &BatchParams::ground_prediction_s)
+        .def_readwrite("ground_pass2_weight", &BatchParams::ground_pass2_weight)
+        .def_readwrite("ground_requirement_m", &BatchParams::ground_requirement_m)
   .def_readwrite("cascade_outer_K", &BatchParams::cascade_outer_K)
   .def_readwrite("cascade_outer_P", &BatchParams::cascade_outer_P)
   .def_readwrite("cascade_outer_Ki", &BatchParams::cascade_outer_Ki)
   .def_readwrite("point_axis_kpi", &BatchParams::point_axis_kpi)
   .def_readwrite("point_axis_floor_deg", &BatchParams::point_axis_floor_deg)
+        .def_readwrite("initial_body_rate", &BatchParams::initial_body_rate)
+        .def_readwrite("intercept_horizon_s", &BatchParams::intercept_horizon_s)
+        .def_readwrite("intercept_capture_m", &BatchParams::intercept_capture_m)
+        .def_readwrite("intercept_low_horizon_s", &BatchParams::intercept_low_horizon_s)
+        .def_readwrite("intercept_low_capture_m", &BatchParams::intercept_low_capture_m)
+        .def_readwrite("intercept_torque_fraction", &BatchParams::intercept_torque_fraction)
+        .def_readwrite("lab10_detumble", &BatchParams::lab10_detumble)
+        .def_readwrite("lab10_pointing", &BatchParams::lab10_pointing)
   .def_readwrite("point_controller", &BatchParams::point_controller)
   .def_readwrite("point_task_lambda", &BatchParams::point_task_lambda)
   .def_readwrite("point_task_floor_deg", &BatchParams::point_task_floor_deg)
@@ -1148,11 +1165,15 @@ PYBIND11_MODULE(sad_py, m) {
   .def_readwrite("point_roll_n", &BatchParams::point_roll_n)
   .def_readwrite("point_roll_dwell_s", &BatchParams::point_roll_dwell_s)
         .def_readwrite("record_history", &BatchParams::record_history)
+        .def_readwrite("record_torque_diag", &BatchParams::record_torque_diag)
         .def_readwrite("record_filter_diag", &BatchParams::record_filter_diag)
         .def_readwrite("external_environment", &BatchParams::external_environment)
         .def_readwrite("history_run", &BatchParams::history_run)
         .def_readwrite("run_offset", &BatchParams::run_offset)
         .def_readwrite("thruster_mode", &BatchParams::thruster_mode)
+  .def_readwrite("phase_semimajor_offset_m", &BatchParams::phase_semimajor_offset_m)
+  .def_readwrite("phase_start_s", &BatchParams::phase_start_s)
+  .def_readwrite("phase_end_s", &BatchParams::phase_end_s)
         .def_readwrite("orbit_hold", &BatchParams::orbit_hold)
         .def_readwrite("orbit_hold_deadband_m", &BatchParams::orbit_hold_deadband_m)
         .def_readwrite("orbit_hold_a_deadband_m", &BatchParams::orbit_hold_a_deadband_m)
@@ -1166,7 +1187,28 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("ctrl_predict", &BatchParams::ctrl_predict)
         .def_readwrite("ctrl_predict_true_rate", &BatchParams::ctrl_predict_true_rate)
         .def_readwrite("ctrl_predict_truth", &BatchParams::ctrl_predict_truth)
+  .def_readwrite("est_primary_sigma_scale", &BatchParams::est_primary_sigma_scale)
+  .def_readwrite("est_command_midpoint", &BatchParams::est_command_midpoint)
+        .def_readwrite("inertia_coast_start_s", &BatchParams::inertia_coast_start_s)
+        .def_readwrite("est_command_torque_gain", &BatchParams::est_command_torque_gain)
+        .def_readwrite("est_command_torque_gain_epoch_s", &BatchParams::est_command_torque_gain_epoch_s)
+        .def_readwrite("est_disturbance_observer_tau_s", &BatchParams::est_disturbance_observer_tau_s)
+        .def_readwrite("est_disturbance_observer_epoch_s", &BatchParams::est_disturbance_observer_epoch_s)
+        .def_readwrite("est_disturbance_observer_rate", &BatchParams::est_disturbance_observer_rate)
+        .def_readwrite("est_disturbance_observer_attitude", &BatchParams::est_disturbance_observer_attitude)
+        .def_readwrite("est_rigid_body_midpoint", &BatchParams::est_rigid_body_midpoint)
+        .def_readwrite("ctrl_disturbance_rejection", &BatchParams::ctrl_disturbance_rejection)
+        .def_readwrite("diagnostic_truth_net_torque", &BatchParams::diagnostic_truth_net_torque)
+        .def_readwrite("ctrl_disturbance_rejection_gain", &BatchParams::ctrl_disturbance_rejection_gain)
         .def_readwrite("ctrl_use_est_rate", &BatchParams::ctrl_use_est_rate)
+        .def_readwrite("ctrl_attitude_window_s", &BatchParams::ctrl_attitude_window_s)
+        .def_readwrite("ctrl_attitude_tracker_fit", &BatchParams::ctrl_attitude_tracker_fit)
+        .def_readwrite("tracker_fit_pair_sigma_arcsec", &BatchParams::tracker_fit_pair_sigma_arcsec)
+        .def_readwrite("tracker_fit_drift_sigma_arcsec_s", &BatchParams::tracker_fit_drift_sigma_arcsec_s)
+        .def_readwrite("ctrl_attitude_window_rate", &BatchParams::ctrl_attitude_window_rate)
+        .def_readwrite("ctrl_attitude_window_linear", &BatchParams::ctrl_attitude_window_linear)
+        .def_readwrite("ctrl_transport_rate_tau_s", &BatchParams::ctrl_transport_rate_tau_s)
+        .def_readwrite("ctrl_attitude_weight_tau_s", &BatchParams::ctrl_attitude_weight_tau_s)
         .def_readwrite("ctrl_use_imu_rate", &BatchParams::ctrl_use_imu_rate)
         .def_readwrite("ctrl_delay", &BatchParams::ctrl_delay)
         .def_readwrite("lqg_ordering", &BatchParams::lqg_ordering)
@@ -1204,8 +1246,12 @@ PYBIND11_MODULE(sad_py, m) {
         .def_readwrite("qraukf_disable_gauge", &BatchParams::qraukf_disable_gauge)
         .def_readwrite("maneuver_t0_s", &BatchParams::maneuver_t0_s)
         .def_readwrite("maneuver_t2_s", &BatchParams::maneuver_t2_s)
+  .def_readwrite("maneuver_starts_s", &BatchParams::maneuver_starts_s)
+  .def_readwrite("common_bias_update_epochs_s", &BatchParams::common_bias_update_epochs_s)
+  .def_readwrite("common_bias_updates", &BatchParams::common_bias_updates)
         .def_readwrite("maneuver_hold_s", &BatchParams::maneuver_hold_s)
         .def_readwrite("maneuver_slew_s", &BatchParams::maneuver_slew_s)
+  .def_readwrite("maneuver_axes", &BatchParams::maneuver_axes)
         .def_readwrite("maneuver_angle_deg", &BatchParams::maneuver_angle_deg)
         .def_readwrite("qraukf_jae_fault_detect", &BatchParams::qraukf_jae_fault_detect)
         .def_readwrite("qraukf_jae_chi2_threshold", &BatchParams::qraukf_jae_chi2_threshold)
@@ -1330,8 +1376,64 @@ PYBIND11_MODULE(sad_py, m) {
 
     m.def("run_mission_batch",
           [](int N, unsigned seed, const BatchParams &bp, py::object hook_obj,
-             py::object env_obj) {
+             py::object env_obj, const std::vector<double>& calibration_epochs,
+             py::object calibration_obj, bool optical_history_only) {
         BatchResult out;
+        const auto array_copy = [](const std::vector<double>& values) {
+            py::array_t<double> array(values.size());
+            if (!values.empty())
+                std::memcpy(array.mutable_data(), values.data(), values.size() * sizeof(double));
+            return array;
+        };
+        CalibrationHook calibration;
+        if (!calibration_obj.is_none()) {
+            if (!bp.record_history || !env_obj.is_none())
+                throw py::value_error("calibration requires recorded history and the native environment");
+            double previous = 0.0;
+            for (double epoch : calibration_epochs) {
+                if (!std::isfinite(epoch) || epoch <= previous)
+                    throw py::value_error("calibration epochs must be finite, positive and increasing");
+                previous = epoch;
+            }
+            calibration = [&](std::size_t index, SingleRun& sim) {
+                py::gil_scoped_acquire gil;
+                py::dict history;
+                history["hist_t"] = array_copy(sim.hist_t());
+                history["hist_omega_imu"] = array_copy(sim.hist_omega_imu());
+                history["hist_q1"] = array_copy(sim.hist_q1());
+                history["hist_q2"] = array_copy(sim.hist_q2());
+                history["hist_tau_cmd"] = array_copy(sim.hist_tau_cmd());
+                history["hist_nis"] = array_copy(sim.hist_nis());
+                py::object bias = calibration_obj(index, history);
+                if (py::isinstance<py::dict>(bias)) {
+                    const auto model = bias.cast<py::dict>();
+                    const auto inertia = model["inertia"].cast<Vec3>();
+                    const auto gain = model["torque_gain"].cast<Vec3>();
+                    if (!inertia.allFinite() || inertia.minCoeff() <= 0.0 ||
+                        !gain.allFinite() || gain.minCoeff() <= 0.0)
+                        throw py::value_error("calibrated inertia and torque gain must be finite and positive");
+                    Vec3 lag = Vec3::Zero(), deadband = Vec3::Zero();
+                    if (model.contains("lag_s")) lag = model["lag_s"].cast<Vec3>();
+                    if (model.contains("deadband_nm")) deadband = model["deadband_nm"].cast<Vec3>();
+                    if (!lag.allFinite() || lag.minCoeff() < 0.0 ||
+                        !deadband.allFinite() || deadband.minCoeff() < 0.0)
+                        throw py::value_error("command model lag and deadband must be finite and nonnegative");
+                    sim.apply_command_model_calibration(inertia, gain, lag, deadband);
+                    if (model.contains("head_mount_biases")) {
+                        const auto heads = model["head_mount_biases"].cast<std::array<Vec3,2>>();
+                        if (!heads[0].allFinite() || !heads[1].allFinite())
+                            throw py::value_error("head mounting corrections must be finite");
+                        sim.apply_head_mount_calibration(heads[0], heads[1]);
+                    }
+                    bias = model["mount_bias"];
+                }
+                if (!bias.is_none()) {
+                    auto value = bias.cast<Vec3>();
+                    if (!value.allFinite()) throw py::value_error("calibration bias must be finite");
+                    sim.apply_common_bias_calibration(value);
+                }
+            };
+        }
 
         // QRAUKF-002: the on-line tuning hook.  The GIL is released for the
         // bulk of the batch and re-acquired only at the horizon boundaries,
@@ -1400,8 +1502,8 @@ PYBIND11_MODULE(sad_py, m) {
 
         if (env_obj.is_none()) {
             py::gil_scoped_release release;
-            if (cpp_hook) run_mission_batch(N, seed, bp, out, cpp_hook);
-            else          run_mission_batch(N, seed, bp, out);
+            run_mission_batch(N, seed, bp, out, cpp_hook, EnvironmentProvider{},
+                              calibration_epochs, calibration);
         } else {
             // Keep the GIL: the provider is copied into every SingleRun and
             // destroyed inside the batch, and destroying a py::function
@@ -1411,6 +1513,15 @@ PYBIND11_MODULE(sad_py, m) {
             else          run_mission_batch(N, seed, bp, out, env);
         }
         py::dict d;
+        if (optical_history_only) {
+            d["failed"] = out.failed;
+            d["reached_track"] = out.reached_track;
+            d["hist_t"] = array_copy(out.hist_t);
+            d["hist_r"] = array_copy(out.hist_r);
+            d["hist_q"] = array_copy(out.hist_q);
+            d["hist_point_vis"] = array_copy(out.hist_point_vis);
+            return d;
+        }
         d["final_rate"] = out.final_rate;
         d["fuel_used"] = out.fuel_used;
         d["detumble_settle"] = out.detumble_settle;
@@ -1428,6 +1539,9 @@ PYBIND11_MODULE(sad_py, m) {
         d["point_ground_p50_m"] = out.point_ground_p50_m;
         d["point_ground_p68_m"] = out.point_ground_p68_m;
         d["point_ground_p95_m"] = out.point_ground_p95_m;
+        d["ground_pass_r95_m"] = out.ground_pass_r95_m;
+        d["ground_pass_coverage"] = out.ground_pass_coverage;
+        d["ground_pass_visible"] = out.ground_pass_visible;
         d["point_axis_cross_p50_m"] = out.point_axis_cross_p50_m;
         d["point_axis_cross_p95_m"] = out.point_axis_cross_p95_m;
         d["point_axis_inplane_p50_m"] = out.point_axis_inplane_p50_m;
@@ -1529,6 +1643,17 @@ PYBIND11_MODULE(sad_py, m) {
             d["hist_n_thr"] = out.hist_n_thr;
             d["hist_qhat"] = out.hist_qhat;
             d["hist_tau_cmd"] = out.hist_tau_cmd;
+            if (bp.record_torque_diag) {
+                d["hist_actuator_tau"] = array_copy(out.hist_actuator_tau);
+                d["hist_model_tau"] = array_copy(out.hist_model_tau);
+                d["hist_net_tau"] = array_copy(out.hist_net_tau);
+                d["hist_feedback_rate"] = array_copy(out.hist_feedback_rate);
+                d["hist_feedback_q"] = array_copy(out.hist_feedback_q);
+                d["hist_window_raw_q"] = array_copy(out.hist_window_raw_q);
+                d["hist_window_samples"] = array_copy(out.hist_window_samples);
+                d["hist_window_gyro_q"] = array_copy(out.hist_window_gyro_q);
+                d["plant_inertia_diag"] = out.plant_inertia_diag;
+            }
             d["hist_bias_hat"] = out.hist_bias_hat;
             d["hist_st_bias_hat"] = out.hist_st_bias_hat;
             if (bp.record_filter_diag) {
@@ -1614,7 +1739,8 @@ PYBIND11_MODULE(sad_py, m) {
         d["timing"] = t;
         return d;
     }, py::arg("N"), py::arg("seed"), py::arg("bp"), py::arg("hook") = py::none(),
-       py::arg("env") = py::none());
+       py::arg("env") = py::none(), py::arg("calibration_epochs") = std::vector<double>{},
+       py::arg("calibration") = py::none(), py::arg("optical_history_only") = false);
 
     // ---- QRAUKF-002: fast replay scorer --------------------------------
     // Replays a recorded track-phase stream through the *flight* filter and

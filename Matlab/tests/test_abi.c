@@ -132,7 +132,7 @@ static void test_defaults_and_geometry(void) {
 
     /* every advertised kind validates with the preset, and the staging bounds
      * in the header really are the maximum over the kinds */
-    for (int k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_IMU; ++k) {
+    for (int k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_CONTROLLER_POINTING; ++k) {
         cfg.block_kind = k;
         CHECK(sad_sl_config_validate(&cfg, err, sizeof(err)) == SAD_SL_OK,
               "kind %d rejected with the preset: %s", k, err);
@@ -1247,12 +1247,41 @@ static void test_feedthrough(void) {
 
     print_section("feedthrough components (eval + commit == step)");
 
-    for (k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_IMU; ++k) {
+    for (k = SAD_SL_BLOCK_PLANT_ACS; k <= SAD_SL_BLOCK_CONTROLLER_POINTING; ++k) {
         const int want = (k >= SAD_SL_BLOCK_THRUSTER) ? 1 : 0;
         CHECK(sad_sl_kind_feedthrough(k) == want,
               "kind %d: feedthrough = %d, expected %d", k,
               sad_sl_kind_feedthrough(k), want);
     }
+
+    sad_sl_config_default(&cfg);
+    cfg.block_kind = SAD_SL_BLOCK_CONTROLLER_DETUMBLE;
+    h = sad_sl_create();
+    zeros(u, SAD_SL_LDET_U_COUNT);
+    u[SAD_SL_LDET_U_W] = 0.125;
+    u[SAD_SL_LDET_U_W_REF] = 0.0625;
+    CHECK(sad_sl_init(h, &cfg, err, sizeof(err)) == SAD_SL_OK, "lab detumble init: %s", err);
+    CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_OK, "lab detumble step: %s", err);
+    CHECK(y[SAD_SL_LDET_Y_W_E] == 0.0625, "lab detumble rate error was overwritten");
+    CHECK(y[SAD_SL_LDET_Y_TAU] == -cfg.lab_detumble_K[0] * 0.0625,
+          "lab detumble torque was overwritten");
+    sad_sl_destroy(h);
+
+    cfg.block_kind = SAD_SL_BLOCK_CONTROLLER_POINTING;
+    h = sad_sl_create();
+    zeros(u, SAD_SL_LPT_U_COUNT);
+    u[SAD_SL_LPT_U_Q + 3] = 1.0;
+    u[SAD_SL_LPT_U_Q_D + 3] = 1.0;
+    u[SAD_SL_LPT_U_W] = 0.125;
+    u[SAD_SL_LPT_U_W_D] = 0.0625;
+    u[SAD_SL_LPT_U_MODE] = 0.5;
+    CHECK(sad_sl_init(h, &cfg, err, sizeof(err)) == SAD_SL_OK, "lab pointing init: %s", err);
+    CHECK(sad_sl_step(h, u, y, err, sizeof(err)) == SAD_SL_OK, "lab pointing step: %s", err);
+    CHECK(y[SAD_SL_LPT_Y_TAU] == -cfg.lab_point_k1 * 0.125,
+          "lab pointing mode at 0.5 should use rate damping");
+    CHECK(y[SAD_SL_LPT_Y_Q_E + 3] == 1.0 && y[SAD_SL_LPT_Y_W_E] == 0.0625,
+          "lab pointing attitude or rate error was overwritten");
+    sad_sl_destroy(h);
 
     /* thruster: a torque through the allocator (mode 0) */
     sad_sl_config_default(&cfg);
@@ -1422,7 +1451,7 @@ static void test_codec(void) {
     CHECK(sad_sl_set_codec(NULL, 1) == SAD_SL_ERR_ARGUMENT,
           "set_codec accepted a NULL handle");
 
-    for (k = SAD_SL_BLOCK_THRUSTER; k <= SAD_SL_BLOCK_IMU; ++k) {
+    for (k = SAD_SL_BLOCK_THRUSTER; k <= SAD_SL_BLOCK_CONTROLLER_POINTING; ++k) {
         sad_sl_config_default(&cfg);
         cfg.block_kind = k;
         nout = sad_sl_output_width(&cfg);
@@ -1442,7 +1471,8 @@ static void test_codec(void) {
 
         for (i = 0; i < SAD_SL_MAX_INPUTS; ++i) u[i] = 0.01 * (double)(i + 1);
         /* the controller's mode input is an enum, not a number */
-        u[SAD_SL_PD_U_MODE] = 1.0;
+        if (k == SAD_SL_BLOCK_CONTROLLER) u[SAD_SL_PD_U_MODE] = 1.0;
+        if (k == SAD_SL_BLOCK_CONTROLLER_POINTING) u[SAD_SL_LPT_U_MODE] = 1.0;
 
         CHECK(sad_sl_eval(ht, u, yt, err, sizeof(err)) == SAD_SL_OK,
               "codec eval (text): %s", err);

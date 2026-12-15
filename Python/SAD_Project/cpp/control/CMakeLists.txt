@@ -1,5 +1,7 @@
 add_library(sad_control STATIC
     sad_controller_quat_pd.cpp
+    sad_controller_lab_detumble.cpp
+    sad_controller_lab_pointing.cpp
     mrp_pd.cpp
     mrp_feedback.cpp
     mrp_steering.cpp

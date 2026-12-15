@@ -135,7 +135,11 @@ def _hybrid_ff_theta():
 
 def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         maneuver_t2=None, gauge=None, roll=False, variant='imu',
-        torque_scale=None, torque_lead=None, error_mode=0):
+        torque_scale=None, torque_lead=None, error_mode=0, lab10=False,
+        bank2=False, row_theta=None, ctrl_est_rate=False,
+        outer_gain=None, prediction_s=None, pass2_weight=None):
+    if row_theta is not None:
+        th = row_theta
     if variant == 'hybrid_ff':
         # Hybrid-FF v2: the current IMU member-0 q-vector plus the scalar
         # commanded-torque midpoint scale.  Build it at the current roll /
@@ -168,6 +172,13 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
     bp.ctrl_predict = bool(CTRL_PREDICT)
     bp.imu_model = int(IMU_MODEL if imu is None else imu)
     bp.point_error_mode = int(error_mode)
+    bp.ctrl_use_est_rate = bool(ctrl_est) and bool(ctrl_est_rate)
+    if outer_gain is not None:
+        bp.ground_outer_gain = float(outer_gain)
+    if prediction_s is not None:
+        bp.ground_prediction_s = float(prediction_s)
+    if pass2_weight is not None:
+        bp.ground_pass2_weight = float(pass2_weight)
     bp.point_ground_cone_deg = float(getattr(C, 'EARTH_POINT_CONE_DEG', 1.0))
     if CAL_T > 0.0:
         bp.qraukf_seed_truth_t_s = float(CAL_T)
@@ -201,6 +212,13 @@ def run(th, dt, seed, ctrl_est, two=False, imu=None, maneuver_t0=None,
         bp.st2_mount_cant_deg = 100.0
         bp.st2_mount_azim_deg = 180.0
         bp.qraukf_n_st_heads = int(NST)
+    if lab10:
+        bp.lab10_detumble = True
+        bp.lab10_pointing = True
+    if bank2:
+        from SAD_Project.diagnostics.mc_bank2 import select_low_and_coast
+        select_low_and_coast(bp)
+        bp.qraukf_skip_zero_predict = True
     bp.record_history = True
     r = sad_py.run_mission_batch(1, seed, bp)
     t = np.array(r['hist_t'])
@@ -697,9 +715,6 @@ def _ground_log_rows(th, runs, seed, rows, title, footnote, out):
                 ax.set_xlabel('log radius, east positive')
             if row == 1:
                 ax.set_ylabel('log radius, north positive')
-            ax.annotate('each ring is one decade', (0.98, 0.02),
-                        xycoords='axes fraction', fontsize=7, ha='right',
-                        va='bottom', color='#777777')
     fig.suptitle(title, fontsize=11.5)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.text(0.01, 0.005, footnote, fontsize=8)

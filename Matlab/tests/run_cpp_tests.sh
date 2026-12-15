@@ -29,10 +29,14 @@ $CXX -std=c++17 -O2 -DNDEBUG -DSAD_TIMING_DISABLE=1 -DSAD_SIMULINK=1 \
     "$cpp/sensors/sad_sensor_startracker.cpp" \
     "$cpp/sensors/sad_sensor_terma_startracker.cpp" \
     "$cpp/sensors/sad_sensor_catalogue_startracker.cpp" \
+    "$cpp/sensors/sad_streak_model.cpp" \
     "$cpp/sensors/sad_sensor_safran_imu.cpp" \
     "$cpp/sensors/sad_sensor_imu.cpp" \
     "$cpp/environment/sad_env_sun.cpp" \
     "$cpp/control/sad_controller_quat_pd.cpp" \
+    "$cpp/core/sad_timing.cpp" \
+    "$cpp/control/sad_controller_lab_pointing.cpp" \
+    "$cpp/control/sad_controller_lab_detumble.cpp" \
     "$cpp/guidance/sad_orbit_hold.cpp" \
     "$cpp/estimation/sad_att_ukf.cpp" \
     "$cpp/estimation/sad_qraukf.cpp" \

@@ -514,14 +514,28 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.point_roll_rate_deg_s >= 0.0))           bad("point_roll_rate_deg_s must be >= 0");
     if (!(s.point_roll_n >= 0))                      bad("point_roll_n must be >= 0");
     if (!(s.point_roll_dwell_s >= 0.0))              bad("point_roll_dwell_s must be >= 0");
-    if (s.maneuver_t0_s > 0.0 || s.maneuver_t2_s > 0.0) {
+    if (s.maneuver_t0_s > 0.0 || s.maneuver_t2_s > 0.0 || !s.maneuver_starts_s.empty()) {
         if (!(s.maneuver_t0_s >= 0.0))       bad("maneuver_t0_s must be >= 0");
         if (!(s.maneuver_t2_s >= 0.0))       bad("maneuver_t2_s must be >= 0");
         if (!(s.maneuver_hold_s >= 0.0))     bad("maneuver_hold_s must be >= 0");
         if (!(s.maneuver_slew_s > 0.0))      bad("maneuver_slew_s must be > 0");
         if (!(s.maneuver_angle_deg > 0.0))   bad("maneuver_angle_deg must be > 0");
+        unsigned axes = 0;
+        for (const int axis : s.maneuver_axes) {
+            if (axis < -3 || axis > 3 || axis == 0) bad("invalid calibration axis");
+            axes |= 1u << (std::abs(axis) - 1);
+        }
+        if (axes != 7u) bad("calibration must use three distinct body axes");
         const double total = 6.0 * (s.maneuver_slew_s + s.maneuver_hold_s) +
                              s.maneuver_hold_s;
+        if (!s.maneuver_starts_s.empty() && (s.maneuver_t0_s > 0.0 || s.maneuver_t2_s > 0.0))
+            bad("use either the maneuver schedule or the two legacy start times");
+        double previous_end = 0.0;
+        for (const double start : s.maneuver_starts_s) {
+            if (!std::isfinite(start) || start <= 0.0 || start < previous_end)
+                bad("invalid or overlapping calibration schedule");
+            previous_end = start + total;
+        }
         if (s.maneuver_t0_s > 0.0 && s.maneuver_t2_s > 0.0) {
             if (s.maneuver_t2_s < s.maneuver_t0_s)
                 bad("maneuver_t2_s must not precede maneuver_t0_s");
@@ -532,6 +546,84 @@ void SingleRun::validate(const ScenarioSpec& s) const {
     if (!(s.st_secondary >= 0 && s.st_secondary <= 2))
         bad("st_secondary must be 0 (off), 1 (selection) or 2 (fusion)");
     if (!(s.t_settle_budget > 0.0))          bad("t_settle_budget must be > 0");
+    if ((s.point_error_mode >= 3 && s.point_error_mode <= 7) &&
+        !(std::isfinite(s.ground_outer_gain) && s.ground_outer_gain >= 0.0))
+        bad("ground_outer_gain must be finite and >= 0");
+    if ((s.point_error_mode == 6 || s.point_error_mode == 7) && (!(s.dt_track > 0.0) ||
+        s.ground_prediction_s > 128.0 * s.dt_track ||
+        !s.pd.inertia.allFinite() || s.pd.inertia.minCoeff() <= 0.0))
+        bad("PID rollout requires positive inertia and at most 128 track steps");
+    if ((s.point_error_mode >= 5 && s.point_error_mode <= 7) &&
+        !(std::isfinite(s.ground_prediction_s) && s.ground_prediction_s >= 0.0))
+        bad("ground_prediction_s must be finite and >= 0");
+    if (s.point_error_mode == 7 &&
+        !(s.ground_pass2_weight >= 0.0 && s.ground_pass2_weight <= 1.0))
+        bad("ground_pass2_weight must be in [0, 1]");
+    if (!(std::isfinite(s.intercept_horizon_s) && s.intercept_horizon_s > 0.0 &&
+          std::isfinite(s.intercept_low_horizon_s) && s.intercept_low_horizon_s > 0.0 &&
+          std::isfinite(s.intercept_capture_m) && s.intercept_capture_m >= 0.0 &&
+          std::isfinite(s.intercept_low_capture_m) && s.intercept_low_capture_m >= 0.0 &&
+          s.intercept_torque_fraction >= 0.0 && s.intercept_torque_fraction <= 1.0))
+        bad("invalid intercept horizon, capture radius or torque fraction");
+    if (!s.est_command_torque_gain.allFinite() ||
+        s.est_command_torque_gain.minCoeff() <= 0.0 ||
+        !std::isfinite(s.est_command_torque_gain_epoch_s) ||
+        s.est_command_torque_gain_epoch_s < 0.0)
+        bad("invalid estimator command torque gain or epoch");
+    double prior_coast_end = 0.0;
+    for (double start : s.inertia_coast_start_s) {
+        if (!std::isfinite(start) || start < prior_coast_end)
+            bad("inertia coast experiments must be finite and separated by at least 12 s");
+        prior_coast_end = start + 12.0;
+    }
+    if (!std::isfinite(s.est_disturbance_observer_tau_s) ||
+        s.est_disturbance_observer_tau_s < 0.0 ||
+        !std::isfinite(s.est_disturbance_observer_epoch_s) ||
+        s.est_disturbance_observer_epoch_s < 0.0 ||
+        (s.est_disturbance_observer_tau_s > 0.0 &&
+         (!s.est_command_midpoint || s.lqg_ordering || s.qraukf.disturbance_feedforward)))
+        bad("disturbance observer requires commanded midpoint without other torque feedforward");
+    if (!std::isfinite(s.ctrl_disturbance_rejection_gain) ||
+        s.ctrl_disturbance_rejection_gain < 0.0 || s.ctrl_disturbance_rejection_gain > 1.0)
+        bad("disturbance rejection gain must be in [0, 1]");
+    if (!std::isfinite(s.ctrl_attitude_weight_tau_s) || s.ctrl_attitude_weight_tau_s < 0.)
+        bad("attitude sample weight time constant must be finite and nonnegative");
+    if (!std::isfinite(s.ctrl_transport_rate_tau_s) || s.ctrl_transport_rate_tau_s < 0.)
+        bad("transport rate time constant must be finite and nonnegative");
+    if (!std::isfinite(s.tracker_fit_pair_sigma_arcsec) || s.tracker_fit_pair_sigma_arcsec <= 0. ||
+        !std::isfinite(s.tracker_fit_drift_sigma_arcsec_s) || s.tracker_fit_drift_sigma_arcsec_s < 0.)
+        bad("tracker fitting uncertainties must be finite and physically valid");
+    if (!std::isfinite(s.ctrl_attitude_window_s) || s.ctrl_attitude_window_s < 0.0 ||
+        (s.ctrl_attitude_window_s > 0.0 && (!s.ctrl_use_est || !s.qraukf.enabled ||
+                                           s.lqg_ordering || !s.ctrl_use_est_rate)))
+        bad("attitude window requires estimated QRAUKF feedback and time-aligned rate");
+    if (!s.ctrl_st_common_bias.allFinite() ||
+        !std::isfinite(s.ctrl_st_common_bias_epoch_s) || s.ctrl_st_common_bias_epoch_s < 0.0)
+        bad("invalid tracker common bias calibration");
+    if (!std::isfinite(s.est_primary_sigma_scale) || s.est_primary_sigma_scale <= 0.0)
+        bad("est_primary_sigma_scale must be finite and positive");
+    if (!s.ctrl_st_common_bias_second.allFinite() ||
+        !std::isfinite(s.ctrl_st_common_bias_second_epoch_s) ||
+        s.ctrl_st_common_bias_second_epoch_s < 0.0 ||
+        (s.ctrl_st_common_bias_second_epoch_s > 0.0 &&
+         s.ctrl_st_common_bias_second_epoch_s <= s.ctrl_st_common_bias_epoch_s))
+        bad("invalid second tracker common bias calibration epoch");
+    if (s.common_bias_update_epochs_s.size() != s.common_bias_updates.size())
+        bad("each common bias update needs an epoch and a vector");
+    double prior_bias_epoch = 0.0;
+    for (std::size_t k = 0; k < s.common_bias_updates.size(); ++k) {
+        const double epoch = s.common_bias_update_epochs_s[k];
+        if (!std::isfinite(epoch) || epoch <= prior_bias_epoch || !s.common_bias_updates[k].allFinite())
+            bad("invalid common bias update schedule");
+        prior_bias_epoch = epoch;
+    }
+    if (!std::isfinite(s.phase_semimajor_offset_m) ||
+        (s.phase_semimajor_offset_m != 0.0 &&
+         (!s.orbit_hold.enabled || s.use_rw || s.thruster_mode == 1 || s.thruster_mode == 2 ||
+          !std::isfinite(s.phase_start_s) || !std::isfinite(s.phase_end_s) ||
+          s.phase_start_s < 0.0 || s.phase_end_s <= s.phase_start_s ||
+          s.R_orbit + s.phase_semimajor_offset_m <= 0.0)))
+        bad("orbit phasing requires the force allocator, orbit hold, and a valid time window");
     if (!(s.t_track >= 0.0))                 bad("t_track must be >= 0");
     if (!(s.t_timeout_extra >= 0.0))         bad("t_timeout_extra must be >= 0");
     if (!(s.thrusters.isp > 0.0))            bad("isp must be > 0");
@@ -594,6 +686,15 @@ void SingleRun::init(const ScenarioSpec& s) {
     ctrl_noise_rng_.seed(s.seed ^ 0x5bd1e995u);
     ctrl_rate_noise_rng_.seed(s.seed ^ 0x27d4eb2fu);
     est_initialized_ = false;
+    ctrl_attitude_history_.clear();
+    ctrl_attitude_gyro_ = Vec4(0., 0., 0., 1.);
+    tracker_fit_calibrated_ = false;
+    tracker_fit_history_.clear();
+    ctrl_attitude_bias_.setZero();
+    ctrl_attitude_member_ = -1;
+    ctrl_transport_rate_valid_ = false;
+    ctrl_attitude_mean_t_ = -1.;
+    ctrl_attitude_rate_delta_.setZero();
     prev_q_ = spec_.q0;
     est_err_last_deg_ = std::nan("1");
     tune_rows_.clear();
@@ -657,6 +758,11 @@ void SingleRun::init(const ScenarioSpec& s) {
         hash_vec(h, spec_.thrusters.dir[i]);
     }
     hash_value(h, spec_.thruster_mode);
+    if (spec_.phase_semimajor_offset_m != 0.0) {
+        hash_value(h, spec_.phase_semimajor_offset_m);
+        hash_value(h, spec_.phase_start_s);
+        hash_value(h, spec_.phase_end_s);
+    }
     hash_value(h, spec_.orbit_hold.enabled);
     hash_value(h, spec_.orbit_hold.r_ref);
     hash_value(h, spec_.orbit_hold.a_deadband);
@@ -777,14 +883,20 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.est_track_only);
     hash_value(h, spec_.qraukf_seed_truth_t_s);
     hash_value(h, spec_.qraukf_seed_truth_t2_s);
-    if (spec_.maneuver_t0_s > 0.0 || spec_.maneuver_t2_s > 0.0) {
+    if (spec_.maneuver_t0_s > 0.0 || spec_.maneuver_t2_s > 0.0 || !spec_.maneuver_starts_s.empty()) {
         // Only hash the blocks when armed: a production run keeps the
         // pre-maneuver config identity (and restores old snapshots).
         hash_value(h, spec_.maneuver_t0_s);
         hash_value(h, spec_.maneuver_t2_s);
+        if (!spec_.maneuver_starts_s.empty()) {
+            hash_value(h, spec_.maneuver_starts_s.size());
+            for (const double start : spec_.maneuver_starts_s) hash_value(h, start);
+        }
         hash_value(h, spec_.maneuver_hold_s);
         hash_value(h, spec_.maneuver_slew_s);
         hash_value(h, spec_.maneuver_angle_deg);
+        if (spec_.maneuver_axes != std::array<int, 3>{{1, -2, 3}})
+            for (const int axis : spec_.maneuver_axes) hash_value(h, axis);
     }
     hash_value(h, spec_.seed);
     hash_value(h, spec_.sun.distance);
@@ -825,6 +937,73 @@ void SingleRun::init(const ScenarioSpec& s) {
     hash_value(h, spec_.t_timeout_extra);
     hash_value(h, spec_.max_steps);
     hash_value(h, spec_.stop_at_track_start);
+    if (!spec_.ctrl_st_common_bias.isZero()) {
+        hash_vec(h, spec_.ctrl_st_common_bias);
+        hash_value(h, spec_.ctrl_st_common_bias_epoch_s);
+    }
+    if (spec_.ctrl_st_common_bias_second_epoch_s > 0.0) {
+        hash_vec(h, spec_.ctrl_st_common_bias_second);
+        hash_value(h, spec_.ctrl_st_common_bias_second_epoch_s);
+    }
+    if (!spec_.common_bias_updates.empty()) {
+        hash_value(h, spec_.common_bias_updates.size());
+        for (std::size_t k = 0; k < spec_.common_bias_updates.size(); ++k) {
+            hash_value(h, spec_.common_bias_update_epochs_s[k]);
+            hash_vec(h, spec_.common_bias_updates[k]);
+        }
+    }
+    if (spec_.est_primary_sigma_scale != 1.0) hash_value(h, spec_.est_primary_sigma_scale);
+    if (!spec_.inertia_coast_start_s.empty()) {
+        hash_value(h, spec_.inertia_coast_start_s.size());
+        for (double start : spec_.inertia_coast_start_s) hash_value(h, start);
+    }
+    if (spec_.est_command_midpoint) hash_value(h, spec_.est_command_midpoint);
+    if (spec_.est_disturbance_observer_tau_s > 0.) {
+        hash_value(h, spec_.est_disturbance_observer_tau_s);
+        hash_value(h, spec_.est_disturbance_observer_epoch_s);
+        hash_value(h, spec_.est_disturbance_observer_rate);
+        hash_value(h, spec_.est_disturbance_observer_attitude);
+    }
+    if (spec_.est_rigid_body_midpoint) hash_value(h, spec_.est_rigid_body_midpoint);
+    if (spec_.ctrl_attitude_window_s > 0.) hash_value(h, spec_.ctrl_attitude_window_s);
+    if (spec_.ctrl_attitude_tracker_fit) {
+        hash_value(h, spec_.ctrl_attitude_tracker_fit);
+        hash_value(h, spec_.tracker_fit_pair_sigma_arcsec);
+        hash_value(h, spec_.tracker_fit_drift_sigma_arcsec_s);
+    }
+    if (spec_.ctrl_attitude_window_rate) hash_value(h, spec_.ctrl_attitude_window_rate);
+    if (spec_.ctrl_attitude_window_linear) hash_value(h, spec_.ctrl_attitude_window_linear);
+    if (spec_.ctrl_transport_rate_tau_s > 0.) hash_value(h, spec_.ctrl_transport_rate_tau_s);
+    if (spec_.ctrl_attitude_weight_tau_s > 0.) hash_value(h, spec_.ctrl_attitude_weight_tau_s);
+    if (spec_.diagnostic_truth_net_torque) hash_value(h, spec_.diagnostic_truth_net_torque);
+    if (spec_.ctrl_disturbance_rejection) hash_value(h, spec_.ctrl_disturbance_rejection);
+    if (spec_.ctrl_disturbance_rejection && spec_.ctrl_disturbance_rejection_gain != 1.0)
+        hash_value(h, spec_.ctrl_disturbance_rejection_gain);
+    if ((spec_.est_command_torque_gain.array() != 1.0).any()) {
+        hash_vec(h, spec_.est_command_torque_gain);
+        hash_value(h, spec_.est_command_torque_gain_epoch_s);
+    }
+    if (spec_.point_controller >= 2 && spec_.point_controller <= 3) hash_value(h, spec_.point_controller);
+    if (spec_.intercept_horizon_s != 1.0 || spec_.intercept_capture_m != 25.0 ||
+        spec_.intercept_low_horizon_s != 0.5 || spec_.intercept_low_capture_m != 10.0 ||
+        spec_.intercept_torque_fraction != 0.25) {
+        hash_value(h, spec_.intercept_horizon_s);
+        hash_value(h, spec_.intercept_capture_m);
+        hash_value(h, spec_.intercept_low_horizon_s);
+        hash_value(h, spec_.intercept_low_capture_m);
+        hash_value(h, spec_.intercept_torque_fraction);
+    }
+    if ((spec_.point_error_mode >= 3 && spec_.point_error_mode <= 7)) {
+        hash_value(h, spec_.point_error_mode);
+        hash_value(h, spec_.ground_outer_gain);
+        if (spec_.point_error_mode >= 5) hash_value(h, spec_.ground_prediction_s);
+        if (spec_.point_error_mode == 7 && spec_.ground_pass2_weight != 1.0)
+            hash_value(h, spec_.ground_pass2_weight);
+    }
+    if (spec_.lab10_detumble || spec_.lab10_pointing) {
+        hash_value(h, spec_.lab10_detumble);
+        hash_value(h, spec_.lab10_pointing);
+    }
     cfg_hash_ = h;
 
     track_dur_ = (spec_.t_track > 0.0) ? spec_.t_track : 2.0 * orbital_period();
@@ -947,6 +1126,18 @@ void SingleRun::init(const ScenarioSpec& s) {
     // --- environment, controller, mission, sensors -------------------------
     sun_init(sun_, spec_.sun);
     quatpd_init(pd_, spec_.pd);
+    const Vec3 lab_inertia = lab10_nominal_inertia();
+    lab_detumble_init(lab_detumble_, {Vec3::Constant(lab_inertia.maxCoeff() / 60.0)});
+    lab_pointing_init(lab_pointing_, lab10_pointing_params());
+    ground_outer_i_.setZero();
+    ground_pass_boundary_s_ = orbital_period();
+    ground_pass_in_requirement_.fill(0);
+    for (auto& samples : ground_pass_samples_) samples.clear();
+    lab_ref_t_ = -1.0;
+    lab_ref_rate_valid_ = false;
+    lab_ref_q_ = Vec4(0, 0, 0, 1);
+    lab_ref_rate_i_.setZero();
+    lab_ref_mode_ = CtrlMode::Detumble;
     mission_init(ms_, spec_.mission);
     ms_.q_slew = spec_.q_slew;
 
@@ -1091,6 +1282,10 @@ void SingleRun::preview_telemetry() {
     point_dir_i_ = so.sun_n;
     point_vis_ = true;
     last_tau_.setZero();
+    command_model_dynamic_ = false;
+    disturbance_observer_prev_t_ = -1.;
+    disturbance_observer_torque_.setZero();
+    diagnostic_net_torque_.setZero();
     fill_telemetry();
 }
 
@@ -1154,6 +1349,52 @@ void SingleRun::record_tuner_row(double dt_filter) {
     else tune_nis_streak_ = 0;
 }
 
+void SingleRun::advance_command_model_(const Vec3& command, double dt) {
+    if (!command_model_dynamic_ || !spec_.est_command_midpoint) return;
+    for (int axis = 0; axis < 3; ++axis) {
+        const double magnitude = std::max(0.0, std::abs(command[axis]) -
+                                                command_model_deadband_[axis]);
+        const double target = spec_.est_command_torque_gain[axis] *
+                              std::copysign(magnitude, command[axis]);
+        const double lag = command_model_lag_[axis];
+        if (lag > 0.0 && dt > 0.0) {
+            const double fraction = -std::expm1(-dt / lag);
+            command_model_mean_[axis] = target + (command_model_end_[axis] - target) *
+                                                         (lag / dt) * fraction;
+            command_model_end_[axis] += fraction * (target - command_model_end_[axis]);
+        } else {
+            command_model_mean_[axis] = target;
+            command_model_end_[axis] = target;
+        }
+    }
+}
+
+void SingleRun::update_disturbance_observer_(const Vec3& gyro, const Vec3& command, double dt) {
+    if (t_ < spec_.est_disturbance_observer_epoch_s) return;
+    if (disturbance_observer_prev_t_ >= 0. &&
+        std::abs(t_ - disturbance_observer_prev_t_ - dt) < 1.e-6) {
+        const double alpha = -std::expm1(-dt / spec_.est_disturbance_observer_tau_s);
+        // Gyro at t observes the interval driven by the previous command.
+        // Ignore large commands where allocation saturation can dominate.
+        if (disturbance_observer_prev_command_.norm() <= 5.e-4) {
+            const Vec3 J = qraukf_.params.inertia;
+            const Vec3 rate = 0.5 * (gyro + disturbance_observer_prev_gyro_) - qraukf_.bias;
+            const Vec3 estimate = J.cwiseProduct((gyro - disturbance_observer_prev_gyro_) / dt) +
+                                  rate.cross(J.cwiseProduct(rate)) -
+                                  disturbance_observer_prev_command_;
+            disturbance_observer_torque_ += alpha * (estimate - disturbance_observer_torque_);
+            constexpr double limit = 3.e-6;
+            disturbance_observer_torque_ =
+                disturbance_observer_torque_.cwiseMax(-limit).cwiseMin(limit);
+        } else {
+            disturbance_observer_torque_ *= (1.0 - alpha);
+        }
+    }
+    disturbance_observer_prev_t_ = t_;
+    disturbance_observer_prev_gyro_ = gyro;
+    disturbance_observer_prev_command_ = modeled_command_torque(command);
+}
+
 void SingleRun::step_filter_bank_(const Vec3& omega_meas, const Vec3& tau, double dt,
                                   bool use_qraukf, const Vec4& prim_qv,
                                   const Vec3& prim_b, bool prim_i) {
@@ -1163,7 +1404,7 @@ void SingleRun::step_filter_bank_(const Vec3& omega_meas, const Vec3& tau, doubl
     in.q_meas               = sto_.q_meas;
     in.q_valid              = sto_.valid && sto_.fresh;
     in.omega_meas           = omega_meas;
-    in.tau                  = tau;
+    in.tau                  = estimator_command_torque(tau);
     in.dt                   = dt;
     // The bank members are defined by their own q_obs: no per-sample sigma,
     // so the kernel and the Simulink block (which has no sigma port) feed the
@@ -1177,7 +1418,9 @@ void SingleRun::step_filter_bank_(const Vec3& omega_meas, const Vec3& tau, doubl
     in.sun_dir_b            = sti_.sun_dir_b;
     in.r_orbit_i            = dyn_.r;
     in.disturbance_enabled  = spec_.qraukf.disturbance_feedforward;
-    in.torque_midpoint      = manoeuvre_interval_();
+    in.rigid_body_midpoint  = spec_.est_rigid_body_midpoint;
+    in.torque_midpoint      = manoeuvre_interval_() ||
+                              (spec_.est_command_midpoint && !spec_.lqg_ordering);
     in.q_meas2              = catalogue_out2_.q_meas;
     in.q_valid2             = (spec_.st_secondary == 2) && catalogue_out2_.valid &&
                               catalogue_out2_.fresh;
@@ -1360,6 +1603,7 @@ void SingleRun::accumulate_est_diagnostics(bool bias_is_gyro) {
             // the head-to-head difference; the differential part is what the
             // per-head bias states can remove.
             if (spec_.star_tracker_model >= 2 && spec_.st_secondary == 2 &&
+                catalogue_out_.valid && catalogue_out2_.valid &&
                 catalogue_out_.fresh && catalogue_out2_.fresh) {
                 Vec4 q1 = quat_normalize(catalogue_out_.q_meas);
                 Vec4 q2 = quat_normalize(catalogue_out2_.q_meas);
@@ -1525,11 +1769,8 @@ double SingleRun::maneuver_duration_() const {
 }
 
 Vec4 SingleRun::maneuver_rotation_(double tau) const {
-    // closed sequence +x, -y, +z, -z, +y, -x, applied on the right of the
-    // captured attitude.  The cumulative rotation is the ordered product: at
-    // 90 deg the factors do not commute, so they must not be summed.
-    static const int kAxis[6] = {0, 1, 2, 2, 1, 0};
-    static const int kSign[6] = {1, -1, 1, -1, 1, -1};
+    // Execute the signed axes, then undo the turns in reverse order.
+    // Right-multiplication keeps each turn in the current body frame.
     const double hold = spec_.maneuver_hold_s;
     const double slew = spec_.maneuver_slew_s;
     const double ang = spec_.maneuver_angle_deg * M_PI / 180.0;
@@ -1542,10 +1783,115 @@ Vec4 SingleRun::maneuver_rotation_(double tau) const {
         // smoothstep position: rate = 6 u (1-u) angle / slew, peak 1.5 angle/slew
         const double frac = u * u * (3.0 - 2.0 * u);
         Vec3 r = Vec3::Zero();
-        r[kAxis[k]] = static_cast<double>(kSign[k]) * ang * frac;
+        const int axis = k < 3 ? spec_.maneuver_axes[k] : -spec_.maneuver_axes[5-k];
+        r[std::abs(axis) - 1] = (axis > 0 ? 1.0 : -1.0) * ang * frac;
         q = quat_mul(q, quat_from_rotvec_diag(r));
     }
     return q;
+}
+
+void SingleRun::collect_tracker_fit_sample_() {
+    if (!tracker_fit_calibrated_ || !last_q12_valid_) return;
+    const Vec4 q1 = quat_mul(last_q1_, quat_from_rotvec_diag(tracker_mount_corrections_[0]));
+    Vec4 q2 = quat_mul(last_q2_, quat_from_rotvec_diag(tracker_mount_corrections_[1]));
+    if (q1.dot(q2) < 0.) q2 = -q2;
+    const Vec4 aligned = quat_mul(quat_normalize(q1 + q2), quat_conj(ctrl_attitude_gyro_));
+    tracker_fit_history_.push_back({t_, aligned});
+}
+
+Vec4 SingleRun::tracker_fit_mean_(const Vec4& fallback) {
+    while (!tracker_fit_history_.empty() &&
+           t_ - tracker_fit_history_.front().time > spec_.ctrl_attitude_window_s + 1.e-9)
+        tracker_fit_history_.pop_front();
+    if (tracker_fit_history_.size() < 3) return fallback;
+    // Small-angle random-walk least squares in the gyro-aligned frame.
+    // Scalar recursion gives the endpoint fit without treating the shared
+    // integrated gyro noise as independent between tracker observations.
+    const double sigma = spec_.tracker_fit_pair_sigma_arcsec;
+    const double pair_variance = sigma*sigma;
+    constexpr double gyro_variance = 1.2 * 1.2;   // arcsec squared per second
+    constexpr double arcsec = kPi / (180. * 3600.);
+    const Vec4 reference = tracker_fit_history_.front().gyro_aligned;
+    Vec3 attitude = Vec3::Zero(), drift = Vec3::Zero();
+    double previous_t = tracker_fit_history_.front().time;
+    double p00 = pair_variance, p01 = 0.;
+    const double drift_sigma = spec_.tracker_fit_drift_sigma_arcsec_s;
+    double p11 = drift_sigma*drift_sigma;
+    for (auto it = std::next(tracker_fit_history_.begin()); it != tracker_fit_history_.end(); ++it) {
+        const double dt = it->time - previous_t;
+        attitude += dt*drift;
+        p00 += 2.*dt*p01 + dt*dt*p11 + gyro_variance*dt;
+        p01 += dt*p11;
+        Vec4 delta = quat_mul(quat_conj(reference), it->gyro_aligned);
+        if (delta[3] < 0.) delta = -delta;
+        const Vec3 innovation = quat_to_rotvec(delta)/arcsec - attitude;
+        const double innovation_variance = p00 + pair_variance;
+        const double k0 = p00/innovation_variance, k1 = p01/innovation_variance;
+        attitude += k0*innovation;
+        drift += k1*innovation;
+        p11 -= k1*p01;
+        p01 *= 1.-k0;
+        p00 *= 1.-k0;
+        previous_t = it->time;
+    }
+    attitude += (t_-previous_t)*drift;
+    return quat_normalize(quat_mul(reference, quat_from_rotvec_diag(arcsec*attitude)));
+}
+
+Vec4 SingleRun::smooth_controller_attitude_(const Vec4& q, const Vec3& mount_bias) {
+    if (ctrl_attitude_member_ != est_pub_member_ ||
+        (ctrl_attitude_bias_.array() != mount_bias.array()).any()) {
+        ctrl_attitude_history_.clear();
+        ctrl_attitude_member_ = est_pub_member_;
+        ctrl_attitude_bias_ = mount_bias;
+        ctrl_attitude_mean_t_ = -1.;
+    }
+    while (!ctrl_attitude_history_.empty() &&
+           t_ - ctrl_attitude_history_.front().time > spec_.ctrl_attitude_window_s + 1.e-9)
+        ctrl_attitude_history_.pop_front();
+
+    // q_i(t) = q_i * inverse(G_i) * G(t). Remove the accumulated
+    // gyro rotation once per sample; apply the common G(t) after averaging.
+    const Vec4 reference = quat_mul(q, quat_conj(ctrl_attitude_gyro_));
+    ctrl_attitude_history_.push_back({t_, reference});
+    double age_sum = 0., age_sq_sum = 0.;
+    const bool linear = spec_.ctrl_attitude_window_linear && ctrl_attitude_history_.size() >= 4;
+    if (linear) {
+        for (const auto& entry : ctrl_attitude_history_) {
+            const double age = t_ - entry.time;
+            age_sum += age;
+            age_sq_sum += age*age;
+        }
+    }
+    Vec4 sum = Vec4::Zero();
+    for (const auto& entry : ctrl_attitude_history_) {
+        // Least-squares intercept weights, up to common normalization.
+        // Quaternions are already clustered in the gyro-transport frame.
+        const double age = t_ - entry.time;
+        const double weight = linear ? age_sq_sum - age*age_sum :
+            (spec_.ctrl_attitude_weight_tau_s > 0. ?
+                 std::exp(-age/spec_.ctrl_attitude_weight_tau_s) : 1.);
+        const double sign = reference.dot(entry.gyro_aligned) < 0. ? -1. : 1.;
+        sum += (weight*sign)*entry.gyro_aligned;
+    }
+    const Vec4 mean = spec_.ctrl_attitude_tracker_fit
+        ? tracker_fit_mean_(quat_normalize(sum)) : quat_normalize(sum);
+    ctrl_attitude_rate_delta_.setZero();
+    if (spec_.ctrl_attitude_window_rate && ctrl_attitude_mean_t_ >= 0. &&
+        t_ > ctrl_attitude_mean_t_) {
+        // q(t) = C(t) G(t). The body rate is the gyro rate plus the
+        // change of the slowly varying correction C, expressed through G.
+        Vec4 delta = quat_mul(quat_conj(ctrl_attitude_mean_), mean);
+        if (delta[3] < 0.) delta = -delta;
+        const Vec3 v = delta.head<3>();
+        const double n = v.norm();
+        const double scale = n > 1.e-12 ? 2.*std::atan2(n,delta[3])/n : 2.;
+        ctrl_attitude_rate_delta_ = quat_to_dcm(ctrl_attitude_gyro_) *
+                                    (scale/(t_-ctrl_attitude_mean_t_)*v);
+    }
+    ctrl_attitude_mean_ = mean;
+    ctrl_attitude_mean_t_ = t_;
+    return quat_normalize(quat_mul(mean, ctrl_attitude_gyro_));
 }
 
 void SingleRun::step() {
@@ -1618,6 +1964,8 @@ void SingleRun::step() {
     // ---- the control-rate loop ---------------------------------------------
     // (the plant sub-steps and the sensor chain live inside it)
     Vec3 tau = Vec3::Zero();
+    Vec3 actuator_tau = Vec3::Zero(), net_tau = Vec3::Zero();
+    last_q12_valid_ = false;  // publish only paired measurements acquired in this step
     Vec4 q_start = dyn_.q;   // save for prev_q_ update at end of step
     const Vec3 w_start = dyn_.w;   // rate at the start of the control interval
     for (int c = 0; c < n_ctrl; ++c) {
@@ -1900,7 +2248,21 @@ void SingleRun::step() {
     // sees only the star tracker and the IMU.  Capture at the first step of
     // the block only (a t0 that does not fall on a track step is ignored
     // rather than started mid-sequence).
-    if ((spec_.maneuver_t0_s > 0.0 || spec_.maneuver_t2_s > 0.0) &&
+    if (!spec_.maneuver_starts_s.empty() && ms_.phase == MissionPhase::Track) {
+        const auto& starts = spec_.maneuver_starts_s;
+        const auto latest = std::upper_bound(starts.begin(), starts.end(), t_);
+        const double tau = latest == starts.begin() ? -1.0 : t_ - *std::prev(latest);
+        if (tau >= 0.0 && tau < maneuver_duration_() - 1e-9) {
+            if (!maneuver_started_ && tau <= dt_ctrl + 1e-9) {
+                maneuver_q_start_ = quat_normalize(q_guidance);
+                maneuver_started_ = true;
+            }
+            if (maneuver_started_)
+                mo_.q_desired = quat_normalize(quat_mul(maneuver_q_start_, maneuver_rotation_(tau)));
+        } else {
+            maneuver_started_ = false;
+        }
+    } else if ((spec_.maneuver_t0_s > 0.0 || spec_.maneuver_t2_s > 0.0) &&
         ms_.phase == MissionPhase::Track) {
         const double starts[2] = {spec_.maneuver_t0_s, spec_.maneuver_t2_s};
         bool*  started[2] = {&maneuver_started_, &maneuver_started2_};
@@ -1995,10 +2357,10 @@ void SingleRun::step() {
                 // (sad_qraukf.cpp).  Correcting here as well would apply the
                 // same rotation twice.
                 qraukfi_.q_valid = sto_.valid && sto_.fresh;
-                qraukfi_.torque_cmd = last_tau_;
+                qraukfi_.torque_cmd = estimator_command_torque(last_tau_);
                 qraukfi_.dt = dt;
                 qraukfi_.st_rate = dyn_.w.norm();
-                qraukfi_.meas_sigma = sto_.sigma;
+                qraukfi_.meas_sigma = sto_.sigma * spec_.est_primary_sigma_scale;
                 qraukfi_.sun_dir_b = sti_.sun_dir_b;
                 qraukfi_.torque_midpoint = manoeuvre_interval_();
                 // Same optional disturbance feedforward inputs as the
@@ -2015,7 +2377,7 @@ void SingleRun::step() {
                 ukfi_.omega_meas = omega_meas;
                 ukfi_.q_meas = sto_.q_meas;
                 ukfi_.q_valid = sto_.valid && sto_.fresh;
-                ukfi_.torque_cmd = last_tau_;
+                ukfi_.torque_cmd = estimator_command_torque(last_tau_);
                 ukfi_.dt = dt;
                 att_ukf_step(ukfi_, ukf_, ukfo_, dt);
             }
@@ -2094,12 +2456,40 @@ void SingleRun::step() {
     } else {
         qi_.q_current = dyn_.q;
     }
+    // A ground or onboard calibration can supply the common body-frame
+    // tracker bias independently of the filter's differential bias states.
+    Vec3 active_mount_bias = Vec3::Zero();
+    if (spec_.ctrl_use_est && est_initialized_ && t_ >= spec_.ctrl_st_common_bias_epoch_s) {
+        const bool second = spec_.ctrl_st_common_bias_second_epoch_s > 0.0 &&
+                            t_ >= spec_.ctrl_st_common_bias_second_epoch_s;
+        const Vec3* bias = second ? &spec_.ctrl_st_common_bias_second : &spec_.ctrl_st_common_bias;
+        const auto& epochs = spec_.common_bias_update_epochs_s;
+        const auto latest = std::upper_bound(epochs.begin(), epochs.end(), t_);
+        if (latest != epochs.begin())
+            bias = &spec_.common_bias_updates[static_cast<std::size_t>(latest - epochs.begin() - 1)];
+        active_mount_bias = *bias;
+        if (!bias->isZero())
+            qi_.q_current = quat_normalize(quat_mul(qi_.q_current, quat_from_rotvec_diag(*bias)));
+    }
+    if (spec_.ctrl_attitude_window_s > 0.) {
+        window_raw_q_ = qi_.q_current;
+        window_gyro_q_ = ctrl_attitude_gyro_;
+        if (!settle_phase && point_vis_ && est_initialized_ && est_pub_init_)
+            qi_.q_current = smooth_controller_attitude_(qi_.q_current, active_mount_bias);
+        else {
+            ctrl_attitude_history_.clear();
+            tracker_fit_history_.clear();
+            ctrl_attitude_mean_t_ = -1.;
+            ctrl_attitude_rate_delta_.setZero();
+            ctrl_transport_rate_valid_ = false;
+        }
+    }
     qi_.omega = dyn_.w;
     if (spec_.ctrl_use_est_rate && est_initialized_) {
         const Vec3 w_est = est_pub_init_
             ? est_pub_omega_
             : (spec_.qraukf.enabled ? qraukfo_.omega_hat : ukfo_.omega_hat);
-        qi_.omega = w_est;
+        qi_.omega = w_est + ctrl_attitude_rate_delta_;
     } else if (spec_.ctrl_use_imu_rate && last_omega_valid_) {
         qi_.omega = last_omega_meas_;
     }
@@ -2125,30 +2515,28 @@ void SingleRun::step() {
     qi_.q_desired = mo_.q_desired;
     qi_.mode = mo_.ctrl_mode;
     qi_.error_scale = 1.0;
-    if (spec_.point_error_mode == 1 && spec_.point_mode == 1 &&
-        ms_.phase == MissionPhase::Track && point_vis_ &&
+    const double pass2_weight = spec_.point_error_mode == 7 && t_ >= ground_pass_boundary_s_ ? spec_.ground_pass2_weight : 1.0;
+    const auto distance_scale = [&](double t, const Vec3& r, const Vec4& q) {
+        const Vec3 bore = quat_to_dcm(q).row(0).transpose();
+        const GroundOffset offset = ground_offset(t, r, bore,
+            spec_.earth_target_lon_deg, spec_.earth_target_lat_deg);
+        if (!std::isfinite(offset.distance_m) || offset.angle_rad <= 1e-6) return 1.0;
+        const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
+        const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
+        const Mat3 rotation = earth_rot(7.2921159e-5 * t);
+        const Vec3 target = wgs84_target_ecef(lon, lat);
+        const Vec3 los = rotation * target - r;
+        const double range = los.norm();
+        const Vec3 normal = rotation * target.normalized();
+        const double incidence = std::max(normal.dot(los / std::max(range, 1e-9)), 0.2);
+        const double scale = std::clamp(
+            (offset.distance_m / offset.angle_rad) / (range / incidence), 0.2, 5.0);
+        return pass2_weight == 1.0 ? scale : 1.0 + pass2_weight * (scale - 1.0);
+    };
+    if ((spec_.point_error_mode == 1 || spec_.point_error_mode == 7) &&
+        spec_.point_mode == 1 && ms_.phase == MissionPhase::Track && point_vis_ &&
         (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
-        const Mat3 Rc = quat_to_dcm(qi_.q_current);
-        const Vec3 b_i = Rc.transpose() * Vec3(1.0, 0.0, 0.0);
-        const GroundOffset go = ground_offset(
-            t_, dyn_.r, b_i, spec_.earth_target_lon_deg,
-            spec_.earth_target_lat_deg);
-        if (std::isfinite(go.distance_m) && go.angle_rad > 1e-6) {
-            const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
-            const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
-            const double th_e = 7.2921159e-5 * t_;
-            const Mat3 Re = earth_rot(th_e);
-            const Vec3 p_ecef = wgs84_target_ecef(lon, lat);
-            const Vec3 p_eci = Re * p_ecef;
-            const Vec3 los = p_eci - dyn_.r;
-            const double range = los.norm();
-            const Vec3 n_i = (Re * p_ecef.normalized());
-            const double incidence = std::max(
-                n_i.dot(los / std::max(range, 1e-9)), 0.2);
-            const double J0 = range / incidence;         // m/rad at this geometry
-            const double J = go.distance_m / go.angle_rad;
-            qi_.error_scale = std::min(std::max(J / J0, 0.2), 5.0);
-        }
+        qi_.error_scale = distance_scale(t_, dyn_.r, qi_.q_current);
     }
 
     // ---- cascade mode 2: outer angle PID -> distance setpoint, inner
@@ -2245,6 +2633,132 @@ void SingleRun::step() {
             quat_mul(qi_.q_current, quat_from_rotvec_diag(r)));
     }
 
+    if ((spec_.point_error_mode >= 3 && spec_.point_error_mode <= 7) && qi_.mode == CtrlMode::Track) {
+        constexpr double arcsec = M_PI / (180.0 * 3600.0);
+        constexpr double max_offset = 60.0 * arcsec;
+        constexpr double slew_rate = 20.0 * arcsec;
+        constexpr double acquisition_angle = 0.25 * M_PI / 180.0;
+        Vec3 correction = Vec3::Zero();
+        Vec3 spin_rate_i = Vec3::Zero();
+        if (spec_.point_mode == 1 && point_vis_ && !ext_.q_cmd_enable &&
+            !spec_.earth_pointing_zenith && (!spec_.ctrl_use_est || est_initialized_) &&
+            (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0) &&
+            (quat_to_dcm(qi_.q_desired) * point_raw_i_)[0] > std::cos(acquisition_angle)) {
+            const Vec3 bore_i = quat_to_dcm(qi_.q_current).row(0).transpose();
+            const auto gp = ground_pointing_eci(t_, dyn_.r, bore_i,
+                spec_.earth_target_lon_deg, spec_.earth_target_lat_deg, 0.0);
+            if (gp.valid && gp.angle_rad < acquisition_angle) {
+                const Vec3 normal_i = earth_rot(7.2921159e-5 * t_) * gp.normal_ecef;
+                const double incidence = -bore_i.dot(normal_i);
+                const double fade = std::clamp(
+                    (incidence - std::sin(5.0 * M_PI / 180.0)) /
+                    (std::sin(15.0 * M_PI / 180.0) - std::sin(5.0 * M_PI / 180.0)),
+                    0.0, 1.0);
+                // Map the signed miss to an inertial rotation towards the
+                // target. A relative damping term attenuates the weak axis.
+                if (spec_.point_error_mode >= 4) {
+                    const double lon = spec_.earth_target_lon_deg * M_PI / 180.0;
+                    const double lat = spec_.earth_target_lat_deg * M_PI / 180.0;
+                    const Vec3 target_ecef = wgs84_target_ecef(lon, lat);
+                    Vec3 error = point_raw_i_.cross(bore_i);
+                    const auto project = [&](double t, const Vec3& r) -> Vec3 {
+                        const Vec3 los = earth_rot(7.2921159e-5 * t) * target_ecef - r;
+                        const auto target = ground_pointing_eci(t, r, los,
+                            spec_.earth_target_lon_deg, spec_.earth_target_lat_deg, 0.0);
+                        if (!target.valid) return Vec3::Zero();
+                        const Vec3 j0(target.J[0][0], target.J[0][1], target.J[0][2]);
+                        const Vec3 j1(target.J[1][0], target.J[1][1], target.J[1][2]);
+                        const double a = j0.squaredNorm(), d = j1.squaredNorm();
+                        const double b = j0.dot(j1);
+                        const double gap = std::hypot(a - d, 2.0 * b);
+                        const double major = 0.5 * (a + d + gap);
+                        if (!(major > 0.0)) return Vec3::Zero();
+                        const double phi = 0.5 * std::atan2(2.0 * b, a - d);
+                        const Vec3 normal = (std::cos(phi) * j0 + std::sin(phi) * j1) /
+                                            std::sqrt(major);
+                        Vec3 offset = -fade * spec_.ground_outer_gain * (gap / major) *
+                                      normal.dot(error) * normal;
+                        const double norm = offset.norm();
+                        if (norm > max_offset) offset *= max_offset / norm;
+                        return offset;
+                    };
+                    const double lead = spec_.point_error_mode >= 5 ? spec_.ground_prediction_s : 0.0;
+                    const auto position = [&](double h) -> Vec3 {
+                        Vec3 r = dyn_.r + h * dyn_.v;
+                        if (lead > 0.0) {
+                            const double rn = dyn_.r.norm();
+                            r -= (0.5 * h * h * spec_.mu / (rn * rn * rn)) * dyn_.r;
+                        }
+                        return r;
+                    };
+                    if (spec_.point_error_mode >= 6 && lead > 0.0 && dt > 0.0) {
+                        // Free response of the nominal inner loop. Copies keep
+                        // the live integral and command untouched. Transport
+                        // the desired frame with the LOS, holding roll fixed.
+                        auto input = qi_;
+                        auto state = pd_;
+                        auto output = qo_;
+                        const Vec3 inertia = state.params.inertia;
+                        const double limit = spec_.use_rw ?
+                            std::min(spec_.tau_max, spec_.rw_tau_max) : spec_.tau_max;
+                        Vec3 los = point_raw_i_;
+                        const int steps = static_cast<int>(std::clamp(
+                            std::ceil(lead / dt), 1.0, 128.0));
+                        for (int k = 0; k < steps; ++k) {
+                            const double h = std::min(dt, lead - k * dt);
+                            if (h <= 0.0) break;
+                            if (spec_.point_error_mode == 7 && k > 0) {
+                                const double elapsed = k * dt;
+                                input.error_scale = distance_scale(
+                                    t_ + elapsed, position(elapsed), input.q_current);
+                            }
+                            quatpd_step(input, state, output, h);
+                            const Vec3 torque = output.torque_b.cwiseMax(-limit).cwiseMin(limit);
+                            const Vec3 dw = h * (torque - input.omega.cross(
+                                inertia.cwiseProduct(input.omega))).cwiseQuotient(inertia);
+                            input.q_current = quat_normalize(quat_mul(input.q_current,
+                                quat_from_rotvec_diag(h * (input.omega + 0.5 * dw))));
+                            input.omega += dw;
+                            const double t1 = k * dt + h;
+                            const Vec3 next = (earth_rot(7.2921159e-5 * (t_ + t1)) *
+                                target_ecef - position(t1)).normalized();
+                            const Vec3 turn = los.cross(next);
+                            input.q_desired = quat_normalize(quat_mul(
+                                quat_from_rotvec_diag(turn), input.q_desired));
+                            if (spec_.feedforward_analytic)
+                                input.omega_ref = quat_to_dcm(input.q_current) * (turn / h);
+                            los = next;
+                        }
+                        error = los.cross(quat_to_dcm(input.q_current).row(0).transpose());
+                    }
+                    // Hold the forecast error fixed for the geometry-only spin derivative.
+                    const auto predict = [&](double h) -> Vec3 {
+                        return project(t_ + h, position(h));
+                    };
+                    correction = predict(lead);
+                    if (dt > 0.0)
+                        spin_rate_i = (predict(lead + dt) - correction) / dt;
+                } else {
+                    correction = fade * spec_.ground_outer_gain * task_ground_rotation(
+                        gp.J, -gp.ground_cross_m, -gp.ground_inplane_m, 0.02, 1.0, 1.0);
+                }
+                const double norm = correction.norm();
+                if (norm > max_offset) correction *= max_offset / norm;
+            }
+        }
+        Vec3 delta = correction - ground_outer_i_;
+        const double norm = delta.norm();
+        if (norm > slew_rate * dt) delta *= slew_rate * dt / norm;
+        ground_outer_i_ += delta;
+        const double spin_rate = spin_rate_i.norm();
+        if (spin_rate > slew_rate) spin_rate_i *= slew_rate / spin_rate;
+        if (spin_rate > 0.0) qi_.omega_ref += quat_to_dcm(qi_.q_current) * spin_rate_i;
+        if (!ext_.q_cmd_enable && ground_outer_i_.squaredNorm() > 0.0) {
+            qi_.q_desired = quat_normalize(
+                quat_mul(quat_from_rotvec_diag(ground_outer_i_), qi_.q_desired));
+        }
+    }
+
     bool task_applied = false;
     Vec3 task_tau = Vec3::Zero();
     if (spec_.point_controller == 1 && spec_.point_mode == 1 &&
@@ -2281,16 +2795,188 @@ void SingleRun::step() {
             task_applied = true;
         }
     }
-    quatpd_step(qi_, pd_, qo_, dt);
-    if (task_applied) qo_.torque_b = task_tau;
+    if (spec_.lab10_detumble && qi_.mode == CtrlMode::Detumble) {
+        LabDetumbleOutput out;
+        lab_detumble_step({qi_.omega, Vec3::Zero()}, lab_detumble_, out, dt);
+        qo_.torque_b = out.torque_b;
+    } else if (spec_.lab10_pointing && qi_.mode != CtrlMode::Detumble) {
+        LabPointingInput in;
+        in.q = qi_.q_current;
+        in.omega = qi_.omega;
+        in.q_d = qi_.q_desired;
+        // The mission kernel provides a valid attitude in either handoff
+        // state: its truth fallback or the initialized estimate.
+        in.pointing = true;
+        const Mat3 ref_from_i = quat_to_dcm(in.q_d);
+        const double ref_dt = t_ - lab_ref_t_;
+        const bool same_phase = lab_ref_t_ >= 0.0 && lab_ref_mode_ == qi_.mode;
+        if (same_phase && ref_dt > 0.0) {
+            // The left quaternion increment is in inertial axes. Difference
+            // the rates in those axes before rotating into the reference frame.
+            Vec4 delta = quat_mul(in.q_d, quat_conj(lab_ref_q_));
+            if (delta[3] < 0.0) delta = -delta;
+            const Vec3 v = delta.head<3>();
+            const double n = v.norm();
+            const Vec3 rate_i = (n > 1e-12 ? 2.0 * std::atan2(n, delta[3]) / n : 2.0)
+                                * v / ref_dt;
+            in.omega_d = ref_from_i * rate_i;
+            if (lab_ref_rate_valid_)
+                in.omega_d_dot = ref_from_i * ((rate_i - lab_ref_rate_i_) / ref_dt);
+            lab_ref_rate_i_ = rate_i;
+        }
+        lab_ref_rate_valid_ = same_phase && ref_dt > 0.0;
+        lab_ref_q_ = in.q_d;
+        lab_ref_t_ = t_;
+        lab_ref_mode_ = qi_.mode;
+        LabPointingOutput out;
+        lab_pointing_step(in, lab_pointing_, out, dt);
+        qo_.torque_b = out.torque_b;
+    } else {
+        quatpd_step(qi_, pd_, qo_, dt);
+        if (task_applied) qo_.torque_b = task_tau;
+    }
+
+    if ((spec_.point_controller == 2 || spec_.point_controller == 3) && qi_.mode == CtrlMode::Track &&
+        spec_.point_mode == 1 && point_vis_ && !ext_.q_cmd_enable &&
+        !spec_.earth_pointing_zenith && (!spec_.ctrl_use_est || est_initialized_) &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0) &&
+        (quat_to_dcm(qi_.q_desired) * point_raw_i_)[0] > std::cos(kPi / 720.0)) {
+        const Mat3 body_from_i = quat_to_dcm(qi_.q_current);
+        const Vec3 bore_i = body_from_i.row(0).transpose();
+        const auto intercept = [&](double t, const Vec3& r, const Vec3& bore) {
+            return ground_pointing_eci(t, r, bore,
+                spec_.earth_target_lon_deg, spec_.earth_target_lat_deg, 0.0);
+        };
+        const auto current = intercept(t_, dyn_.r, bore_i);
+        if (current.valid && current.angle_rad < kPi / 720.0) {
+            const Vec3 normal_i = earth_rot(7.2921159e-5 * t_) * current.normal_ecef;
+            const double elevation = std::asin(std::clamp(-bore_i.dot(normal_i), 0.0, 1.0));
+            const double blend = std::clamp((elevation - 5.0 * kPi / 180.0) /
+                                            (10.0 * kPi / 180.0), 0.0, 1.0);
+            if (blend > 0.0) {
+                const double horizon = spec_.intercept_horizon_s;
+                const double capture_radius_m = spec_.intercept_capture_m;
+                const double rnorm = dyn_.r.norm();
+                const Vec3 r_next = dyn_.r + horizon * dyn_.v -
+                    (0.5 * horizon * horizon * spec_.mu / (rnorm * rnorm * rnorm)) * dyn_.r;
+                const Vec4 q_next = quat_mul(qi_.q_current,
+                    quat_from_rotvec_diag(horizon * qi_.omega));
+                const auto forecast = intercept(t_ + horizon, r_next,
+                    quat_to_dcm(q_next).row(0).transpose());
+                if (forecast.valid) {
+                    // Correct only the terminal miss outside the capture disk.
+                    // The Jacobian maps the radial correction into a small
+                    // rotation, then constant acceleration gives the torque.
+                    const double excess = forecast.ground_distance_m > capture_radius_m
+                        ? 1.0 - capture_radius_m / forecast.ground_distance_m : 0.0;
+                    const Vec3 rotation = task_ground_rotation(forecast.J,
+                        -excess * forecast.ground_cross_m,
+                        -excess * forecast.ground_inplane_m, 0.002, 1.0, 1.0);
+                    const Vec3 acceleration = (2.0 / (horizon * horizon)) *
+                        (body_from_i * rotation);
+                    Vec3 direct = spec_.pd.inertia.cwiseProduct(acceleration);
+                    direct += qi_.omega.cross(spec_.pd.inertia.cwiseProduct(qi_.omega));
+                    // Keep the nominal roll torque. Gate and bound the
+                    // transverse command before blending into the PID.
+                    direct[0] = qo_.torque_b[0];
+                    const double limit = spec_.intercept_torque_fraction * spec_.tau_max;
+                    direct[1] = std::clamp(direct[1], -limit, limit);
+                    direct[2] = std::clamp(direct[2], -limit, limit);
+                    qo_.torque_b += blend * (direct - qo_.torque_b);
+                }
+            }
+        }
+    }
+
+    if (spec_.point_controller == 3 && qi_.mode == CtrlMode::Track &&
+        spec_.point_mode == 1 && !ext_.q_cmd_enable && !spec_.earth_pointing_zenith &&
+        (!spec_.ctrl_use_est || est_initialized_) &&
+        (spec_.earth_target_lon_deg != 0.0 || spec_.earth_target_lat_deg != 0.0)) {
+        const double lon = spec_.earth_target_lon_deg * kPi / 180.0;
+        const double lat = spec_.earth_target_lat_deg * kPi / 180.0;
+        const Vec3 target_ecef = wgs84_target_ecef(lon, lat);
+        const Vec3 target_i = earth_rot(7.2921159e-5 * t_) * target_ecef;
+        const Vec3 los = (target_i - dyn_.r).normalized();
+        const Mat3 body_from_i = quat_to_dcm(qi_.q_current);
+        const Vec3 bore = body_from_i.row(0).transpose();
+        const double acquired = std::cos(kPi / 720.0);
+        const Vec3 normal_i = earth_rot(7.2921159e-5 * t_) * ellipsoid_normal_ecef(target_ecef);
+        const double elevation = std::asin(std::clamp(-los.dot(normal_i), -1.0, 1.0));
+        const double blend = std::clamp((10.0 - elevation * 180.0 / kPi) / 5.0, 0.0, 1.0);
+        if (blend > 0.0 && bore.dot(los) > acquired &&
+            (quat_to_dcm(qi_.q_desired) * los)[0] > acquired) {
+            // Hold the moving LOS through rise and set. The model's angular
+            // acceleration also supplies feedforward before the ray hits Earth.
+            const double h = spec_.intercept_low_horizon_s;
+            const double capture_m = spec_.intercept_low_capture_m;
+            const double rn = dyn_.r.norm();
+            const Vec3 orbit_accel = -(spec_.mu / (rn * rn * rn)) * dyn_.r;
+            const auto future_position = [&](double offset) -> Vec3 {
+                return dyn_.r + offset * dyn_.v + 0.5 * offset * offset * orbit_accel;
+            };
+            const auto future_los = [&](double offset) -> Vec3 {
+                return (earth_rot(7.2921159e-5 * (t_ + offset)) * target_ecef -
+                        future_position(offset)).normalized();
+            };
+            const Vec3 next = future_los(h);
+            const Vec3 previous = future_los(-h);
+            const Vec3 los_accel = los.cross(next - 2.0 * los + previous) / (h * h);
+            const Vec3 rate_i = body_from_i.transpose() * qi_.omega;
+            const Vec3 bore_next = bore + h * rate_i.cross(bore) +
+                0.5 * h * h * (los_accel.cross(bore) + rate_i.cross(rate_i.cross(bore)));
+            const Vec3 ray = bore_next.normalized();
+            const auto forecast = ground_pointing_eci(t_ + h, future_position(h), ray,
+                spec_.earth_target_lon_deg, spec_.earth_target_lat_deg, 0.0);
+            // Grazing rays can miss the ellipsoid, and the linear inverse is
+            // unreliable at tangency. Use the exact LOS rotation in that case.
+            Vec3 correction = ray.cross(next);
+            if (forecast.valid && -ray.dot(earth_rot(7.2921159e-5 * (t_ + h)) *
+                    forecast.normal_ecef) > std::sin(kPi / 180.0)) {
+                const double excess = forecast.ground_distance_m > capture_m
+                    ? 1.0 - capture_m / forecast.ground_distance_m : 0.0;
+                correction = task_ground_rotation(forecast.J,
+                    -excess * forecast.ground_cross_m, -excess * forecast.ground_inplane_m,
+                    1e-6, 1.0, 1.0);
+            }
+            const Vec3 angular_accel_b = body_from_i * (los_accel + (2.0 / (h * h)) * correction);
+            Vec3 direct = spec_.pd.inertia.cwiseProduct(angular_accel_b) +
+                qi_.omega.cross(spec_.pd.inertia.cwiseProduct(qi_.omega));
+            direct[0] = qo_.torque_b[0];
+            const double limit = spec_.intercept_torque_fraction * spec_.tau_max;
+            direct[1] = std::clamp(direct[1], -limit, limit);
+            direct[2] = std::clamp(direct[2], -limit, limit);
+            qo_.torque_b += blend * (direct - qo_.torque_b);
+        }
+    }
 
     tau = qo_.torque_b;
+    // Apply the causal residual as a feedforward command while tracking.
+    // The filter still predicts with the net torque implied by that command.
+    if (spec_.ctrl_disturbance_rejection && qi_.mode == CtrlMode::Track && point_vis_)
+        tau -= spec_.ctrl_disturbance_rejection_gain * disturbance_observer_torque_;
     for (int i = 0; i < 3; ++i) {
         if (tau[i] > spec_.tau_max) tau[i] = spec_.tau_max;
         if (tau[i] < -spec_.tau_max) tau[i] = -spec_.tau_max;
     }
     if (spec_.feedforward_mag) {
         for (int i = 0; i < 3; ++i) tau[i] -= mag_ff[i];
+    }
+
+    // The calibration experiment excites all three axes before an
+    // uncommanded coast. Environmental torques and actuator dynamics remain active.
+    const auto& coast_starts = spec_.inertia_coast_start_s;
+    const auto coast_next = std::upper_bound(coast_starts.begin(), coast_starts.end(), t_);
+    if (ms_.phase == MissionPhase::Track && coast_next != coast_starts.begin()) {
+        const double elapsed = t_ - *std::prev(coast_next);
+        if (elapsed < 12.0) {
+            const std::ptrdiff_t index = coast_next - coast_starts.begin() - 1;
+            const double level = std::min(1.0e-3, spec_.tau_max);
+            tau.setZero();
+            if (elapsed < 2.0) {
+                tau = level * Vec3(1.0, (index % 2 == 0) ? 1.0 : -1.0,
+                                   (index % 3 == 0) ? -1.0 : 1.0);
+            }
+        }
     }
 
     // ---- analytic feedforward (behind a flag) -------------------------------
@@ -2327,9 +3013,22 @@ void SingleRun::step() {
         ohi.v = dyn_.v;
         ohi.mu = spec_.mu;
         OrbitHoldOutput oho;
-        orbit_hold_step(spec_.orbit_hold, ohi, oho);
-        // F_inertial = m * a ;  F_body = R_bi * F_inertial
-        force_cmd_b = spec_.mass * (quat_to_dcm(dyn_.q) * oho.accel);
+        constexpr double phase_restore_s = 300.0;
+        if (spec_.phase_semimajor_offset_m != 0.0 && qi_.mode == CtrlMode::Track &&
+            t_ >= spec_.phase_start_s && t_ < spec_.phase_end_s + phase_restore_s) {
+            OrbitHoldParams phasing = spec_.orbit_hold;
+            if (t_ < spec_.phase_end_s)
+                phasing.r_ref += spec_.phase_semimajor_offset_m;
+            // A smaller energy deadband makes the temporary reference
+            // distinguishable from the original orbit-hold tolerance.
+            phasing.a_deadband = std::min(phasing.a_deadband,
+                                         0.1 * std::abs(spec_.phase_semimajor_offset_m));
+            orbit_hold_step(phasing, ohi, oho);
+            force_cmd_b = spec_.mass * (quat_to_dcm(qi_.q_current) * oho.accel);
+        } else {
+            orbit_hold_step(spec_.orbit_hold, ohi, oho);
+            force_cmd_b = spec_.mass * (quat_to_dcm(dyn_.q) * oho.accel);
+        }
     }
     if (spec_.thruster_mode == 1) {
         ui_.torque_b = tau;   // direct torque: no jets, no fuel
@@ -2393,6 +3092,8 @@ void SingleRun::step() {
 
     }  // end use_rw else (thruster allocation)
 
+    actuator_tau = ui_.torque_b;
+
     // ---- external inputs (zero by default: adding nothing must not perturb) --
     if (!ext_.force_b.isZero())  ui_.force_b  += ext_.force_b;
     if (!ext_.torque_b.isZero()) ui_.torque_b += ext_.torque_b;
@@ -2405,6 +3106,15 @@ void SingleRun::step() {
     disturbance_step(dist_in_, dist_, dist_out_, dt);
     ui_.force_b  += dist_out_.force_b;
     ui_.torque_b += dist_out_.torque_b;
+
+    net_tau = ui_.torque_b;
+    if ((spec_.record_torque_diag || spec_.diagnostic_truth_net_torque) && dyn_.params.gravity_gradient) {
+        GravityGradientDisturbanceParams gravity_gradient;
+        gravity_gradient.enabled = true;
+        net_tau += gravity_gradient_torque_b_onboard(dist_in_, gravity_gradient);
+    }
+    if (spec_.diagnostic_truth_net_torque) diagnostic_net_torque_ = net_tau;
+    advance_command_model_(tau, dt_ctrl);
 
     // ---- retarget look-ahead ---------------------------------------------
     // The controller has produced this interval's torque, so the rate change it
@@ -2494,6 +3204,10 @@ void SingleRun::step() {
                         last_omega_valid_ = true;
                     }
                 }
+                if (spec_.est_disturbance_observer_tau_s > 0. && use_qraukf && !no_imu &&
+                    !settle_phase && n_sub == 1 && dt_ctrl > 0.) {
+                    update_disturbance_observer_(omega_meas, tau, dt_ctrl);
+                }
                 // No IMU: the star tracker is the only sensor, and the rate comes
                 // from the *control output* -- the commanded torque.  The applied
                 // torque is not the commanded one (allocator saturation, the
@@ -2508,10 +3222,12 @@ void SingleRun::step() {
                     qraukfi_.omega_meas = spec_.est_ideal_rate ? dyn_.w : omega_meas;
                     qraukfi_.q_meas     = sto_.q_meas;
                     qraukfi_.q_valid    = sto_.valid && sto_.fresh;
-                    qraukfi_.torque_cmd = tau;
+                    qraukfi_.torque_cmd = estimator_command_torque(tau);
+                    qraukfi_.torque_midpoint = spec_.est_command_midpoint;
+                    qraukfi_.rigid_body_midpoint = spec_.est_rigid_body_midpoint;
                     qraukfi_.dt         = spec_.est_decimate ? dt_ctrl : dt_plant;
                     qraukfi_.st_rate    = dyn_.w.norm();
-                    qraukfi_.meas_sigma = sto_.sigma;
+                    qraukfi_.meas_sigma = sto_.sigma * spec_.est_primary_sigma_scale;
                     qraukfi_.sun_dir_b  = sti_.sun_dir_b;
                     // ---- disturbance-torque feedforward inputs --------------
                     // Orbit position from the plant's orbit propagator.  The
@@ -2539,7 +3255,7 @@ void SingleRun::step() {
                                          catalogue_out2_.fresh);
                     if (qraukfi_.q_valid2) {
                         qraukfi_.q_meas2 = catalogue_out2_.q_meas;
-                        qraukfi_.meas_sigma2 = catalogue_out2_.sigma;
+                        qraukfi_.meas_sigma2 = catalogue_out2_.sigma * spec_.est_primary_sigma_scale;
                         qraukfi_.st_head2 = 1;
                     }
                     // DIAGNOSTIC truth seed: put the primary filter at the true attitude and
@@ -2600,7 +3316,7 @@ void SingleRun::step() {
                     ukfi_.omega_meas = omega_meas;
                     ukfi_.q_meas     = sto_.q_meas;
                     ukfi_.q_valid    = sto_.valid && sto_.fresh;
-                    ukfi_.torque_cmd = tau;
+                    ukfi_.torque_cmd = estimator_command_torque(tau);
                     ukfi_.dt         = spec_.est_decimate ? dt_ctrl : dt_plant;
                     att_ukf_step(ukfi_, ukf_, ukfo_, dt_plant);
                     q_hat       = ukfo_.q_hat;
@@ -2618,6 +3334,48 @@ void SingleRun::step() {
                 accumulate_est_diagnostics(bias_is_gyro);
             } // end if (run_estimator)
         } // end if (!spec_.lqg_ordering)
+
+        // The post-controller estimator samples at the start of this
+        // substep. Bring the published feedback rate to the next control
+        // epoch using the commanded torque and nominal inertia.
+        if (!spec_.lqg_ordering && spec_.ctrl_use_est_rate && run_estimator &&
+            est_initialized_ && k == ctrl_decim - 1) {
+            const bool correct_rate = spec_.est_disturbance_observer_rate &&
+                                      spec_.est_disturbance_observer_tau_s > 0. &&
+                                      t_ >= spec_.est_disturbance_observer_epoch_s;
+            const Vec3 inertia = correct_rate ? qraukf_.params.inertia : spec_.pd.inertia;
+            Vec3 rate_torque = tau;
+            if (spec_.diagnostic_truth_net_torque && t_ >= spec_.est_disturbance_observer_epoch_s)
+                rate_torque = diagnostic_net_torque_;
+            else if (correct_rate)
+                rate_torque = modeled_command_torque(tau) + disturbance_observer_torque_;
+            if (inertia.minCoeff() > 0.0) {
+                const auto acceleration = [&](const Vec3& rate) -> Vec3 {
+                    return (rate_torque - rate.cross(inertia.cwiseProduct(rate)))
+                        .cwiseQuotient(inertia);
+                };
+                const Vec3 midpoint = est_pub_omega_ + 0.5 * dt_plant * acceleration(est_pub_omega_);
+                if (spec_.ctrl_attitude_window_s > 0. && !settle_phase && point_vis_) {
+                    if (spec_.ctrl_attitude_tracker_fit)
+                        collect_tracker_fit_sample_();
+                    Vec3 transport_midpoint = midpoint;
+                    if (spec_.ctrl_transport_rate_tau_s > 0.) {
+                        // Only the smoothing transport uses this fused rate.
+                        // Predict driven motion, then blend in the gyro sample.
+                        const double gain = -std::expm1(-dt_plant / spec_.ctrl_transport_rate_tau_s);
+                        const Vec3 start = ctrl_transport_rate_valid_
+                            ? Vec3(ctrl_transport_rate_ + gain*(est_pub_omega_ - ctrl_transport_rate_))
+                            : est_pub_omega_;
+                        transport_midpoint = start + 0.5*dt_plant*acceleration(start);
+                        ctrl_transport_rate_ = start + dt_plant*acceleration(transport_midpoint);
+                        ctrl_transport_rate_valid_ = true;
+                    }
+                    ctrl_attitude_gyro_ = quat_normalize(quat_mul(
+                        ctrl_attitude_gyro_, quat_from_rotvec_diag(dt_plant * transport_midpoint)));
+                }
+                est_pub_omega_ += dt_plant * acceleration(midpoint);
+            }
+        }
 
         // ---- plant advance ------------------------------------------------
         integ_->step(ui_, dyn_, uo_, dt_plant);
@@ -2715,6 +3473,15 @@ void SingleRun::step() {
                     point_axis_cross_samples_.push_back(last_point_axis_cross_m_);
                     point_axis_inplane_samples_.push_back(last_point_axis_inplane_m_);
                 }
+            }
+        }
+        if (spec_.ground_requirement_m > 0.0 && spec_.point_mode == 1 && point_vis_) {
+            const std::size_t pass = t_ >= ground_pass_boundary_s_ ? 1 : 0;
+            ++sum_.ground_pass_visible[pass];
+            if (std::isfinite(last_point_ground_m_)) {
+                ground_pass_samples_[pass].push_back(last_point_ground_m_);
+                ground_pass_in_requirement_[pass] +=
+                    last_point_ground_m_ <= spec_.ground_requirement_m;
             }
         }
         // Error to the raw target (before the guidance blend).  Recorded every
@@ -2885,6 +3652,21 @@ void SingleRun::step() {
         hist_kpi_q_.push_back(dyn_.q[2]); hist_kpi_q_.push_back(dyn_.q[3]);
         // commanded torque and estimated rate error (for Δτ analysis)
         hist_tau_cmd_.push_back(tau[0]); hist_tau_cmd_.push_back(tau[1]); hist_tau_cmd_.push_back(tau[2]);
+        if (spec_.record_torque_diag) {
+            const Vec3 model_tau = estimator_command_torque(tau);
+            for (int i = 0; i < 4; ++i) hist_feedback_q_.push_back(qi_.q_current[i]);
+            if (spec_.ctrl_attitude_window_s > 0.) {
+                for (int i = 0; i < 4; ++i) hist_window_raw_q_.push_back(window_raw_q_[i]);
+                hist_window_samples_.push_back(static_cast<double>(ctrl_attitude_history_.size()));
+                for (int i = 0; i < 4; ++i) hist_window_gyro_q_.push_back(window_gyro_q_[i]);
+            }
+            for (int axis = 0; axis < 3; ++axis) {
+                hist_actuator_tau_.push_back(actuator_tau[axis]);
+                hist_model_tau_.push_back(model_tau[axis]);
+                hist_net_tau_.push_back(net_tau[axis]);
+                hist_feedback_rate_.push_back(est_pub_init_ ? est_pub_omega_[axis] : NAN);
+            }
+        }
         const Vec3 bh = spec_.qraukf.enabled ? qraukfo_.bias_hat : ukfo_.bias_hat;
         hist_bias_hat_.push_back(bh[0]); hist_bias_hat_.push_back(bh[1]); hist_bias_hat_.push_back(bh[2]);
         const Vec3 sbh = spec_.qraukf.enabled ? qraukfo_.st_bias_hat[0] : Vec3::Zero();
@@ -3175,6 +3957,19 @@ void SingleRun::finish_summary() {
                                             static_cast<double>(point_cone_n_));
         sum_.point_cone_max_deg = point_cone_max_;
     }
+    for (std::size_t pass = 0; pass < 2; ++pass) {
+        const auto count = sum_.ground_pass_visible[pass];
+        if (count > 0 && !failed_)
+            sum_.ground_pass_coverage[pass] =
+                static_cast<double>(ground_pass_in_requirement_[pass]) / count;
+        auto& samples = ground_pass_samples_[pass];
+        if (!samples.empty()) {
+            const std::size_t rank = static_cast<std::size_t>(
+                std::ceil(0.95 * samples.size())) - 1;
+            std::nth_element(samples.begin(), samples.begin() + rank, samples.end());
+            sum_.ground_pass_r95_m[pass] = samples[rank];
+        }
+    }
     sum_.failed = failed_ ? 1 : 0;
 }
 
@@ -3300,10 +4095,34 @@ std::string SingleRun::save() const {
     os << ' ' << (maneuver_started2_ ? 1 : 0);
     for (int i = 0; i < 4; ++i) os << ' ' << maneuver_q_start2_[i];
     os << "\n";
+    if (spec_.lab10_pointing) {
+        os << "lab_ref " << lab_ref_t_ << ' ' << static_cast<int>(lab_ref_mode_)
+           << ' ' << lab_ref_rate_valid_;
+        for (int i = 0; i < 4; ++i) os << ' ' << lab_ref_q_[i];
+        for (int i = 0; i < 3; ++i) os << ' ' << lab_ref_rate_i_[i];
+        os << "\n";
+    }
+    if ((spec_.point_error_mode >= 3 && spec_.point_error_mode <= 7))
+        os << "ground_outer " << ground_outer_i_.transpose() << "\n";
+    if (spec_.ctrl_attitude_window_s > 0.) {
+        os << "ctrl_attitude_window " << ctrl_attitude_member_
+           << ' ' << ctrl_attitude_gyro_.transpose() << ' ' << ctrl_attitude_bias_.transpose()
+           << ' ' << ctrl_attitude_history_.size() << "\n";
+        if (spec_.ctrl_attitude_window_rate)
+            os << ctrl_attitude_mean_t_ << ' ' << ctrl_attitude_mean_.transpose() << "\n";
+        if (spec_.ctrl_transport_rate_tau_s > 0.)
+            os << ctrl_transport_rate_valid_ << ' ' << ctrl_transport_rate_.transpose() << "\n";
+        for (const auto& entry : ctrl_attitude_history_)
+            os << entry.time << ' ' << entry.gyro_aligned.transpose() << "\n";
+    }
     return os.str();
 }
 
 bool SingleRun::restore(const std::string& blob, std::string* err) {
+    if (spec_.ctrl_attitude_tracker_fit) {
+        if (err) *err = "tracker sliding-fit snapshots are not supported";
+        return false;
+    }
     if (spec_.bank.n_total > 1) {
         if (err) *err = "filter-bank snapshots are not supported yet: "
                         "restore with est_bank_n = 1";
@@ -3474,6 +4293,43 @@ bool SingleRun::restore(const std::string& blob, std::string* err) {
         is.clear();   // EOF right after rng is the pre-maneuver format
     }
 
+    if (spec_.lab10_pointing) {
+        int mode = 0;
+        if (!(is >> tag >> lab_ref_t_ >> mode >> lab_ref_rate_valid_) || tag != "lab_ref")
+            return fail("malformed snapshot (lab_ref)");
+        lab_ref_mode_ = static_cast<CtrlMode>(mode);
+        for (int i = 0; i < 4; ++i) is >> lab_ref_q_[i];
+        for (int i = 0; i < 3; ++i) is >> lab_ref_rate_i_[i];
+    }
+    if ((spec_.point_error_mode >= 3 && spec_.point_error_mode <= 7) &&
+        (!(is >> tag >> ground_outer_i_[0] >> ground_outer_i_[1] >> ground_outer_i_[2]) ||
+         tag != "ground_outer"))
+        return fail("malformed snapshot (ground_outer)");
+    if (spec_.ctrl_attitude_window_s > 0.) {
+        std::size_t count = 0;
+        if (!(is >> tag >> ctrl_attitude_member_) || tag != "ctrl_attitude_window")
+            return fail("malformed snapshot (ctrl_attitude_window)");
+        for (int i = 0; i < 4; ++i) is >> ctrl_attitude_gyro_[i];
+        for (int i = 0; i < 3; ++i) is >> ctrl_attitude_bias_[i];
+        if (!(is >> count) || count > blob.size())
+            return fail("malformed snapshot (ctrl_attitude_window samples)");
+        if (spec_.ctrl_attitude_window_rate) {
+            is >> ctrl_attitude_mean_t_;
+            for (int i = 0; i < 4; ++i) is >> ctrl_attitude_mean_[i];
+        }
+        if (spec_.ctrl_transport_rate_tau_s > 0.) {
+            is >> ctrl_transport_rate_valid_;
+            for (int i = 0; i < 3; ++i) is >> ctrl_transport_rate_[i];
+        }
+        ctrl_attitude_history_.clear();
+        for (std::size_t i = 0; i < count; ++i) {
+            TransportedAttitude sample;
+            is >> sample.time;
+            for (int j = 0; j < 4; ++j) is >> sample.gyro_aligned[j];
+            if (!is) return fail("snapshot truncated (ctrl_attitude_window)");
+            ctrl_attitude_history_.push_back(sample);
+        }
+    }
     if (is.fail()) return fail("snapshot truncated or corrupt");
 
     // Re-derive what is cheap and derived: the integrator restarts from the

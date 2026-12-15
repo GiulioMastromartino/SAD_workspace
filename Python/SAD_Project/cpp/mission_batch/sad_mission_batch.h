@@ -56,6 +56,7 @@ struct BatchParams {
     // Principal inertia override [kg m^2]; <= 0 means "derive from mass/box"
     // (legacy 6U behaviour).
     double inertia_xx = 0.0, inertia_yy = 0.0, inertia_zz = 0.0;
+    Vec3 initial_body_rate = Vec3(0.017, 0.0087, -0.0087);  // rad/s
     // dispersion flags
     bool disperse = true;
     // thruster truth model: per-run misalignment and per-command thrust noise.
@@ -70,6 +71,7 @@ struct BatchParams {
     bool timing = false;   // when true, collect the full timing registry
     // integration step during the track phase (s); detumble/slew always use 0.1
     double track_dt = 1.0;
+    double track_duration_s = 0.0;  // 0 uses the standard two-orbit duration
     // The settle phase (detumble + slew) is integrated and sensed faster
     // than the control loop: the attitude loop runs at 8-13 rad/s, which at
     // dt=0.1 s is 0.8-1.3 rad of phase advance per sample.
@@ -148,6 +150,9 @@ struct BatchParams {
     // nominal case costs ~0.1 g and a launcher that misses spec is corrected
     // instead of lost.  The radial servo is off: it buys 0.1 km of radius and
     // costs 3x the propellant.
+    double phase_semimajor_offset_m = 0.0;
+    double phase_start_s = 0.0;
+    double phase_end_s = 0.0;
     bool orbit_hold = true;
     double orbit_hold_deadband_m = 0.0;     // radial deadband [m] (servo off)
     double orbit_hold_a_deadband_m = 1000.0;// energy deadband [m]
@@ -165,8 +170,28 @@ struct BatchParams {
     bool ctrl_predict_true_rate = false;  // DIAGNOSTIC: predict with the true rate
     bool ctrl_use_imu_rate = false;       // DIAGNOSTIC: D on the IMU rate
     bool ctrl_predict_truth = false;      // same prediction applied to the truth state
+    double est_primary_sigma_scale = 1.0;
+    bool est_command_midpoint = false;    // align the attitude propagation over the plant step
+    Vec3 est_command_torque_gain = Vec3::Ones();
+    double est_command_torque_gain_epoch_s = 0.0;
+    double est_disturbance_observer_tau_s = 0.0;  // 0 disables the gyro residual observer
+    double est_disturbance_observer_epoch_s = 0.0;
+    bool est_disturbance_observer_rate = false;
+    bool est_disturbance_observer_attitude = true;
+    bool est_rigid_body_midpoint = false;
+    bool ctrl_disturbance_rejection = false;
+    bool diagnostic_truth_net_torque = false;  // simulator oracle only
+    double ctrl_disturbance_rejection_gain = 1.0;
     bool lqg_ordering = false;            // proper LQG: filter predict+measure before controller
     bool ctrl_use_est_rate = false;       // controller uses estimator omega_hat for rate
+    double ctrl_attitude_window_s = 0.0;  // 0 publishes the raw QRAUKF attitude
+    bool ctrl_attitude_tracker_fit = false;
+    double tracker_fit_pair_sigma_arcsec = 6.5;
+    double tracker_fit_drift_sigma_arcsec_s = 0.;
+    bool ctrl_attitude_window_rate = false;  // differentiate the transported mean correction
+    bool ctrl_attitude_window_linear = false;  // fit transport drift at the current epoch
+    double ctrl_transport_rate_tau_s = 0.;
+    double ctrl_attitude_weight_tau_s = 0.;  // 0 uses uniform window weights
     bool ctrl_delay = false;              // diagnostic: delay controller q_current by 1 step
     // Decimate the star-tracker + IMU + UKF chain to the control rate.
     // Behaviour change: est_* KPIs differ; mission KPIs are unaffected.
@@ -233,8 +258,13 @@ struct BatchParams {
     // sequence.  Both blocks share the hold/slew/angle parameters.
     double maneuver_t0_s = 0.0;
     double maneuver_t2_s = 0.0;
+    std::vector<double> inertia_coast_start_s;  // 2 s excitation, then 10 s torque-free coast
+    std::vector<double> maneuver_starts_s;
+    std::vector<double> common_bias_update_epochs_s;
+    std::vector<std::array<double, 3>> common_bias_updates;
     double maneuver_hold_s = 30.0;
     double maneuver_slew_s = 60.0;
+    std::array<int, 3> maneuver_axes{{1, -2, 3}};
     double maneuver_angle_deg = 90.0;
     // DIAGNOSTIC: skip the per-head gauge projection (b2 = -b1).  With this on
     // the seeded truth stays in the bias blocks; off is the production gauge.
@@ -327,6 +357,10 @@ struct BatchParams {
     // DIAGNOSTIC: white attitude noise (per axis, deg) on the control input
     double ctrl_noise_sigma_deg = 0.0;
     int ctrl_lead_ref_steps = 0;
+    std::array<double, 3> ctrl_st_common_bias{{0., 0., 0.}};
+    double ctrl_st_common_bias_epoch_s = 0.0;
+    std::array<double, 3> ctrl_st_common_bias_second{{0., 0., 0.}};
+    double ctrl_st_common_bias_second_epoch_s = 0.0;
     int ctrl_est_shift_steps = 0;
     // catalogue tracker drawn bias envelope per axis [rad]; 0 = no bias run
     double st_bias_max = 4.84813681109536e-05;  // 10 arcsec
@@ -345,13 +379,24 @@ struct BatchParams {
     // nadir while the ground target is below the horizon.
     double point_cone_deg = 15.0;
     double point_ground_cone_deg = 1.0;
-    int point_error_mode = 0;
+    int point_error_mode = 0;    // 3 = ground-error correction, 4 = rotating valley, 5 = geometry lead, 6 = PID rollout, 7 = distance-weighted rollout
+    double ground_outer_gain = 0.35;
+    double ground_prediction_s = 1.6;
+    double ground_pass2_weight = 1.0;
+    double ground_requirement_m = 0.0;  // positive enables per-orbit coverage and r95
     double cascade_outer_K = 3.0;
     double cascade_outer_P = 0.0;
     double cascade_outer_Ki = 0.0;
     bool point_axis_kpi = false;
     double point_axis_floor_deg = 1.0;
-    int point_controller = 0;
+    bool lab10_detumble = false;
+    bool lab10_pointing = false;
+    int point_controller = 0;  // 0 = PID, 1 = task PD, 2 = direct intercept, 3 = direct with low-elevation control
+    double intercept_horizon_s = 1.0;
+    double intercept_capture_m = 25.0;
+    double intercept_low_horizon_s = 0.5;
+    double intercept_low_capture_m = 10.0;
+    double intercept_torque_fraction = 0.25;
     double point_task_lambda = 1e-6;
     double point_task_floor_deg = 1.0;
     double point_task_kp_cross = 0.5;
@@ -383,6 +428,7 @@ struct BatchParams {
     bool point_hold_los = false;      // hold the last valid ground LOS instead
     // record full trajectory history (for Vizard playback)
     bool record_history = false;
+    bool record_torque_diag = false;  // offline-only plant/model comparison
     // Also record the filter's innovation / R / S per fused sample (see
     // ScenarioSpec::record_filter_diag); requires record_history.
     bool record_filter_diag = false;
@@ -443,6 +489,9 @@ struct BatchResult {
     std::vector<double> point_ground_p50_m;
     std::vector<double> point_ground_p68_m;
     std::vector<double> point_ground_p95_m;
+    std::vector<std::array<double, 2>> ground_pass_r95_m;
+    std::vector<std::array<double, 2>> ground_pass_coverage;
+    std::vector<std::array<long long, 2>> ground_pass_visible;
     std::vector<double> point_axis_cross_p50_m;
     std::vector<double> point_axis_cross_p95_m;
     std::vector<double> point_axis_inplane_p50_m;
@@ -570,6 +619,11 @@ struct BatchResult {
     std::vector<double> hist_thr; // n_thr per step
     std::vector<double> hist_qhat; // 4 per step (QRAUKF estimate)
     std::vector<double> hist_tau_cmd;   // 3 per step: commanded torque
+    std::vector<double> hist_actuator_tau, hist_model_tau, hist_net_tau;
+    std::vector<double> hist_feedback_rate, hist_feedback_q;
+    std::vector<double> hist_window_raw_q, hist_window_samples;
+    std::vector<double> hist_window_gyro_q;
+    Vec3 plant_inertia_diag = Vec3::Zero();
     std::vector<double> hist_bias_hat;  // 3 per step: estimated rate error (QRAUKF)
     std::vector<double> hist_st_bias_hat; // 3 per step: tracker-bias estimate (QRAUKF)
     std::vector<int> hist_est_valid; // 1 per step: filter initialized
@@ -611,6 +665,10 @@ using TunerHook = std::function<QraUkfParams(
     int run, double t, const std::vector<double>& rows,
     const QraUkfParams& current)>;
 
+// Called before the first control step at or after each calibration epoch.
+class SingleRun;
+using CalibrationHook = std::function<void(std::size_t epoch_index, SingleRun&)>;
+
 // PREFIRE-like 6U preset for the batch driver.  All numbers come from
 // sad_disturbance_config.h.
 BatchParams prefire_batch_params();
@@ -640,9 +698,11 @@ void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult 
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
                        const EnvironmentProvider &env);
 
-// As above, with both hooks.
+// With optional causal calibration at fixed mission epochs.
 void run_mission_batch(int N, unsigned seed, const BatchParams &bp, BatchResult &out,
-                       const TunerHook &hook, const EnvironmentProvider &env);
+                       const TunerHook &hook, const EnvironmentProvider &env,
+                       const std::vector<double>& calibration_epochs = {},
+                       const CalibrationHook& calibration = {});
 
 // True when the library was compiled with the optional Heyoka backend.
 bool heyoka_available();
